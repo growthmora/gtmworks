@@ -14,7 +14,7 @@ const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
 const [omar,mona]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003'];
-const members=[{person_id:omar,role:'owner',people:{name:'Omar Abdo'}},{person_id:mona,role:'contributor',people:{name:'Mona'}}];
+const members=[{person_id:omar,role:'owner',people:{name:'Omar Hale'}},{person_id:mona,role:'contributor',people:{name:'Mona'}}];
 // The reader's own session: Seo is one of the Company's profiles but hidden from this reader.
 const reader=(rows=[])=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};

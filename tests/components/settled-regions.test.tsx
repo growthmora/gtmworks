@@ -16,7 +16,7 @@ import '@/app/globals.css';
 // drawn, and a test waits for that with `settled`, never for a time or a count. Each region of the first slice is shown
 // going busy and settling: the Conversation, its sidebar, Settings › Apps (tests/components/apps-sheet.test.tsx, the
 // list's own) and an Agent's page; and the helper fails naming a region that does not.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -80,7 +80,7 @@ test('the Conversation is busy while a read of its session is out, and settles w
  const frame: ConversationRecord = { conversation: { id: 'cv-settled', agent_id: null, agent_name: 'Lead', face: 'c-1' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  vi.useFakeTimers({ toFake: ['Date'] });
  const screen = await render(<><div className="gw">
-  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} owner={false} open={false}/></ConversationView>
+  <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} owner={false} open={false}/></ConversationView>
  </div></>);
  // The first read is out: the transcript is the placeholder, and says it reads.
  await expect.poll(() => answers.length).toBe(1);

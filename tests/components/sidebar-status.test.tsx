@@ -8,7 +8,7 @@ import '@/app/globals.css';
 import '@/app/shell.css';
 
 const archive = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive, confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -27,7 +27,7 @@ test('Group by status orders the panel by what needs the person, and Done archiv
   { id: 'idle', title: 'Quiet plan', at: now, status: 'idle' as const },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'status' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  const groups = [...screen.container.querySelectorAll('.thread-group')].map(group => [group.getAttribute('data-group'), [...group.querySelectorAll('a .od-truncate')].map(title => title.textContent)]);
  expect(groups).toEqual([['waiting', ['Wait plan']], ['pinned', ['Pinned plan']], ['finished', ['Unread plan']], ['working', ['Work plan']], ['recent', ['Quiet plan']]]);
@@ -55,7 +55,7 @@ test('a chat whose answer never came stands under Waiting on you and says No rep
  const now = new Date().toISOString();
  const chats = [{ id: 'wait', title: 'Wait plan', at: now, asks: true }, { id: 'failed', title: 'Failed plan', at: now, unread: true, unanswered: true }, { id: 'unread', title: 'Unread plan', at: now, unread: true }];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'status' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  expect([...screen.container.querySelectorAll('.thread-head')].map(head => head.textContent)).toEqual(['Waiting on you 2', 'Finished 1']);
  const end = (id: string) => screen.container.querySelector<HTMLElement>(`.thread-row:has(a[href$="/conversations/${id}"]) .thread-end`)!;

@@ -7,7 +7,7 @@ import { opensBeneath } from './opened-step';
 import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // #1510: the acceptance of spec #1460. Its seven seeded tasks, one per group, as a marketing manager does them: Nour
-// (manager@example.com, a Manager of RS Learning, the seeded test Company) in one private Conversation of theirs with
+// (manager@example.com, a Manager of PQ Learning, the seeded test Company) in one private Conversation of theirs with
 // Lead, whose Turns run on the Engine's socket as every Company's do (#1511). A task passes when it is done inside
 // gtmworks and loses neither the request, the live progress nor the reply; each one reloads the page while its Turn
 // runs and finds all three again. The Engine is the Hermes wire fake (tests/fake-hermes-socket.mjs): a Turn's Step
@@ -66,7 +66,7 @@ const fresh=async()=>{
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${nour}','${lead}','Lead',null)`);
  return conversation;
 };
-const address=(conversation:string)=>`/c/rs-learning/conversations/${conversation}`;
+const address=(conversation:string)=>`/c/pq-learning/conversations/${conversation}`;
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
 const replies=(page:Page)=>page.locator('.msg[data-author=agent]:not([data-live])');
@@ -391,7 +391,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
  await expect(stop(page)).toBeVisible({timeout:20000});
  // Renamed and pinned from the list, away from the Conversation, while its Turn runs.
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({has:page.locator(`a[href="${address(conversation)}"]`)});
  await expect(row).toBeVisible({timeout:20000});
  const menu=async(name:RegExp|string)=>{ await row.hover(); await row.getByRole('button',{name:/^More: /}).click(); await page.getByRole('menuitem',{name}).click(); };
@@ -428,7 +428,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
  await expect.poll(()=>unreadInSidebar(page,conversation),{timeout:20000}).toBe(false);
  // Read now, it is marked unread from the list, and stays so after a reload.
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await expect(row.locator('a.is-unread')).toHaveCount(0,{timeout:20000});
  await menu(/Mark as unread/);
  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});

@@ -16,10 +16,10 @@ const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 // A person who only calls the Add-on's API signs in at gtmworks's home: the Plan board's page is of no use to the test,
 // and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
-const home='/c/rs-learning/home';
+const home='/c/pq-learning/home';
 const en=catalogues.en;
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
@@ -556,7 +556,7 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   // description a Member changes after it shows.
   await inner.locator('#save-description').click();
   releasePeople();
-  await expect(inner.locator('.about-admins')).toContainText('مراجع');
+  await expect(inner.locator('.about-admins')).toContainText('Rita');
   releaseSave();
   await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
   await page.unroute(peopleRead);
@@ -612,11 +612,11 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   await openPanel(inner,t,'activity');
   await settled(inner.locator('#activity-list'),'the board\'s Activity');
   const shown=inner.locator('#activity-list li p');
-  await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
-  await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(t.didCardCreated,'مراجع','Fresh','Ideas')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCardAging)})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(t.didBoardSetting,'مراجع','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
+  await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'Rita'));
+  await expect(shown.filter({hasText:fill(t.didBoardRenamed,'Rita','','',name)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didCardCreated,'Rita','Fresh','Ideas')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didFeatureOn,'Rita','','',t.featureCardAging)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didBoardSetting,'Rita','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
   await inner.getByRole('tab',{name:t.activityComments}).click();
   await expect(inner.getByText(t.noComments)).toBeVisible();
 
@@ -747,8 +747,8 @@ test('a Member of the Company joins a board whose Company editing is on with one
   // As a Member of a board that lets its Members add members, they invite someone, never as Admin.
   await inner.getByRole('button',{name:en.share,exact:true}).click();
   await expect(inner.locator('#invite-role option')).toHaveText([en.roleMember,en.roleObserver]);
-  await inner.locator('#invite-who').fill('مدير');
-  await inner.locator('#invite-found').getByRole('option',{name:'مدير'}).click();
+  await inner.locator('#invite-who').fill('Marta');
+  await inner.locator('#invite-found').getByRole('option',{name:'Marta'}).click();
   await inner.locator('#invite-button').click();
   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}/members`)).body.members.map((one:{id:string})=>one.id)).toContain(people.manager);
  } finally { await Promise.all([admin.context.close(),outsider.context.close()]); }

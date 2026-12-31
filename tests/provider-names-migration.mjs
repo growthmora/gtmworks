@@ -11,8 +11,8 @@ if(copies.length!==1) throw new Error(`expected one insert into provider_order, 
 const sql=`begin;
 create extension if not exists pgtap with schema extensions;
 select plan(4);
--- RS Learning (1) named two ChatGPT accounts and a key the old way; it had placed the second account first and switched
--- the key off. R&S Consultations (2) named one account and ordered nothing.
+-- PQ Learning (1) named two ChatGPT accounts and a key the old way; it had placed the second account first and switched
+-- the key off. P&Q Consultations (2) named one account and ordered nothing.
 delete from public.provider_order; delete from public.provider_names;
 insert into public.provider_order(company_id,provider,account,place,enabled) values
  ('10000000-0000-0000-0000-000000000001','openai-codex','c0dex2',0,true),

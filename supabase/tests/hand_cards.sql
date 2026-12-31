@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(18);
 -- The old board's part of this test left with its tables (#1296).
--- #139. Writer in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
+-- #139. Writer in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Writer each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7000000-0000-0000-0000-000000000001','Writer','hand-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -26,9 +26,9 @@ select results_eq($$select public.pin_run(('f9000000-0000-0000-0000-00000000000'
  'the Owner''s, the Manager''s and the Contributor''s runs are offered hand_over after show_review, and the Viewer''s nothing');
 reset role;
 
-select set_config('test.hand','{"app":"WordPress","line":"مقال «إزاي تبدأ في المحاسبة» جاهز كمسودة","rows":[{"label":"الكلمة المفتاحية","value":"كورس محاسبة"},{"label":"الطول","value":"1,450 كلمة"}],"url":"https://rslearning.example/wp-admin/post.php?post=812&action=edit","note":"هتابع ترتيبه في Search Console بعد أسبوع."}',true);
+select set_config('test.hand','{"app":"WordPress","line":"The article «How to start in accounting» is ready as a draft","rows":[{"label":"Keyword","value":"accounting course"},{"label":"Length","value":"1,450 words"}],"url":"https://pqlearn.example/wp-admin/post.php?post=812&action=edit","note":"I will follow its rank in Search Console after a week."}',true);
 set local role service_role;
-select results_eq($$select n,public.agent_show_card(('f9000000-0000-0000-0000-00000000000'||n)::uuid,'hand-run-'||n,'call-0','hand','انشر المقال',current_setting('test.hand')::jsonb)->>'state' from generate_series(1,4) n order by n$$,
+select results_eq($$select n,public.agent_show_card(('f9000000-0000-0000-0000-00000000000'||n)::uuid,'hand-run-'||n,'call-0','hand','Publish the article',current_setting('test.hand')::jsonb)->>'state' from generate_series(1,4) n order by n$$,
  $$values (1,'shown'),(2,'shown'),(3,'shown'),(4,'refused')$$,'the Owner''s, the Manager''s and the Contributor''s hand cards are shown, and a Viewer''s is refused');
 select is(public.agent_show_card('f9000000-0000-0000-0000-000000000005','hand-run-5','call-0','hand',repeat('t',100),
   jsonb_build_object('app',repeat('a',40),'line',repeat('l',160),'url','https://example.com/'||repeat('u',1980),'note',repeat('n',240),
@@ -56,8 +56,8 @@ select results_eq($$select x.n,public.agent_show_card('f9000000-0000-0000-0000-0
  'a hand card with no title, an address that is not https or holds a space or is too long or null, a key out of its shape, nine rows, no app, a null note, an app or note over its limit, or no rows is not shown');
 reset role;
 select results_eq($$select run_id,state,title,content->>'app',jsonb_array_length(content->'rows'),content ? 'url',content ? 'note',done_by,done_at from public.reply_cards where kind='hand' order by run_id,call_id$$,
- $$values ('hand-run-1','open','انشر المقال','WordPress',2,true,true,null::uuid,null::timestamptz),('hand-run-2','open','انشر المقال','WordPress',2,true,true,null,null),
-  ('hand-run-3','open','انشر المقال','WordPress',2,true,true,null,null),('hand-run-5','open',repeat('t',100),repeat('a',40),8,true,true,null,null),('hand-run-5','open','Pay the invoice','Stripe',0,false,false,null,null),('hand-run-5','open','Publish','WordPress',0,true,false,null,null)$$,
+ $$values ('hand-run-1','open','Publish the article','WordPress',2,true,true,null::uuid,null::timestamptz),('hand-run-2','open','Publish the article','WordPress',2,true,true,null,null),
+  ('hand-run-3','open','Publish the article','WordPress',2,true,true,null,null),('hand-run-5','open',repeat('t',100),repeat('a',40),8,true,true,null,null),('hand-run-5','open','Pay the invoice','Stripe',0,false,false,null,null),('hand-run-5','open','Publish','WordPress',0,true,false,null,null)$$,
  'each hand card shown is kept open, with its rows, address and note as given, and nobody has marked it done');
 select is((select count(*) from public.company_log where source='reply_cards' and details->'card'->>'kind'='hand'),0::bigint,
  'a hand card shown writes no log row: its one row is its person''s Done it (#139)');
@@ -95,7 +95,7 @@ select results_eq($$select state,done_by,done_at from public.reply_cards where k
  'one card is done, with who marked it and its first time unchanged');
 select results_eq($$select actor_id,actor_kind,actor_name,subject,agent_id,action,details,source_id,created_at from public.company_log where action='agent_hand_done'$$,
  $$select '20000000-0000-0000-0000-000000000003'::uuid,'person',(select name from public.people where id='20000000-0000-0000-0000-000000000003'),'agent','f7000000-0000-0000-0000-000000000002'::uuid,'agent_hand_done',
-  '{"hand":{"title":"انشر المقال"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,current_setting('test.card')::bigint,current_setting('test.done_at')::timestamptz$$,
+  '{"hand":{"title":"Publish the article"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,current_setting('test.card')::bigint,current_setting('test.done_at')::timestamptz$$,
  'the press is logged once, privately, as the person who did it, with the step''s title');
 
 -- Who reads them: each hand card only its Conversation's person, the Owner included; the done row its person and the

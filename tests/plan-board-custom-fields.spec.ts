@@ -9,7 +9,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // options with colours and choose which show on card fronts; a card's value of each is set, changed and cleared, each an
 // activity entry. Through gtmworks's gate, in English.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
@@ -405,14 +405,14 @@ test(`a board Admin turns on Custom Fields, Members make and use them on a card,
   await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
   await inner.locator('#menu-activity').click();
   const shown=inner.locator('#activity-list li p');
-  await expect(shown.filter({hasText:fill(en.didCardFieldSet,'مدير','Reel','','Platform','Instagram')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didCardFieldChanged,'مدير','Reel','','Platform','TikTok')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didCardFieldCleared,'مدير','Reel','','Platform')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didCardFieldChecked,'مدير','Reel','','Approved')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didFieldCreated,'مراجع','','','Hook')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didFieldRenamed,'مراجع','','','Hook','Hook line')})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didFeatureOn,'مراجع','','',en.featureCustomFields)})).toHaveCount(1);
-  await expect(shown.filter({hasText:fill(en.didFeatureOff,'مراجع','','',en.featureVoting)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldSet,'Marta','Reel','','Platform','Instagram')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldChanged,'Marta','Reel','','Platform','TikTok')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldCleared,'Marta','Reel','','Platform')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldChecked,'Marta','Reel','','Approved')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFieldCreated,'Rita','','','Hook')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFieldRenamed,'Rita','','','Hook','Hook line')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFeatureOn,'Rita','','',en.featureCustomFields)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFeatureOff,'Rita','','',en.featureVoting)})).toHaveCount(1);
   // A feature turned off, and on again, while a form is open in the card: the form stays, and what the feature offers
   // goes and comes back at once.
   const turnVoting=async(on:boolean)=>expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on})).status).toBe(200);

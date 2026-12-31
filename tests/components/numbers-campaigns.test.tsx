@@ -27,7 +27,7 @@ const rows = [row(winter, egp(1000), 40, 4, egp(8000), { currency: 'EGP', value:
 const source = { state: 'read' as const, ...days, at };
 const table = (more: Partial<Extract<CampaignTable, { state: 'read' }>> = {}): CampaignTable => ({ state: 'read', ads: source, odoo: source, rows,
  total: { spend: egp(2525.5), leads: 109, sales: 16, revenue: egp(38900), cost: { currency: 'EGP', value: 2525.5 / 16 } }, ...more });
-const ads: CampaignAds = { ...source, other: egp(10), ads: [{ id: '3', name: 'Never ran', currency: 'EGP', value: '0' }, { id: '1', name: 'Small', currency: 'EGP', value: '90' }, { id: '2', name: 'فيديو 1', currency: 'EGP', value: '900' }] };
+const ads: CampaignAds = { ...source, other: egp(10), ads: [{ id: '3', name: 'Never ran', currency: 'EGP', value: '0' }, { id: '1', name: 'Small', currency: 'EGP', value: '90' }, { id: '2', name: 'Video 1', currency: 'EGP', value: '900' }] };
 /** Each route's answers in turn, the last one again; `asked` holds the addresses asked. */
 const stub = (answers: { spend?: unknown[], sales?: unknown[], campaigns: unknown[], ads?: unknown[] }) => {
  const asked: string[] = []; const left: Record<string, unknown[]> = { spend: [spent(2525.5)], sales: [sold(16, 38900, 109)], ads: [ads], ...answers };
@@ -91,12 +91,12 @@ test('a campaign opens to its ads by keyboard, with no sale beside one, and clos
  (opener.element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}');
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not be read Try again');
  await screen.getByRole('alert').getByRole('button', { name: 'Try again' }).click();
- await expect.element(screen.getByText('فيديو 1')).toBeVisible();
+ await expect.element(screen.getByText('Video 1')).toBeVisible();
  const within = [...document.querySelectorAll('.camps__ads tr')].map(line => [...line.children].map(cell => cell.textContent));
- expect(within.slice(0, 3)).toEqual([['فيديو 1', 'EGP 900', ''], ['Small', 'EGP 90.00', ''], ['Spend not listed by Meta Ads', 'EGP 10.00', '']]);
+ expect(within.slice(0, 3)).toEqual([['Video 1', 'EGP 900', ''], ['Small', 'EGP 90.00', ''], ['Spend not listed by Meta Ads', 'EGP 10.00', '']]);
  expect(within[3][0]).toMatch(/^Show all 3Meta Ads · Dec 16 – 22 · Read /);
  await screen.getByRole('button', { name: 'Show all 3' }).click();
- expect([...document.querySelectorAll('.camps__ads tr')].map(line => line.children[0].textContent).slice(0, 3)).toEqual(['فيديو 1', 'Small', 'Never ran']);
+ expect([...document.querySelectorAll('.camps__ads tr')].map(line => line.children[0].textContent).slice(0, 3)).toEqual(['Video 1', 'Small', 'Never ran']);
  expect(asked.at(-1)).toBe(`/api/numbers/campaigns/ads?company=c1&period=7&campaign=${encodeURIComponent(winter)}&tz=${encodeURIComponent(browserZone()!)}`);
  // Another order leaves it open under its own row.
  await screen.getByRole('button', { name: 'Leads' }).click();
@@ -250,7 +250,7 @@ test('with a Google Analytics app each campaign says its visits and started chec
  await userEvent.keyboard('{Tab}{Enter}');
  await expect.element(screen.getByRole('columnheader', { name: 'Started checkout' })).toHaveAttribute('aria-sort', 'descending');
  await screen.getByRole('button', { name: winter }).click();
- await expect.element(screen.getByText('فيديو 1')).toBeVisible();
+ await expect.element(screen.getByText('Video 1')).toBeVisible();
  const wide = (line: Element) => [...line.children].reduce((sum, cell) => sum + (cell as HTMLTableCellElement).colSpan, 0);
  expect(new Set([...document.querySelectorAll('.camps__table tr')].map(wide))).toEqual(new Set([8]));
 });
@@ -279,7 +279,7 @@ test('a Google Analytics that could not be read says so in both columns and leav
 test('of several properties an Administrator chooses one by keyboard, and the visits are read from it', async () => {
  const property = { why: 'property' } as const, sent: unknown[] = []; let saves = false;
  const answers = [every(property, property, { state: 'pick' }), visited()];
- const both = { state: 'read', partial: false, picked: null, properties: [{ id: '12', name: 'Website', account: 'Shop' }, { id: '34', name: 'متجر آخر', account: '' }] };
+ const both = { state: 'read', partial: false, picked: null, properties: [{ id: '12', name: 'Website', account: 'Shop' }, { id: '34', name: 'Other shop', account: '' }] };
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url.startsWith('/api/numbers/property') && init?.method === 'POST') { sent.push(JSON.parse(String(init.body))); const said = { state: saves ? 'saved' : 'unread' }; saves = true; return Response.json(said); }
   return Response.json(url.startsWith('/api/numbers/property') ? both : url.startsWith('/api/numbers/spend') ? spent(2525.5) : url.startsWith('/api/numbers/sales') ? sold(16, 38900, 109)

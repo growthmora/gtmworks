@@ -11,8 +11,8 @@ const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 const agents = [{ id: 'mira', name: 'Mira', main: false }, { id: 'lead', name: 'Lead', main: true }];
 type Sent = { conversation: string, agent?: string, text: string, sendKey: string };
-const node: Handed = { kind: 'node', words: 'Print the flyers', name: 'Opening', href: '/c/rs/work/whiteboards/1' };
-const reply: Handed = { kind: 'reply', words: 'Use the blue one.', href: '/c/rs/conversations/c-1', conversation: { id: 'c-1', agent: 'mira', agentName: 'Mira' } };
+const node: Handed = { kind: 'node', words: 'Print the flyers', name: 'Opening', href: '/c/pq/work/whiteboards/1' };
+const reply: Handed = { kind: 'reply', words: 'Use the blue one.', href: '/c/pq/conversations/c-1', conversation: { id: 'c-1', agent: 'mira', agentName: 'Mira' } };
 
 /** The route: the commands it lists, and the answers it gives to the sends in their order. */
 function route(names: string[] | null, ...answers: (object | number | 'lost')[]) {
@@ -26,7 +26,7 @@ function route(names: string[] | null, ...answers: (object | number | 'lost')[])
  return { sent, asked, now };
 }
 const all = ['/btw', '/bg', '/goal', '/learn', '/help'];
-async function opened(thing: Handed) { const screen = await render(<HandOver slug="rs" company="co-1" agents={agents} />); await expect.poll(handOver).not.toBeNull(); handOver()!(thing); await expect.element(screen.getByRole('dialog', { name: 'Hand to an Agent' })).toBeVisible(); return screen; }
+async function opened(thing: Handed) { const screen = await render(<HandOver slug="pq" company="co-1" agents={agents} />); await expect.poll(handOver).not.toBeNull(); handOver()!(thing); await expect.element(screen.getByRole('dialog', { name: 'Hand to an Agent' })).toBeVisible(); return screen; }
 const offered = () => [...document.querySelectorAll('[data-way]')].map(one => one.getAttribute('data-way'));
 afterEach(() => { vi.unstubAllGlobals(); push.mockClear(); });
 
@@ -74,6 +74,6 @@ test('an Engine that cannot be read says so and is asked again, and with no word
 
 test('a Plan card is asked for from the frame inside the page, which hears whether there is a window', async () => {
  const ask = (detail: object) => !window.dispatchEvent(new CustomEvent('planboard:hand', { detail, cancelable: true }));
- expect(ask({ card: 'k-1', words: 'Launch' })).toBe(false); route(all); const screen = await render(<HandOver slug="rs" company="co-1" agents={agents} />); await expect.poll(handOver).not.toBeNull();
- expect(ask({ card: 'k-1', words: 'Launch', name: 'Launch' })).toBe(true); await expect.element(screen.getByRole('link', { name: 'Go to it' })).toHaveAttribute('href', '/c/rs/plan/c/k-1');
+ expect(ask({ card: 'k-1', words: 'Launch' })).toBe(false); route(all); const screen = await render(<HandOver slug="pq" company="co-1" agents={agents} />); await expect.poll(handOver).not.toBeNull();
+ expect(ask({ card: 'k-1', words: 'Launch', name: 'Launch' })).toBe(true); await expect.element(screen.getByRole('link', { name: 'Go to it' })).toHaveAttribute('href', '/c/pq/plan/c/k-1');
 });

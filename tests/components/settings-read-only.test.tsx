@@ -29,6 +29,6 @@ test('no section a Manager changes says Administrator only', async () => {
 });
 
 test('Learning drawn for a Contributor names Administrators and Managers', async () => {
-  const screen = await render(<><LearningSection t={i18n().t} slug="rs" canManage={false} data={null} readOnly={readOnlyNote('learning')}/></>);
+  const screen = await render(<><LearningSection t={i18n().t} slug="pq" canManage={false} data={null} readOnly={readOnlyNote('learning')}/></>);
   await expect.element(screen.getByText('Administrators and Managers change this. You see it read only.', { exact: true })).toBeVisible();
 });

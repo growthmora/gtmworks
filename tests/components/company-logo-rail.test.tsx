@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 // Company with none keeps the letter, and another Company's logo is never drawn for the one shown.
 const company = '10000000-0000-4000-8000-000000000001', other = '10000000-0000-4000-8000-000000000002';
 const rail = (logo: string | null) => <SidebarCompanyMenu rail slug="copperleaf" section="chat" initial="C"
- companies={[{ id: company, slug: 'copperleaf', name: 'Copperleaf Coffee', logo }, { id: other, slug: 'rs', name: 'RS Learning', logo: `${other}/${'b'.repeat(32)}.png` }]}/>;
+ companies={[{ id: company, slug: 'copperleaf', name: 'Copperleaf Coffee', logo }, { id: other, slug: 'pq', name: 'PQ Learning', logo: `${other}/${'b'.repeat(32)}.png` }]}/>;
 
 test('the rail shows the Company\'s own logo, and its first letter while it has none', async () => {
  const screen = await render(rail(null));

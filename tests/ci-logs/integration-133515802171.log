@@ -31,14 +31,14 @@
            - unexpected value "ar"
 [excerpt: lines omitted]
 2026-11-16T18:34:22.2891265Z ##[error]  2) [functional] › tests/app.spec.ts:8:5 › Paperclip Inter and Arabic-only Vazirmatn load locally ─
-    Error: page.goto: net::ERR_NETWORK_CHANGED at http://127.0.0.1:3001/c/rs-learning/settings
+    Error: page.goto: net::ERR_NETWORK_CHANGED at http://127.0.0.1:3001/c/pq-learning/settings
     Call log:
-      - navigating to "http://127.0.0.1:3001/c/rs-learning/settings", waiting until "load"
+      - navigating to "http://127.0.0.1:3001/c/pq-learning/settings", waiting until "load"
 
 
       21 |   for(const [path,width] of [...['home','work/board','work/board/1','work/calendar','work/list','approvals','agents','settings'].map(path=>[path,1440] as const),['work/list',390] as const,['agents',390] as const]) {
       22 |    await page.setViewportSize({width,height:900});
-    > 23 |    await page.goto(`/c/rs-learning/${path}`);
+    > 23 |    await page.goto(`/c/pq-learning/${path}`);
          |               ^
       24 |    await page.evaluate(()=>document.fonts.ready);
       25 |    const family=await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''));
@@ -101,9 +101,9 @@
          |                                       ^
 [excerpt: lines omitted]
 2026-11-16T18:41:02.1370072Z 
-2026-11-16T18:41:02.1370461Z     Error: page.goto: net::ERR_NETWORK_CHANGED at http://127.0.0.1:3001/c/rs-learning/settings
+2026-11-16T18:41:02.1370461Z     Error: page.goto: net::ERR_NETWORK_CHANGED at http://127.0.0.1:3001/c/pq-learning/settings
 2026-11-16T18:41:02.1370816Z     Call log:
-2026-11-16T18:41:02.1371087Z       - navigating to "http://127.0.0.1:3001/c/rs-learning/settings", waiting until "load"
+2026-11-16T18:41:02.1371087Z       - navigating to "http://127.0.0.1:3001/c/pq-learning/settings", waiting until "load"
 2026-11-16T18:41:02.1371275Z 
 [excerpt: lines omitted]
 2026-11-16T18:41:02.1379077Z        insert into public.company_profiles(company_id,profile,tools_level,tools_policy) select id,'co-10000000000000000000000000000001',agent_level,public.engine_tool_policy() from public.companies where id='10000000-0000-0000-0000-000000000001'

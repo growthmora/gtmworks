@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 
-// #346: a reply's steps are read from the Agent's Hermes session when the chat opens, never kept by gtmworks. RS Learning
+// #346: a reply's steps are read from the Agent's Hermes session when the chat opens, never kept by gtmworks. PQ Learning
 // runs on its own profile in a fake Engine whose management listener serves a session's messages as the pinned release
 // does; Lead keeps that profile. The Conversation is Lead's Engine session (#883): it holds Omar's message, the turn's
 // tool calls and Lead's reply. Opening the chat shows the session's steps within one second (decision 0042).
@@ -24,7 +24,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const connection=randomUUID();
   await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
@@ -48,7 +48,7 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:sent+10},
   {role:'tool',tool_call_id:'call_2',tool_name:'read_file',content:'{"success":false,"error":"not found"}',timestamp:sent+12},
   {role:'assistant',content:'Here is the plan.',timestamp:sent+42}]});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const toggle=page.locator('.steps__toggle');
  const opened=Date.now();
  // The clock stops when the steps are on screen, not at the page's load event (decision 0042, Omar 2026-11-18).
@@ -59,7 +59,7 @@ test('a reply\'s steps on screen are its Hermes session\'s, and the chat shows t
   const seen=()=>{ if(document.querySelector('.steps__toggle')?.textContent==='Searched the web, read a file, 1 failed') { (window as unknown as {stepsAt?:number}).stepsAt??=performance.timeOrigin+performance.now(); return true; } return false; };
   new MutationObserver((_,observer)=>{ if(seen()) observer.disconnect(); }).observe(document,{childList:true,subtree:true,characterData:true});
  });
- await page.goto(`/c/rs-learning/conversations/${conversation}`,{waitUntil:'commit'});
+ await page.goto(`/c/pq-learning/conversations/${conversation}`,{waitUntil:'commit'});
  await expect(toggle).toHaveText('Searched the web, read a file, 1 failed');
  const took=Math.round(await page.evaluate(()=>(window as unknown as {stepsAt:number}).stepsAt)-opened);
  console.log(`chat open to steps visible: ${took} ms`);
@@ -92,11 +92,11 @@ test('a session read held five seconds holds neither the first byte nor the Conv
   {role:'assistant',content:'',tool_calls:[call],timestamp:sent+3},
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:sent+10},
   {role:'assistant',content:'Here is the copy.',timestamp:sent+42}]});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  fake.settings.sessionDelay=5000;
  try {
   const opened=Date.now();
-  await page.goto(`/c/rs-learning/conversations/${conversation}`,{waitUntil:'commit'});
+  await page.goto(`/c/pq-learning/conversations/${conversation}`,{waitUntil:'commit'});
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
   const took=Date.now()-opened;
   const firstByte=await page.evaluate(()=>Math.round((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseStart));

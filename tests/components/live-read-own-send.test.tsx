@@ -7,7 +7,7 @@ import { useEngineRun } from '@/app/conversation/engine-run';
 // queue handed over, a live voice call's spoken one) is answered. The Agent is working on it from that answer, as on any
 // send of the page: a read of the session that holds the sent message, landing before the live read finds its Turn, must
 // not draw the Agent as done, or a live voice call is told the Agent is done while its own Turn runs and never says its reply.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 type Run = ReturnType<typeof useEngineRun>;

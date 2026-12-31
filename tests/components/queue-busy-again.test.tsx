@@ -4,7 +4,7 @@ import { ConversationComposer } from '@/app/conversation/composer';
 import { readQueue } from '@/app/conversation/queue-store';
 import { fakeClock, untilDrawn } from './fake-clock';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-busy', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-busy', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 // #3535: the queue above the box hands its next message to the Engine once the page sees the Turn before it end, and the

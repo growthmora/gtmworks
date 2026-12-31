@@ -10,7 +10,7 @@ import type { RunStep, Thought } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); localStorage.clear(); await browser.viewport(1440, 900); });
 
@@ -26,7 +26,7 @@ const landed = (steps: RunStep[], thoughts: Thought[]): ConversationRecord => ({
  { id: 2, author: 'agent', author_name: 'Ads', body: 'Here is the plan.', created_at: at, thoughts, steps: { list: steps, seconds: 41 } }] });
 type Live = { view: LiveRun | null, thoughts?: Thought[], writing?: boolean, reply?: string, wait?: string, summing?: boolean, asks?: boolean, steers?: ShownSteer[], details?: Map<string, never>, working: boolean };
 const page = (record: ConversationRecord, live: Live, dir: 'ltr' | 'rtl' = 'ltr') => <div dir={dir}><div className="gw"><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
 const view = (steps: Made[], now: LiveRun['now'] = null, more: Partial<LiveRun> = {}): LiveRun => ({ run: 'run_1', steps, now, ...more });
 const stored = (steps: RunStep[], thoughts: Thought[] = [], dir: 'ltr' | 'rtl' = 'ltr') => page(landed(steps, thoughts), { view: null, working: false }, dir);
 
@@ -179,7 +179,7 @@ test('a Turn a steer cut keeps a line for each part, the one the person opened o
 
 test('a long thought is one line until it is pressed, then whole, and the person\'s choice is the next one\'s', async () => {
  const long = `**Checking the budget**\n\n${'The week-2 plan is short of two posts. '.repeat(80).trim()}`;
- const screen = await render(stored([search], [{ text: long, after: 0 }, { text: 'خطة الأسبوع التاني ناقصة بوستين، فلازم نزود اتنين كمان قبل الخميس.', after: 1 }, { text: 'Fine.', after: 1 }]));
+ const screen = await render(stored([search], [{ text: long, after: 0 }, { text: 'The second week is two posts short, so two more go in before Thursday.', after: 1 }, { text: 'Fine.', after: 1 }]));
  await expect.poll(saying).toBe('Searched the web'); line().click();
  const thoughts = () => [...card().querySelectorAll<HTMLElement>('.think')];
  await expect.poll(() => thoughts().length).toBe(2);

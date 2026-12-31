@@ -7,7 +7,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -19,7 +19,7 @@ const found = () => Response.json({
  messages: [{ id: 1, author: 'agent', author_name: 'Mona', body: 'Here is the plan.', created_at: at }],
  writing: false, failedMessage: null, more: false, nextOffset: 1,
 });
-const shown = () => render(<TeamChatNotRead slug="rs-learning" company="co-1" agent="ag-1" personName="Laila"/>);
+const shown = () => render(<TeamChatNotRead slug="pq-learning" company="co-1" agent="ag-1" personName="Laila"/>);
 const chatReads = () => {
  const reads = vi.fn(async () => found());
  vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).startsWith('/api/team-chat?') ? reads() : new Promise<Response>(() => {})));

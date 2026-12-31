@@ -63,7 +63,7 @@ const openConversation=async(page:Page,{as='omar',person=omar,refuse=false}:{as?
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Here is the week.',finish_reason:'stop',timestamp:2}]});
  await page.addInitScript(stubs,refuse);
- await signIn(page,`${as}@example.com`,`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,`${as}@example.com`,`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Here is the week\./,{timeout:20000});
  return {conversation};
 };

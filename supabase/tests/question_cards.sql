@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(41);
--- #138. Ads in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
+-- #138. Ads in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
 -- Agent. One Conversation with Ads each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f1000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f1000000-0000-0000-0000-000000000001','Ads','questions-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -126,7 +126,7 @@ select throws_ok($$insert into public.reply_cards(company_id,conversation_id,run
 
 -- A send already kept as a note (its first try found no question) stays that note when retried once one is open.
 insert into public.conversation_notes(company_id,conversation_id,person_id,author_name,addressed_to,addressed_name,body,send_key)
- values ('10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','مدير','20000000-0000-0000-0000-000000000003','مراجع','@مراجع the budget','f3000000-0000-0000-0000-00000000000e');
+ values ('10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','Marta','20000000-0000-0000-0000-000000000003','Rita','@Rita the budget','f3000000-0000-0000-0000-00000000000e');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select results_eq($$values (public.answer_question('10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002',null,null,'the budget','f3000000-0000-0000-0000-00000000000e'))$$,
@@ -135,7 +135,7 @@ reset role;
 -- A note to a person typed while a question waits stays a note: it is not taken as the answer.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is(public.answer_question('10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002',null,null,'@مراجع please check the budget','f3000000-0000-0000-0000-00000000000c'),'none',
+select is(public.answer_question('10000000-0000-0000-0000-000000000001','f2000000-0000-0000-0000-000000000002',null,null,'@Rita please check the budget','f3000000-0000-0000-0000-00000000000c'),'none',
  'a note to a person typed while a question waits is not its answer');
 select is((select state from public.reply_cards where call_id='p4@1'),'open','and the question still waits');
 reset role;

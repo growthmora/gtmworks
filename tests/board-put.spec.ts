@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // under the person's own right through gtmworks's real route, the card that counts what waits for a yes, and one press that takes it
 // back. The fake Engine plays the Agent (`fake.settings.plays`), so what a real model makes of the message is not proved here; the
 // message's words are board-put.test.mjs's, and which board the window opens on tests/components/board-put.test.tsx's.
-const company = '10000000-0000-0000-0000-000000000001'; const slug = 'rs-learning'; const omar = '20000000-0000-0000-0000-000000000001';
+const company = '10000000-0000-0000-0000-000000000001'; const slug = 'pq-learning'; const omar = '20000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`; const mona = randomUUID();
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 test.describe.configure({ mode: 'default' }); test.use({ actionTimeout: 15000 });

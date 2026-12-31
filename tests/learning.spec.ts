@@ -32,7 +32,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.learnedSkills.set(profile,new Set(['weekly-recap']));
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -45,7 +45,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const learning=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/rs-learning/settings?section=learning');
+const learning=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/pq-learning/settings?section=learning');
 const learnedRow=(page:import('@playwright/test').Page,text:string)=>page.locator('.ln-row').filter({hasText:text});
 const post=(page:import('@playwright/test').Page,body:object)=>page.evaluate(async body=>(await fetch('/api/agent-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status,body);
 const approvals=()=>[profile,writerProfile,space].map(name=>{ const config=fake.settings.profiles.get(name)!.config; return [config.memory?.write_approval,config.skills?.write_approval]; });

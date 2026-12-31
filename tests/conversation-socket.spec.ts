@@ -63,7 +63,7 @@ const fresh=async(person:string=omar,{id=agent as string,name='Ads'}:{id?:string
  return conversation;
 };
 const open=async(page:Page,conversation:string)=>{
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -75,7 +75,7 @@ const working='CALL skills_list {}\nCALL web_search {"query":"courses"}\nREPLY T
 test('a message is a Turn on the socket: its Steps and its reply show live, then stay after a reload, and no Run is started',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(); const runs=fake.settings.runs.length;
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,working);
  // The first Step ended and the second is the call made now, while the Turn waits on it.
@@ -101,7 +101,7 @@ test('a message is a Turn on the socket: its Steps and its reply show live, then
 test('the page is closed mid-Turn: the Turn goes on, and a page opened again and a second tab read the Steps so far and the rest live',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // A tab of the same person open before the message is sent follows the Turn too.
  const before=await context.newPage(); await open(before,conversation);
@@ -127,7 +127,7 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
 test('a tab that opens while the first message\'s session is being made reads no message yet, then follows the Turn live',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // The Engine is slow to make the session: the row names the one gtmworks chose, which the Engine does not hold yet.
  let made=()=>{}; fake.settings.chat.beforeCreate=new Promise(resolve=>{ made=()=>resolve(undefined); });
@@ -147,7 +147,7 @@ test('a tab that opens while the first message\'s session is being made reads no
 test('a tab that opens after the Engine made the first message\'s session, before it stored it, reads no message yet, then follows the Turn live (#1921)',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // The Engine made the session and answered its id, which the row takes, but its routes do not read it yet.
  fake.settings.chat.storeLater=true;
@@ -170,7 +170,7 @@ test('a tab that opens after the Engine made the first message\'s session, befor
 test('a tab open on a new Conversation before its first message follows the Turn another tab starts, with no reload',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const other=await context.newPage(); await open(other,conversation);
  await expect(other.locator('.msg')).toHaveCount(0);
@@ -190,7 +190,7 @@ test('a tab open on a new Conversation before its first message follows the Turn
 test('a Turn that ends between two sidebar polls is read by a tab open on the Conversation, with no reload',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const other=await context.newPage();
  // The tab's first poll answers before the send; the next is held until the Turn ended, so no poll names it open.
@@ -226,7 +226,7 @@ test('a Turn that ends before the page\'s live read opens draws its reply once, 
  let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
  await page.route('**/api/conversation-live?**',async route=>{ await held; await route.continue(); });
  await page.route('**/api/conversations?**intent=read**',async route=>{ await expect.poll(ended,{timeout:30000}).toBe(true); await route.continue(); });
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY Done at once.');
  try {
@@ -239,12 +239,12 @@ test('a Turn that ends before the page\'s live read opens draws its reply once, 
 test('a page names a Conversation and an act, and another Member\'s request for that Conversation is refused',async({page,browser})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nREPLY mine');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  const other=await browser.newPage();
- await signIn(other,'reviewer@example.com','/c/rs-learning');
+ await signIn(other,'reviewer@example.com','/c/pq-learning');
  const read=await other.request.get(`/api/conversation-live?company=${company}&conversation=${conversation}`);
  expect(read.status()).toBe(404);
  const stop=await other.request.post('/api/conversations',{data:{company,conversation,run:'t-anything',intent:'stop'}});
@@ -275,7 +275,7 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
   return {success:true,profile:made,name:'Sorter'};
  }});
  const conversation=await fresh(omar,{id:lead,name:'Lead'});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL gtmworks_make_agent {"name":"Sorter","speciality":"Sorts the new leads"}\nREPLY Sorter is ready.');
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Sorter is ready\./,{timeout:20000});
@@ -288,7 +288,7 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
 test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its words once more, drawn once',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nREPLY answered');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -311,7 +311,7 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
 test('Stop pressed before the Agent has started stops the Turn at once, nothing of it runs, and its words can be tried again',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  let start=()=>{}; fake.settings.chat.startLater=()=>new Promise<void>(resolve=>{ start=resolve; });
  await send(page,'CALL skills_list {}\nREPLY never wanted');
@@ -328,7 +328,7 @@ test('Stop pressed before the Agent has started stops the Turn at once, nothing 
 test('an Agent that cannot start says why at once, never Thinking for good, and answers once it can',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  fake.settings.chat.cannotStart='No Anthropic credentials found. Run \'hermes auth add anthropic\' to sign in.';
  try {
@@ -344,7 +344,7 @@ test('an Agent that cannot start says why at once, never Thinking for good, and 
 test('a Turn a rate limit ends shows the retry at its reset counting down, also after a reload, and the retry replies',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // An earlier exchange first: the retry cuts the session before its message's row, and that row is no longer drawn.
  await send(page,'REPLY before the limit');
@@ -373,7 +373,7 @@ test('a Turn a rate limit ends shows the retry at its reset counting down, also 
 test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and the message stays with Try again',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'LIMIT 600\nREPLY never retried');
  const retry=page.locator('[data-outcome="retry-at"]');
@@ -400,7 +400,7 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
 test('a sidebar read that lands after the Cancel leaves the rate limit\'s line and its Try again',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const gate=()=>{ let open=()=>{}; const passed=new Promise<void>(resolve=>{ open=resolve; }); return {open,passed}; };
  const waits=gate(),read=gate(),ended=gate();
@@ -438,7 +438,7 @@ test('the Engine restarts mid-Turn: the Conversation says the reply was cut off 
  fake.settings.chat.autoContinue=false;
  try {
   const conversation=await fresh();
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'CALL skills_list {}\nCALL web_search {"query":"courses"}\nREPLY never');
   const live=page.locator('li[data-live]');
@@ -462,7 +462,7 @@ test('the Engine restarts mid-Turn: the Conversation says the reply was cut off 
 test('the Engine restarts mid-Turn and runs it again on its own: the Agent is shown working on it, and its reply lands under the one message',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,working);
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Looked at its Skills',{timeout:20000});
@@ -486,7 +486,7 @@ test('the Engine restarts mid-Turn and runs it again on its own: the Agent is sh
 test('archiving a Conversation while its Turn runs names that work in the one confirmation, and stops the Turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nREPLY never');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -507,7 +507,7 @@ test('with no socket to hold, the Conversation still opens on its last messages'
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar, the plan is below.',timestamp:2}]});
  fake.settings.chatRefused=true;
  for(const socket of fake.settings.chat.sockets) socket.terminate();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar, the plan is below\./,{timeout:20000});
  await expect(page.locator('.msg[data-author=person]')).toHaveText(/Hello/);
  // A message has no socket to go on: it is not sent and stays in the box.
@@ -528,7 +528,7 @@ const permissionCard=(page:Page)=>page.getByRole('group',{name:'Approval request
 test('a question of one part is answered from its card or the message box, and the Turn carries on with the answer',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL clarify {"question":"Which city?","choices":["Cairo","Giza"]}\nREPLY City noted.');
  const city=page.getByRole('group',{name:'Which city?'});
@@ -547,7 +547,7 @@ test('a question of one part is answered from its card or the message box, and t
 test('words sent at the moment a question is drawn answer it, never queued behind the Turn that waits for them (#4455)',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toBeVisible({timeout:20000});
  // Enter is pressed as the card enters the page, before the browser draws another frame.
@@ -570,7 +570,7 @@ test('words sent at the moment a question is drawn answer it, never queued behin
 test('words an Agent writes with its question show above the card while it waits, and stay after the answer, the Turn and a reload',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const plan='Here is the plan in two lines: 1) Open short. 2) Warn before writing.';
  await send(page,`SAY ${plan}\nCALL clarify {"question":"Which tone?","choices":["Professional","Friendly"]}\nREPLY Done: written.`);
@@ -598,7 +598,7 @@ test('words an Agent writes with its question show above the card while it waits
 test('words of an answered question stay above its card when a second question follows in the Turn',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  const first='The first plan: open short.';
  const second='The second plan: ask once.';
@@ -627,7 +627,7 @@ test('words of an answered question stay above its card when a second question f
 test('a file a question names stays drawn while the Turn waits on it',async({page,context})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,`SAY Here is the brief: MEDIA: /work/${profile}/brief.pdf\nCALL clarify {"question":"Send it?","choices":["Now","Later"]}\nREPLY Here it is.`);
  await expect(page.getByRole('group',{name:'Send it?'})).toBeVisible({timeout:20000});
@@ -644,7 +644,7 @@ test('a file a question names stays drawn while the Turn waits on it',async({pag
 test('words sent from the message box answer the parts of a question still open, beside what its card already holds (#5251)',async({page})=>{
  test.setTimeout(120000);
  const other=await fresh(); const conversation=await fresh();
- await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
  await send(page,'CALL clarify {"questions":[{"question":"Which offer leads?","choices":["Free delivery","A tasting box"]},{"question":"Who is it for?","choices":["Subscribers","Everyone"]},{"question":"Which days?","choices":["Monday","Friday"],"multi_select":true}]}\nREPLY Written for them.');
  const card=page.locator('.reply-card--parts'); await expect(card.getByRole('status')).toHaveText('0 of 3 answered',{timeout:20000});
@@ -665,7 +665,7 @@ test('words sent from the message box answer the parts of a question still open,
 test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL clarify {"questions":[{"question":"Which plan?","choices":["Starter","Team"]},{"question":"Which channels?","choices":["Ads","Email","SEO"],"multi_select":true},{"question":"Anything else?"}]}\nREPLY Noted, thank you.');
  const card=page.locator('.reply-card--parts');
@@ -705,7 +705,7 @@ test('a Permission request offers three choices; for the rest of this Conversati
  test.setTimeout(120000);
  publishing();
  const conversation=await fresh(contributor);
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL publish {}\nHOLD\nREPLY Published once.');
  const card=permissionCard(page);
@@ -732,7 +732,7 @@ test('a Manager is offered Always allow, and it lands on the Agent\'s own profil
  const key=publishing();
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
  const conversation=await fresh(manager);
- await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'CALL publish {}\nHOLD\nREPLY Published for good.');
  const card=permissionCard(page);
@@ -749,7 +749,7 @@ test('a request raised while no page is open waits for its person, and is answer
  test.setTimeout(120000);
  publishing();
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nCALL publish {}\nREPLY Published while away.');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -770,7 +770,7 @@ test('a request nobody answers is shown as not allowed after the Engine\'s limit
  fake.settings.chat.approvalTimeout=3000;
  try {
   const conversation=await fresh();
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   // The Turn is held after its Step, so the card is read before the reply ends the Turn.
   await send(page,'CALL publish {}\nHOLD\nREPLY Not published.');
@@ -798,7 +798,7 @@ const released=async(conversation:string)=>{
 test('the Agent\'s thinking shows live, folds to how long it took, opens with a press, and the person\'s fold holds across Conversations and reloads',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,thinkingTurn);
  // While the model reasons (its next call held), the line reads "Thinking", and its card holds the thought as it is written.
@@ -847,7 +847,7 @@ test('the Agent\'s thinking shows live, folds to how long it took, opens with a 
 test('the Agent\'s thinking and Steps are drawn in the order they happened live, after a reload mid-Turn and once the reply is in',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'THINK Look for it first.\nCALL skills_list {"category":"leads"}\nCALL skills_list {}\nTHINK Now the totals.\nCALL skills_list {"category":"totals"}\nHOLD\nREPLY The plan is ready.');
  const working=['thinking','Looked at its Skills','Looked at its Skills','thinking','Looked at its Skills'];
@@ -869,7 +869,7 @@ test('the Agent\'s thinking and Steps are drawn in the order they happened live,
 test('thinking the Engine did not keep shows live, and no empty line is left after the Turn or a reload',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,`UNKEPT\n${thinkingTurn}`);
  await expect(page.locator('li[data-live] .steps__toggle:enabled')).toContainText('Thinking',{timeout:20000});
@@ -888,7 +888,7 @@ test('while a Turn runs its Agent\'s face works for everyone who sees it, and th
  test.setTimeout(120000);
  // tests/agent-details.spec.ts and tests/all-conversations.spec.ts read the same open Turn on their own pages (#1511).
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nCALL web_search {"query":"courses"}\nREPLY searched');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -896,11 +896,11 @@ test('while a Turn runs its Agent\'s face works for everyone who sees it, and th
  // A Contributor who sees Ads, on another page, sees it at work from the sidebar's poll.
  const other=await browser.newPage();
  try {
-  await signIn(other,'reviewer@example.com','/c/rs-learning/home');
+  await signIn(other,'reviewer@example.com','/c/pq-learning/home');
   await expect(other.locator(`.sidebar .agent-tile[data-agent="${agent}"] .fw > .dot`)).toHaveClass('dot dot--working',{timeout:20000});
   // The person's own list: Running while it works.
   const row=page.locator('.cv-list .cv-row').filter({has:page.locator(`a[href$="/conversations/${conversation}"]`)});
-  await page.goto('/c/rs-learning/conversations');
+  await page.goto('/c/pq-learning/conversations');
   await expect(row).toContainText('Running',{timeout:20000});
   // It asks the Engine's approval: Waiting on you.
   fake.settings.chat.release(liveOf(stored).live);
@@ -919,7 +919,7 @@ test('the usage the Engine counted shows under the Conversation once its Turn en
  test.setTimeout(120000);
  // As tests/engine-handle-roles.spec.ts reads a Run's session's usage.
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 1\nCALL skills_list {}\nREPLY counted');
  // #1549: while the first Turn runs, the line counts how long it has run, and no usage line reads 0.
@@ -948,7 +948,7 @@ test('a Conversation whose session the Engine already holds takes its next Turn 
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Write the plan',timestamp:1},{role:'assistant',content:'Reply to: Write the plan',finish_reason:'stop',timestamp:2}]});
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads','${session}')`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText([/Reply to: Write the plan/],{timeout:20000});
  const runs=fake.settings.runs.length;
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -974,7 +974,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
  const made=fake.settings.agentsMade.length;
  try {
   const mine=await fresh(omar,{id:lead,name:'Lead'});
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${mine}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${mine}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'CALL gtmworks_make_agent {"name":"Pricer","speciality":"Prices the courses"}');
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/I made Pricer\./,{timeout:20000});
@@ -985,7 +985,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await page.context().clearCookies();
 
   const theirs=await fresh(manager,{id:lead,name:'Lead'});
-  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${theirs}`);
+  await signIn(page,'manager@example.com',`/c/pq-learning/conversations/${theirs}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'CALL gtmworks_make_agent {"name":"Lister","speciality":"Lists the leads"}');
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Only an Administrator of this Company can make an Agent\. Ask an Administrator to make it\./,{timeout:20000});
@@ -1002,7 +1002,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
  await laneRunAsync(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
  try {
   const conversation=await fresh(manager,{id:lead,name:'Lead'});
-  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'manager@example.com',`/c/pq-learning/conversations/${conversation}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'REPLY Hello');
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hello/,{timeout:20000});
@@ -1011,11 +1011,11 @@ test('an Administrator who stops being one loses the mark, and their next ask in
   // Omar changes their Role in Settings, as an Owner does (tests/main-agent-makes-agent.spec.ts).
   const other=await browser.newContext(); const owner=await other.newPage();
   try {
-   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
-   await openedMember(owner.getByRole('main',{name:'Settings'}),'مدير');
-   await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
-   await owner.getByRole('button',{name:'Save · مدير'}).click();
-   await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
+   await signIn(owner,'omar@example.com','/c/pq-learning/settings?section=members');
+   await openedMember(owner.getByRole('main',{name:'Settings'}),'Marta');
+   await owner.getByRole('combobox',{name:'Member role · Marta',exact:true}).selectOption('manager');
+   await owner.getByRole('button',{name:'Save · Marta'}).click();
+   await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^Marta$/})}).locator('.ta-role')).toHaveText('Manager');
   } finally { await other.close(); }
   expect(fake.settings.ownerSessions.get(profile)?.has(stored),'the mark was taken off').toBe(false);
   const made=fake.settings.agentsMade.length;
@@ -1038,7 +1038,7 @@ test('a Turn the Fallback model answered is one line in the Activity log, though
  fake.settings.chat.fallbackFor=name=>name===profile?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
  try {
   const conversation=await fresh();
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
   await send(page,'DELAY 30\nREPLY answered on the fallback');
   await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -1052,7 +1052,7 @@ test('a Turn the Fallback model answered is one line in the Activity log, though
   for(const tab of [page,second]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/answered on the fallback/,{timeout:20000});
   await expect.poll(async()=>(await moves()).length,{timeout:20000}).toBe(before+1);
   expect((await moves()).at(-1)).toEqual({details:{from_provider:'custom',from_model:'fake-model',to_provider:'anthropic',to_model:'claude-sonnet-4-6'}});
-  await page.goto('/c/rs-learning/log');
+  await page.goto('/c/pq-learning/log');
   await expect(page.locator('.lgp-body .lg-row').filter({hasText:'answered a request with the Fallback model'})).toHaveCount(before+1);
   // A Turn on the chosen model logs nothing.
   fake.settings.chat.fallbackFor=null;
@@ -1069,7 +1069,7 @@ test('a socket Conversation exports the Engine\'s own file, and deletes only onc
  test.setTimeout(120000);
  // As tests/conversation-delete.spec.ts proves for a Conversation a Run made.
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'DELAY 30\nREPLY kept');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -1094,7 +1094,7 @@ test('a socket Conversation exports the Engine\'s own file, and deletes only onc
  await menu('Delete');
  await deleting().getByRole('button',{name:'Delete for good'}).click();
  // Deleted: the page moves to the list (the refusal's toast above also holds the word).
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations$/,{timeout:20000});
  expect(fake.settings.sessions.has(stored)).toBe(false);
  expect((await list(`select count(*)::int as n from public.conversations where id='${conversation}'`))[0].n).toBe(0);
 });

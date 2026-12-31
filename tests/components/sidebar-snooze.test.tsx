@@ -8,7 +8,7 @@ import { ToastHost } from '@/app/toast';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -38,7 +38,7 @@ test('a person snoozes a Conversation from its menu, sees it under Snoozed and U
   { id: 'other', title: 'Mona plan', owner: 'p-2', ownerName: 'Mona', at: new Date(now - 120000).toISOString() },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/><ToastHost/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats} admin people={[{ id: 'p-2', name: 'Mona', photo: null }]}/><ToastHost/>
  </SidebarViewProvider></div>);
  const rowOf = (title: string) => [...screen.container.querySelectorAll('.thread-row')].find(row => row.textContent?.includes(title)) as HTMLElement;
 

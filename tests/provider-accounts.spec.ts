@@ -37,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
+const openModels=(page:Page,email:string)=>signIn(page,email,'/c/pq-learning/settings?section=models');
 const rows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
 // The names are kept in each Provider's one row, beside its place and its switch (#940).
 const names=()=>laneRowsAsync<{provider:string,account:string,name:string}>(`select provider,account,name from public.provider_order where company_id='${company}' and name is not null order by provider,account`);
@@ -91,7 +91,7 @@ test('a Manager reads the names with no control, and the server refuses their re
 });
 
 test('another Company reads none of these names', async({page})=>{
- await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
+ await signIn(page,'omar@example.com','/c/alder/settings?section=models');
  await expect(page.locator('#md-providers')).toBeVisible({timeout:30000});
  const html=await page.content();
  for(const name of ['ChatGPT · Omar','OpenRouter · Team']) expect(html).not.toContain(name);

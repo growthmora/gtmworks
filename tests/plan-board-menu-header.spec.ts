@@ -18,7 +18,7 @@ import { signIn } from './sign-in';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const company='10000000-0000-0000-0000-000000000001';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon', home='/c/rs-learning/home';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon', home='/c/pq-learning/home';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
@@ -331,12 +331,12 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await bar.locator('#tb-account').click();
   await expect(bar.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
   for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(bar.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
-  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
-  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/pq-learning\/settings\?section=profile$/);
+  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/pq-learning\/settings\?section=account$/);
   await expect(bar.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
   await expect(bar.locator('#menu-pop').getByText(/Create (a Company|Workspace)/)).toHaveCount(0);
   await bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
-  await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(member.page).toHaveURL(/\/c\/pq-learning\/settings\?section=account$/);
   await member.page.goto(`${frame}/b/${board}`);
 
   // Search: the cards the person opened lately, newest first.

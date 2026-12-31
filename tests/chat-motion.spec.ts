@@ -72,7 +72,7 @@ test('in a Conversation the sent message and the reply rise once, the working li
  test.setTimeout(120000);
  // The Conversation is Lead's Engine session (#883): its Turn is held open until it is let go.
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await watchStarts(page);
   // The page's live read waits, so the first Turn ends before the page reads a word of its reply.
   let letRead=()=>{}; const readsWait=new Promise<void>(resolve=>{ letRead=resolve; }); let held='';
@@ -83,7 +83,7 @@ test('in a Conversation the sent message and the reply rise once, the working li
   await page.getByRole('button',{name:'Send',exact:true}).click();
   // The arrow's copy leaves the button on send.
   await expect.poll(()=>page.evaluate(()=>(window as unknown as {flew:string[]}).flew.length)).toBe(1);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const mine=page.locator('.turn--user').filter({hasText:text});
   await expect(mine).toBeVisible();
   expect(await motionOf(mine)).toEqual(rises);
@@ -136,7 +136,7 @@ test('with reduced motion the working line\'s mark is still and fully drawn',asy
  test.setTimeout(90000);
  const context=await browser.newContext({reducedMotion:'reduce'}); const page=await context.newPage();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await page.getByLabel('Message',{exact:true}).fill('Plan the week\nDELAY 60');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('li[data-live] .steps__said')).toHaveText('Thinking',{timeout:20000});

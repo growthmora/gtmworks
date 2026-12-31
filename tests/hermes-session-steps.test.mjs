@@ -57,7 +57,7 @@ test('a failed step carries the first line of the Engine\'s error, and a failed 
  try {
   fake.settings.sessions.set('session-failed',{profile,messages:[
    user(1000,'Read this image'),
-   asked(1002,[call('call_1','vision_analyze',{prompt:'اقرأ الخطة'}),call('call_2','terminal',{command:'ls'})]),
+   asked(1002,[call('call_1','vision_analyze',{prompt:'Read the plan'}),call('call_2','terminal',{command:'ls'})]),
    result(1005,'call_1','vision_analyze',{success:false,error:"sandbox returned non-image data for '/opt/data/work/plan.png'\nthe second line is not the row's"}),
    result(1006,'call_2','terminal',{output:'',exit_code:1}),
    replied(1010,'I could not read it.')]});
@@ -85,12 +85,12 @@ test('a session Hermes does not know is missing, a refused key refused, an Engin
 test('a preview that holds a path, looks like a key or names the Engine is dropped, and a tool that names the Engine is no step',async()=>{
  const fake=await fakeHermes();
  try {
-  const previews=['/etc/app/.env','~/notes.md','api_key=abcd1234efgh','sk-abcdefghijklmnopqrstuvwxyz123456','ask Hermes for the plan','https://rslearning.com/courses/accounting',' best  audiences\nfor   ads '];
+  const previews=['/etc/app/.env','~/notes.md','api_key=abcd1234efgh','sk-abcdefghijklmnopqrstuvwxyz123456','ask Hermes for the plan','https://pqlearn.example/courses/accounting',' best  audiences\nfor   ads '];
   fake.settings.sessions.set('session-2',{profile,messages:[user(10,'Go'),
    asked(11,[...previews.map((query,index)=>call(`call_${index}`,'web_search',{query})),call('call_engine','hermes_memory',{query:'x'}),call('call_bad','read file',{path:'x'}),call('call_none','todo',{items:[1]})]),
    replied(12,'Done')]});
   const read=await engineFor(connection(fake)).session('session-2');
-  assert.deepEqual(read.turns?.[0].steps.map(step=>[step.tool,step.preview]),[...previews.slice(0,5).map(()=>['web_search',null]),['web_search','https://rslearning.com/courses/accounting'],['web_search','best audiences for ads'],['todo',null]]);
+  assert.deepEqual(read.turns?.[0].steps.map(step=>[step.tool,step.preview]),[...previews.slice(0,5).map(()=>['web_search',null]),['web_search','https://pqlearn.example/courses/accounting'],['web_search','best audiences for ads'],['todo',null]]);
  } finally { await fake.close(); }
 });
 

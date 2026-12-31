@@ -10,7 +10,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // cannot tell a wrong count from a right one. Here the order is the test's: each answer lands when it says, no read is
 // made unless the page asks for it, and the count is read by what the page does with the next person's change.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const board = await page.module('board');
 const changes = await page.module('changes');

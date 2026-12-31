@@ -98,15 +98,15 @@ export async function differences(page: Page, component: string, selector: strin
 // a component whose text is a child (a stat's figure), the element that draws its type. A -hover component is its
 // component's element under the pointer; open makes a dialog appear.
 export type Placement = { path: string, selector: string, text?: string, hover?: boolean, open?: (page: Page) => Promise<void> };
-const board = '/c/rs-learning/work/kanban';
+const board = '/c/pq-learning/work/kanban';
 // The Plan board's Trello look (#2351): its screen, seeded by tests/design-components.spec.ts, read through the gate as a
 // signed-in Member. The Add-on's own page is opened whole so the board is measured at its own 1440-wide viewport.
-const planBoard = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
-const planBoardHome = '/c/rs-learning/plan/addon/';
+const planBoard = '/c/pq-learning/plan/addon/b/70000000-0000-4000-8000-000000002351';
+const planBoardHome = '/c/pq-learning/plan/addon/';
 // The workspace's Table and Calendar (#2360): its own page, not a board's.
-const planBoardWorkspace = '/c/rs-learning/plan/addon/views';
+const planBoardWorkspace = '/c/pq-learning/plan/addon/views';
 // The open card (#2355), on the seed's first Plan card, at its own address.
-const planCard = '/c/rs-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
+const planCard = '/c/pq-learning/plan/addon/c/72000000-0000-4000-8000-000000002351';
 /** The open card's Add menu (#2356), opened from the action row's Add before its popover and head are read. */
 async function openCardAdd(page: Page) { await page.locator('.card-actrow [data-focus="add-action"]').click(); await page.locator('.card-back .popover').waitFor({ state: 'visible' }); }
 /** The open card's actions menu (#2357), opened from the band's ⋯ before its popover and a row are read. */
@@ -114,37 +114,37 @@ async function openCardActions(page: Page) { await page.locator('.card-tools [da
 /** The board menu (#2354): opened from the board's ⋯ before its popover, header and rows are read. */
 async function openBoardMenu(page: Page) { await page.locator('#board-menu-button').click(); await page.locator('#board-menu').waitFor({ state: 'visible' }); }
 // The person's own pages (#2362) are the Add-on's own, signed in as the same Member: their cards in the settings frame.
-const planBoardAccount = '/c/rs-learning/plan/addon/cards';
+const planBoardAccount = '/c/pq-learning/plan/addon/cards';
 // The boards' views (#2358) have a board of their own, so the view a placement opens is saved there and never changes
 // the board the components above are measured on.
-const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
+const planBoardViews = '/c/pq-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
   // Screen notes (#4104): the bar over any page while the mode is on.
-  'screen-notes-bar': { path: '/c/rs-learning/home', selector: '.sn-bar', open: async page => {
+  'screen-notes-bar': { path: '/c/pq-learning/home', selector: '.sn-bar', open: async page => {
     await page.locator('.sn-layer').waitFor({ state: 'attached' });
     await page.keyboard.press('Control+Period');
     await page.locator('.sn-bar').waitFor({ state: 'visible' });
   } },
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button, behind
   // Add a skill since #2039.
-  button: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button' },
-  'button-hover': { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
+  button: { path: '/c/pq-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button' },
+  'button-hover': { path: '/c/pq-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
   // The board's toolbar opens New task (#836, #2155).
   // Kanban's New task sits in the Work page's head since the new layout (#3705).
   'button-toolbar-primary': { path: board, selector: '.frame-head .bt-new' },
   // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
   // search field is a plain input of the design system.
-  input: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub-q' },
+  input: { path: '/c/pq-learning/skills?add=1', selector: 'main #skill-hub-q' },
   // The old sections that drew an empty panel are gone (#1335): Home's Recent cards is the same neutral panel.
-  panel: { path: '/c/rs-learning/home', selector: 'main .home-recent .panel' },
+  panel: { path: '/c/pq-learning/home', selector: 'main .home-recent .panel' },
   'board-card': { path: board, selector: 'main .kcard' },
-  'nav-item': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])' },
-  'nav-item-hover': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])', hover: true },
-  'nav-group-label': { path: '/c/rs-learning/home', selector: '.sb-label' },
+  'nav-item': { path: '/c/pq-learning/home', selector: '.sb-item:not([aria-current])' },
+  'nav-item-hover': { path: '/c/pq-learning/home', selector: '.sb-item:not([aria-current])', hover: true },
+  'nav-group-label': { path: '/c/pq-learning/home', selector: '.sb-label' },
   'column-title': { path: board, selector: 'main .col:not(:has(.dot--waiting)) .col__name' },
-  stat: { path: '/c/rs-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
+  stat: { path: '/c/pq-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
   // New card opens at its own address (#836); the New channel dialog it was placed on left with Channels (#922).
-  dialog: { path: '/c/rs-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },
+  dialog: { path: '/c/pq-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },
   // The Plan board (#2351): its top bar, board header, list, card front, an expanded label, a badge, Add a card and the
   // floating bottom bar.
   'plan-board-topbar': { path: planBoard, selector: '.top-bar' },

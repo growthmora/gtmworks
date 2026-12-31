@@ -10,7 +10,7 @@ import {openedRow} from './opened-row';
 // with its schedule, next run and last result. The Owner pauses and resumes one, runs one now, changes when it runs,
 // adds one and deletes one, each a request to that Agent's profile and one row of the Company log; a Contributor reads
 // them and changes nothing; and a Routine the main Agent makes in chat with the Engine's own scheduling tool, which every
-// Agent is offered (ADR 0018, spec #389), shows here. RS Learning: Lead, the main Agent, and Ads. The Engine is the fake.
+// Agent is offered (ADR 0018, spec #389), shows here. PQ Learning: Lead, the main Agent, and Ads. The Engine is the fake.
 const query=laneRunAsync;
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -37,7 +37,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -58,7 +58,7 @@ const section=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const row=(page:Page,name:string)=>section(page).locator('.rt-row').filter({hasText:name});
 
 test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, reschedules, adds and deletes one, each logged',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
  await expect(overlay.locator('.sov-h-meta')).toHaveText('2 on out of 2 · across two agents.');
@@ -135,7 +135,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  for(const [act,routine,schedule,routine_id] of [['routine_paused','Ads summary',undefined,'bb00000000b1'],['routine_resumed','Ads summary',undefined,'bb00000000b1'],['routine_run','Ads summary',undefined,'bb00000000b1'],['routine_changed','Ads summary','30 16 * * 4','bb00000000b1'],['routine_created','Send me the cost per lead','15 8 * * *',addedId],['routine_team_chat_on','Send me the cost per lead',undefined,addedId],['routine_deleted','Send me the cost per lead',undefined,addedId]] as const)
   expect(await logRows(act),act).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine,...(schedule?{schedule}:{}),change:expect.stringMatching(/^[0-9a-f-]{36}$/),routine_id}}]);
  // The log reads them in words, the Routine as the object.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('paused a routine of Ads').first()).toBeVisible();
 });
 
@@ -148,13 +148,13 @@ test('an Activity log line opens its Routine by the Engine\'s id, and a Routine 
   ('${company}','${omar}','person','Omar','agent','${ads}','routine_changed','{"agent_name":"Ads","routine":"Ads summary","routine_id":"bb00000000b1"}','work_activity',${source},now()-interval '2 minutes'),
   ('${company}','${omar}','person','Omar','agent','${ads}','routine_changed','{"agent_name":"Ads","routine":"Gone report","routine_id":"dd00000000d1"}','work_activity',${source+1},now()-interval '1 minute')`);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/log');
+  await signIn(page,'omar@example.com','/c/pq-learning/log');
   // The test before this one left more lines of the same Routine, each opening it by the same id.
   await page.getByRole('link',{name:'“Ads summary”'}).first().click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=routines&agent=${ads}&routine=bb00000000b1$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/settings\\?section=routines&agent=${ads}&routine=bb00000000b1$`));
   await expect(row(page,'Ads summary')).toBeVisible();
   // The Routine the Engine no longer holds: the line keeps its words, and offers no page that is gone.
-  await page.goto('/c/rs-learning/log');
+  await page.goto('/c/pq-learning/log');
   await expect(page.getByText('Gone report')).toBeVisible();
   await expect(page.getByRole('link',{name:'“Gone report”'})).toHaveCount(0);
  } finally {
@@ -164,10 +164,10 @@ test('an Activity log line opens its Routine by the Engine\'s id, and a Routine 
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
  // #1826, #3701: Routines is an item of the rail's More, and pressing it opens Settings on its section.
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await openMore(page);
  await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Routines'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=routines$/);
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
  await expect(row(page,'Ads summary')).toBeVisible();
@@ -178,7 +178,7 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  // Settings are a page (#3812): Back returns to the page the entry was pressed from.
  await page.goBack();
  await expect(page.locator('.sov-root')).toHaveCount(0);
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
@@ -189,10 +189,10 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  expect(fake.settings.cron.get(own(ads))![0]).toMatchObject({name:'Ads summary',model:null,skills:[]});
  // A Viewer is not shown the Company's sections at all: the address opens their first section instead.
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=routines');
  await expect(section(page).getByRole('heading',{name:'Routines',level:3})).toHaveCount(0);
  // Nor is the rail's More entry (#3701), which opens the section a Viewer may not read (#1826).
- await page.goto('/c/rs-learning/chats');
+ await page.goto('/c/pq-learning/chats');
  await openMore(page);
  const more=page.getByRole('menu',{name:'More sections'});
  await expect(more.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
@@ -210,7 +210,7 @@ test('a Routine asked for in the main Agent\'s chat is made in its own profile a
   return {success:true,job_id:made.id,name:made.name,schedule:args.schedule};
  }});
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const text='Send me the new leads every day at 7';
   await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
   await page.getByLabel('Message',{exact:true}).fill(`${text}\nCALL cronjob_manage {"action":"create","name":"Lead summary","prompt":"Send me the new leads","schedule":"0 7 * * *"}\nREPLY Lead summary is set for 7.`);
@@ -219,7 +219,7 @@ test('a Routine asked for in the main Agent\'s chat is made in its own profile a
   // The Turn called the Engine's scheduling tool, and the job is in Lead's own profile alone.
   expect(fake.settings.cron.get(profile)!.map(each=>each.name)).toEqual(['Morning brief','Lead summary']);
   expect(fake.settings.cron.get(own(ads))!.map(each=>each.name)).not.toContain('Lead summary');
-  await page.goto('/c/rs-learning/settings?section=routines');
+  await page.goto('/c/pq-learning/settings?section=routines');
   await expect(row(page,'Lead summary').locator('.panel-row__d')).toHaveText('Every day · 7:00 AM');
   await expect(section(page).locator('.dp-sec .dp-label').first()).toHaveText(/Lead\s*2/);
  } finally { fake.settings.chat.tools.delete('cronjob_manage'); }
@@ -237,7 +237,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  Object.assign(fake.settings.profiles.get(own(ads))!,{provider:'anthropic',model:'claude-sonnet'});
  fake.settings.skills.set(own(ads),new Map([['meta-ads','---\nname: meta-ads\ndescription: Reads the Meta ads account.\n---\n\nRead the account.\n']]));
  const job=()=>fake.settings.cron.get(own(ads))!.find(each=>each.id==='bb00000000b1')!;
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  const ad=await openedRow(row(page,'Ads summary'));
  await ad.getByRole('button',{name:'Edit “Ads summary”'}).click();
  await expect(ad.getByLabel('Model')).toBeVisible();
@@ -293,7 +293,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
   {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change,routine_id:'bb00000000b1'}}]);
  expect(await logRows('routine_skills_changed')).toEqual([{actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',new:'meta-ads',change,routine_id:'bb00000000b1'}},
   {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change,routine_id:'bb00000000b1'}}]);
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('changed the model of a routine of Ads').first()).toBeVisible();
 });
 
@@ -319,13 +319,13 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
   {role:'assistant',content:'The team is ready.',timestamp:started+2},
  ]});
 
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  const recapRow=await openedRow(row(page,'Weekly recap'));
  await expect(recapRow.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=recapRow.getByRole('link',{name:'Open the run'});
- await expect(open).toHaveAttribute('href',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
+ await expect(open).toHaveAttribute('href',`/c/pq-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await open.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/routines/${ads}/runs/${owned}\\?routine=${recap}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/routines/${ads}/runs/${owned}\\?routine=${recap}$`));
  await expect(page.getByRole('main').getByRole('heading',{name:'“Weekly recap” · a run'})).toBeVisible();
  await expect(page.getByText('Write the weekly recap.',{exact:true})).toBeVisible();
  await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
@@ -334,16 +334,16 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  // The run leads to a chat about it (#5155): the result is quoted in a new Conversation's box, the caret after it, unsent.
  const sent=fake.settings.runs.length;
  await page.getByRole('main').getByRole('link',{name:'Ask about it'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/chat/${ads}$`));
  const box=page.getByLabel('Message',{exact:true});
  await expect(box).toHaveValue(/^From your Routine “Weekly recap”, .+:\n\n> Spend 806 EGP, 22 leads\.\n\n$/);
  await expect(box).toBeFocused();
  expect(await box.evaluate((field:HTMLTextAreaElement)=>field.selectionStart===field.value.length)).toBe(true);
  expect(fake.settings.runs.length,'nothing is sent').toBe(sent);
  // An Owner opening a run that is not one of Ads' jobs, or one of another Agent's, is no page of theirs.
- expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
+ expect((await page.goto(`/c/pq-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
- expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/${leadRun}?routine=${recap}`))!.status()).toBe(404);
+ expect((await page.goto(`/c/pq-learning/routines/${ads}/runs/${leadRun}?routine=${recap}`))!.status()).toBe(404);
  expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${leadRun}&routine=${recap}`)).status()).toBe(404);
  // A session of Ads' job named with Lead's job is not one of that job's runs either.
  expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${brief}`)).status()).toBe(404);
@@ -352,7 +352,7 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  const reviewer='20000000-0000-0000-0000-000000000003';
  await query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewer}' and agent_id='${ads}'`);
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/routines/${ads}/runs/${owned}?routine=${recap}`);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
  expect((await page.request.get(`/api/agent-routines?company=${company}&agent=${ads}&run=${owned}&routine=${recap}`)).status()).toBe(404);
 });
@@ -364,7 +364,7 @@ test('Run now on a long run says Running at once, follows the run to its end and
  // A run of 60 seconds, ended by the test once the row has shown it running.
  fake.settings.cronRunTakes=60000;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
   const brief=row(page,'Morning brief');
   const before=(await logRows('routine_run')).length; const was=fake.settings.cron.get(profile)![0].last_run_at;
   await brief.getByRole('button',{name:'Run “Morning brief” now'}).click();
@@ -401,7 +401,7 @@ test.describe('a routine added to an Agent far down the list', () => {
  test('is in view, marked and focused',async({page})=>{
   // Fifteen more Tasks on the main Agent put Ads' group far below the fold at 390 wide.
   fake.settings.cron.set(profile,[...fake.settings.cron.get(profile)!,...Array.from({length:15},(_,index)=>job(`ab00000000${String(index).padStart(2,'0')}`,`Filler ${index}`,'0 7 * * *',{enabled:false,state:'paused',next_run_at:null}))]);
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
   await addForAds(page,'Send me the cost per lead');
   const added=row(page,'Send me the cost per lead');
   await expect(added).toHaveClass(/is-flash/);
@@ -411,7 +411,7 @@ test.describe('a routine added to an Agent far down the list', () => {
 
  test('with reduced motion is in view, still marked and nothing animates',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
   await addForAds(page,'Send me the cost per lead too');
   const added=row(page,'Send me the cost per lead too');
   await expect(added).toHaveClass(/is-flash/);

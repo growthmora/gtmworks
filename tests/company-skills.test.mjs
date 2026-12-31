@@ -325,7 +325,7 @@ test('the Skills page reads each Agent\'s Skills with their plain names from the
   const shared={skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}};
   for(const name of [companyProfile(company),agentProfile(writer)]) profileOn(fake,name,shared);
   profileOn(fake,space);
-  fake.settings.skills.set(space,new Map([['brand-voice','---\nname: brand-voice\ndescription: How we sound\n---\n\n# صوت البراند\n']]));
+  fake.settings.skills.set(space,new Map([['brand-voice','---\nname: brand-voice\ndescription: How we sound\n---\n\n# The brand voice\n']]));
   fake.settings.skills.set(agentProfile(writer),new Map([['humanizer','---\nname: humanizer\ntitle: Write like a person\ndescription: Makes text human\n---\nBody.\n'],['excel-ideas','---\nname: excel-ideas\ndescription: Ideas\n---\nNo heading.\n']]));
   fake.settings.skillProvenance.set(`${agentProfile(writer)}:humanizer`,'hub');
   fake.settings.learnedSkills.set(agentProfile(writer),new Set(['excel-ideas']));
@@ -337,9 +337,9 @@ test('the Skills page reads each Agent\'s Skills with their plain names from the
   assert.deepEqual(read[1].skills,[
    {name:'humanizer',title:'Write like a person',description:'Makes text human',provenance:'hub',shared:false,enabled:false,learned:false},
    {name:'excel-ideas',title:'Excel ideas',description:'Ideas',provenance:'agent',shared:false,enabled:true,learned:true},
-   {name:'brand-voice',title:'صوت البراند',description:'How we sound',provenance:'external',shared:true,enabled:true,learned:false},
+   {name:'brand-voice',title:'The brand voice',description:'How we sound',provenance:'external',shared:true,enabled:true,learned:false},
   ]);
-  assert.deepEqual(read[0].skills.map(skill=>[skill.name,skill.title]),[['brand-voice','صوت البراند']],'the Engine\'s own essential Skill is never drawn');
+  assert.deepEqual(read[0].skills.map(skill=>[skill.name,skill.title]),[['brand-voice','The brand voice']],'the Engine\'s own essential Skill is never drawn');
   const asked=fake.settings.batches.slice(batches);
   assert.equal(asked.length,2,'one call for the lists, one for the texts');
   assert.equal(asked[1].filter(path=>path.includes('name=brand-voice')).length,1,'a shared SKILL.md is read once');

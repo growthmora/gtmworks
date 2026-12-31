@@ -27,7 +27,7 @@ const overlays=async(page:Page)=>({drawer:await page.locator('.sidebar.is-open')
 const dockFrame=(page:Page)=>page.frameLocator('iframe.dock-frame');
 
 test('the drawer then the dock, and the dock then the drawer, leave exactly one overlay, and nothing of the dock lies on another part',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await page.getByRole('button',{name:/^Open menu/}).click();
  await expect(page.locator('#sidebar')).toHaveAttribute('aria-modal','true');
  // ⌘J opens the dock from any page, the open drawer's included: the drawer closes under it.
@@ -70,7 +70,7 @@ test('the drawer then the dock, and the dock then the drawer, leave exactly one 
 });
 
 test('the third suggestion scrolls above the composer, on a phone screen and a shorter one',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  for(const height of [844,600]) {
   await page.setViewportSize({width:390,height});
   await page.getByRole('button',{name:/^Ask Lead|^Open Lead/}).first().click();
@@ -90,8 +90,8 @@ test('the third suggestion scrolls above the composer, on a phone screen and a s
 });
 
 test('Back and Escape close the open overlay and stay on the page, and the next Back leaves it as before',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/approvals`);
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/approvals`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  const here=page.url();
  await page.getByRole('button',{name:/^Open menu/}).click();
  await expect(page.locator('.sidebar.is-open')).toHaveCount(1);
@@ -113,11 +113,11 @@ test('Back and Escape close the open overlay and stay on the page, and the next 
  await expect(page.locator('.sidebar.is-open')).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>!!(history.state as {gwOverlay?:boolean}|null)?.gwOverlay)).toBe(false);
  await page.goBack();
- await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/approvals/);
 });
 
 test('a chat\'s head on a phone keeps its title\'s first words beside the import action, which is its icon alone',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const title=page.locator('.chat__top .head-pill__title');
  await expect(title).toHaveText('New chat');
  const importer=page.getByRole('button',{name:'Continue from Claude Code or Codex'});
@@ -134,7 +134,7 @@ test('a chat\'s head on a phone keeps its title\'s first words beside the import
 });
 
 test('Screen notes join the phone shell\'s one overlay owner: opening them closes the drawer or dock, and opening either closes them', async ({ page }) => {
- await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
+ await signIn(page, 'omar@example.com', `/c/pq-learning/chat/${lead}`);
  await expect(page.locator('.sn-layer')).toHaveCount(1);
  await page.getByRole('button', { name: /^Open menu/ }).click();
  await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
@@ -160,8 +160,8 @@ test('Screen notes join the phone shell\'s one overlay owner: opening them close
 test('a row\'s sheet joins the one overlay owner: the drawer gives way to it, the dock, the notes and the drawer close it, and Back goes back one at a time',async({page})=>{
  const chat=id(21);
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,last_message_at,read_at) values ('${chat}','${company}','20000000-0000-0000-0000-000000000001','${lead}','Lead',now(),now(),now()) on conflict do nothing`);
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  const here=page.url();
  const all=async()=>({...await overlays(page),sheet:await page.locator('dialog.thread-sheet').count()});
  const button=page.locator('#sb-recent .thread-row').first().locator('.thread-more');
@@ -200,14 +200,14 @@ test('a row\'s sheet joins the one overlay owner: the drawer gives way to it, th
  expect(page.url()).toBe(here);
  await expect.poll(()=>page.evaluate(()=>!!(history.state as {gwOverlay?:number}|null)?.gwOverlay)).toBe(false);
  await page.goBack();
- await expect(page).toHaveURL(/\/c\/rs-learning\/approvals/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/approvals/);
 });
 
 // The dock's keyboard (#5205). On a computer its chat's message box has the cursor as soon as it is drawn, with what was
 // typed until then, and the app's own keys work from inside it. On a phone the box waits for the finger; a Viewer has none.
 test('on a computer Ask Lead puts the cursor and the words typed at once in its message box, and Ctrl+J and Ctrl+K stay the app\'s there (#5205)',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
  const dock=page.locator('.lead-dock'), box=dockFrame(page).locator('textarea.composer__input'), opener=page.locator('.top-lead');
  await expect(opener).toBeVisible();
  // "N" is the page's key for a new chat: here it is the message's first letter.
@@ -215,7 +215,7 @@ test('on a computer Ask Lead puts the cursor and the words typed at once in its 
  await page.keyboard.type('new numbers please');
  await expect(box).toHaveValue('new numbers please');
  await expect(box).toBeFocused();
- expect(new URL(page.url()).pathname).toBe('/c/rs-learning/approvals');
+ expect(new URL(page.url()).pathname).toBe('/c/pq-learning/approvals');
  // The app's search, over the page and not inside the dock.
  await page.keyboard.press('Control+KeyK');
  const search=page.getByRole('combobox',{name:'Search'}).or(page.getByRole('dialog',{name:'Search'})).first();
@@ -235,19 +235,19 @@ test('on a computer Ask Lead puts the cursor and the words typed at once in its 
  await opener.press('Enter');
  await expect(box).toBeFocused();
  // This lane's Engine has no Team chat: a page with the box alone stands for it.
- await page.route(`**/c/rs-learning/team/${lead}`,route=>route.fulfill({contentType:'text/html',body:'<textarea class="composer__input" aria-label="Message"></textarea>'}));
+ await page.route(`**/c/pq-learning/team/${lead}`,route=>route.fulfill({contentType:'text/html',body:'<textarea class="composer__input" aria-label="Message"></textarea>'}));
  await dock.getByRole('button',{name:'Team',exact:true}).click();
- await expect(page.locator('iframe.dock-frame')).toHaveAttribute('src',`/c/rs-learning/team/${lead}`);
+ await expect(page.locator('iframe.dock-frame')).toHaveAttribute('src',`/c/pq-learning/team/${lead}`);
  await expect(box).toBeFocused();
  await page.keyboard.type('now');
  await expect(box).toHaveValue('now');
  await page.keyboard.press('Escape');
  await expect(dock).toHaveCount(0);
- expect(new URL(page.url()).pathname).toBe('/c/rs-learning/approvals');
+ expect(new URL(page.url()).pathname).toBe('/c/pq-learning/approvals');
  // A chat slow to come: what is typed meanwhile waits for its box, an Arabic keyboard's letters too, and follows the words left there.
  let draw=()=>{}; let held=Promise.resolve();
  const hold=()=>{ held=new Promise<void>(done=>{ draw=done; }); };
- await page.route(`**/c/rs-learning/chat/${lead}`,async route=>{ await held; await route.continue(); });
+ await page.route(`**/c/pq-learning/chat/${lead}`,async route=>{ await held; await route.continue(); });
  hold(); await page.keyboard.press('Control+KeyJ');
  await expect(dock).toBeFocused();
  await page.keyboard.type(' next: ');
@@ -271,7 +271,7 @@ test('on a computer Ask Lead puts the cursor and the words typed at once in its 
 // The Plan board is a page in a frame too, and its keys come out of it the same way.
 test('Ctrl+J pressed in the Plan board opens Ask Lead over it, and pressed again gives the board its keys back (#5205)',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/plan');
+ await signIn(page,'omar@example.com','/c/pq-learning/plan');
  const dock=page.locator('.lead-dock'), box=dockFrame(page).locator('textarea.composer__input'), board=page.locator('.plan-board-frame iframe');
  await expect(board.contentFrame().getByRole('main')).toBeVisible();
  await expect(board).toBeFocused();
@@ -285,13 +285,13 @@ test('Ctrl+J pressed in the Plan board opens Ask Lead over it, and pressed again
 });
 
 test('on a phone the dock opens with its message box at rest, and a Viewer\'s dock keeps the focus (#5205)',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${writer}`);
  await page.locator('.m-lead').click();
  await expect(dockFrame(page).locator('textarea.composer__input')).toBeVisible();
  await expect(page.locator('.lead-dock')).toBeFocused();
  await page.context().clearCookies();
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'viewer@example.com','/c/rs-learning/approvals');
+ await signIn(page,'viewer@example.com','/c/pq-learning/approvals');
  await page.keyboard.press('Control+KeyJ');
  await expect(dockFrame(page).locator('main')).toBeVisible();
  await expect(page.locator('.lead-dock')).toBeFocused();

@@ -62,11 +62,11 @@ const partRead=(page:Page,part:string)=>page.waitForResponse(response=>readsIn(r
 
 // Of the Settings pages, Your account is the one whose part (the note for the Agents) the server sends in a segment of its own
 // on every load: the other lazy parts are small enough to be sent in place, and Models has no boundary of its own (#2811).
-const path='/c/rs-learning/settings?section=account'; const shown='#ac-h-note';
+const path='/c/pq-learning/settings?section=account'; const shown='#ac-h-note';
 test('Your account holds each id once while its note waits for its reveal, the Agents\' Abouts landed first',async({page,context})=>{
  test.setTimeout(3*60*1000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // A first open, whose reads the web process keeps (#2477): the next load is drawn with them.
  await page.goto(path); await expect(page.locator(shown)).toBeVisible({timeout:30000});
  await context.addInitScript(watchEveryChange);

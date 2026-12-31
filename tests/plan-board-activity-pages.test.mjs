@@ -6,7 +6,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // The board's Activity panel is read a page of 50 at a time and read anew at each change of the board. On a board people
 // work on all day, a person who had loaded older pages was put back at the newest 50 by anyone's next change, so the
 // history could not be read back. The board's page in node, its answers the test's.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 await page.module('board');
 const { held } = await page.module('state');

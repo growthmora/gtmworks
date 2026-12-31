@@ -5,7 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
 import {openedMember,openedRow} from './opened-row';
 
-// #15, which Agents each Member sees: the Owner turns a switch in Company settings, and the Contributor (مراجع) finds
+// #15, which Agents each Member sees: the Owner turns a switch in Company settings, and the Contributor (Rita) finds
 // the Agent in their list; an Agent not allowed to them is absent, and its address is a page that does not exist.
 // The database side (every Role, the log, Conversations, the main Agent) is proven in supabase/tests/member_agent_visibility.sql.
 const query=(sql:string)=>laneRunAsync(sql);
@@ -27,75 +27,75 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('the Owner shows an Agent to a Member, who then sees it while a hidden one stays absent, even by its address',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
+ const row=page.locator('.ta-table tbody tr').filter({hasText:'Rita'});
  await openedRow(row);
- const toggle=row.getByRole('switch',{name:'مراجع · Meta Ads'});
+ const toggle=row.getByRole('switch',{name:'Rita · Meta Ads'});
  await expect(row.getByText('Shown to all')).toBeVisible();
  await expect(toggle).toHaveAttribute('aria-checked','false');
- await expect(row.getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','false');
- const administrator=await openedMember(page.getByRole('main',{name:'Settings'}),'عمر');
+ await expect(row.getByRole('switch',{name:'Rita · SEO'})).toHaveAttribute('aria-checked','false');
+ const administrator=await openedMember(page.getByRole('main',{name:'Settings'}),'Omar');
  await expect(administrator.getByText('Administrators see every agent')).toBeVisible();
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-checked','true');
  await expect(toggle).toBeEnabled();
  await page.reload();
  await openedRow(row);
- await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toHaveAttribute('aria-checked','true');
+ await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · Meta Ads'})).toHaveAttribute('aria-checked','true');
 
  const context=await browser.newContext(); const member=await context.newPage();
  try {
-  await signIn(member,'reviewer@example.com','/c/rs-learning/chat');
+  await signIn(member,'reviewer@example.com','/c/pq-learning/chat');
   await openNavigation(member);
   await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead','Meta Ads']);
-  expect((await member.goto(`/c/rs-learning/chat/${seo}`))!.status()).toBe(404);
+  expect((await member.goto(`/c/pq-learning/chat/${seo}`))!.status()).toBe(404);
   await expect(member.getByRole('heading',{name:'Page not found'})).toBeVisible();
   const refused=await member.request.post('/api/conversations',{data:{company,conversation:randomUUID(),agent:seo,message:'Hello',sendKey:randomUUID()}});
   expect(refused.status()).toBe(404);
-  expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(200);
+  expect((await member.goto(`/c/pq-learning/chat/${ads}`))!.status()).toBe(200);
 
   // Hidden again while the Member's page stays open (#1433): its tile leaves their sidebar within the poll's 5 seconds,
   // with no reload, and its address is not found.
-  await member.goto('/c/rs-learning/chat');
+  await member.goto('/c/pq-learning/chat');
   await openNavigation(member);
   const tiles=member.locator('.sidebar .agent-tile .agent-tile__name');
   await expect(tiles).toHaveText(['Lead','Meta Ads']);
   const loaded=await member.evaluate(()=>performance.timeOrigin);
-  await row.getByRole('switch',{name:'مراجع · Meta Ads'}).click();
-  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toHaveAttribute('aria-checked','false');
-  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toBeEnabled();
+  await row.getByRole('switch',{name:'Rita · Meta Ads'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · Meta Ads'})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · Meta Ads'})).toBeEnabled();
   await expect(tiles).toHaveText(['Lead'],{timeout:10_000});
   // Shown while the page stays open: its tile arrives the same way.
-  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
-  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
+  await row.getByRole('switch',{name:'Rita · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'})).toHaveAttribute('aria-checked','true');
   await expect(tiles).toHaveText(['Lead','SEO'],{timeout:10_000});
   expect(await member.evaluate(()=>performance.timeOrigin)).toBe(loaded);
-  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
-  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','false');
-  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toBeEnabled();
-  expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(404);
-  await member.goto('/c/rs-learning/chat');
+  await row.getByRole('switch',{name:'Rita · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'})).toBeEnabled();
+  expect((await member.goto(`/c/pq-learning/chat/${ads}`))!.status()).toBe(404);
+  await member.goto('/c/pq-learning/chat');
   await openNavigation(member);
   await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead']);
  } finally { await context.close(); }
 
  // #1354: each switch is one line of the Activity log and of the Members change log, naming who, for whom and the Agent.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const lines=page.locator('.lgp-body .lg-row').filter({hasText:'Meta Ads'});
- await expect(lines.filter({hasText:'hid an agent from مراجع'})).toHaveCount(1);
- await expect(lines.filter({hasText:'showed an agent to مراجع'})).toHaveCount(1);
- await expect(lines.first()).toContainText('عمر');
- await page.goto('/c/rs-learning/settings?section=members');
+ await expect(lines.filter({hasText:'hid an agent from Rita'})).toHaveCount(1);
+ await expect(lines.filter({hasText:'showed an agent to Rita'})).toHaveCount(1);
+ await expect(lines.first()).toContainText('Omar');
+ await page.goto('/c/pq-learning/settings?section=members');
  const changes=page.locator('[aria-labelledby=co-h-log] .panel-row').filter({hasText:'Meta Ads'});
- await expect(changes.filter({hasText:'Hid an agent'})).toContainText('مراجع');
- await expect(changes.filter({hasText:'Showed an agent'})).toContainText('مراجع');
+ await expect(changes.filter({hasText:'Hid an agent'})).toContainText('Rita');
+ await expect(changes.filter({hasText:'Showed an agent'})).toContainText('Rita');
 });
 
 // #129 (design-reference: .switch, .switch::after): a switch's thumb travels on the spring over 320ms and fades its
 // colour over 200ms, its track fades over 150ms, and turned on the thumb sits 12px toward the end side. With reduced
 // motion it jumps. The switch is turned back, so the board test below starts as it expects.
 test('a switch\'s thumb springs to the end side and fades its colour, and jumps with reduced motion',async({page})=>{
- const thumb=()=>page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'}).evaluate((element,{names,parts,life})=>{
+ const thumb=()=>page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'}).evaluate((element,{names,parts,life})=>{
   // Every motion on the page ends at once, but the Agents' faces live on and never end (#697, app/face.css): their
   // CSS loops, their parts' transitions and the blinks, glances and moments components/face-life keeps on them.
   const face=(animation:Animation)=>{ const target=(animation.effect as KeyframeEffect|null)?.target as Element|null;
@@ -108,9 +108,9 @@ test('a switch\'s thumb springs to the end side and fades its colour, and jumps 
  const thumbMoves='transform 0.32s cubic-bezier(0.34, 1.45, 0.64, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
  const trackMoves='background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
-  await openedRow(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}));
-  const toggle=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'});
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
+  await openedRow(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}));
+  const toggle=page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'});
   await expect(toggle).toHaveAttribute('aria-checked','false');
   expect(await thumb(),'off').toEqual({thumb:thumbMoves,track:trackMoves,at:'none'});
   await toggle.click();
@@ -134,10 +134,10 @@ test('a switch\'s thumb springs to the end side and fades its colour, and jumps 
 // of answering: the switch turns back and says so in its own line, the Members table and the sidebar stay, and the
 // database keeps the earlier value.
 test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page,clientErrors})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
+ const row=page.locator('.ta-table tbody tr').filter({hasText:'Rita'});
  await openedRow(row);
- const toggle=row.getByRole('switch',{name:'مراجع · SEO'});
+ const toggle=row.getByRole('switch',{name:'Rita · SEO'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
  clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the save sent while the connection is off
  await page.context().setOffline(true);
@@ -179,12 +179,12 @@ test('the board shows a Member the Cards of the Agents they see only, a Viewer t
   fake.settings.kanban.task({title:'Ads runs the launch',status:'running',assignee:profileOf(ads)});
   fake.settings.kanban.task({title:'SEO drafts the blog',status:'ready',assignee:profileOf(seo)});
   const titles=(on:typeof page)=>on.locator('#board-cols .kcard .kcard__title');
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
   await expect(titles(page)).toHaveText(['Lead plans the month','SEO drafts the blog','Ads runs the launch']);
   for(const [email,seen] of [['reviewer@example.com',['Lead plans the month','Ads runs the launch']],['viewer@example.com',['Lead plans the month']],['manager@example.com',['Lead plans the month']]] as [string,string[]][]) {
    const context=await browser.newContext(); const member=await context.newPage();
    try {
-    await signIn(member,email,'/c/rs-learning/work/kanban');
+    await signIn(member,email,'/c/pq-learning/work/kanban');
     await expect(titles(member)).toHaveText(seen);
     // Nor does the board's own answer hold a hidden Agent's Card or name.
     const answer=await (await member.request.get(`/api/board?company=${company}`)).text();

@@ -7,7 +7,7 @@ import type { DecidePermission, PermissionOutcome } from '@/app/permission-card'
 import { locale } from '@/lib/i18n.mjs';
 import type { PermissionChoice, ReplyCard as Card } from '@/lib/conversations';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); });
 
@@ -178,7 +178,7 @@ test('a 39,000-character command with no reason has a plain title, folds its row
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
- const command = Array.from({ length: 650 }, (_, at) => `echo "line ${at + 1} — كتابة عربية طويلة تكفي لتلتف على عدة أسطر في الهاتف والكمبيوتر"`).join('\n');
+ const command = Array.from({ length: 650 }, (_, at) => `echo "line ${at + 1} — a long run of words, enough to wrap over many lines on a phone and on a computer"`).join('\n');
  expect(command.length).toBeGreaterThan(39_000);
  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   await page.viewport(width, height);
@@ -236,7 +236,7 @@ test('a request that arrives while the chat is open rises in, and one already th
 });
 
 // #5027 (ADR 0089): a build an Agent asks for.
-const title='Fix [Allow once](https://x.example) **now** <button>Allow</button> دليل المقاسات';
+const title='Fix [Allow once](https://x.example) **now** <button>Allow</button> the size guide';
 const build=(more:Partial<Request>={})=>request({title:'gtmworks build: label',description:'gtmworks build: label',command:'<mcp__github__issue_write> (plugin approval rule)',choices:['once','deny'],build:{act:'label',repository:'shop/site',number:512,title},...more});
 test('a build says what will start in one sentence with the issue as a link, its title plain text, and never the tool\'s name or the Engine\'s words',async()=>{
  const pressed:PermissionChoice[]=[];

@@ -12,7 +12,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // comment is edited and deleted by its author, and deleted by a Company Administrator; a vote is the person's own. Each
 // control is found by its role and name, in English.
 const en=cataloguesOf('addons/plan-board/messages').en;
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const people={ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003' };
 const desktop={width:1440,height:900}, phone={width:390,height:844};
@@ -217,7 +217,7 @@ test('an attachment is commented on, Attach\'s box narrows what was recent, @car
   await window.getByRole('button',{name:en.mentionSomeone}).click();
   await inside(page).getByRole('option',{name:new RegExp(fill(en.mentionEveryCard,'\\d+').replace(/[()]/g,'\\$&'))}).click();
   // The box writes each by name, and the comment sent keeps a mention of each.
-  await expect(box).toHaveValue('@مدير ');
+  await expect(box).toHaveValue('@Marta ');
   await expect(window.getByRole('button',{name:en.postComment,exact:true})).toBeEnabled();
   await box.press('Control+Enter');
   await expect.poll(async()=>(await call(page.request,'GET',`cards/${card}/history`)).body.comments[0].body).toMatch(new RegExp(`mention:${people.manager}`));

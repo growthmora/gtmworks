@@ -14,7 +14,7 @@ const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000
  viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour={id:'a5555000-0000-4000-8000-000000000001',name:'Nour',profile:'ag-a5555000000040008000000000000001'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const clip=readFileSync('tests/fixtures/plan-board-content.mp4');
@@ -232,7 +232,7 @@ test('through the gate, an answer is kept once with its reasons and note or neit
    expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start,due,repeat:null,reminder:null}})).status).toBe(200);
    const piece=await submitted(admin.request,card), before=await standing(card), sent=await outside();
    expect(before).toMatchObject({list,start,due});
-   const said=given==='accepted'?{}:{reasons:['picture','wording'],note:'الصورة الأولى مش واضحة، غيّروها قبل Friday'};
+   const said=given==='accepted'?{}:{reasons:['picture','wording'],note:'The first picture is not clear, change it before Friday'};
    // Two windows at once, and the same answer sent again: one is kept.
    const both=await Promise.all([answer(reviewer.request,piece,given,said),answer(reviewer.request,piece,given,said)]);
    expect(both.map(one=>[one.status,one.body.repeated]).sort()).toEqual([[200,false],[200,true]]);
@@ -266,8 +266,8 @@ test('through the gate, an answer is kept once with its reasons and note or neit
   expect((await tool(request,'POST',`cards/${bare}/content`,{channels:[{name:'Instagram',text:'Second try'}],checkedBy:'Nour'})).status).toBe(201);
   const [again]=await waitingOn(reviewer.request,board);
   expect(again).toMatchObject({version:2,card:bare});
-  expect((await answer(reviewer.request,again.id,'changes',{reasons:['tone'],note:'أهدى شوية'})).status).toBe(200);
-  expect((await tool(request,'GET',`cards/${bare}`)).body.content.submissions[0].answer).toMatchObject({reasons:['tone'],note:'أهدى شوية'});
+  expect((await answer(reviewer.request,again.id,'changes',{reasons:['tone'],note:'A little calmer'})).status).toBe(200);
+  expect((await tool(request,'GET',`cards/${bare}`)).body.content.submissions[0].answer).toMatchObject({reasons:['tone'],note:'A little calmer'});
 
   // A rejected card keeps everything and is not submitted again until the reviewer allows it, which nobody else does.
   const card=cards.rejected;
@@ -327,14 +327,14 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
   const admin=await signedIn(browser,'manager@example.com'), reviewer=await signedIn(browser,'reviewer@example.com',viewport);
   const {page,inner}=reviewer, shot=async(name:string)=>{ await testInfo.attach(`${name}-${width}`,{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'}); };
   try {
-   const {board,list}=await boardWith(admin.request,`Launch إطلاق ${width}`);
+   const {board,list}=await boardWith(admin.request,`Launch week ${width}`);
    const album=await cardIn(admin.request,list,'Album'), reel=await cardIn(admin.request,list,'Reel'), text=await cardIn(admin.request,list,'Text');
    const files:Attachment[]=[];
    for(const [at,data] of (await pictures(admin.page,6)).entries()) files.push(await attach(admin.request,album,`slide-${at+1}.png`,'image/png',data));
    const order=[3,1,2,6,5,4].map(n=>files[n-1]), video=await attach(admin.request,reel,'reel.mp4','video/mp4',clip);
    await call(admin.request,'POST',`cards/${album}/comments`,{body:'A team note nobody outside reads'});
    const first=await submitted(admin.request,album,[{name:'Instagram',text:arabic,attachments:order.map(file=>file.id)},{name:'LinkedIn',text:english,attachments:[files[0].id]}]);
-   await submitted(admin.request,reel,[{name:'TikTok',text:'شوف الفيديو before Friday',attachments:[video.id]}]);
+   await submitted(admin.request,reel,[{name:'TikTok',text:'Watch the video before Friday',attachments:[video.id]}]);
    await submitted(admin.request,text,[{name:'X',text:'One line'}]);
 
    // From the board's head, with the number waiting; the Admin who is not the reviewer has no such button.
@@ -483,7 +483,7 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   await expect(accept).toBeEnabled();
 
   // The team changes it while it is open: the feed says so, saves nothing, and keeps the note for the version that takes its place, behind the other piece.
-  await inner.getByLabel(en.contentNote).fill('للنسخة الجاية');
+  await inner.getByLabel(en.contentNote).fill('For the next version');
   expect((await call(admin.request,'PATCH',`cards/${card}`,{description:'New'})).status).toBe(200);
   await submitted(admin.request,card,[{name:'Instagram',text:'Better'}]);
   await inner.getByRole('button',{name:en.contentRequestChanges}).click();
@@ -494,7 +494,7 @@ test('in the feed, Accept waits for every picture, a piece that changed says so 
   await expect(inner.getByLabel(en.contentNote)).toHaveValue('');
   await accept.click();
   await expect(inner.getByRole('tabpanel').locator('.content-text')).toHaveText('Better');
-  await expect(inner.getByLabel(en.contentNote)).toHaveValue('للنسخة الجاية');
+  await expect(inner.getByLabel(en.contentNote)).toHaveValue('For the next version');
   expect((await contentOf(admin.request,card)).submissions.map(one=>one.answer)).toEqual([null,null]);
 
   // Neither a reason nor a word: said to be optional, refused by nothing, and saved on the retry after a failed save.

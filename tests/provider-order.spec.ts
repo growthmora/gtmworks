@@ -35,7 +35,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
+const openModels=(page:Page,email:string)=>signIn(page,email,'/c/pq-learning/settings?section=models');
 const rows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
 const kept=()=>laneRowsAsync<{company_id:string,provider:string,account:string,place:number|null,enabled:boolean}>(`select company_id,provider,account,place,enabled from public.provider_order order by company_id,place nulls last,provider,account`);
 const pool=()=>({codex:fake.settings.defaultPool['openai-codex'].map(row=>[row.id,row.access_token]),claude:fake.settings.defaultPool.anthropic.map(row=>[row.id,row.access_token]),
@@ -117,9 +117,9 @@ test('a Manager reads the order and the switch with no control, and the server r
 });
 
 test('another Company\'s list is its own: the Owner\'s order and switch change nothing there', async({page})=>{
- await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
+ await signIn(page,'omar@example.com','/c/alder/settings?section=models');
  await expect(page.locator('#md-providers')).toBeVisible({timeout:30000});
- // This lane's fake Engine serves every Company the same accounts: Aleem's are in the Engine's order, every one on.
+ // This lane's fake Engine serves every Company the same accounts: Alder's are in the Engine's order, every one on.
  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','ChatGPT 2 Email not known Working','Claude Email not known Working','Add an account']);
  expect((await kept()).every(row=>row.company_id===company)).toBe(true);
  // Nor does an Owner of one Company reorder another's by naming it: Omar is no Owner of a Company he is not in.

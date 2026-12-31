@@ -15,12 +15,12 @@ const contributor='20000000-0000-0000-0000-000000000003';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
-// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (مراجع). Reach and
+// Faye's empty chat is the one open; Reach is the Agent called. Reach is hidden from the Contributor (Rita). Reach and
 // Sage keep the ready-made roles an older release gave them (meta, writer): since #1097 nothing reads an Agent's
 // template, so the "+" menu's Commands are "/agent" alone even for them, and only an Administrator has them (#1202).
 const [faye,reach,sage]=[id(11),id(12),id(13)];
 // Nudge has the long name a real Agent was given, and Wren a name of middle length, to see the menu draw them on one line (#1603).
-const [nudge,wren]=[id(14),id(15)]; const longName='Follow-up Nudge 📌 متابعة العملاء'; const middleName='Wednesday Reminder';
+const [nudge,wren]=[id(14),id(15)]; const longName='Follow-up Nudge 📌 client follow-up'; const middleName='Wednesday Reminder';
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -70,7 +70,7 @@ const groups=(page:Page)=>page.getByRole('menu').evaluate(menu=>{
 
 const conversations:Record<string,string>={};
 test('integration: on the Engine a first message from Faye\'s empty chat that calls @Reach starts the Conversation with Reach',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
  expect(await agentOf(conversation)).toBe(reach);
@@ -78,7 +78,7 @@ test('integration: on the Engine a first message from Faye\'s empty chat that ca
 });
 
 test('integration: on the Engine a call of an Agent hidden from the Contributor changes nothing: the Conversation is Faye\'s',async({page})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
  expect(await agentOf(conversation)).toBe(faye);
@@ -87,7 +87,7 @@ test('integration: on the Engine a call of an Agent hidden from the Contributor 
 });
 
 test('integration: on the Engine an open Conversation keeps its Agent: a message that calls @Reach goes, as typed, to Faye',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'@Reach take over the outreach');
@@ -96,7 +96,7 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
 });
 
 test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Agents they see, each with its face, name and @name, and not Reach',async({page})=>{
- for(const path of [`/c/rs-learning/chat/${faye}`,`/c/rs-learning/conversations/${conversations.contributor}`]) {
+ for(const path of [`/c/pq-learning/chat/${faye}`,`/c/pq-learning/conversations/${conversations.contributor}`]) {
   if(path.includes('/chat/')) await signIn(page,'reviewer@example.com',path); else await page.goto(path);
   const plus=page.getByRole('button',{name:path.includes('/chat/')?'More: attach, connect apps, call someone':'More: attach, add a link, connect apps, call someone'});
   await plus.click();
@@ -117,7 +117,7 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
 });
 
 test('in a Conversation the Administrator\'s "+" menu has /agent alone under Commands, and "/" lists it with the Engine\'s own and no job command',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:/^More: attach, connect apps, call someone, commands/});
  await plus.click();
  // Reach and Sage keep the roles an older release gave them, and no job command is listed for either (#1097);
@@ -137,7 +137,7 @@ test('in a Conversation the Administrator\'s "+" menu has /agent alone under Com
 test('integration: on the Engine a command typed in an Agent\'s own Conversation runs there, as typed, with no handoff',async({page})=>{
  // Item 4: nothing in the send path reads a command: a command in Faye's Conversation is Faye's one Turn with the
  // words as typed.
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'/campaign Launch the December ads');
@@ -146,7 +146,7 @@ test('integration: on the Engine a command typed in an Agent\'s own Conversation
 });
 
 test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Channels are switched off (#922)',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${faye}`);
  const plus=page.getByRole('button',{name:'More: attach, connect apps, call someone, commands'});
  await plus.click();
  await expect.poll(async()=>(await groups(page))['Call an agent']).toEqual(expect.arrayContaining(['Faye','Reach','Sage']));
@@ -158,7 +158,7 @@ test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Ch
 
 // #1603: a long name sits on one line in its row, as tall as a short name's, and what does not fit ends with an ellipsis.
 test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tall as Faye\'s, its name on one line, and a name that is cut ends with an ellipsis',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${faye}`);
  for(const width of [390,1440]) {
   await page.setViewportSize({width,height:900});
   const plus=page.getByRole('button',{name:/^More: attach/});
@@ -187,7 +187,7 @@ test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tal
 // #1608: with 15 Agents the number of Agents no longer hides the way to attach: "Attach a file" is the menu's first item
 // and is in view when the menu opens, at 390 and at 1440, with the menu not scrolled.
 test('with 15 Agents "Attach a file" is the "+" menu\'s first item and in view when the menu opens, at 390 and 1440',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${faye}`);
  for(const width of [390,1440]) {
   await page.setViewportSize({width,height:900});
   const plus=page.getByRole('button',{name:/^More: attach/});

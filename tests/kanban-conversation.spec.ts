@@ -12,7 +12,7 @@ import { kanbanTold, kanbanWake } from './fake-hermes.mjs';
 // Conversation shows one row under the reply, drawn from the step the Engine reported for the call, that names the Card
 // and its Agent and opens it over the board; gtmworks keeps nothing for it and makes no Handover. When the Card is done
 // the Engine wakes the session that made it with the result, so the Conversation's next Turn, on that same session, holds it.
-// RS Learning: Lead, the main Agent, and Ads, made from the meta role on a profile of its own, seen by the Contributor,
+// PQ Learning: Lead, the main Agent, and Ads, made from the meta role on a profile of its own, seen by the Contributor,
 // the Manager and the Viewer as well as the Owner.
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -40,7 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','${manager}','${contributor}','${viewer}')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile,template) values
@@ -71,7 +71,7 @@ const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_s
 
 test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversation shows one row that opens it, and every Member sees the Card on the board',async({page,browser})=>{
  test.setTimeout(120000);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
  await send(page,giveAds('Give Ads the March plan'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
@@ -87,13 +87,13 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
  await page.screenshot({path:test.info().outputPath('card-row.png')});
  // The row opens the Card over the board.
  await cardRow(page).getByRole('link',{name:'Open the task'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${made.id}&board=default$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/work/kanban\\?card=${made.id}&board=default$`));
  await expect(page.getByRole('dialog').getByRole('heading',{level:2})).toHaveText('Plan the March ads');
  // A Card made from a Contributor's Conversation is on the board for every Member, under Planned.
  for(const email of ['omar@example.com','manager@example.com','viewer@example.com']) {
   const other=await browser.newPage();
   try {
-   await signIn(other,email,'/c/rs-learning/work/kanban');
+   await signIn(other,email,'/c/pq-learning/work/kanban');
    await expect(other.locator(`#board-cols .col[data-column="ready"] [data-card="${made.id}"]`),email).toHaveCount(1);
   } finally { await other.close(); }
  }
@@ -101,11 +101,11 @@ test('asked to give Ads a job, the main Agent makes a Card for Ads; the Conversa
 
 test('when the Card is done, the Engine tells the session that made it, and the Conversation\'s next Turn there holds its summary',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
  await send(page,giveAds('Give Ads the March plan, part two'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  expect(made.session_id,'the Card was made from the Conversation\'s session').toBe(stored);
@@ -130,7 +130,7 @@ test('when the Card is done, the Engine tells the session that made it, and the 
   await expect(page.getByText(/\[kanban\]|Kanban t_/)).toHaveCount(0);
   const notice=page.locator('li[data-kind=notice]');
   await expect(notice).toHaveText(/The task “Plan the March ads” is done · The Kanban board told Lead/);
-  await expect(notice.getByRole('link',{name:'Plan the March ads'})).toHaveAttribute('href',`/c/rs-learning/work/kanban?card=${made.id}`);
+  await expect(notice.getByRole('link',{name:'Plan the March ads'})).toHaveAttribute('href',`/c/pq-learning/work/kanban?card=${made.id}`);
   await expect(page.locator('li[data-kind=notice] + .msg[data-author=agent]')).toContainText('Noted.');
  };
  await drawsNotice();
@@ -145,11 +145,11 @@ test('when the Card is done, the Engine tells the session that made it, and the 
 // also after a reload.
 test('a message sent while the Engine answers a Task\'s notice waits behind it under the notice, and is drawn once',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
  await send(page,giveAds('Give Ads the April plan'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  // The Task's worker stops; the Engine writes its notice and runs Lead's answer in its gateway, not on the socket.
@@ -182,11 +182,11 @@ test('a message sent while the Engine answers a Task\'s notice waits behind it u
 // The same once the socket was cut while the session was idle: the page opened again finds the Turn the Engine runs.
 test('a Task\'s notice the Engine answers on its own shows the Agent at work, and Stop stops it',async({page})=>{
  test.setTimeout(150000);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
  await send(page,giveAds('Give Ads the May plan'));
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Ads has the March plan.',{timeout:30000});
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const stored=await storedOf(page.url().split('/').at(-1)!);
  const made=madeBy('Plan the March ads').at(-1)!;
  const stop=page.getByRole('button',{name:'Stop Lead'});
@@ -206,7 +206,7 @@ test('a Task\'s notice the Engine answers on its own shows the Agent at work, an
  await page.screenshot({path:test.info().outputPath('wake-stopped.png')});
  // The socket is cut while the session is idle, and the Engine wakes it again: the page opened again shows it and stops it.
  for(const ws of fake.settings.chat.sockets) ws.terminate();
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  expect(fake.settings.chat.notify(stored,kanbanTold(made,'completed'),'DELAY 60\nREPLY Read the notice again.')).toBe(true);
  await page.goBack();
  await stops();

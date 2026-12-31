@@ -38,7 +38,7 @@ test.afterAll(async()=>{ await fake.close(); });
 const open=async(page:Page)=>{
  const conversation=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
@@ -175,8 +175,8 @@ test('a typed @image: line the Engine holds is drawn as the message and its imag
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
  const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
- const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const file=`/c/pq-learning/files/conversation/${conversation}/${key}`;
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const drawn=page.locator('.msg[data-author=person]').last();
  await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
  await expect(drawn.locator('img')).toHaveCount(1);
@@ -242,7 +242,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
  // A second Conversation of the same person, with the same Agent on the same profile.
  const second=randomUUID(); const sessions=fake.settings.sessions.size;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${second}','${company}','${omar}','${agent}','Mira',null)`);
- await page.goto(`/c/rs-learning/conversations/${second}`);
+ await page.goto(`/c/pq-learning/conversations/${second}`);
  await expect(box).toBeVisible({timeout:20000});
  // The route refuses each shape the thread would read as an image, with its own key, before anything is sent.
  for(const message of [`Whose is this?\n@image:${staged}`,`Whose is this?\n@image:\`${staged}\`\n`,`Whose is this?\n\n[Image attached at: ${staged}]\n[screenshot]`]) {

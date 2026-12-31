@@ -13,7 +13,7 @@ import '@/app/shell.css';
 // #1549, #5660: while a Turn runs, the line in its reply counts how long what it says now has run: the call made now, else the thinking,
 // since the Turn began or its last call ended, so a person never takes a long Turn for one that stopped. The page counts from the
 // start its live read names, so a page opened mid-Turn shows the true time; the count goes with the Turn's end.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -25,7 +25,7 @@ const landed: ConversationRecord = { ...working, pending: false, canStop: false,
  { id: 2, author: 'agent', author_name: 'Lead', body: 'Your Agent is ready.', created_at: at, steps: { list: [{ tool: 'skills_list', preview: null, state: 'done' }], seconds: 106 } }] };
 const page = (children: ReactNode) => <><div><div className="gw"><div className="chat">{children}</div></div></div></>;
 const chat = (record: ConversationRecord, view: LiveRun | null, details?: Map<string, StepDetail>) => page(
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working: record.pending, ...(details ? { details } : {}) }}/>);
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working: record.pending, ...(details ? { details } : {}) }}/>);
 const time = () => document.querySelector('li[data-live] .steps__time');
 const saying = () => document.querySelector('.steps__said')?.textContent;
 // The clock the page counts on: Date and the count's interval are the test's; the waits of `expect.poll` stay real.
@@ -85,7 +85,7 @@ test('a page opened 40 seconds into a Turn shows about 40 seconds, not 0', async
  const read = () => Promise.resolve(Response.json({ state: 'found', messages: [asked], nextOffset: 1, hasMore: false }));
  vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? live() : url.includes('&intent=read') ? read() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: 'cv-running-time' }, messages: [], pending: false };
- const screen = await render(<><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open/></ConversationView></div></>);
+ const screen = await render(<><div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open/></ConversationView></div></>);
  await expect.element(screen.getByText('Make me an Agent for the ads')).toBeVisible();
  await expect.poll(() => time()?.textContent).toMatch(/^4[01]s$/);
 });

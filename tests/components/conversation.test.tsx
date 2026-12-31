@@ -20,7 +20,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // The page draws a Conversation's frame at once and reads its messages from the Engine's session (#875): each session
@@ -49,11 +49,11 @@ let opens = 0;
 const view = (initial: ConversationRecord, { agent = null, title = '', owner = false, open = false, person }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean, open?: boolean, person?: string } = {}) => {
  const frame = { ...initial, conversation: { ...initial.conversation, id: `${initial.conversation.id}-${++opens}` }, messages: [] };
  sessions.set(frame.conversation.id, initial.messages);
- return <><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer person={person}><EngineLoaded initial={frame} team={false} owner={owner} open={open}/></ConversationView></>;
+ return <><ConversationView slug="pq-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer person={person}><EngineLoaded initial={frame} team={false} owner={owner} open={open}/></ConversationView></>;
 };
 // The transcript alone, drawn from the record with no Run open: what each message, card and line of it looks like.
 const transcript = (record: ConversationRecord, working = false): ReactNode => <><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></>;
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
 // #3903: an Administrator opens another person's Conversation with the composer and the acts it offers its owner: it is
@@ -63,7 +63,7 @@ test('another person\'s Conversation opens for an Administrator with its compose
  const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at, row: 2, turn: 't1' };
  const initial = talk([first, reply], { conversation: { id: 'cv-admin', agent_id: 'ag-1', agent_name: 'Mona', face: 'c-2' } });
  sessions.set(initial.conversation.id, initial.messages);
- const screen = await render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Mona’s plan" writer own person="admin-1" personName="Omar"><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></div>);
+ const screen = await render(<div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Mona’s plan" writer own person="admin-1" personName="Omar"><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></div>);
  await expect.element(screen.getByText('Here is the plan.')).toBeVisible();
  await expect.element(screen.getByLabelText('Message')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'More: this conversation' })).toBeVisible();
@@ -128,7 +128,7 @@ for (const [unread, tryAgain] of [['This Conversation couldn’t be read.', 'Try
   return url.includes('&intent=usage') ? Response.json({}) : never();
  });
  const frame = talk([], { conversation: { id: 'cv-unread', agent_id: null, agent_name: 'Lead', face: 'c-2' } });
- const screen = await render(<><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false}/></ConversationView></>);
+ const screen = await render(<><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false}/></ConversationView></>);
  const line = () => screen.container.querySelector('[data-outcome="unread"]');
  await expect.poll(() => line()?.textContent).toBe(`${unread} ${tryAgain}`);
  expect(reads).toHaveBeenCalledTimes(1);
@@ -219,7 +219,7 @@ for (const owner of [true, false]) test(`a reply that failed for want of a model
  await expect.element(line).toBeVisible();
  await expect.element(line.filter({ hasText: said.retry })).not.toBeInTheDocument();
  if (owner) {
-  await expect.element(line.getByRole('link', { name: said.connect })).toHaveAttribute('href', '/c/rs-learning/settings?section=models');
+  await expect.element(line.getByRole('link', { name: said.connect })).toHaveAttribute('href', '/c/pq-learning/settings?section=models');
   await expect.element(line.filter({ hasText: said.ask })).not.toBeInTheDocument();
  } else {
   await expect.element(line.filter({ hasText: said.ask })).toBeVisible();
@@ -230,7 +230,7 @@ for (const owner of [true, false]) test(`a reply that failed for want of a model
 // #5378: once a teammate put the account right, the chat left open runs the same message again from that line.
 test('the line that says why a reply failed has Try again for whoever writes there', async () => {
  const again = vi.fn(); const live = { view: null, reply: '', working: false, ending: 'unfinished' as const, again };
- const drawn = (writer: boolean) => <div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([asking], { failed: true, modelRefused: { reason: 'credit', owner: false } })} writer={writer} asked={() => {}} live={live}/></div>;
+ const drawn = (writer: boolean) => <div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([asking], { failed: true, modelRefused: { reason: 'credit', owner: false } })} writer={writer} asked={() => {}} live={live}/></div>;
  const screen = await render(drawn(true));
  await screen.getByRole('alert').filter({ hasText: 'has no credit left' }).getByRole('button', { name: 'Try again' }).click();
  expect(again).toHaveBeenCalledOnce();
@@ -252,7 +252,7 @@ for (const reason of ['credit', 'key', 'model'] as const) for (const owner of [t
  await expect.element(line).toHaveAttribute('data-outcome', refusedOutcome[reason]);
  await expect.element(line.filter({ hasText: said.retry })).not.toBeInTheDocument();
  if (owner) {
-  await expect.element(line.getByRole('link', { name: said.fix })).toHaveAttribute('href', '/c/rs-learning/settings?section=models');
+  await expect.element(line.getByRole('link', { name: said.fix })).toHaveAttribute('href', '/c/pq-learning/settings?section=models');
   await expect.element(line.filter({ hasText: said.ask })).not.toBeInTheDocument();
  } else {
   await expect.element(line.filter({ hasText: said.ask })).toBeVisible();
@@ -295,14 +295,14 @@ test('a sent message keeps its images under its bubble, and a message of images 
  const files = [{ id: 0, key: 'i1-0', name: '', image: true as const }, { id: 1, key: 'i1-1', name: '', image: true as const }];
  const withText = await render(transcript(talk([{ ...sent, body: 'Here is the cover', files }])));
  const turn = withText.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the cover' });
- await expect.element(turn.getByRole('link', { name: 'Open Image 1' })).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/i1-0');
- await expect.element(turn.getByRole('link', { name: 'Open Image 2' })).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/i1-1');
+ await expect.element(turn.getByRole('link', { name: 'Open Image 1' })).toHaveAttribute('href', '/c/pq-learning/files/conversation/cv-2/i1-0');
+ await expect.element(turn.getByRole('link', { name: 'Open Image 2' })).toHaveAttribute('href', '/c/pq-learning/files/conversation/cv-2/i1-1');
  expect(turn.element().querySelector('.bubble--user')?.textContent).toBe('Here is the cover');
  // Far below the screen: the image is never asked of its route, which no server answers here (one that fails is its name, #4534).
  const alone = await render(<div style={{ paddingTop: 100000 }}>{transcript(talk([{ ...sent, id: 3, body: '', files: [{ id: 0, key: 'i3-0', name: '', image: true }] }]))}</div>);
  const quiet = alone.container.querySelector('.turn--user')!;
  expect(quiet.querySelector('a')?.getAttribute('aria-label')).toBe('Open Image 1');
- expect(quiet.querySelector('img')?.getAttribute('src')).toBe('/c/rs-learning/files/conversation/cv-2/i3-0');
+ expect(quiet.querySelector('img')?.getAttribute('src')).toBe('/c/pq-learning/files/conversation/cv-2/i3-0');
  expect(quiet.querySelector('.bubble--user')).toBeNull();
 });
 
@@ -436,7 +436,7 @@ for (const [made, alone, open] of [['Task made for Ads · Plan the March ads', '
  await expect.element(screen.getByText('I gave Ads the March plan.')).toBeVisible();
  const rows = [...document.querySelectorAll('.turns > li')].filter(row => row.querySelector('a')?.textContent === open);
  expect(rows.map(row => row.textContent)).toEqual([`${made}${open}`, `${alone}${open}`]);
- expect(rows.map(row => row.querySelector('a')?.getAttribute('href'))).toEqual(['/c/rs-learning/work/kanban?card=t_1a2b3c4d', '/c/rs-learning/work/kanban?card=t_5e6f7a8b']);
+ expect(rows.map(row => row.querySelector('a')?.getAttribute('href'))).toEqual(['/c/pq-learning/work/kanban?card=t_1a2b3c4d', '/c/pq-learning/work/kanban?card=t_5e6f7a8b']);
  expect(document.querySelectorAll('[data-handover]')).toHaveLength(0);
 });
 
@@ -552,7 +552,7 @@ test('a stopped turn keeps its name, its steps, its words and the stop note, and
  expect(before.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
  // The Run just stopped here: its turn's note is the only one, with Try again.
  const again = vi.fn();
- const live = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, stopped], { failed: true })} writer asked={() => {}}
+ const live = await render(<><div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([sent, stopped], { failed: true })} writer asked={() => {}}
   live={{ view: null, reply: 'Here is the plan so', working: false, ending: 'unfinished', stopped: 'reply', again }}/></div></>);
  expect(live.container.querySelectorAll('[data-outcome=stopped]')).toHaveLength(1);
  await live.getByRole('button', { name: 'Try again' }).click();
@@ -566,7 +566,7 @@ test('a stopped turn that made a Card still shows the Card\'s row and the way to
   steps: { list: [{ tool: 'kanban_create', preview: null, state: 'done' as const, card }, { tool: 'terminal', preview: 'npm test', state: 'failed' as const }], seconds: 540 } };
  const screen = await render(transcript(talk([sent, stopped])));
  await expect.element(screen.getByText('Task made for Ads · Plan the March ads')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'Open the task' })).toHaveAttribute('href', '/c/rs-learning/work/kanban?card=t_f39fce89');
+ await expect.element(screen.getByRole('link', { name: 'Open the task' })).toHaveAttribute('href', '/c/pq-learning/work/kanban?card=t_f39fce89');
  await expect.element(screen.getByText('Mona was stopped before replying')).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Worked on the Kanban board, ran a command, 1 failed' })).toBeVisible();
 });
@@ -579,7 +579,7 @@ test('a Routine put on another Agent names that Agent and opens Settings › Rou
  const screen = await render(transcript(talk([sent, put])));
  const line = screen.container.querySelector('[data-kind=routine]');
  expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
- await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
+ await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/pq-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 
@@ -590,7 +590,7 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  const steps = { list: [{ tool: 'gtmworks_make_agent', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'create', state: 'done' as const, routine: { name: 'Lead Sorter', schedule: '0 14 * * 4' } }], seconds: 7 };
  const cut = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, cut: true as const, steps };
  const retry = vi.fn();
- const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
+ const screen = await render(<><div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, retry }}/></div></>);
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'was cut off' });
  await expect.element(turn.getByRole('button', { name: 'Made an Agent, worked on a Routine' })).toBeVisible();
@@ -600,12 +600,12 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  await turn.getByRole('button', { name: 'Try again' }).click();
  expect(retry).toHaveBeenCalledOnce();
  // A cut turn with later turns after it offers no Try again.
- const middle = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut, { ...sent, id: 3, body: 'Is it on?' }])} writer asked={() => {}}
+ const middle = await render(<><div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([sent, cut, { ...sent, id: 3, body: 'Is it on?' }])} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, retry }}/></div></>);
  expect(middle.container.querySelector('[data-outcome=cut] button')).toBeNull();
  // The Run just seen to end without finishing: the cut turn's note is the one note, with that Run's Try again.
  const again = vi.fn();
- const live = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut], { failed: true })} writer asked={() => {}}
+ const live = await render(<><div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([sent, cut], { failed: true })} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, ending: 'unfinished', again }}/></div></>);
  expect(live.container.querySelectorAll('[data-outcome=cut]')).toHaveLength(1);
  expect(live.container.querySelectorAll('[data-outcome=unfinished]')).toHaveLength(0);
@@ -616,7 +616,7 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
 // #1757: a /bg task whose end the holder stopped following says its end is not known, not that it finished, in English
 // and Arabic, and offers no Try again: the task is not a Turn this Conversation can send again.
 test('a background task whose end is not known says so, and offers no Try again', async () => {
- const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
+ const screen = await render(<><div className="chat"><ConversationTurns slug="pq-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
   live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></>);
  const note = screen.container.querySelector('[data-outcome=background-lost]');
  expect(note?.textContent).toBe('This task may not have ended. Its reply will show here.');

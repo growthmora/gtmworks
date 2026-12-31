@@ -47,7 +47,7 @@ const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{
 // A Conversation with one Turn ended, its reply on the page.
 async function answered(page:Page) {
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'Write three subject lines.\nREPLY Here are the three subject lines.');
  const reply=page.locator('.msg[data-author=agent]');
@@ -159,7 +159,7 @@ test('another Member cannot react in someone else\'s Conversation',async({page,b
  const {conversation}=await answered(page);
  const row=(await replyRow(conversation)).id;
  const other=await browser.newPage();
- await signIn(other,'reviewer@example.com','/c/rs-learning');
+ await signIn(other,'reviewer@example.com','/c/pq-learning');
  const refused=await other.evaluate(async body=>(await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status,
   {company,conversation,intent:'react',row,reaction:'good'});
  expect(refused).toBe(404);

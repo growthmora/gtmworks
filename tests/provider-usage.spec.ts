@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
 
 // The Models slice of #3707: Settings › Providers says how much of each subscription's usage is spent and when it resets,
-// as the Engine reads it (docs/engine-probes/models.md M5). RS Learning holds two ChatGPT accounts and one Claude one. The
+// as the Engine reads it (docs/engine-probes/models.md M5). PQ Learning holds two ChatGPT accounts and one Claude one. The
 // first ChatGPT account has spent 93% of its session, so its row warns before it stops; the Engine could not read the
 // second's, which says so; Claude's Opus window is nearly out, which caps those models only and never warns the row. An
 // Administrator sees each account's signed-in email (#4163); no email reaches a Manager's page. Screenshots for the
@@ -82,12 +82,12 @@ async function meters(page:Page,who:string,admin=false) {
 }
 
 test('an Administrator reads how much of each subscription is spent and when it resets, warned before an account stops',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await meters(page,'An Administrator',true);
 });
 
 test('a Manager reads the same usage, and no account label reaches their page either',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  await meters(page,'A Manager');
 });
 
@@ -115,7 +115,7 @@ test('a reader outside UTC never sees a time in UTC, from the first paint, and t
  const clock=(zone:string,at:string|number)=>new Intl.DateTimeFormat('en',{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at)).replace(/\s/,' ');
  const hourOf=(text:string)=>text.replace(/:\d{2}/,'');
  const began=Date.now();
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await meters(page,'An Administrator',true);
  // Drawn again: the server now holds the last good reads, and draws the times into the page.
  const drawn=await page.reload();
@@ -133,7 +133,7 @@ test('a reader outside UTC never sees a time in UTC, from the first paint, and t
 
 // #4159: Refresh reads the Engine again and shows the newer usage with no reload; it only reads, so a Manager can press it too.
 test('Refresh reads the Engine again and shows the newer usage with no reload',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  await meters(page,'A Manager');
  const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
@@ -169,7 +169,7 @@ test('replacing the only ChatGPT account never shows the old account\'s usage on
   fake.settings.usageOwners.delete(`${co}:openai-codex`);
   fake.settings.usageOwners.delete(`${'cs-'+hex}:openai-codex`);
   fake.settings.refreshedUsage['openai-codex']={windows:[{label:'Session',used_percent:0,resets_at:null,scope:'account'}]};
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
   const old=page.locator('#pv-d-sub-openai-codex-c0dex1');
   await expect(old.getByRole('meter',{name:'Session 100% spent'})).toBeVisible({timeout:30000});
   // Remove the only account, which asks first.
@@ -219,7 +219,7 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=
  for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com']]) for(const width of [1440,390]) {
   const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
   const page=await context.newPage();
-  await signIn(page,email,'/c/rs-learning/settings?section=models');
+  await signIn(page,email,'/c/pq-learning/settings?section=models');
   await expect(page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent/})).toBeVisible({timeout:30000});
   await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent/}).scrollIntoViewIfNeeded();
   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));

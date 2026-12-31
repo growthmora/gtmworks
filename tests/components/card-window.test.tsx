@@ -8,7 +8,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); });
 
 // #1038: an Agent on Hermes writes its comments in Markdown, so a comment is drawn by the same reader as the Card's
@@ -28,7 +28,7 @@ const openCard = async (more: Partial<CompanyCard>) => {
  const card: CompanyCard = { ...cardOf(id, [], []), ...more };
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/pq-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></>);
  return { screen, id };
 };
@@ -42,7 +42,7 @@ const open = async (comments: CompanyCard['comments'], activity: CompanyCard['ac
 // #1357: an archive and its restore are two lines of the Card's Activity.
 test('an archive and its restore read as two lines', async () => {
  const words = ['Archived', 'Restored'] as const;
- const { screen, panel } = await open([{ id: 1, author: { person: 'Omar Abdo' }, body: 'Hi.', at: null }],
+ const { screen, panel } = await open([{ id: 1, author: { person: 'Omar Hale' }, body: 'Hi.', at: null }],
   [{ id: 5, kind: 'archived', at: null, agent: null }, { id: 7, kind: 'restored', at: null, agent: null }]);
  const tab = screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[1];
  tab.click();
@@ -75,7 +75,7 @@ test('each block of a comment keeps its own direction: an Arabic line with Engli
 });
 
 test('a short plain comment is still one bubble with its words', async () => {
- const { note } = await open([{ id: 1, author: { person: 'Omar Abdo' }, body: 'The last one, 29 Oct to 4 Nov.', at: null }]);
+ const { note } = await open([{ id: 1, author: { person: 'Omar Hale' }, body: 'The last one, 29 Oct to 4 Nov.', at: null }]);
  expect(note().textContent).toBe('The last one, 29 Oct to 4 Nov.');
  expect(note().closest('.lg-row--note')).not.toBeNull();
  expect(note().querySelectorAll('.de-b')).toHaveLength(1);
@@ -175,7 +175,7 @@ test.each([['en', 'Stopped on the same question again: a person must answer']] a
   return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/pq-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></>);
  await expect.poll(() => screen.container.querySelector('.cw-call__q')?.textContent).toBe('Here is the draft with your two hooks. OK?');
  const box = screen.container.querySelector<HTMLTextAreaElement>('#cw-ans');
@@ -225,7 +225,7 @@ test('a Card opened on another board is read and commented on that board', async
   return new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf('t_3338aaaa', [], []) } : {}), { status: 200, headers: { 'Content-Type': 'application/json' } });
  });
  const screen = await render(<><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
-  <CardWindow company={company} cardBoard="nile" id="t_3338aaaa" me="p1" seen={null} writer cardHref={id => `/c/rs-learning/work/kanban?card=${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
+  <CardWindow company={company} cardBoard="nile" id="t_3338aaaa" me="p1" seen={null} writer cardHref={id => `/c/pq-learning/work/kanban?card=${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></>);
  await expect.poll(() => asked.some(url => url.startsWith('/api/board/card?') && url.includes('board=nile'))).toBe(true);
  await screen.getByLabelText('Write a comment').fill('October, the whole month.');
@@ -238,7 +238,7 @@ test('while it is open the window says so on the frame and, as a side peek, on t
  const id = `t_${String(++made).padStart(8, '0')}`;
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, []) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const board = (open: boolean) => <LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw app-layout"><div className="board-view">{open &&
-  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/rs-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>}</div></div></LooksProvider>;
+  <CardWindow company={company} id={id} me="p1" seen={null} writer={true} cardHref={id => `/c/pq-learning/work/kanban/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>}</div></div></LooksProvider>;
  const screen = await render(board(true));
  const said = () => [document.querySelector('.app-layout')!.hasAttribute('data-covered'), document.querySelector('.board-view')!.hasAttribute('data-peek')];
  expect(said()).toEqual([true, true]);

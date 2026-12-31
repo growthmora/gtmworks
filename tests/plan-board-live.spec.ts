@@ -17,7 +17,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // a person whose connection dropped sees every change made meanwhile once it is back. (The socket closing within five
 // seconds of a Role, membership or session ending is plan-board.spec.ts's, for the board's socket too.)
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 // The line: a change made by one person is on the other's board within a second of being saved.

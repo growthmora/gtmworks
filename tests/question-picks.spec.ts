@@ -10,7 +10,7 @@ import { laneHermes } from './lane-hermes';
 // is its Agent's Engine session (#883) and each message a Turn on the Engine's chat socket (#1511): the message's own lines
 // are what the fake model does (tests/fake-hermes-socket.mjs: CALL, REPLY), the card is the Turn's, and nothing of it is
 // kept in gtmworks: the answers are read on the Engine's session.
-const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
+const pq='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
 const formats=['Reel','Carousel','Story','Post'];
 
 test('a several-pick question draws its choices: two of four picked are sent as one answer and shown with their checks, and typed words answer the next',async({page})=>{
@@ -22,14 +22,14 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   const profile=`ag-${agent.replaceAll('-','')}`, session=`gtmworks-${conversation}`;
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   await laneRunAsync(`do $$ begin
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','co-${pq.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
-   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${rs}',true);
-   insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values ('${agent}','${rs}','${randomUUID()}','Ads ${stamp}','${profile}',false);
+   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${pq}',true);
+   insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default) values ('${agent}','${pq}','${randomUUID()}','Ads ${stamp}','${profile}',false);
   end $$;`);
-  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${agent}','Ads ${stamp}','${session}')`);
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${pq}','${omar}','${agent}','Ads ${stamp}','${session}')`);
   fake.settings.sessions.set(session,{profile,messages:[]});
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
   // A message whose Turn asks the several-pick question with clarify, then replies with `reply`.
   const asking=(reply:string)=>`CALL clarify ${JSON.stringify({question:`Which of them do we make now ${stamp}?`,choices:formats,multi_select:true})}\nREPLY ${reply}`;
   const ask=async(message:string,reply:string)=>{

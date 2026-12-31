@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assistantMarkName, assistantMarkRefusal, assistantMarkWords, outsideAssistantMark, outsideAssistantOf, teamChatHead, teamChatHeadLimit, teamChatHeadOf } from '../lib/outside-assistant-mark.mjs';
 
 // #2135 (ADR 0051): a Turn sent through an Outside assistant starts with one marker line naming it. The reader takes it
-// off and draws «من Claude», the Agent reads it, and a browser send that starts with one is refused, as the image marker
+// off and draws “from Claude”, the Agent reads it, and a browser send that starts with one is refused, as the image marker
 // is (#1632), so a person never writes another assistant's mark by hand.
 test('the marker is one line naming the assistant, with nothing of a second line in it', () => {
  assert.equal(outsideAssistantMark('Claude'), '[from Claude]');

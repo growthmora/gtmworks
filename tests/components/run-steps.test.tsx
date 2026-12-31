@@ -8,7 +8,7 @@ import type { RunStep, RunSteps } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -30,7 +30,7 @@ const record = (steps?: RunSteps): ConversationRecord => ({
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false
 });
 const drawn = (steps?: RunSteps) => render(<><div><div className="gw" style={{ background: 'var(--gw-bg-chrome)' }}><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record(steps)} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></>);
+ <ConversationTurns slug="pq-learning" company="co-1" record={record(steps)} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></>);
 const lineOf = () => document.querySelector<HTMLButtonElement>('.steps__toggle')!;
 const card = () => document.getElementById(lineOf().getAttribute('aria-controls') ?? '')!;
 const openCard = async () => { await expect.poll(lineOf).toBeTruthy(); lineOf().click(); await expect.poll(() => card().querySelector('li')).not.toBeNull(); };
@@ -111,14 +111,14 @@ test('a labelled step reads Hermes\'s label and opens to its raw detail', async 
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"notNow"}', { status: 503 })));
  const labelled: RunStep[] = [
   { tool: 'connectors__gmail__send_email', preview: 'Hello Mona', state: 'done', label: 'Gmail · send email' },
-  { tool: 'web_search', preview: 'Excel courses', state: 'failed', label: 'يدوّر في الويب' },
+  { tool: 'web_search', preview: 'Excel courses', state: 'failed', label: 'Searching the web' },
   { tool: 'tool_search', preview: 'schedule', state: 'done', label: 'Searching tools · schedule' },
   { tool: 'terminal', preview: 'whoami + 2 commands', state: 'done' }
  ];
  const screen = await drawn({ list: labelled, seconds: 41 });
  await openCard();
  const raw = (item: Element) => item.querySelector<HTMLElement>('.sdet');
- expect(rows().map(item => item.querySelector('.step__open')?.textContent), 'what a label says already is not said again').toEqual(['Gmail · send email Hello Mona', 'يدوّر في الويب Excel courses Failed', 'Searching tools · schedule', 'Ran a command whoami + 2 commands']);
+ expect(rows().map(item => item.querySelector('.step__open')?.textContent), 'what a label says already is not said again').toEqual(['Gmail · send email Hello Mona', 'Searching the web Excel courses Failed', 'Searching tools · schedule', 'Ran a command whoami + 2 commands']);
  expect(rows().map(raw)).toEqual([null, null, null, null]);
  const open = screen.getByRole('button', { name: 'Gmail · send email Hello Mona', exact: true });
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
@@ -229,7 +229,7 @@ test('a Step of a Team chat\'s reply opens from the Team chat\'s own read, never
   : String(url).includes('/api/team-chat-step') ? Response.json({ state: 'found', detail: detail(1) }) : new Response('{}', { status: 404 }));
  vi.stubGlobal('fetch', fetched);
  const screen = await render(<><div className="gw"><div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
+  <ConversationTurns slug="pq-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
  await openCard();
  expect(names(await press(screen, 'Ran a command ls -la /work'))).toEqual(['Command', 'Output']);
  expect(fetched.mock.calls.map(([url]) => String(url)).filter(url => url.includes('-step'))).toEqual([`/api/team-chat-step?company=co-1&agent=cv-1&reply=2&step=${opened.length - 2}`]);

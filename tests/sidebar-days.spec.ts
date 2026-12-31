@@ -51,7 +51,7 @@ const rowsIn=(page:Page,group:string)=>sidebar(page).locator(`#sb-recent [data-g
 test('Group by day shows Today, Yesterday, This week, This month and Older in order, with each Conversation under its day',async({page})=>{
  test.setTimeout(180000);
  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  // By day can be chosen again now that the list opens by status (#4434).
  await sidebar(page).getByRole('button',{name:'View options for Conversations'}).click();

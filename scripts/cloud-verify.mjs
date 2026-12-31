@@ -39,8 +39,8 @@ const query=sql=>localQuery(sql,origin);
 let shot=0;
 const screenshot=async(page,name)=>{ const file=join(out,`cloud-verify-${String(++shot).padStart(2,'0')}-${name}.png`); await page.screenshot({path:file}); return file; };
 const step=text=>console.log(`✓ ${text}`);
-// The seeded Owner of RS Learning (supabase/seed.sql); every seeded person has this password.
-const seeded={email:'omar@example.com',password:'local-seed-password',company:'rs-learning'};
+// The seeded Owner of PQ Learning (supabase/seed.sql); every seeded person has this password.
+const seeded={email:'omar@example.com',password:'local-seed-password',company:'pq-learning'};
 // The worker cloud:up starts makes each Company's own profile on the fake Engine and puts Lead on it (#925,
 // scripts/cloud-up.sh); until it has, the Company's apps and Agents cannot be read. Waits for each Company the worker makes
 // one for (an active Owner, as company_profile_make_work lists them), or for the one named.

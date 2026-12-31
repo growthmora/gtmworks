@@ -11,7 +11,7 @@ import { apps } from '@/lib/app-catalogue.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { fakeClock, nextTask, untilDrawn } from './fake-clock';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/settings', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/settings', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: object) => <a {...props}/>, pageBeingOpened: () => null }));
 
 // Settings › Apps (#2634, ADR 0063): the Shell's button and the section of Settings both ask for the Company's apps as the
@@ -45,7 +45,7 @@ const tested = (state: string) => new Response(JSON.stringify({ state, agents: [
 test('one page draw makes one read of the apps and one test of each app that is on, however many parts show them', async () => {
  const asked = engine([item('linear', 'checking'), item('klaviyo', 'checking'), item('notion', 'off')]);
  const company = `c-once-${++companies}`;
- const Parts = () => <><AppsSection slug="rs" company={company} owner failed={false}/><Second company={company}/></>;
+ const Parts = () => <><AppsSection slug="pq" company={company} owner failed={false}/><Second company={company}/></>;
  function Second({ company }: { company: string }) { useCompanyApps(useAppsReader(company)); return null; }
  await render(<><AppsSheetProvider company={company} person="p-owner" owner><Parts/></AppsSheetProvider></>);
  await expect.poll(() => asked.tests.length, { timeout: 4000 }).toBe(2);

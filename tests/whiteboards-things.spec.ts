@@ -8,7 +8,7 @@ import { motionEnded } from './settled';
 
 // #5052 (ADR 0092): what is placed anywhere on a whiteboard, in the browser with the database and the images' store for real. What
 // each act does to a board is tests/whiteboard-loose.test.mjs's; who reads an image, tests/whiteboard-images.test.mjs's.
-const list = '/c/rs-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
+const list = '/c/pq-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
 const arabic = 'دعوة الجيران وطلبة الجامعة لفنجان قهوة مجاني طول الأسبوع الأول من الافتتاح في وسط البلد'; const english = 'Invite the neighbours and the students of the university for a free cup, every morning of the opening week';
 test.use({ viewport: { width: 1440, height: 900 } });
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });

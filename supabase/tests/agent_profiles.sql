@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(61);
 -- The old board's part of this test left with its tables (#1296).
--- RS Learning (1): Lead on the Company's own profile, an Owner's (Omar's) and a Manager's Conversation with Lead.
+-- PQ Learning (1): Lead on the Company's own profile, an Owner's (Omar's) and a Manager's Conversation with Lead.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('a7000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','a7000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
 insert into public.company_profiles(company_id,profile,skills_shared,tools_confirmed) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001',true,true);
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
@@ -18,7 +18,7 @@ grant select on made to authenticated,service_role;
 
 set local role service_role;
 select is(public.lead_agent_profile('a7100000-0000-0000-0000-000000000001','run-1','call-0','You write for {company}.'),
- jsonb_build_object('profile',(select profile from made where name='own'),'soul','You write for RS Learning.'),
+ jsonb_build_object('profile',(select profile from made where name='own'),'soul','You write for PQ Learning.'),
  'the call names the profile of the Agent it would make and its soul fitted to the Company');
 select is(public.lead_agent_profile('a7100000-0000-0000-0000-000000000002','run-1','call-0','You write for {company}.'),null,'a Manager''s call names none, so the Engine is not asked');
 select is(public.lead_create_agent(conversation=>'a7100000-0000-0000-0000-000000000001',run=>'run-1',call=>'call-0',agent_name=>'Writer',job=>'Writes the blog.',apps=>'{WordPress}',
@@ -50,7 +50,7 @@ update public.agent_profiles set subagents=false,tools_pending=false where agent
 update public.agent_profiles set skills_shared=true where agent_id=(select agent from made where name='own');
 select is((select count(*)::int from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and not is_default),1,'one Agent is made');
 select ok(exists(select 1 from public.hermes_agents a join made m on m.agent=a.id and m.name='own'
-  where a.profile=m.profile and a.instructions='You write for RS Learning.' and a.name='Writer'),
+  where a.profile=m.profile and a.instructions='You write for PQ Learning.' and a.name='Writer'),
  'it runs on its own profile, and its instructions are the soul the profile was given');
 select results_eq($$select p.profile,p.company_id,p.tools_confirmed,p.tools_pending from public.agent_profiles p$$,
  $$select profile,'10000000-0000-0000-0000-000000000001'::uuid,true,false from made where name='own'$$,'one owner record, with its fixed tools confirmed');
@@ -133,7 +133,7 @@ reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select results_eq($$select agent_id,profile,tools_confirmed,tools_pending,instructions from public.agent_profile_work()$$,
- $$select agent,profile,false,false,'You write for RS Learning.' from made where name='own'$$,'the worker is given the profile to confirm');
+ $$select agent,profile,false,false,'You write for PQ Learning.' from made where name='own'$$,'the worker is given the profile to confirm');
 select public.begin_agent_tools((select agent from own));
 select public.record_agent_profile((select agent from own),(select profile from made where name='own'),false);
 select is((select count(*)::int from public.agent_profile_work()),0,'and nothing once its read-back is recorded');

@@ -64,7 +64,7 @@ test('the message check finds every split catalogue by its files, and refuses on
  try {
   writeFileSync(join(dir, 'fine.en.json'), JSON.stringify({ k: 'Hello {0}' }));
   writeFileSync(join(dir, 'empty.en.json'), JSON.stringify({ k: ' ' }));
-  writeFileSync(join(dir, 'other.ar.json'), JSON.stringify({ k: 'أهلاً' }));
+  writeFileSync(join(dir, 'other.ar.json'), JSON.stringify({ k: 'Salut' }));
   writeFileSync(join(dir, 'broken.en.json'), 'null');
   const problems = splitCatalogueProblems(dir);
   assert.ok(!problems.some(problem => problem.startsWith('fine:')), problems.join('\n'));
@@ -98,7 +98,7 @@ test('the area check fails a key two areas define, an empty word, a file the lis
    gone: {},
   };
   area('unlisted', { unlistedTitle: 'Unlisted' });
-  writeFileSync(join(dir, 'board.ar.json'), JSON.stringify({ boardTitle: 'لوحة' }));
+  writeFileSync(join(dir, 'board.ar.json'), JSON.stringify({ boardTitle: 'Tableau' }));
   writeFileSync(join(dir, 'stray.json'), '{}');
   const problems = areaProblems(dir, listed, ['save']).join('\n');
   assert.match(problems, /boardTitle: defined in more than one area \(board, team\)/, problems);
@@ -144,7 +144,7 @@ test('add-messages puts a key in its area, refuses one another area defines, and
   assert.match(list, /import zzArea from '\.\/areas\/zz-area\.en\.json'/);
   assert.match(list, /'zz-area': zzArea,\n\};\n$/);
   // A word given in more than English is refused: it is English words, as a string.
-  assert.throws(() => run('zz-area', { zzPair: { en: 'Hi', ar: 'أهلاً' } }), /zzPair needs its English words, as a string/);
+  assert.throws(() => run('zz-area', { zzPair: { en: 'Hi', ar: 'Salut' } }), /zzPair needs its English words, as a string/);
   // Another area's word is refused, and nothing is written; so is an area whose import would take another's name.
   const before = readFileSync(join(root, 'lib/messages/areas/common.en.json'), 'utf8');
   assert.throws(() => run('zz-area', { zzOther: 'Other', save: 'Keep' }), /save is a word of the common area, not zz-area/);

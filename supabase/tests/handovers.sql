@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(60);
--- #317, #475. RS Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The Contributor
--- (…03) is shown Ads and not Writer; the Viewer (…04) writes nothing. Aleem has its own Lead and Ads. Any Agent of a
+-- #317, #475. PQ Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The Contributor
+-- (…03) is shown Ads and not Writer; the Viewer (…04) writes nothing. Alder has its own Lead and Ads. Any Agent of a
 -- Company hands work to any other Agent of it, seen by the person or not (decision 0057).
 -- The old board's part of this test left with its tables (#1296): the handovers are kept as rows, with no call that makes them.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
@@ -28,7 +28,7 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','Plan the March intake',gen_random_uuid(),'run-owner'),
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000003','Contributor','Plan the March intake',gen_random_uuid(),'run-contributor'),
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000004','person','20000000-0000-0000-0000-000000000004','Viewer','Plan the March intake',gen_random_uuid(),'run-viewer'),
- ('10000000-0000-0000-0000-000000000003','c3170000-0000-0000-0000-000000000021','person','20000000-0000-0000-0000-000000000001','Omar','Plan the March intake',gen_random_uuid(),'run-aleem');
+ ('10000000-0000-0000-0000-000000000003','c3170000-0000-0000-0000-000000000021','person','20000000-0000-0000-0000-000000000001','Omar','Plan the March intake',gen_random_uuid(),'run-alder');
 
 -- Every Agent is offered the tool, and only to a writer of the Company (#475: not only the Lead).
 select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000001','a3170000-0000-0000-0000-000000000011','20000000-0000-0000-0000-000000000001')),true,'the Lead offers hand_to_agent to the Owner');
@@ -42,12 +42,12 @@ select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-00000000
 select is('hand_to_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000003','a3170000-0000-0000-0000-000000000021','20000000-0000-0000-0000-000000000003')),false,'and a non-member is offered nothing');
 select is('create_agent'=any(public.run_tools('10000000-0000-0000-0000-000000000001','a3170000-0000-0000-0000-000000000012','20000000-0000-0000-0000-000000000001')),false,'another Agent is not offered the Lead''s own create_agent');
 
--- The handovers the Agents kept: from Lead to Ads for the Owner, to Writer and Ads for the Contributor, and in Aleem.
+-- The handovers the Agents kept: from Lead to Ads for the Owner, to Writer and Ads for the Contributor, and in Alder.
 insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,context) values
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000001','run-owner','call-1','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000012','Plan the Meta ads for the March intake','EGP 9,000 for 30 days.'),
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000003','run-contributor','call-1','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000013','Plan',null),
  ('10000000-0000-0000-0000-000000000001','c3170000-0000-0000-0000-000000000003','run-contributor','call-2','a3170000-0000-0000-0000-000000000011','a3170000-0000-0000-0000-000000000012','Plan the March intake',null),
- ('10000000-0000-0000-0000-000000000003','c3170000-0000-0000-0000-000000000021','run-aleem','call-2','a3170000-0000-0000-0000-000000000021','a3170000-0000-0000-0000-000000000022','Plan the March intake',null);
+ ('10000000-0000-0000-0000-000000000003','c3170000-0000-0000-0000-000000000021','run-alder','call-2','a3170000-0000-0000-0000-000000000021','a3170000-0000-0000-0000-000000000022','Plan the March intake',null);
 
 -- The person reads every handover of their own Conversation, an Agent hidden from them included (#475).
 insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal) values

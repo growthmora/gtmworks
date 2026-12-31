@@ -5,7 +5,7 @@ select plan(21);
 -- when the Company holds one, as an Agent made before #887 did, so the worker's key-giving pass (agent_key_wait_work,
 -- release_agent_key_wait) gives its profile the space's keys and the main Agent's model. A Company holding no key adds it
 -- with no wait. The Agent is never refused for lacking a record its row already names (#1097).
--- RS Learning (1) holds only a Provider's API key in its shared space; R&S Consultations (2) holds none; the third
+-- PQ Learning (1) holds only a Provider's API key in its shared space; P&Q Consultations (2) holds none; the third
 -- Company holds only a tool's key.
 insert into public.company_profiles(company_id,profile) values
  ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001'),

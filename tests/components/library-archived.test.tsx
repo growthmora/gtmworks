@@ -4,7 +4,7 @@ import { LibraryRow } from '@/app/c/[slug]/[[...section]]/library';
 import type { LibraryFile } from '@/lib/library-files.mjs';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/library' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/library' }));
 
 // #3189: a file of an archived Task carries a small Archived mark, in both languages, beside its Task. A live Task's file
 // carries none.

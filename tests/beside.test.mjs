@@ -15,11 +15,11 @@ test('a chat and a board may stand in a side, a list of either with them, and In
 });
 
 test('only an address of this Company is a page of it',()=>{
- const at=address=>pageAt('rs',address,'https://app.test');
- assert.equal(at(`/c/rs/${chat(1)}`),chat(1));
- assert.equal(at('https://app.test/c/rs/work/kanban?board=launch#x'),'work/kanban?board=launch#x');
- assert.equal(at('/c/rs/plan/'),'plan');
- for(const address of ['/c/rs-two/chat','/sign-in','https://other.test/c/rs/chat','/c/rs','http://[']) assert.equal(at(address),null,address);
+ const at=address=>pageAt('pq',address,'https://app.test');
+ assert.equal(at(`/c/pq/${chat(1)}`),chat(1));
+ assert.equal(at('https://app.test/c/pq/work/kanban?board=launch#x'),'work/kanban?board=launch#x');
+ assert.equal(at('/c/pq/plan/'),'plan');
+ for(const address of ['/c/pq-two/chat','/sign-in','https://other.test/c/pq/chat','/c/pq','http://[']) assert.equal(at(address),null,address);
 });
 
 test('a page goes where it is already, then to the side of its kind, then to the side used last',()=>{

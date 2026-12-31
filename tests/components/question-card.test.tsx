@@ -14,7 +14,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveAskingLine } from '@/lib/conversation-live.mjs';
 import type { ReplyCard as Card } from '@/lib/conversations';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -301,7 +301,7 @@ const record = (card: Question, answer?: string): ConversationRecord => ({
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false
 });
 const chat = (initial: ConversationRecord) => render(<><div className="gw">
- <ConversationTurns slug="rs-learning" company="co-1" record={initial} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
+ <ConversationTurns slug="pq-learning" company="co-1" record={initial} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
 
 test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcard__hint']] as const)('in the chat, the main Agent\'s question the Run waits on draws the reference\'s chip card and any other Agent\'s the lettered card (main Agent: %s)', async (lead, selector, line) => {
  const question = 'اختار زاوية الإعلان';
@@ -314,7 +314,7 @@ test.each([[true, '.ask1__opts .chip', '.ask1__or'], [false, '.opt__key', '.qcar
  });
  // A Conversation of its own for each: the page keeps the last read of a Conversation in this browser.
  const frame: ConversationRecord = { conversation: { ...conversation, id: `${conversation.id}-${lead}` }, messages: [], usage: null, pending: false, failed: false, working: null, canStop: false };
- const screen = await render(<><div className="gw"><ConversationView slug="rs-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ const screen = await render(<><div className="gw"><ConversationView slug="pq-learning" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Ads', main: lead }} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></div></>);
  const group = screen.getByRole('group', { name: question });
  await expect.element(group).toBeVisible();

@@ -56,7 +56,7 @@ BASE = "https://generativelanguage.googleapis.com"
 # ``image_gen.codex-gemini`` (``model``, ``price_usd``) when Google changes them.
 MODEL = "gemini-nano-banana-3"
 # Google's price at 2K is $0.050 an image (ai.google.dev/gemini-api/docs/pricing, 2026-12-18); $0.06 is counted so the
-# prompt's input tokens stay inside the cap, as the hand-made bridge on rs-learning counted it.
+# prompt's input tokens stay inside the cap, as the hand-made bridge on pq-learning counted it.
 PRICE_USD = 0.06
 SIZE = "2K"
 TIMEOUT = 180

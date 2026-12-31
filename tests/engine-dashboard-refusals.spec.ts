@@ -22,7 +22,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 // A request the dashboard's own code makes, from its page: its status, its type and its body.
 async function ask(page:Page,path:string,{method='GET',body}:{method?:string,body?:unknown}={}) {
  return page.evaluate(async([path,method,body])=>{
-  const answer=await fetch(`/c/rs-learning/hermes${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const answer=await fetch(`/c/pq-learning/hermes${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   return {status:answer.status,type:answer.headers.get('content-type')??'',text:await answer.text()};
  },[path,method,body] as const);
 }
@@ -44,12 +44,12 @@ const refused=[
  {what:'uploading a backup to import',method:'POST',path:'/api/ops/import-upload',body:{},section:'backup',en:/gtmworks restore/},
  {what:'making a profile',method:'POST',path:'/api/profiles',body:{name:'made-here'},section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
  {what:'importing a profile',method:'POST',path:'/api/profiles/import',body:{},section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
- {what:'renaming a profile',method:'PATCH',path:'/api/profiles/rs-learning-agent',body:{new_name:'renamed'},section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
- {what:'deleting a profile',method:'DELETE',path:'/api/profiles/rs-learning-agent',section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
+ {what:'renaming a profile',method:'PATCH',path:'/api/profiles/pq-learning-agent',body:{new_name:'renamed'},section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
+ {what:'deleting a profile',method:'DELETE',path:'/api/profiles/pq-learning-agent',section:'agents',en:/^Make, rename and remove Agents in gtmworks/},
 ] as const;
 
 test('each of the four is refused for an Owner on its route, reaches nothing of the Engine, and names where gtmworks does it',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings'); await page.goto('/c/pq-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  for(const asked of refused) {
   const before=sentOn();
@@ -59,7 +59,7 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
   expect(answer.type,asked.what).toMatch(/json/);
   const said=JSON.parse(answer.text);
   expect(said.detail,asked.what).toMatch(asked.en);
-  expect(said.where,asked.what).toBe(`/c/rs-learning/settings?section=${asked.section}`);
+  expect(said.where,asked.what).toBe(`/c/pq-learning/settings?section=${asked.section}`);
   expect(sentOn(),`${asked.what} reached nothing of the Engine`).toBe(before);
  }
  // The count sees what the dashboard does send on: a read it allows reaches the Engine once.
@@ -74,11 +74,11 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
  expect(reached('/api/hermes/update')).toBe(false);
  expect(fake.settings.reveals).toEqual([]);
  // Opened as a page, the refusal is a page of gtmworks's: what gtmworks manages, and a link to where.
- await page.goto('/c/rs-learning/hermes/api/ops/backup/download?archive=/opt/data/backups/hermes-backup.zip');
+ await page.goto('/c/pq-learning/hermes/api/ops/backup/download?archive=/opt/data/backups/hermes-backup.zip');
  await expect(page.getByRole('heading',{name:'gtmworks manages this'})).toBeVisible();
  await expect(page.getByText(/backup would show its key/)).toBeVisible();
  await page.getByRole('link',{name:'Settings › Backups'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=backup/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=backup/);
 });
 
 // A zip of one file, as a backup archive holds the profile's .env: deflated, so the key is not in its bytes as written.
@@ -102,7 +102,7 @@ test('the Engine\'s own key appears in no answer, whichever key route is asked, 
  fake.settings.fileBytes.set('/opt/data/backups/plain.txt',{body:'nothing secret here\n',type:'text/plain'});
  const answers:string[]=[];
  page.on('response',async response=>{ try { answers.push(`${response.url()} ${JSON.stringify(response.headers())} ${(await response.body()).toString('latin1')}`); } catch { /* a redirect has no body */ } });
- await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings'); await page.goto('/c/pq-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  const seen=[];
  for(const path of ['/api/files/download?path=/opt/data/backups/notes.txt','/api/files/read?path=/opt/data/backups/notes.txt','/api/files/download?path=/opt/data/backups/hermes-backup.zip','/api/ops/dump']) {
@@ -125,7 +125,7 @@ test('the Engine\'s own key appears in no answer, whichever key route is asked, 
 });
 
 test('an Owner connects a messaging platform, adds an MCP server, installs a plugin, makes a webhook, edits a Skill and changes a model, and each takes',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings'); await page.goto('/c/pq-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  const wrote=async(path:string,method:string,body:unknown)=>{ const answer=await ask(page,path,{method,body}); expect(answer.status,`${method} ${path}: ${answer.text}`).toBe(200); };
  const read=async(path:string)=>{ const answer=await ask(page,path); expect(answer.status,path).toBe(200); return JSON.parse(answer.text); };

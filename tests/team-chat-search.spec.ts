@@ -50,7 +50,7 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
   test.setTimeout(90000);
   await mkdir('test-results/screenshots',{recursive:true});
   await page.setViewportSize({width,height});
-  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+  await signIn(page,'reviewer@example.com','/c/pq-learning/home');
   const group=await search(page,'heron');
   const rows=group.getByRole('option').filter({hasText:longNames.agent});
   await expect(rows).toHaveCount(2);
@@ -71,7 +71,7 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
   expect(await lit(page)).toBe('heron');
   await expect(said.locator('strong')).toBeInViewport();
   await page.screenshot({path:`test-results/screenshots/team-chat-message-${width}.png`});
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/team/${lead}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/team/${lead}$`));
   // The chat is open: another of its results goes to its own message.
   await (await search(page,'poster')).getByRole('option').first().click();
   await expect(page.locator('li[data-prompt] .bubble--user').filter({hasText:'which heron fits'})).toBeInViewport();
@@ -80,7 +80,7 @@ for(const [width,height] of [[1440,900],[900,900],[390,844]] as const) {
 
 test('an Agent a person lost sight of is in no result, and a message that is gone says so with its chat open',async({page})=>{
  test.setTimeout(90000);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  const found=(await search(page,'heron')).getByRole('option');
  await expect(found.filter({hasText:'the secret heron'})).toHaveCount(1);
  await laneRunAsync(`delete from public.member_agent_access where person_id='${contributor}' and agent_id='${writer}'`);
@@ -88,8 +88,8 @@ test('an Agent a person lost sight of is in no result, and a message that is gon
  const left=(await search(page,'heron')).getByRole('option');
  await expect(left).toHaveCount(2);
  await expect(page.getByRole('dialog',{name:'Search'})).not.toContainText(/secret|Writer/);
- await page.goto(`/c/rs-learning/team/${lead}?message=999999`);
+ await page.goto(`/c/pq-learning/team/${lead}?message=999999`);
  await expect(page.getByText('That message is no longer in this chat.')).toBeVisible({timeout:30000});
  await expect(page.locator('li[data-reply]').last()).toContainText('Reply 199');
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/team/${lead}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/team/${lead}$`));
 });

@@ -11,7 +11,7 @@ import '@/app/shell.css';
 // in the pages' order and the interface's language. It is a detail of the newest reply, the first row of the card its work opens to,
 // never drawn under the thread. It is current Company knowledge, read as its own Engine-backed part after the page, never
 // a claim about what a finished reply used.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { answered = 0; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -33,7 +33,7 @@ const drawn = (pages: string[] | 'refused', shown: ConversationRecord = record) 
   ? (answered++, pages === 'refused' ? new Response(null, { status: 403 }) : Response.json({ data: { state: 'found', pages }, readAt: Date.now() }))
   : new Promise<Response>(() => {}));
  return render(<><div className="gw"><div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={shown} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></>);
+  <ConversationTurns slug="pq-learning" company="co-1" record={shown} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></>);
 };
 
 const opening = async (screen: Awaited<ReturnType<typeof drawn>>) => { await page.elementLocator(screen.container.querySelector('.steps__toggle')!).click(); };

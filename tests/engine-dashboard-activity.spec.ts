@@ -22,17 +22,17 @@ test.afterAll(async()=>{ await fake?.close(); });
 // A request the dashboard's own code makes, from its page.
 async function ask(page:Page,path:string,{method='GET',body}:{method?:string,body?:unknown}={}) {
  return page.evaluate(async([path,method,body])=>{
-  const answer=await fetch(`/c/rs-learning/hermes${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const answer=await fetch(`/c/pq-learning/hermes${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   return answer.status;
  },[path,method,body] as const);
 }
 
 test('opening the dashboard is one line a visit, and reading it writes nothing more',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
  // The first page's own read of the status is answered only once the page has changed, as a slow Engine answers it (#5557).
  let changed=()=>{}; const held=new Promise<void>(resolve=>{ changed=resolve; });
  await page.route('**/hermes/api/status',async route=>{ await held; await route.fallback(); },{times:1});
- await page.goto('/c/rs-learning/hermes/');
+ await page.goto('/c/pq-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  // Its own code reads its status and themes and asks a socket ticket; then a page change, reads, and a reload.
  await expect(page.locator('#engine-socket')).toHaveText('gateway.ready');
@@ -49,8 +49,8 @@ test('opening the dashboard is one line a visit, and reading it writes nothing m
 });
 
 test('each change is one line with the page and the kind, one the Engine did not take says so, and a refused action says it was refused on its page',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
- await page.goto('/c/rs-learning/hermes/');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
+ await page.goto('/c/pq-learning/hermes/');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
  const before=(await lines()).length;
  expect(await ask(page,'/api/env',{method:'PUT',body:{key:'OPENROUTER_API_KEY',value:'sk-or-logged-nowhere'}})).toBe(200);
@@ -75,7 +75,7 @@ test('each change is one line with the page and the kind, one the Engine did not
 });
 
 test('the lines read in words in the Activity log',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/log?who=p:${owner}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/log?who=p:${owner}`);
  const acts=page.locator('.lgp-body .lg-row .lg-act');
  const english=['tried to add something new on the Engine dashboard’s Webhooks page, and it was not taken',
   'tried to update the Engine on the Engine dashboard’s System page and was refused','set up a messaging platform on the Engine dashboard’s Channels page',
@@ -86,7 +86,7 @@ test('the lines read in words in the Activity log',async({page})=>{
 });
 
 test('a Manager reads none of the dashboard\'s lines',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/log');
+ await signIn(page,'manager@example.com','/c/pq-learning/log');
  await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
  await expect(page.getByText('Engine dashboard')).toHaveCount(0);
 });

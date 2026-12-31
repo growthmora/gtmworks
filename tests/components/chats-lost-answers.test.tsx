@@ -12,7 +12,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/rs/conversations', useSearchParams: () => new URLSearchParams(location.search) }));
+vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/c/pq/conversations', useSearchParams: () => new URLSearchParams(location.search) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), renameConversation: vi.fn(), conversationSessionId: vi.fn() }));
 
@@ -24,7 +24,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.mocked(archiveConversations).mockRes
 const chat = (id: string, title: string): ListedChat => ({ id, title, line: '', at: '2026-12-20T09:00:00Z', created: '2026-12-20T08:00:00Z', archived: false, status: 'idle', tokens: null, face: { id: 'ag-1', name: 'Mona' } } as unknown as ListedChat);
 const listed = (...items: ListedChat[]): ConversationPage => ({ items, next: null, counts: { current: items.length, archived: 0 }, settling: false, agents: [], statuses: {} } as unknown as ConversationPage);
 const june = chat('c-june', 'Ads for June'), july = chat('c-july', 'Ads for July');
-const shown = (read: ListPageReader, first: ConversationPage | null = listed(june, july)) => render(<div className="gw"><ToastHost/><AllConversations slug="rs" company="co-1" person="p-1" tab="current" first={first} conversationListPage={read}/></div>);
+const shown = (read: ListPageReader, first: ConversationPage | null = listed(june, july)) => render(<div className="gw"><ToastHost/><AllConversations slug="pq" company="co-1" person="p-1" tab="current" first={first} conversationListPage={read}/></div>);
 const never = async () => { throw new TypeError('Failed to fetch'); };
 const said = () => document.querySelector('.toast')?.textContent ?? '';
 const rows = () => [...document.querySelectorAll('.cv-t')].map(row => row.textContent);
@@ -62,7 +62,7 @@ test('an archive whose answer was lost says it is not clear, and the page is rea
 // #4435: Done in the sidebar asks for the page again, and the person presses Archived before it lands.
 test('a page asked for before the person chose Archived does not take them back to Current', async () => {
  const read = vi.fn<ListPageReader>(async (_company, tab) => tab === 'archived' ? listed({ ...july, archived: true }) : listed(june));
- const all = (first: ConversationPage) => <div className="gw"><ToastHost/><AllConversations slug="rs" company="co-1" person="p-1" tab="current" first={first} conversationListPage={read}/></div>;
+ const all = (first: ConversationPage) => <div className="gw"><ToastHost/><AllConversations slug="pq" company="co-1" person="p-1" tab="current" first={first} conversationListPage={read}/></div>;
  const before = location.href;
  try {
   const screen = await render(all(listed(june, july)));

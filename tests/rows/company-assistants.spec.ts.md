@@ -8,4 +8,4 @@ decision: new (#2140)
 ## Cases
 
 | `company-assistants.spec.ts` "an Administrator sees and revokes a Member's assistant, and its next call is refused" | stays | The administrator's own seam: the Members section names the Member's assistant with its grant and last use, Revoke removes it, and the next call with that assistant's token is 401 `invalid_token`, so the client is sent to sign in again. |
-| `company-assistants.spec.ts` "an Administrator of another Company sees none of these Members' assistants" | stays | The list is the Company's alone: an Administrator of Elsewhere sees their own empty panel, and the Members section of RS Learning, where they are a Manager, has no panel. The database functions refuse the same caller in supabase/tests/company_outside_assistants.sql. |
+| `company-assistants.spec.ts` "an Administrator of another Company sees none of these Members' assistants" | stays | The list is the Company's alone: an Administrator of Elsewhere sees their own empty panel, and the Members section of PQ Learning, where they are a Manager, has no panel. The database functions refuse the same caller in supabase/tests/company_outside_assistants.sql. |

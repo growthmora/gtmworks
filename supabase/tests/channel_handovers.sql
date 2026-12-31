@@ -2,9 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(66);
 -- The old board's part of this test left with its tables (#1296).
--- #150. RS Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The "scripts" team
+-- #150. PQ Learning: Lead on the Company's own profile, Ads and Writer on profiles of their own. The "scripts" team
 -- channel holds the Owner (1), the Manager (2), the Contributor (3) and the Viewer (4), and only Lead and Ads: Writer is
--- the Company's third Agent, outside it. Member 5 is in the Company but not in the channel; Karim belongs to Aleem only.
+-- the Company's third Agent, outside it. Member 5 is in the Company but not in the channel; Karim belongs to Alder only.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
  ('a1500000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a1500000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true);
@@ -30,10 +30,10 @@ insert into public.members(company_id,person_id,role) values ('10000000-0000-000
 -- The messages whose Runs make the calls: the Owner's and the Contributor's to Lead, the Viewer's to Lead, and the
 -- Owner's to Ads (an Agent that never hands work on).
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead plan the March ads',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','@Lead plan the June ads',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000004','مشاهد','@Lead plan it all',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Ads write the launch',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead plan the March ads',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','Rita','@Lead plan the June ads',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000004','Vera','@Lead plan it all',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Ads write the launch',gen_random_uuid());
 select set_config('test.owner',(select min(id)::text from public.channel_messages where body='@Lead plan the March ads'),true);
 select set_config('test.writer',(select id::text from public.channel_messages where body='@Lead plan the June ads'),true);
 select set_config('test.viewer',(select id::text from public.channel_messages where body='@Lead plan it all'),true);
@@ -180,8 +180,8 @@ select is(has_function_privilege('authenticated','public.handover_in_channel(big
 insert into public.channel_agents(channel_id,company_id,agent_id,added_by) values
  ('c1500000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','a1500000-0000-0000-0000-000000000013','20000000-0000-0000-0000-000000000003');
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead write the August posts',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead write the September posts',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead write the August posts',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead write the September posts',gen_random_uuid());
 insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_attempts,attempted_at) values
  ('10000000-0000-0000-0000-000000000001',(select id from public.channel_messages where body='@Lead write the August posts'),
   'run-august','call-august','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000013','Write the August posts','waiting',1,now()-interval '1 minute'),
@@ -197,7 +197,7 @@ select is((select count(*)::int from public.begin_handover((select id from publi
 -- #354, #476: a queued channel handover re-checks its sender and the asking Agent when its Run would start, never the
 -- target's place: one since removed from the channel still starts, as an Agent outside the channel does.
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead plan the July ads',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead plan the July ads',gen_random_uuid());
 select set_config('test.removed',(select max(id)::text from public.channel_messages where channel_id='c1500000-0000-0000-0000-000000000001'),true);
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)
  values (current_setting('test.removed')::bigint,1,'10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001',
@@ -216,7 +216,7 @@ insert into public.channel_people(channel_id,company_id,person_id,added_by) valu
  ('c1500000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000005','20000000-0000-0000-0000-000000000003');
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
  ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000005','Member','@Lead write the October posts',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead write the November posts',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c1500000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead write the November posts',gen_random_uuid());
 insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_attempts,attempted_at) values
  ('10000000-0000-0000-0000-000000000001',(select id from public.channel_messages where body='@Lead write the October posts'),
   'run-october','call-october','a1500000-0000-0000-0000-000000000011','a1500000-0000-0000-0000-000000000013','Write the October posts','waiting',1,now()-interval '1 minute'),

@@ -14,7 +14,7 @@ const omar='20000000-0000-0000-0000-000000000001'; const manager='20000000-0000-
 const profile=`co-${company.replaceAll('-','')}`; const agent=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const vault=()=>fake.settings.chat.vault;
-const chats={private:'/c/rs-learning/chat',team:`/c/rs-learning/team/${agent}`} as const; type Kind=keyof typeof chats;
+const chats={private:'/c/pq-learning/chat',team:`/c/pq-learning/team/${agent}`} as const; type Kind=keyof typeof chats;
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -48,7 +48,7 @@ const kept=async(words:string)=>[...(await laneRowsAsync<{table_name:string}>(`s
 for(const kind of ['private','team'] as const) {
  test(`in a ${kind} chat an Administrator saves a sign-in with the keyboard alone, the same reply carries on, and what was typed is kept by the Engine's vault only`,async({page})=>{
   test.setTimeout(120000);
-  const password='كلمة-Secret-5402'; const sent:string[]=[];
+  const password='hasło-Secret-5402'; const sent:string[]=[];
   await signIn(page,'omar@example.com',chats[kind]);
   page.on('request',request=>{ if((request.postData()??'').includes('Secret-5402')||request.url().includes('Secret-5402')) sent.push(new URL(request.url()).pathname); });
   await ask(page,kind,'save_login','Three orders came today.');

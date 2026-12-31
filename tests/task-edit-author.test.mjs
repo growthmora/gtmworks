@@ -9,7 +9,7 @@ import { engineServingWithTaskWindow as engineServing } from './engine-records.m
 import { changeCompanyCard } from '../lib/company-card-edit.mjs';
 import { readCompanyCard } from '../lib/company-card.mjs';
 
-// #2977 (wish #2788, decision 0179 «versions لا ومين عدّل نعم»): the Card window's Activity names who edited a Task's
+// #2977 (wish #2788, decision 0179: no versions, and who edited): the Card window's Activity names who edited a Task's
 // title or description. A person's edit goes through gtmworks's plugin, which writes the Engine's own `edited` event with
 // the field names and the person's name, never the text (gtmworks-plugin/edits.py); an Agent's edit (the Engine's
 // edit_task, `hermes kanban edit`) is named from the Run of the Task open when it was made. No old text is kept anywhere.

@@ -14,7 +14,7 @@ import { signIn } from './sign-in';
 const people={manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const company='10000000-0000-0000-0000-000000000001';
 const nour={id:'a5657000-0000-4000-8000-000000000001',name:'Nour',profile:'ag-a5657000000040008000000000000001'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const longName='مراجعة محتوى حملة الربيع لكل القنوات قبل النشر Spring campaign review for every channel before it goes out';
@@ -249,7 +249,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
  const shot=async(name:string,of=page)=>{ await test.info().attach(name,{body:await of.screenshot({animations:'disabled'}),contentType:'image/png'}); };
  try {
   const {board,lists:[draft,review,done]}=await boardWith(admin.request,'Spring campaign',['Draft',longName,'Published']);
-  const card=await cardIn(admin.request,draft,'منشور إطلاق حملة الربيع Spring launch post');
+  const card=await cardIn(admin.request,draft,'The Spring campaign launch post');
   await page.goto(`${frame}/b/${board}?automation=cardBtns`);
   const panel=inner.locator('#automation-panel');
   await panel.locator('#rule-new').press('Enter');

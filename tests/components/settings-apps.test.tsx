@@ -17,7 +17,7 @@ vi.mock('@/app/toast', () => ({ toast }));
 // #3063, #3812: Settings are a page of the Company's frame at their own address; a change draws the page again where it is
 // (router.refresh()), and a move to another address is a replace there. The test page stands at Settings › Apps.
 const testPage = `${location.pathname}${location.search}`;
-beforeEach(() => { history.replaceState(null, '', '/c/rs-learning/settings?section=apps'); });
+beforeEach(() => { history.replaceState(null, '', '/c/pq-learning/settings?section=apps'); });
 afterEach(async () => {
  history.replaceState(null, '', testPage);
  await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)));
@@ -41,7 +41,7 @@ const items: AppItem[] = apps.map(app => {
     use: text[`use.${app.key}`], can: text[`can.${app.key}`] ?? text['can.app'], words: [app.name, ...[en].flatMap(words => [`use.${app.key}`, `alias.${app.key}`].map(key => (words as Record<string, string>)[key]))].join(' ') };
 });
 const item = (key: string) => items.find(entry => entry.key === key)!;
-const settings: AppsPlace = { kind: 'address', slug: 'rs-learning' };
+const settings: AppsPlace = { kind: 'address', slug: 'pq-learning' };
 const company = '10000000-0000-0000-0000-000000000001';
 // The answers /api/company-apps gives to the Owner's steps, in order, and every step sent to it; the apps read again
 // for the sidebar's count (a GET) are answered apart and counted in `reads`.
@@ -69,7 +69,7 @@ test('the list groups connected apps, apps waiting for the Owner and the rest ap
   expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo']);
   const waits = screen.getByRole('region', { name: /^Waiting for you/ });
   expect(waits.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Notion']);
-  await expect.element(screen.getByRole('link', { name: 'Manage Klaviyo' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=klaviyo');
+  await expect.element(screen.getByRole('link', { name: 'Manage Klaviyo' })).toHaveAttribute('href', '/c/pq-learning/settings?section=apps&app=klaviyo');
   await expect.element(screen.getByRole('link', { name: 'Reconnect Notion' })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Connect Canva' })).toBeVisible();
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('pages and databases');
@@ -123,7 +123,7 @@ const googleSkill = [{ name: 'google-workspace', description: workspace, shared:
 test('an Administrator has "Add your own tool" beside the search, opening the own-tool form', async () => {
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a4" place={settings} owner items={items} text={text}/>);
   const button = screen.getByRole('link', { name: 'Add your own tool' });
-  await expect.element(button).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=own');
+  await expect.element(button).toHaveAttribute('href', '/c/pq-learning/settings?section=apps&app=own');
   expect(button.element().closest('.apps-head')).not.toBeNull();
   expect(button.element().parentElement?.querySelector('#apps-q')).not.toBeNull();
   await expect.element(screen.getByRole('link', { name: /Your own tool \(MCP\)/ })).toBeInTheDocument();
@@ -144,14 +144,14 @@ test('an empty search lists the Skills that reach it with their Agents, and offe
   await expect.element(screen.getByText(text.reachSkills)).toBeVisible();
   await expect.element(screen.getByText('google-workspace')).toBeVisible();
   await expect.element(screen.getByText(workspace)).toBeVisible();
-  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
-  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/rs-learning/agents/${lead}/learning#set-h-skills`);
-  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/rs-learning/agents/${writer}/learning#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', `/c/pq-learning/agents/${lead}/learning#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'google-workspace' })).toHaveAttribute('href', `/c/pq-learning/agents/${lead}/learning#set-h-skills`);
+  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', `/c/pq-learning/agents/${writer}/learning#set-h-skills`);
   expect(screen.getByRole('link', { name: 'Helper' }).elements()).toHaveLength(0);
   await expect.element(screen.getByText(text.reachOwn, { exact: false })).toBeVisible();
   // The empty answer's own way on, beside the header's (#2706): both open the same form.
   await expect.element(screen.getByRole('link', { name: 'Add your own tool' }).nth(1)).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Add your own tool' }).elements().map(link => [link.id, link.getAttribute('href')])).toEqual([['apps-own', '/c/rs-learning/settings?section=apps&app=own'], ['apps-reach-own', '/c/rs-learning/settings?section=apps&app=own']]);
+  expect(screen.getByRole('link', { name: 'Add your own tool' }).elements().map(link => [link.id, link.getAttribute('href')])).toEqual([['apps-own', '/c/pq-learning/settings?section=apps&app=own'], ['apps-reach-own', '/c/pq-learning/settings?section=apps&app=own']]);
   expect(screen.getByText(text.reachNothing).elements()).toHaveLength(0);
   expect(asked.every(url => url.startsWith('/api/settings-parts?') && url.includes('part=appSkills'))).toBe(true);
 });
@@ -197,7 +197,7 @@ test('a shared Skill links to the Skills page, and its Agents are not links', as
   skillsRead([{ id: lead, name: 'Lead', skills: shared }, { id: writer, name: 'Writer', skills: shared }]);
   const screen = await render(<AppsList company="10000000-0000-0000-0000-0000000000a5" place={settings} owner items={items} text={text}/>);
   await screen.getByRole('searchbox', { name: 'Search apps' }).fill('team shares');
-  await expect.element(screen.getByRole('link', { name: 'company-knowledge' })).toHaveAttribute('href', '/c/rs-learning/skills');
+  await expect.element(screen.getByRole('link', { name: 'company-knowledge' })).toHaveAttribute('href', '/c/pq-learning/skills');
   await expect.element(screen.getByText('Writer')).toBeVisible();
   expect(screen.getByRole('link', { name: 'Writer' }).elements()).toHaveLength(0);
 });
@@ -338,7 +338,7 @@ test('Disconnect asks first, naming the Agents that lose it, then turns the app 
   await expect.element(screen.getByText('Disconnect Klaviyo? Lead can’t use it until you connect it again.')).toBeVisible();
   expect(sent).toEqual([]);
   await screen.getByRole('button', { name: 'Disconnect', exact: true }).click();
-  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps'));
+  await expect.poll(() => asked()).toEqual(moved('/c/pq-learning/settings?section=apps'));
   expect(sent).toEqual([{ company: 'c-1', app: 'klaviyo', action: 'disconnect' }]);
   expect(toast.mock.calls).toEqual([['Klaviyo disconnected', { icon: 'x' }]]);
   expect(reads).toBe(1);
@@ -598,7 +598,7 @@ test('while a sign-in is followed, back is marked unavailable and has no address
   answers([200, { url: 'https://auth.notion.example/authorize?state=s' }]);
   const attention = await render(<AppDetail place={settings} company="c-1" owner item={item('notion')} text={text} failed={false}/>);
   const back = attention.getByRole('link', { name: 'Back to all apps' });
-  await expect.element(back).toHaveAttribute('href', '/c/rs-learning/settings?section=apps');
+  await expect.element(back).toHaveAttribute('href', '/c/pq-learning/settings?section=apps');
   await expect.element(back).not.toHaveAttribute('aria-disabled');
   await attention.getByRole('button', { name: 'Reconnect', exact: true }).click();
   await expect.element(attention.getByRole('status')).toHaveTextContent('Finish signing in to Notion in its window.');
@@ -667,7 +667,7 @@ test('the own-tool card tests a server and adds it with no sign-in', async () =>
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ company: 'c-1', agent: lead, action: 'add', name: 'My CRM', url: 'https://crm.example/mcp', kind: 'none' });
   // #2696: the new App's own page opens, not the list's bottom.
-  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-crm'));
+  await expect.poll(() => asked()).toEqual(moved('/c/pq-learning/settings?section=apps&app=my-crm'));
   expect(toast.mock.calls).toEqual([['My CRM added']]);
 });
 
@@ -698,7 +698,7 @@ test('the own-tool card adds a command that runs in the work sandbox, with its a
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Design tool', kind: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], keys: [] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toMatchObject({ action: 'add', kind: 'command', command: 'od' });
-  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=design-tool'));
+  await expect.poll(() => asked()).toEqual(moved('/c/pq-learning/settings?section=apps&app=design-tool'));
   expect(toast.mock.calls).toEqual([['Design tool added']]);
   await screen.unmount();
   const made: AppItem = { key: 'design-tool', name: 'design-tool', mark: 'DE', category: 'more', source: 'custom', auth: 'command', command: 'od', args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'], state: 'connected',
@@ -750,7 +750,7 @@ test('the command card takes key rows with hidden values, and an added server\'s
   expect(sent[0]).toEqual({ company: 'c-1', agent: lead, action: 'test', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.poll(() => sent.at(-1)).toEqual({ company: 'c-1', agent: lead, action: 'add', name: 'Odoo', kind: 'command', command: 'uvx', args: ['odoo-mcp'], keys: [{ name: 'ODOO_API_KEY', value: secret }] });
-  await expect.poll(() => asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=odoo'));
+  await expect.poll(() => asked()).toEqual(moved('/c/pq-learning/settings?section=apps&app=odoo'));
   await screen.unmount();
   // The card of the server that has it: the key's name, never its value.
   const made: AppItem = { key: 'odoo', name: 'odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY'], state: 'connected',
@@ -1137,7 +1137,7 @@ test('the own tool signs in once for every picked Agent, and says a sign-in that
   await screen.getByRole('button', { name: 'Add' }).click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text.signInFailed);
   await screen.getByRole('button', { name: 'Add' }).click();
-  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
+  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/pq-learning/settings?section=apps&app=my-oauth'));
   expect(adds).toEqual([[lead, writer], [lead, writer]]);
   expect(open).toHaveBeenCalledTimes(2);
 });
@@ -1214,7 +1214,7 @@ test('the own tool takes its last page\'s address too, and names a vendor that a
   await screen.getByRole('button', { name: 'Add' }).click();
   await screen.getByRole('textbox', { name: text.pasteLabel }).fill('http://127.0.0.1:47613/callback?code=c&state=s');
   await screen.getByRole('button', { name: text.pasteDo }).click();
-  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/rs-learning/settings?section=apps&app=my-oauth'));
+  await expect.poll(() => asked(), { timeout: 8000 }).toEqual(moved('/c/pq-learning/settings?section=apps&app=my-oauth'));
   expect(sent.find(body => body.action === 'finish')).toMatchObject({ agent: lead, app: 'my-oauth', address: 'http://127.0.0.1:47613/callback?code=c&state=s' });
 });
 
@@ -1384,7 +1384,7 @@ test('an Add for several Agents goes on past a failing one and says what happene
   // The page is drawn again once the Apps are read, after the outcome shows (#4361): the App opens after that.
   await expect.poll(redrawn).toBe(1);
   await screen.getByRole('button', { name: 'Open my-crm' }).click();
-  expect(asked()).toEqual([here(), ...moved('/c/rs-learning/settings?section=apps&app=my-crm')]);
+  expect(asked()).toEqual([here(), ...moved('/c/pq-learning/settings?section=apps&app=my-crm')]);
 });
 
 // #3042: an Agent's server that is on though its Activity line could not be written reads added, with its line missing and
@@ -1465,7 +1465,7 @@ test('an Add under a name in use is refused and opens that App\'s page', async (
   await expect.poll(() => document.getElementById('own-err')?.textContent).toBe(`${text['error.appsNameTaken']} Open client-docs`);
   await expect.poll(() => document.activeElement?.id).toBe('own-err');
   await screen.getByRole('button', { name: 'Open client-docs' }).click();
-  expect(asked()).toEqual(moved('/c/rs-learning/settings?section=apps&app=client-docs'));
+  expect(asked()).toEqual(moved('/c/pq-learning/settings?section=apps&app=client-docs'));
 });
 
 // #2613: the name's key is shown as it is typed; a name with no English letter or digit is refused on the form, with

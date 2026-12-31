@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- #5402: the Activity log's row of a saved sign-in is the server's alone, names the Administrator, the Agent and the site, and has
--- no place for what was typed. RS Learning: person 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem: 1 Owner.
+-- no place for what was typed. PQ Learning: person 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Alder: 1 Owner.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('54020000-0000-4000-8000-0000000000a1','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Mona',false,'sign-in-log-mona');
 create function pg_temp.saved(person uuid,site text,change uuid,c uuid default '10000000-0000-0000-0000-000000000001') returns void language sql as

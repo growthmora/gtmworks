@@ -19,7 +19,7 @@ import '@/app/settings.css';
 // own orders and filters. Members, Apps and the models of a picker are proved beside their own tests
 // (team-table, settings-apps, settings-models); these are the Agents, an Agent's Skills, the Skills learned, the Routines
 // and the Business lines.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings', useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings', useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
 vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
@@ -72,7 +72,7 @@ test('an Agent\'s Skills are searched by name and description, sorted by name, a
   { name: 'ads-report', description: 'Weekly ads numbers', enabled: false, learned: false },
   { name: 'brand-voice', description: 'How the brand sounds', enabled: true, learned: true },
  ];
- const screen = await render(inEnglish(<AgentSkills agent="a-skills" name="Lead" slug="rs-learning" learning={false} skills={skills} editable/>));
+ const screen = await render(inEnglish(<AgentSkills agent="a-skills" name="Lead" slug="pq-learning" learning={false} skills={skills} editable/>));
  const names = texts('#set-h-skills ~ ul .panel-row__t');
  await expect.poll(names).toEqual(['writing', 'ads-report', 'brand-voice']);
  await screen.getByRole('searchbox', { name: 'Search skills' }).fill('posts');
@@ -90,7 +90,7 @@ test('an Agent\'s Skills are searched by name and description, sorted by name, a
 
 test('the Skills learned are searched, sorted by name and filtered to one Agent\'s', async () => {
  const t = i18n().t;
- const screen = await render(inEnglish(<LearningSection t={t} slug="rs-learning" canManage data={{ state: 'found', agents: [
+ const screen = await render(inEnglish(<LearningSection t={t} slug="pq-learning" canManage data={{ state: 'found', agents: [
   { id: 'a1', name: 'Lead', learned: [{ name: 'weekly-recap', description: 'Sums up the week' }, { name: 'ad-copy', description: 'Short ad lines' }] },
   { id: 'a2', name: 'Writer', learned: [{ name: 'blog-outline', description: 'Plans a post' }] },
  ] }}/>));
@@ -130,33 +130,33 @@ test('the Routines are searched, sorted by name or next run within their Agent, 
 });
 
 test('the Business lines are searched by name, description or slug and sorted by name', async () => {
- const lines = [{ slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.' }, { slug: 'agency', name: 'Agency', description: 'Client work.' }];
+ const lines = [{ slug: 'pq-learning', name: 'PQ Learning', description: 'The online platform.' }, { slug: 'agency', name: 'Agency', description: 'Client work.' }];
  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ data: { state: 'found', lines }, readAt: Date.now() }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
  const screen = await render(inEnglish(<><PartsReader person={`p-${Math.random()}`}/><BusinessLines company="10000000-0000-0000-0000-000000000001" owner={false} asked={Date.now()}/></>));
  const names = () => [...document.querySelectorAll('#bl-list > li:not([hidden])')].map(row => row.id);
- await expect.poll(names).toEqual(['bl-rs-learning', 'bl-agency']);
+ await expect.poll(names).toEqual(['bl-pq-learning', 'bl-agency']);
  expect(screen.getByRole('button', { name: /^Filter/ }).query()).toBeNull();
  await choose(screen, 'Sort: As listed', 'Name');
- await expect.poll(names).toEqual(['bl-agency', 'bl-rs-learning']);
+ await expect.poll(names).toEqual(['bl-agency', 'bl-pq-learning']);
  await screen.getByRole('searchbox', { name: 'Search business lines' }).fill('client');
  await expect.poll(names).toEqual(['bl-agency']);
  await screen.getByRole('searchbox', { name: 'Search business lines' }).fill('nothing');
  await expect.element(screen.getByText('Nothing matches.')).toBeVisible();
  await screen.getByRole('button', { name: 'Clear', exact: true }).click();
- await expect.poll(names).toEqual(['bl-agency', 'bl-rs-learning']);
+ await expect.poll(names).toEqual(['bl-agency', 'bl-pq-learning']);
 });
 
 // #3479 review: a line the search leaves out stays drawn, hidden, so the words typed in its open edit are there again
 // once the search is cleared.
 test('an edit open in a Business line keeps its words while a search hides the line', async () => {
- const lines = [{ slug: 'rs-learning', name: 'RS Learning', description: 'The online platform.' }, { slug: 'agency', name: 'Agency', description: 'Client work.' }];
+ const lines = [{ slug: 'pq-learning', name: 'PQ Learning', description: 'The online platform.' }, { slug: 'agency', name: 'Agency', description: 'Client work.' }];
  vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ data: { state: 'found', lines }, readAt: Date.now() }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
  const screen = await render(inEnglish(<><PartsReader person={`p-${Math.random()}`}/><BusinessLines company="10000000-0000-0000-0000-000000000001" owner asked={Date.now()}/></>));
  await screen.getByRole('button', { name: 'Edit Agency' }).click();
  const draft = screen.getByRole('region', { name: 'Business lines' }).getByRole('textbox', { name: 'Short description' });
  await draft.fill('Campaign work.');
  const search = screen.getByRole('searchbox', { name: 'Search business lines' });
- await search.fill('rs');
+ await search.fill('pq');
  await expect.poll(() => document.querySelector<HTMLElement>('#bl-agency')?.hidden).toBe(true);
  await search.fill('');
  await expect.element(draft).toHaveValue('Campaign work.');

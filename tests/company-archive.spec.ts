@@ -43,7 +43,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const sessionsOf=(profile:string)=>fake.settings.profiles.get(profile)?.config?.sessions;
-const companyPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/settings?section=company');
+const companyPage=(email:string,page:Page)=>signIn(page,email,'/c/pq-learning/settings?section=company');
 
 test('an Administrator sets After 12 hours: the control counts the two Agents set differently, every profile holds the three keys, and each Agent gets one archive row', async({page})=>{
  await companyPage('omar@example.com',page);
@@ -87,10 +87,10 @@ test('a Conversation idle past 12 hours reads as archived after the Engine\'s sw
  fake.sweepStaleSessions();
  expect(fake.settings.archivedSessions.has(`${mainProfile}:${idle.session}`)).toBe(true);
  expect(fake.settings.archivedSessions.has(`${mainProfile}:${fresh.session}`)).toBe(false);
- await signIn(page,'omar@example.com','/c/rs-learning/conversations?tab=archived');
+ await signIn(page,'omar@example.com','/c/pq-learning/conversations?tab=archived');
  await expect(page.locator('.cv-list')).toContainText(idle.words,{timeout:20000});
  await expect(page.locator('.cv-list')).not.toContainText(fresh.words);
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('.cv-list')).toContainText(fresh.words,{timeout:20000});
  await expect(page.locator('.cv-body')).not.toContainText(idle.words);
 });

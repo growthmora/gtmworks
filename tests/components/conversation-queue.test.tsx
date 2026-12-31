@@ -14,7 +14,7 @@ import '@/app/shell.css';
 // #1500: the queue above the box, on its own (design-reference-conversation: 3-steer-queue-shelf, the queue panel). The
 // person's browser keeps it beside their unsent draft; the panel draws it and changes it. Handing a message to the Engine,
 // Edit in the box and Stop are the composer's, proven in tests/conversation-queue.spec.ts.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/c1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/c1', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function Harness({ person, conversation, busy, held, acts }: { person: string, conversation: string, busy: boolean, held: boolean, acts: QueuePanelActs }) {

@@ -10,7 +10,7 @@ import { ToastHost, toast } from '@/app/toast';
 import { motionEnded } from '../settled';
 import '@/app/c/[slug]/plan/[[...path]]/plan-frame.css';
 
-const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home' }));
+const route = vi.hoisted(() => ({ pathname: '/c/pq-learning/home' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 
 // Links stay on the test page: a new page is the pathname changing, as the app's router changes it. The frame stays, as
@@ -19,7 +19,7 @@ const stay = (event: { preventDefault: () => void }) => event.preventDefault();
 const frame = (segment = '') => <><Frame sidebar={<nav aria-label="Navigation">
  <a href="#chats" onClick={stay}>Chats</a><a href="#board" onClick={stay}>Kanban board</a><button type="button">More</button>
 </nav>}><PageFrame key={segment} title="Home"><main className="page"><a href="#card" onClick={stay}>A card on the page</a></main></PageFrame></Frame></>;
-const show = async (width: number) => { route.pathname = '/c/rs-learning/home'; await page.viewport(width, 900); return render(frame()); };
+const show = async (width: number) => { route.pathname = '/c/pq-learning/home'; await page.viewport(width, 900); return render(frame()); };
 
 const sidebar = () => document.querySelector<HTMLElement>('.sidebar')!;
 const scrim = () => document.querySelector<HTMLElement>('.scrim')!;
@@ -55,7 +55,7 @@ test('on a narrow screen the sidebar waits behind the menu button, slides in ove
  await expect.element(menu).toHaveFocus();
  await menu.click();
  await screen.getByRole('link', { name: 'Kanban board' }).click();
- route.pathname = '/c/rs-learning/work/kanban';
+ route.pathname = '/c/pq-learning/work/kanban';
  await screen.rerender(frame());
  await expect.element(sidebar()).not.toBeVisible();
  expect(document.documentElement.scrollWidth).toBe(390);
@@ -108,7 +108,7 @@ test('a new page fades in once; a redraw, a frame drawn again on the same page a
  const starts = watchStarts(event => `${(event.target as Element).className.split(' ')[0]} ${event.animationName}`);
  await settle();
  starts.length = 0;
- for (const [path, segment] of [['/c/rs-learning/work/kanban', 'board'], ['/c/rs-learning/work/list', 'board'], ['/c/rs-learning/numbers', 'numbers'], ['/c/rs-learning/log', 'log'], ['/c/rs-learning/conversations/7', 'conversation']]) {
+ for (const [path, segment] of [['/c/pq-learning/work/kanban', 'board'], ['/c/pq-learning/work/list', 'board'], ['/c/pq-learning/numbers', 'numbers'], ['/c/pq-learning/log', 'log'], ['/c/pq-learning/conversations/7', 'conversation']]) {
   route.pathname = path;
   await screen.rerender(frame(segment));
   await expect.poll(() => starts.length, { message: path }).toBe(1);
@@ -133,7 +133,7 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
  const screen = await show(1440);
  const starts = watchStarts(event => event.animationName);
  const pageShown = () => getComputedStyle(document.querySelector('main.page')!).display !== 'none';
- setPageBeingOpened('/c/rs-learning/log');
+ setPageBeingOpened('/c/pq-learning/log');
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(document.querySelector('.app-content[aria-busy]'), 'not before 100ms').toBeNull();
  const loading = screen.getByRole('status');
@@ -146,17 +146,17 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
  expect(pageShown()).toBe(false);
  expect(document.querySelector('a[href="#card"]'), 'the page left stays mounted').not.toBeNull();
  await expect.element(screen.getByRole('navigation', { name: 'Navigation' })).toBeVisible();
- route.pathname = '/c/rs-learning/log';
+ route.pathname = '/c/pq-learning/log';
  await screen.rerender(frame('log'));
  expect(document.querySelector('.app-content[aria-busy]'), 'the page landed').toBeNull();
  expect(pageShown()).toBe(true);
  await expect.poll(() => starts, { message: 'the page that landed fades in once' }).toEqual(['gw-fade-in']);
  setPageBeingOpened(null);
- setPageBeingOpened('/c/rs-learning/log');
+ setPageBeingOpened('/c/pq-learning/log');
  await new Promise(resolve => setTimeout(resolve, 200));
  expect(document.querySelector('.app-content[aria-busy]'), 'the page shown').toBeNull();
  setPageBeingOpened(null);
- setPageBeingOpened('/c/rs-learning/settings');
+ setPageBeingOpened('/c/pq-learning/settings');
  await expect.element(screen.getByRole('status')).toHaveTextContent('Opening page');
  setPageBeingOpened(null);
  await expect.poll(() => document.querySelector('.app-content[aria-busy]'), { message: 'Settings landed' }).toBeNull();
@@ -169,7 +169,7 @@ test('the loading frame of a chat draws the chat placeholder, and that of anothe
  onTestFinished(() => setPageBeingOpened(null));
  const loading = () => document.querySelector<HTMLElement>('.app-content[aria-busy="true"] > .page-loading');
  for (const address of ['chat/nour', 'team/lead', 'conversations/7', 'chat']) {
-  setPageBeingOpened(`/c/rs-learning/${address}`);
+  setPageBeingOpened(`/c/pq-learning/${address}`);
   await expect.poll(() => loading()?.querySelectorAll('.transcript .sk-msg').length, { message: address }).toBe(3);
   await expect.element(page.elementLocator(loading()!.querySelector<HTMLElement>('.sk')!)).toBeVisible();
   expect(loading()!.querySelector('.transcript')!.getBoundingClientRect().height, address).toBeGreaterThan(200);
@@ -178,7 +178,7 @@ test('the loading frame of a chat draws the chat placeholder, and that of anothe
   await expect.poll(loading).toBeNull();
  }
  for (const address of ['log', 'numbers', 'settings']) {
-  setPageBeingOpened(`/c/rs-learning/${address}`);
+  setPageBeingOpened(`/c/pq-learning/${address}`);
   await expect.poll(() => loading()?.querySelectorAll('.sk').length ?? 0, { message: address }).toBeGreaterThan(3);
   expect(loading()!.querySelector('.transcript'), address).toBeNull();
   await expect.element(page.elementLocator(loading()!.querySelector<HTMLElement>('.sk')!)).toBeVisible();
@@ -193,27 +193,27 @@ test('the loading frame of a chat draws the chat placeholder, and that of anothe
 test('a new chat going on as its Conversation does not fade again, in its frame or a new one; the next page does', async () => {
  const screen = await show(1440);
  const starts = watchStarts(event => event.animationName);
- route.pathname = '/c/rs-learning/chat/lead';
+ route.pathname = '/c/pq-learning/chat/lead';
  await screen.rerender(frame('chat'));
  await expect.poll(() => starts).toEqual(['gw-fade-in']);
  await settle();
  starts.length = 0;
- continuePage('/c/rs-learning/conversations/8');
- route.pathname = '/c/rs-learning/conversations/8';
+ continuePage('/c/pq-learning/conversations/8');
+ route.pathname = '/c/pq-learning/conversations/8';
  await screen.rerender(frame('chat'));
  await new Promise(resolve => setTimeout(resolve, 250));
  expect(starts, 'in the same frame').toEqual([]);
- route.pathname = '/c/rs-learning/chat/nour';
+ route.pathname = '/c/pq-learning/chat/nour';
  await screen.rerender(frame('chat'));
  await expect.poll(() => starts).toEqual(['gw-fade-in']);
  await settle();
- continuePage('/c/rs-learning/conversations/9');
- route.pathname = '/c/rs-learning/conversations/9';
+ continuePage('/c/pq-learning/conversations/9');
+ route.pathname = '/c/pq-learning/conversations/9';
  await screen.rerender(frame('conversation'));
  await new Promise(resolve => setTimeout(resolve, 250));
  expect(starts, 'in a frame of its own').toEqual(['gw-fade-in']);
  expect(content().classList.contains('view-enter')).toBe(false);
- route.pathname = '/c/rs-learning/conversations/10';
+ route.pathname = '/c/pq-learning/conversations/10';
  await screen.rerender(frame('conversation'));
  await expect.poll(() => starts).toEqual(['gw-fade-in', 'gw-fade-in']);
 });
@@ -224,12 +224,12 @@ const chatPage = (segment: string) => <><Frame chat sidebar={<nav aria-label="Na
  <main className="convo-page"><div className="convo"><div className="chat">A chat</div><div className="dp-scrim"/><aside id="details" className="details">Lead</aside></div></main>
 </PageFrame></Frame></>;
 test('on a chat page the chat fades in and the details panel and its scrim do not', async () => {
- route.pathname = '/c/rs-learning/chat/lead'; await page.viewport(1440, 900);
+ route.pathname = '/c/pq-learning/chat/lead'; await page.viewport(1440, 900);
  const screen = await render(chatPage('chat'));
  const starts = watchStarts(event => `${(event.target as Element).className} ${event.animationName}`);
  await settle();
  starts.length = 0;
- for (const path of ['/c/rs-learning/chat/nour', '/c/rs-learning/chat/mona']) {
+ for (const path of ['/c/pq-learning/chat/nour', '/c/pq-learning/chat/mona']) {
   route.pathname = path;
   await screen.rerender(chatPage('chat'));
   await expect.poll(() => starts, { message: path }).toEqual(['chat gw-fade-in']);
@@ -272,7 +272,7 @@ function DockClose() { const { setDock } = useShellFrame(); return <button type=
 const withDock = () => <Frame sidebar={<nav aria-label="Navigation"><a href="#chats" onClick={stay}>Chats</a></nav>}
  dock={<aside className="lead-dock" aria-label="Lead's dock"><DockClose/></aside>}><PageFrame title="Home"><main className="page">The page</main></PageFrame></Frame>;
 test('on a phone the drawer and the dock are one overlay: opening one closes the other, and the page behind is inert while one is open', async () => {
- route.pathname = '/c/rs-learning/home'; await page.viewport(390, 844);
+ route.pathname = '/c/pq-learning/home'; await page.viewport(390, 844);
  const screen = await render(withDock());
  const menu = screen.getByRole('button', { name: 'Open menu' });
  const dock = () => document.querySelector('.lead-dock');
@@ -309,7 +309,7 @@ test('on a phone the drawer and the dock are one overlay: opening one closes the
 // Screen notes are in the same one state, but hide nothing (#4399): the page is what the person points at, so it stays
 // live, and only an overlay that hides it makes it inert.
 test('on a phone Screen notes close the drawer or the dock and leave the page, its top bar and its tab bar live', async () => {
- route.pathname = '/c/rs-learning/home'; await page.viewport(390, 844);
+ route.pathname = '/c/pq-learning/home'; await page.viewport(390, 844);
  const screen = await render(<Frame sidebar={<nav aria-label="Navigation"/>} tabbar={<nav className="shell-tabbar" aria-label="Places"/>}
   dock={<aside className="lead-dock" aria-label="Lead's dock"><DockClose/></aside>}><PageFrame title="Home"><main className="page">The page</main></PageFrame></Frame>);
  const layout = () => document.querySelector<HTMLElement>('.app-layout')!;
@@ -336,7 +336,7 @@ test('on a phone Screen notes close the drawer or the dock and leave the page, i
 // A page that has its own controls in its bar has a title there too, and a phone's top bar over it says the same name.
 // The eye reads it once at each size; a screen reader has the page's heading at both.
 for (const [width, bar] of [[390, 'm-title'], [1440, 'page-title']] as const) test(`at ${width} px a page with its own controls shows its name once`, async () => {
- route.pathname = '/c/rs-learning/skills'; await page.viewport(width, 900);
+ route.pathname = '/c/pq-learning/skills'; await page.viewport(width, 900);
  const screen = await render(<Frame rail={<nav aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>}><PageFrame title="Skills" actions={<button type="button">Add a skill</button>}><main className="page"/></PageFrame></Frame>);
  const seen = [...document.querySelectorAll<HTMLElement>('.m-title, .page-title')].filter(each => { const box = each.closest('.heading')?.getBoundingClientRect() ?? each.getBoundingClientRect(); return box.width > 1 && box.height > 1; });
  expect(seen.map(each => [each.className.split(' ')[0], each.textContent])).toEqual([[bar, 'Skills']]);
@@ -347,7 +347,7 @@ for (const [width, bar] of [[390, 'm-title'], [1440, 'page-title']] as const) te
 // #4324 (code review of #4435): the drawer is a modal dialog, so a message shown over it is read and reached inside it.
 test('on a phone a message’s action is inside the open drawer, where Tab reaches it, and the message goes back to the page as the drawer closes', async () => {
  const undone = vi.fn();
- route.pathname = '/c/rs-learning/home'; await page.viewport(390, 900);
+ route.pathname = '/c/pq-learning/home'; await page.viewport(390, 900);
  const screen = await render(<>{frame()}<ToastHost/></>);
  const region = () => document.querySelector('.toast-host')!;
  expect(region().closest('[aria-modal]')).toBeNull();
@@ -381,17 +381,17 @@ const holding = (holds: Parameters<typeof PageFrame>[0]['holds'], says?: { board
 const drawn = (selector: string) => getComputedStyle(document.querySelector(selector)!).display !== 'none';
 
 test('the head row gives way to a chat with a head of its own until another page is opened over it', async () => {
- route.pathname = '/c/rs-learning/home';
+ route.pathname = '/c/pq-learning/home';
  onTestFinished(() => setPageBeingOpened(null));
  await page.viewport(1280, 900);
  await render(holding({ chat: true }));
  expect(drawn('.frame-head')).toBe(false);
- setPageBeingOpened('/c/rs-learning/log');
+ setPageBeingOpened('/c/pq-learning/log');
  await expect.poll(() => drawn('.frame-head')).toBe(true);
 });
 
 test('what a part of the page says stands over what the server drew, for the Plan board\'s head and a card on a phone', async () => {
- route.pathname = '/c/rs-learning/home';
+ route.pathname = '/c/pq-learning/home';
  await page.viewport(390, 900);
  const screen = await render(holding({ board: true, card: true }));
  expect([drawn('.m-top'), drawn('.frame-head')]).toEqual([false, false]);

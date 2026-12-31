@@ -9,7 +9,7 @@ import { appOrigin } from './lane.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 
 // #158, the "+" menu's Connect apps, and #1095: no Role is offered a model for a Conversation any more, and a Conversation
-// that held one of its own runs on its Agent's model. RS Learning, worked as a team, runs on its own profile in a fake
+// that held one of its own runs on its Agent's model. PQ Learning, worked as a team, runs on its own profile in a fake
 // Engine whose Turns answer as the pinned release's do (#1511); Lead, its main Agent, keeps that profile, signed in to Anthropic with
 // an OpenRouter key, and one app (Klaviyo) connected. No Role has New channel since Channels were switched off (#922);
 // Connect apps counts the connected apps and opens the apps sheet over the page (#202).
@@ -45,7 +45,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.companies set work_mode='team' where id='${company}'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const connection=randomUUID();
   await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
@@ -76,7 +76,7 @@ const menu=(page:Page)=>page.getByRole('menu');
 const field=(page:Page)=>page.locator('.composer__input');
 // A Conversation with Lead, begun from Lead's empty chat; its page is open when this returns.
 async function conversationWith(page:Page,first:string) {
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  await field(page).fill(first);
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
@@ -90,7 +90,7 @@ const sentIn=async(conversation:string)=>(fake.settings.sessions.get(await store
 const liveOf=async(conversation:string)=>{ const stored=await storedOf(conversation); return ([...fake.settings.chat.live.values()] as {stored:string,profile:string,model:string}[]).find(chat=>chat.stored===stored); };
 
 test('the Owner\'s menu of a team Company has no New channel or Model, and Connect apps counts the connected app and opens the apps sheet',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  await settleApps(page);
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone, commands');
  await plus(page).click();
@@ -101,11 +101,11 @@ test('the Owner\'s menu of a team Company has no New channel or Model, and Conne
  await expect(menu(page).getByRole('menuitemradio')).toHaveCount(0);
  await apps.click();
  await expect(page.locator('dialog.apps-sheet')).toBeVisible();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${lead}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/chat/${lead}$`));
 });
 
 test('a Manager has no New channel, only the count, and no Model; a Contributor has no New channel, only the count',async({page})=>{
- await signIn(page,'manager@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/chat/${lead}`);
  await settleApps(page);
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/})).toBeVisible();
@@ -121,7 +121,7 @@ test('a Manager has no New channel, only the count, and no Model; a Contributor 
  await expect(menu(page).getByRole('menuitemradio')).toHaveCount(0);
 
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${lead}`);
  await settleApps(page);
  // Only an Administrator has Commands (#1202).
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone');
@@ -134,10 +134,10 @@ test('a Manager has no New channel, only the count, and no Model; a Contributor 
 // keyboard in its search; the address and the message being written stay, and closing it gives the focus back to the
 // "+" it was opened from.
 test('Connect apps opens the sheet over a Conversation, keeps the message, and closing it gives the focus back to that "+"',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=await conversationWith(page,'Plan the launch');
  const sheet=page.locator('dialog.apps-sheet');
- const places=[{url:`/c/rs-learning/conversations/${conversation}`,box:field(page)}];
+ const places=[{url:`/c/pq-learning/conversations/${conversation}`,box:field(page)}];
  for(const {url,box} of places) {
   await page.goto(url);
   await box.fill('Half a thought');
@@ -164,7 +164,7 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
 // #2707: Connect apps comes right after Attach a file and Add a link, before the Agents and the Commands, so on a phone it
 // is not under every Agent the Company has (as #1608 moved Attach up).
 test('"+" lists Connect apps right after Attach a file and Add a link, before the Agents',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await conversationWith(page,'Plan the launch');
  await plus(page).click();
  const items=menu(page).locator('.menu__item');
@@ -179,13 +179,13 @@ test('"+" lists Connect apps right after Attach a file and Add a link, before th
 });
 
 test('in a Company worked alone the Owner has no New channel',async({page})=>{
- // R&S Consultations has Omar as its only Member, so it may be worked alone; Sage is its Agent.
+ // P&Q Consultations has Omar as its only Member, so it may be worked alone; Sage is its Agent.
  const alone='10000000-0000-0000-0000-000000000002'; const [connection,sage]=[randomUUID(),randomUUID()];
  await laneRunAsync(`do $$ begin
   update public.companies set work_mode='alone' where id='${alone}';
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${sage}','${alone}','${connection}','Sage',true,'co-${alone.replaceAll('-','')}');
  end $$;`);
- await signIn(page,'omar@example.com',`/c/rs-consultations/chat/${sage}`);
+ await signIn(page,'omar@example.com',`/c/pq-consultations/chat/${sage}`);
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone, commands');
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/})).toBeVisible();
@@ -194,7 +194,7 @@ test('in a Company worked alone the Owner has no New channel',async({page})=>{
 
 test('a Conversation that held a model of its own before the update runs on its Agent\'s model, and its menu offers none',async({page})=>{
  const runs=fake.settings.runs.length;
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=await conversationWith(page,'Plan the launch');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
  // As an install from before the update holds it: the column stays, with the choice.
@@ -217,7 +217,7 @@ test('a Conversation that held a model of its own before the update runs on its 
 });
 
 test('the Agent\'s settings set its model, and the Conversation\'s next Turn names none',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const conversation=await conversationWith(page,'Plan the launch');
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
  // The Owner changes Lead's model in its settings, not in the Conversation.
@@ -240,7 +240,7 @@ test('an App waiting for its first sign-in is told beside the count, never insid
  const before=config.mcp_servers;
  config.mcp_servers={...before,notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await settleApps(page);
   await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting'); await page.keyboard.press('Escape');
   await plus(page).click();
@@ -253,7 +253,7 @@ test('a Viewer\'s Connect apps names no count at 390 or 1440, while the Owner\'s
  for (const width of [1440, 390]) {
   await page.context().clearCookies();
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-  await signIn(page,'viewer@example.com','/c/rs-learning/home');
+  await signIn(page,'viewer@example.com','/c/pq-learning/home');
   await openMore(page);
   const button = page.locator('#btn-apps, #tab-apps').filter({ visible: true });
   await expect(button).toHaveText('Connect apps');

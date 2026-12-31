@@ -5,16 +5,16 @@ select plan(48);
 -- an Administrator. Only its secret's hash is kept, in the table no Member reads; it ends after 24 hours and works once.
 -- Sending its form claims it in one transaction that ends every session of the Member. Making and using it are written
 -- in the Company log.
--- Seed (supabase/seed.sql): Omar ...01 is the Administrator of every Company; in RS Learning (...0001) ...02 is a
+-- Seed (supabase/seed.sql): Omar ...01 is the Administrator of every Company; in PQ Learning (...0001) ...02 is a
 -- Manager, ...03 a Contributor and ...04 a Viewer.
-insert into auth.users(id,email) values ('a9540000-0000-0000-0000-000000000010','aleem-admin-954@example.test');
+insert into auth.users(id,email) values ('a9540000-0000-0000-0000-000000000010','alder-admin-954@example.test');
 insert into auth.users(id,email) values ('a9540000-0000-0000-0000-000000000011','two-companies-954@example.test'),('a9540000-0000-0000-0000-000000000012','elsewhere-954@example.test'),('a9540000-0000-0000-0000-000000000013','second-admin-954@example.test');
-insert into public.people(id,name) values ('a9540000-0000-0000-0000-000000000010','Aleem Admin'),('a9540000-0000-0000-0000-000000000011','Two Companies'),('a9540000-0000-0000-0000-000000000012','Elsewhere'),('a9540000-0000-0000-0000-000000000013','Second Admin');
--- A second Administrator of RS Learning, who is not the install owner.
+insert into public.people(id,name) values ('a9540000-0000-0000-0000-000000000010','Alder Admin'),('a9540000-0000-0000-0000-000000000011','Two Companies'),('a9540000-0000-0000-0000-000000000012','Elsewhere'),('a9540000-0000-0000-0000-000000000013','Second Admin');
+-- A second Administrator of PQ Learning, who is not the install owner.
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','a9540000-0000-0000-0000-000000000013','owner');
 insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000003','a9540000-0000-0000-0000-000000000010','owner');
--- A Contributor of RS Learning who is an Administrator of Aleem, and one who is also a Contributor of a Company the
--- RS Learning Manager is no Member of: one password is both Companies' way in.
+-- A Contributor of PQ Learning who is an Administrator of Alder, and one who is also a Contributor of a Company the
+-- PQ Learning Manager is no Member of: one password is both Companies' way in.
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000001','a9540000-0000-0000-0000-000000000011','contributor'),
  ('10000000-0000-0000-0000-000000000003','a9540000-0000-0000-0000-000000000011','owner'),
@@ -45,7 +45,7 @@ select throws_ok($$select public.make_password_link('10000000-0000-0000-0000-000
 select set_config('request.jwt.claim.sub','a9540000-0000-0000-0000-000000000010',true);
 select throws_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004',repeat('aa',32))$$,'42501','passwordLinkNotAllowed','nor another Company''s Administrator');
 select throws_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004',repeat('aa',32))$$,'P0002','memberNotFound','an Administrator makes none for a Person outside their Company');
--- Omar is the install owner (supabase/seed.sql) and a Member of Aleem: no other Administrator makes his password link.
+-- Omar is the install owner (supabase/seed.sql) and a Member of Alder: no other Administrator makes his password link.
 select throws_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',repeat('aa',32))$$,'42501','passwordLinkInstallOwner','no Administrator makes a password link for the install owner');
 -- A Manager makes one for a Viewer and another Manager's equal, never for an Administrator.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
@@ -61,7 +61,7 @@ select throws_ok($$select count(*) from public.company_links$$,'42501',null,'and
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002',encode(extensions.digest(repeat('d',64),'sha256'),'hex'))$$,'an Administrator makes one for a Manager');
 select lives_ok($$select public.make_password_link('10000000-0000-0000-0000-000000000001','a9540000-0000-0000-0000-000000000011',encode(extensions.digest(repeat('7',64),'sha256'),'hex'))$$,'an Administrator of every Company of the Member makes one');
--- The maker then leaves Aleem, where the Member is an Administrator: the link no longer opens that Company to its holder.
+-- The maker then leaves Alder, where the Member is an Administrator: the link no longer opens that Company to its holder.
 reset role;
 update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000003' and person_id='20000000-0000-0000-0000-000000000001';
 select throws_ok($$select * from public.claim_password_link(encode(extensions.digest(repeat('7',64),'sha256'),'hex'))$$,'55000','passwordLinkEnded','a link whose maker no longer holds every Company of the Member is refused');
@@ -70,8 +70,8 @@ set local role authenticated;
 reset role;
 
 select is((select ends_at-created_at from public.company_links where secret_hash=encode(extensions.digest(repeat('c',64),'sha256'),'hex')),interval '24 hours','a password link ends after 24 hours');
-select is((select count(*)::int from public.company_log where action='password_link_made' and person_id='20000000-0000-0000-0000-000000000004' and actor_id='20000000-0000-0000-0000-000000000002' and details->>'person_name'='مشاهد'),1,'making it is in the Company log, naming the Member');
-select is((select company from public.password_link_open(encode(extensions.digest(repeat('c',64),'sha256'),'hex'))),'RS Learning','opening the link names the Company');
+select is((select count(*)::int from public.company_log where action='password_link_made' and person_id='20000000-0000-0000-0000-000000000004' and actor_id='20000000-0000-0000-0000-000000000002' and details->>'person_name'='Vera'),1,'making it is in the Company log, naming the Member');
+select is((select company from public.password_link_open(encode(extensions.digest(repeat('c',64),'sha256'),'hex'))),'PQ Learning','opening the link names the Company');
 select is((select email from public.password_link_open(encode(extensions.digest(repeat('c',64),'sha256'),'hex'))),'viewer@example.com','and the Member''s email');
 select is((select used_at from public.company_links where secret_hash=encode(extensions.digest(repeat('c',64),'sha256'),'hex')),null::timestamptz,'and uses nothing');
 -- A password link never goes around the second step (Omar, #954): the page learns whether the account has a verified
@@ -94,7 +94,7 @@ select is((select count(*)::int from public.password_link_open(encode(extensions
 update public.members set role='contributor' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
 
 -- Sending the form spends it, ends every session of the Member, and writes the log.
-select is((select slug from public.claim_password_link(encode(extensions.digest(repeat('c',64),'sha256'),'hex'))),'rs-learning','the claim answers the Company''s slug');
+select is((select slug from public.claim_password_link(encode(extensions.digest(repeat('c',64),'sha256'),'hex'))),'pq-learning','the claim answers the Company''s slug');
 select is((select count(*)::int from auth.sessions where user_id='20000000-0000-0000-0000-000000000004'),0,'every session of the Member ends');
 select isnt((select used_at from public.company_links where secret_hash=encode(extensions.digest(repeat('c',64),'sha256'),'hex')),null::timestamptz,'the link is marked used');
 select is((select count(*)::int from public.company_log where action='password_link_used' and actor_id='20000000-0000-0000-0000-000000000004' and person_id='20000000-0000-0000-0000-000000000004'),1,'using it is in the Company log, by the Member');

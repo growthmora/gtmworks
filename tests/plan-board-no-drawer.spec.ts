@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // leads to gtmworks's Settings; every old address of the Drawer, the Planner and the Personal Settings leads to the
 // board's Home or to Settings; and a comment shows its writer's photo, the initial when they have none.
 const reviewer='20000000-0000-0000-0000-000000000003';
-const slug='rs-learning', frame=`/c/${slug}/plan`, addon=`/c/${slug}/plan/addon`;
+const slug='pq-learning', frame=`/c/${slug}/plan`, addon=`/c/${slug}/plan/addon`;
 const en=cataloguesOf('addons/plan-board/messages').en;
 // A square PNG of one pixel: a photo the browser can draw.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');

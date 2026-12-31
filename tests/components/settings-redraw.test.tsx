@@ -23,7 +23,7 @@ const asked = () => replace.mock.calls.map(([href]) => href);
 // What the router would show once it has drawn a replace.
 const shown = (href: string) => history.replaceState(null, '', href);
 
-for (const address of ['/c/rs-learning/agents/a1', '/c/rs-learning/settings?section=company']) test(`at ${address} a change is drawn again with router.refresh(), which reads the layouts too`, async () => {
+for (const address of ['/c/pq-learning/agents/a1', '/c/pq-learning/settings?section=company']) test(`at ${address} a change is drawn again with router.refresh(), which reads the layouts too`, async () => {
  at(address);
  await mount();
  redraw.inPlace();
@@ -32,37 +32,37 @@ for (const address of ['/c/rs-learning/agents/a1', '/c/rs-learning/settings?sect
 });
 
 test('a move reads its address with a refresh once the router shows it, and a move to the address shown is a refresh', async () => {
- at('/c/rs-learning/settings?section=company');
+ at('/c/pq-learning/settings?section=company');
  await mount();
- redraw.to('/c/rs-learning/settings?section=agents');
- expect(asked()).toEqual(['/c/rs-learning/settings?section=agents']);
+ redraw.to('/c/pq-learning/settings?section=agents');
+ expect(asked()).toEqual(['/c/pq-learning/settings?section=agents']);
  // The refresh waits for the address: one sent with the move is dropped by Next.
  expect(refresh).not.toHaveBeenCalled();
- shown('/c/rs-learning/settings?section=agents');
+ shown('/c/pq-learning/settings?section=agents');
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
- redraw.to('/c/rs-learning/settings?section=agents');
+ redraw.to('/c/pq-learning/settings?section=agents');
  expect(refresh).toHaveBeenCalledTimes(2);
  expect(asked()).toHaveLength(1);
 });
 
 test('a move the router never shows is given up, and pulls nobody back', async () => {
- at('/c/rs-learning/settings?section=company');
+ at('/c/pq-learning/settings?section=company');
  await mount();
- redraw.to('/c/rs-learning/settings?section=agents');
+ redraw.to('/c/pq-learning/settings?section=agents');
  vi.advanceTimersByTime(11000);
- shown('/c/rs-learning/settings?section=agents');
+ shown('/c/pq-learning/settings?section=agents');
  frames();
  expect(refresh).not.toHaveBeenCalled();
 });
 
 test('a part left as the person moves away reads the page reached, never the one left', async () => {
- at('/c/rs-learning/settings?section=apps&app=notion');
+ at('/c/pq-learning/settings?section=apps&app=notion');
  await mount();
  redraw.left();
  vi.advanceTimersByTime(1000);
  expect(refresh).not.toHaveBeenCalled();
- shown('/c/rs-learning/settings?section=apps');
+ shown('/c/pq-learning/settings?section=apps');
  frames();
  expect(refresh).toHaveBeenCalledTimes(1);
 });

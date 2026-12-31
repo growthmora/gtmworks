@@ -70,7 +70,7 @@ const drawn=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>{ let fram
 // of the person's last message, which a copy this page drew as it sent lacks; the follow's read is waited for after it
 // (#2316).
 async function threeTurns(page:Page,conversation:string) {
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  for(const [at,words] of ['First answer.','Second answer.','Third answer.'].entries()) {
   await send(page,`REPLY ${words}`);
@@ -143,7 +143,7 @@ test('an earlier message edited runs the Conversation again from its new words: 
 test('an edit while a Turn runs stops it first and keeps the person\'s change',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -168,7 +168,7 @@ test('an edit while a Turn runs stops it first and keeps the person\'s change',a
 test('after a model switch the Engine\'s note is not drawn, the message shows once while its Turn runs, and Edit acts on its row now',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await send(page,'REPLY First answer.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
@@ -184,7 +184,7 @@ test('after a model switch the Engine\'s note is not drawn, the message shows on
  let asked=0; page.on('request',request=>{ if(reads(new URL(request.url()))) asked++; });
  await comeBack(page,()=>asked>0);
  const tab=await page.context().newPage();
- await tab.goto(`/c/rs-learning/conversations/${conversation}`);
+ await tab.goto(`/c/pq-learning/conversations/${conversation}`);
  for(const each of [page,tab]) {
   await expect(each.locator('.msg[data-live]')).toHaveCount(1,{timeout:20000});
   await drawn(each);
@@ -227,7 +227,7 @@ test('someone who may not write is offered neither, and is refused',async({page,
  await query(`update public.conversations set person_id='${viewer}' where id='${conversation}'`);
  await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${agent}') on conflict do nothing`);
  const other=await browser.newPage();
- await signIn(other,'viewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(other,'viewer@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(replies(other)).toHaveCount(3,{timeout:20000});
  await replies(other).nth(2).hover();
  await expect(other.getByRole('button',{name:'Regenerate'})).toHaveCount(0);
@@ -242,7 +242,7 @@ test('someone who may not write is offered neither, and is refused',async({page,
 test('a message with an image runs again with its image',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await send(page,'REPLY Seen the image.');
@@ -273,7 +273,7 @@ test('a message with an image runs again with its image',async({page})=>{
 test('a message of only an image is run again, not refused as empty',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await page.getByLabel('Message',{exact:true}).press('Enter');

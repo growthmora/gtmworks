@@ -101,13 +101,13 @@ const intoBox: Record<string, (files: File[], field: HTMLTextAreaElement) => Pro
 for (const [way, bring] of Object.entries(intoBox)) test(`an empty image ${way} is left out with the empty-file line, not the size one, and the words stay`, async () => {
  const screen = await box();
  const field = screen.getByRole('textbox', { name: 'Message' });
- await userEvent.type(field, 'دي صورة الحجوزات');
+ await userEvent.type(field, 'This is a photo of the bookings');
  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
  await bring([file('empty.png', new Uint8Array(0), 'image/png')], field.element() as HTMLTextAreaElement);
  await expect.element(screen.getByRole('alert')).toHaveTextContent(emptyLine);
  expect(screen.getByRole('alert').element().textContent).not.toMatch(/too large|20 MB/);
  expect(tiles()).toEqual([]);
- await expect.element(field).toHaveValue('دي صورة الحجوزات');
+ await expect.element(field).toHaveValue('This is a photo of the bookings');
 });
 
 test('files past five are left out and named; the five are attached', async () => {

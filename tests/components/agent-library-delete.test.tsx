@@ -4,7 +4,7 @@ import { AgentLibrary } from '@/app/agent-library';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));
 
@@ -38,7 +38,7 @@ afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
 
 const drawn = () => render(<>
  <div className="gw"><div className="details is-open">
-  <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
+  <AgentLibrary company="co-1" slug="pq-learning" agent="ag-1" name="Lead"/>
  </div></div>
 </>);
 

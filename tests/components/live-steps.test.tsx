@@ -16,7 +16,7 @@ const liveLine=()=>document.querySelector('.convo-status[role="status"], li[data
 // #646: while an Agent works, the line under the transcript names the step it is on now and the turn's steps list fills
 // in. A Conversation draws them from the view of its open Run the page reads live (#876, `live`). Before any view, the line reads "Thinking" (#763), and the
 // reply still lands.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
@@ -32,7 +32,7 @@ const page = (children: ReactNode) => <><div><div className="gw"><div className=
 // The Conversation's transcript with the view of its open Run the page reads live: none yet (null) while it works, and
 // nothing works once the reply landed.
 const chat = (record: ConversationRecord, view: LiveRun | null = null, working = record.pending) => page(
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working }}/>);
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view, reply: '', working }}/>);
 const live = () => document.querySelector('li[data-live]');
 // The line of what the Agent does now, in its reply (app/turn-work.tsx, #5660); `words` its words alone.
 const line = () => live()?.querySelector<HTMLButtonElement>('.steps__toggle.is-live') ?? null;
@@ -72,10 +72,10 @@ test('the line in the reply says what the Agent does now, its card fills in, and
 
 // #4442: the live Turn's sender line names the Agent just above, so the line of what a Turn waits on keeps the name for a screen
 // reader alone, with no room or gap of its own.
-for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'إعلانات']) test(`while a Turn waits the Agent's name is in sight once, and the line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Ads', 'Łódź ads']) test(`while a Turn waits the Agent's name is in sight once, and the line still says it to a screen reader (${name}, ${width} × ${height})`, async () => {
  await browser.viewport(width, height);
  const record = { ...working, conversation: { ...working.conversation, agent_name: name } };
- const screen = await render(page(<ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([found], null), reply: '', working: true, summing: true }}/>));
+ const screen = await render(page(<ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([found], null), reply: '', working: true, summing: true }}/>));
  const said = 'Summing up the earlier conversation first…';
  await expect.poll(() => waits()?.textContent).toBe(said);
  const names = [...document.querySelectorAll('.chat bdi')].filter(item => item.textContent === name);
@@ -135,7 +135,7 @@ function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[
  const lives = vi.fn(live); const sessions = vi.fn(async () => (reads.length > 1 ? reads.shift()! : reads[0])());
  vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: `cv-live-${++opens}` }, messages: [], pending: false };
- const redrawn = (open: boolean) => <><div><div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></div></>;
+ const redrawn = (open: boolean) => <><div><div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></div></>;
  return { lives, sessions, page: redrawn(true), redrawn };
 }
 const messages = (list: ConversationRecord['messages']) => async () => Response.json({ state: 'found', messages: list, nextOffset: list.length, hasMore: false });
@@ -396,7 +396,7 @@ test('a Run still streaming stays drawn when a reply lands meanwhile, and its ca
 test.each(['sending', 'queued'] as const)('a %s message queued behind the working Run is drawn under that Run\'s live reply, never above it (#1101, #1118)', async kind => {
  const queued = { id: 2, author: 'person' as const, author_name: '', body: 'And the budget?', created_at: at, kind, run: 'run_2', behind: true as const };
  const record = { ...working, messages: [asked, queued] };
- await render(page(<ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([], null), reply: 'I read the last three campaigns.', working: true }}/>));
+ await render(page(<ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: run([], null), reply: 'I read the last three campaigns.', working: true }}/>));
  await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
  const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
  expect(order).toEqual(['asked', 'live', 'queued']);
@@ -466,7 +466,7 @@ test('a running Step opens to its arguments and fills in its output when it ends
  const answered: StepDetail = { ...asking, fields: [...asking.fields, { name: 'output', text: 'report.md' }], answer: '{\n  "output": "report.md"\n}', seconds: 1.2 };
  const now = { call: 'call_1', tool: 'terminal', preview: 'ls /work' };
  const drawn = (view: LiveRun, details: Map<string, StepDetail>) => page(
-  <ConversationTurns slug="rs-learning" company="co-1" record={working} writer asked={() => {}} live={{ view, reply: '', working: true, details }}/>);
+  <ConversationTurns slug="pq-learning" company="co-1" record={working} writer asked={() => {}} live={{ view, reply: '', working: true, details }}/>);
  const screen = await render(drawn(run([], now), new Map([['call_1', asking]])));
  await expect.poll(words).toBe('Running a command');
  line()!.click();

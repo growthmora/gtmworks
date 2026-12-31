@@ -54,7 +54,7 @@ const thread=(page:Page)=>page.locator('.msg').evaluateAll(items=>items.map(item
 async function working(page:Page,text:string) {
  const conversation=randomUUID();
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await box(page).fill(text); await box(page).press('Enter');
  await expect.poll(async()=>(await liveOf(conversation).catch(()=>undefined))?.running===true,{timeout:20000}).toBe(true);
@@ -177,7 +177,7 @@ test('a message the Engine queued waits once after the reply in progress, on eve
  await page.reload(); await drawn(page);
  await expect(page.locator('.msg[data-author=agent] .steps__toggle:enabled')).toBeVisible();
  const other=await context.newPage();
- await other.goto(`/c/rs-learning/conversations/${conversation}`); await drawn(other);
+ await other.goto(`/c/pq-learning/conversations/${conversation}`); await drawn(other);
  await letGo(conversation);
  // Its own Turn begins: one bubble each, on both pages, waiting no more.
  const begun=['person Write the ad copy.','agent The copy.','person And read this sheet'];

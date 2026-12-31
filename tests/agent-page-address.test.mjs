@@ -16,11 +16,11 @@ test('an unknown or missing tab opens Activity', () => {
 });
 
 test('the address of the list, an Agent and one of its tabs; Activity is the Agent\'s own address', () => {
-  assert.equal(agentPageHref('aleem'), '/c/aleem/agents');
-  assert.equal(agentPageHref('aleem', 'a1'), '/c/aleem/agents/a1');
-  assert.equal(agentPageHref('aleem', 'a1', 'activity'), '/c/aleem/agents/a1');
-  assert.equal(agentPageHref('aleem', 'a1', 'memory'), '/c/aleem/agents/a1/memory');
-  assert.equal(agentPageHref('aleem', 'a 1', 'log'), '/c/aleem/agents/a%201/log');
+  assert.equal(agentPageHref('alder'), '/c/alder/agents');
+  assert.equal(agentPageHref('alder', 'a1'), '/c/alder/agents/a1');
+  assert.equal(agentPageHref('alder', 'a1', 'activity'), '/c/alder/agents/a1');
+  assert.equal(agentPageHref('alder', 'a1', 'memory'), '/c/alder/agents/a1/memory');
+  assert.equal(agentPageHref('alder', 'a 1', 'log'), '/c/alder/agents/a%201/log');
 });
 
 test('an address reads back to its Agent and tab; a third part or an unknown tab is no page', () => {
@@ -35,14 +35,14 @@ test('an address reads back to its Agent and tab; a third part or an unknown tab
 // #4130: Settings › Agents › an Agent moved to the Agent's own page: its Settings, Memory or Advanced settings, and the
 // old Tools and Skills fragments open the tab that holds them now.
 test('an old Agent address in Settings opens the Agent page’s Settings, Memory or Advanced settings', () => {
-  assert.equal(legacyAgentHref('aleem', { agent: 'a1' }), '/c/aleem/agents/a1/settings');
-  assert.equal(legacyAgentHref('aleem', { section: 'agents', agent: 'a1' }), '/c/aleem/agents/a1/settings');
-  assert.equal(legacyAgentHref('aleem', { agent: 'a1', tab: 'settings' }), '/c/aleem/agents/a1/settings');
-  assert.equal(legacyAgentHref('aleem', { agent: 'a1', tab: 'memory' }), '/c/aleem/agents/a1/memory');
-  assert.equal(legacyAgentHref('aleem', { agent: 'a1', tab: 'advanced' }), '/c/aleem/agents/a1/settings?view=advanced');
-  assert.equal(legacyAgentHref('aleem', { section: 'agents', agent: 'a1', tab: 'advanced' }), '/c/aleem/agents/a1/settings?view=advanced');
-  assert.equal(legacyAgentHref('aleem', { section: 'agents' }), null);
-  assert.equal(legacyAgentHref('aleem', { section: 'learning', agent: 'a1', skill: 's1' }), null);
-  assert.equal(legacyAgentHref('aleem', { section: 'routines', agent: 'a1' }), null);
+  assert.equal(legacyAgentHref('alder', { agent: 'a1' }), '/c/alder/agents/a1/settings');
+  assert.equal(legacyAgentHref('alder', { section: 'agents', agent: 'a1' }), '/c/alder/agents/a1/settings');
+  assert.equal(legacyAgentHref('alder', { agent: 'a1', tab: 'settings' }), '/c/alder/agents/a1/settings');
+  assert.equal(legacyAgentHref('alder', { agent: 'a1', tab: 'memory' }), '/c/alder/agents/a1/memory');
+  assert.equal(legacyAgentHref('alder', { agent: 'a1', tab: 'advanced' }), '/c/alder/agents/a1/settings?view=advanced');
+  assert.equal(legacyAgentHref('alder', { section: 'agents', agent: 'a1', tab: 'advanced' }), '/c/alder/agents/a1/settings?view=advanced');
+  assert.equal(legacyAgentHref('alder', { section: 'agents' }), null);
+  assert.equal(legacyAgentHref('alder', { section: 'learning', agent: 'a1', skill: 's1' }), null);
+  assert.equal(legacyAgentHref('alder', { section: 'routines', agent: 'a1' }), null);
   assert.deepEqual(legacyAgentAnchors, { 'set-h-skills': 'learning', 'set-h-tools': 'tools' });
 });

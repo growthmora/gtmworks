@@ -49,11 +49,11 @@ async function drawnAgain(page:Page) {
  return agent;
 }
 async function opened(page:Page,section:string,marker:string) {
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const code=await holdCode(page,marker);
  // Not to the page's load: the held chunk can be fetched before load fires, so load waits for the chunk this test releases
  // only after the goto, and the goto waited out the test (#3643). The chunk held back is the page this test waits for.
- await page.goto(`/c/rs-learning/settings?section=${section}`,{waitUntil:'commit'});
+ await page.goto(`/c/pq-learning/settings?section=${section}`,{waitUntil:'commit'});
  await expect.poll(()=>code.heldBack,{message:`the chunk holding ${marker} is held back`,timeout:20000}).toBe(true);
  return code;
 }

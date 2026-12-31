@@ -19,7 +19,7 @@ const [copyConnection,copy]=[12,13].map(id);
 const bytes=Buffer.from('June audiences\n');
 // Its Cards are on the Company's Engine board (spec #831, #846), on each Agent's own Engine profile.
 const profileOf=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
-const rsProfile=`co-${company.replaceAll('-','')}`;
+const pqProfile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cardIds:Record<string,string>={};
 
@@ -30,7 +30,7 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
- for(const [name,description] of [[profileOf(copy),'Writes the copy.'],[profileOf(ads),'Runs the Meta ads.'],[profileOf(seo),'Writes the blog.'],[rsProfile,'General']] as const)
+ for(const [name,description] of [[profileOf(copy),'Writes the copy.'],[profileOf(ads),'Runs the Meta ads.'],[profileOf(seo),'Writes the blog.'],[pqProfile,'General']] as const)
   fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},description,description_auto:false});
  for(const [name,status,agent] of [['Retargeting ads','ready',ads],['June campaign','running',ads],['Spring copy','triage',copy]] as const)
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
@@ -40,10 +40,10 @@ test.beforeAll(async({browser},testInfo)=>{
     insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${copy}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,profile) values
    ('${copy}','${company}','${copyConnection}','Copy',false,now(),null,'${profileOf(copy)}'),
-   ('${lead}','${company}','${leadConnection}','Lead',true,now(),null,'${rsProfile}'),
+   ('${lead}','${company}','${leadConnection}','Lead',true,now(),null,'${pqProfile}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
    ('${seo}','${company}','${seoConnection}','SEO',false,now(),null,'${profileOf(seo)}');
-  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${rsProfile}',true)
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${pqProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');
   insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values ('${id(9)}','details-made','call-0','${company}','${ads}','2026-06-10T09:01:00Z');
@@ -65,7 +65,7 @@ test.beforeAll(async({browser},testInfo)=>{
  // fake Engine holds it at its first model call (`DELAY`) until afterAll lets it go, so it stays open for every test.
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
   const box=page.getByLabel('Message',{exact:true});
   await expect(box).toBeVisible({timeout:20000});
   await box.fill('DELAY 30\nREPLY Planned.'); await box.press('Enter');
@@ -83,7 +83,7 @@ const serviceStorage=async()=>{
 test.afterAll(async()=>{ if(fake) for(const chat of liveChats()) fake.settings.chat.release(chat.live); await fake?.close(); });
 async function openDetails(page:Page,email:string,agent:string,name:string) {
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,`/c/rs-learning/chat/${agent}`);
+ await signIn(page,email,`/c/pq-learning/chat/${agent}`);
  const details=page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
  await expect(details).toBeVisible();
  return details;
@@ -112,7 +112,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  // row names when the Turn the server holds began, as it named a Run's start (#1606, #1511).
  await expect(rows.nth(0)).not.toContainText('teammate');
  await expect(rows.nth(0).locator('time')).toHaveCount(1);
- await expect(rows.nth(1).locator('.panel-row__t')).toHaveText('عمر added the agent “Meta Ads”');
+ await expect(rows.nth(1).locator('.panel-row__t')).toHaveText('Omar added the agent “Meta Ads”');
  await expect(panel).not.toContainText('changed the agent');
 
  await tab(details,'Activity').focus();
@@ -121,7 +121,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(tab(details,'Tasks')).toHaveAttribute('aria-selected','true');
  await expect(tab(details,'Activity')).toHaveAttribute('aria-selected','false');
  await expect(panel.locator('.dp-label')).toContainText('On the board');
- await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/rs-learning/work/kanban');
+ await expect(panel.getByRole('link',{name:'Open the board',exact:true})).toHaveAttribute('href','/c/pq-learning/work/kanban');
  const cards=panel.locator('a.panel-row');
  await expect(cards.locator('.panel-row__t')).toHaveText(['Retargeting ads','June campaign']);
  await expect(cards.locator('.panel-row__meta')).toHaveText(['Ready','Running']);
@@ -134,7 +134,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await page.keyboard.press('ArrowRight');
  await expect(tab(details,'Log')).toBeFocused();
  await expect(panel.locator('.dp-label > span')).toHaveText('Log 2');
- await expect(panel.locator('.lg-row .lg-line')).toHaveText(['عمر (you) added the agent “Meta Ads”','عمر (you) changed the agent “Meta Ads”']);
+ await expect(panel.locator('.lg-row .lg-line')).toHaveText(['Omar (you) added the agent “Meta Ads”','Omar (you) changed the agent “Meta Ads”']);
  await expect(panel.locator('.lg-forever')).toHaveText('Nothing here can be deleted.');
  await page.keyboard.press('ArrowLeft');
  await expect(tab(details,'Memory')).toHaveAttribute('aria-selected','true');
@@ -143,13 +143,13 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  // The log is a whole page read on the server, and the address commits when its answer arrives: under the browser
  // suite's four loaded lanes that took longer than five seconds while the page said it was opening. The address is
  // still required exactly, with its Agent filter.
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=t:${ads}$`),{timeout:20000});
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/log\\?who=t:${ads}$`),{timeout:20000});
  await expect(page.locator('.lgp-count')).toHaveText('Two entries');
 
- await page.goto(`/c/rs-learning/chat/${ads}`);
+ await page.goto(`/c/pq-learning/chat/${ads}`);
  await tab(details,'Tasks').click();
  await cards.filter({hasText:'June campaign'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${cardIds['June campaign']}&board=default$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/work/kanban\\?card=${cardIds['June campaign']}&board=default$`));
  await expect(page.getByRole('dialog')).toContainText('June campaign');
 });
 
@@ -157,8 +157,8 @@ test('a Viewer\'s panel has only the gear and the Agent\'s page as actions, and 
  const details=await openDetails(page,'viewer@example.com',ads,'Meta Ads');
  await expect(details.locator('.dp-id__role')).toHaveText('Runs the Meta ads. · Working');
  await expect(details.locator('.dp-top a')).toHaveCount(2);
- await expect(details.getByRole('link',{name:'Open its page',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}`);
- await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${ads}/settings`);
+ await expect(details.getByRole('link',{name:'Open its page',exact:true})).toHaveAttribute('href',`/c/pq-learning/agents/${ads}`);
+ await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toHaveAttribute('href',`/c/pq-learning/agents/${ads}/settings`);
  // Beside the chat the panel has no Close (#4548): the top bar's button hides it.
  await expect(details.locator('button:not([role=tab])').filter({visible:true})).toHaveCount(0);
  const panel=details.getByRole('tabpanel');
@@ -209,7 +209,7 @@ for(const [who,email,shown] of [
  ['a Viewer','viewer@example.com',[['Team chat with Lead · Main · General · Idle','idle'],['Team chat with Copy · Writes the copy. · Idle','idle'],['Team chat with Meta Ads · Runs the Meta ads. · Working','working']]],
 ] as const) test(`the sidebar shows ${who} each Agent's state as a dot on its face and at the end of its name`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,email,`/c/rs-learning/chat/${lead}`);
+ await signIn(page,email,`/c/pq-learning/chat/${lead}`);
  await expect(tiles(page)).toHaveCount(shown.length);
  for(const [index,[label,status]] of shown.entries()) {
   await expect(tiles(page).nth(index)).toHaveAccessibleName(label);
@@ -219,24 +219,24 @@ for(const [who,email,shown] of [
 
 test('Settings shows the same dot on each Agent, with its state as text in the list and after the role on its page',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=agents');
  const row=(agent:string)=>page.locator(`#sov-ag-${agent}`);
  for(const [agent,status,word] of [[lead,'idle','Idle'],[copy,'waiting','Waiting on you'],[ads,'working','Working'],[seo,'idle','Idle']] as const) {
   await expect(row(agent).locator('.fw > .dot')).toHaveClass(`dot dot--${status}`);
   await expect(row(agent).locator('.panel-row__meta')).toHaveText(word);
  }
  await row(copy).click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${copy}/settings`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${copy}/settings`);
  await expect(page.locator('.ag-hero .fw > .dot')).toHaveClass('dot dot--waiting');
  await expect(page.locator('#ag-state')).toHaveText('Waiting on you');
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com',`/c/rs-learning/agents/${copy}/settings`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/agents/${copy}/settings`);
  await expect(page.locator('.ag-hero .fw > .dot')).toHaveClass('dot dot--idle');
  await expect(page.locator('#ag-state')).toHaveText('Idle');
 });
 
 // The gear (#175): every Role has it; it opens the Agent's own page, read only for a Contributor and a Viewer.
-const agentPage=(agent:string)=>new RegExp(`/c/rs-learning/agents/${agent}/settings$`);
+const agentPage=(agent:string)=>new RegExp(`/c/pq-learning/agents/${agent}/settings$`);
 for(const [who,email,reads] of [['the Owner','omar@example.com',false],['a Manager','manager@example.com',false],['a Contributor','reviewer@example.com',true],['a Viewer','viewer@example.com',true]] as const) test(`the gear opens the Agent's settings for ${who}${reads?', read only':''}`,async({page})=>{
  const details=await openDetails(page,email,lead,'Lead');
  await details.getByRole('link',{name:'Settings for Lead',exact:true}).click();
@@ -247,7 +247,7 @@ for(const [who,email,reads] of [['the Owner','omar@example.com',false],['a Manag
  await expect(page.locator('#agp .ro-note')).toHaveText(reads?['Agent settings are changed by Administrators and Managers only.']:[]);
 });
 
-for(const [where,path] of [['a Conversation',`/c/rs-learning/conversations/${conversation}`],['the Agent\'s empty chat',`/c/rs-learning/chat/${ads}`]] as const) test(`the Agent's settings opened from ${where} stay on Escape, and Back returns there`,async({page})=>{
+for(const [where,path] of [['a Conversation',`/c/pq-learning/conversations/${conversation}`],['the Agent\'s empty chat',`/c/pq-learning/chat/${ads}`]] as const) test(`the Agent's settings opened from ${where} stay on Escape, and Back returns there`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com',path);
  const gear=page.getByRole('complementary',{name:'Details: Meta Ads',exact:true}).getByRole('link',{name:'Settings for Meta Ads',exact:true});
@@ -262,18 +262,18 @@ for(const [where,path] of [['a Conversation',`/c/rs-learning/conversations/${con
 
 test('the back link returns to the Agents place, and a row of Settings › Agents opens the Agent\'s Settings tab',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=agents');
  await page.locator(`#sov-ag-${ads}`).click();
  await expect(page).toHaveURL(agentPage(ads));
  await expect(page.locator('#agt-settings')).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#agp').getByRole('heading',{name:'Identity'})).toBeVisible();
  await page.locator('.ag-back').click();
- await expect(page).toHaveURL('/c/rs-learning/agents');
+ await expect(page).toHaveURL('/c/pq-learning/agents');
  await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Meta Ads/})).toBeVisible();
 });
 
 test('a Contributor cannot open the page of an Agent hidden from them',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- expect((await page.goto(`/c/rs-learning/agents/${seo}/settings`))?.status()).toBe(404);
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
+ expect((await page.goto(`/c/pq-learning/agents/${seo}/settings`))?.status()).toBe(404);
 });

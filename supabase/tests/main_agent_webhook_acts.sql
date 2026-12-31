@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(11);
 -- #5330: what the main Agent did with a webhook for an Administrator is one Activity log row with that Administrator as its
--- actor, written once by the plugin's own id for it. RS Learning's Owner (…01) and Manager (…02). The main Agent is this test's own.
+-- actor, written once by the plugin's own id for it. PQ Learning's Owner (…01) and Manager (…02). The main Agent is this test's own.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b5330000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead',true,'co-10000000000000000000000000000001'),
  ('b5330000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Sales Desk',false,'ag-b5330000000000000000000000000001'),

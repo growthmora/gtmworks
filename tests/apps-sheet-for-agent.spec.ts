@@ -4,7 +4,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { openApps, signIn } from './sign-in';
 
-// #2704: Connect apps opened from an Agent's own chat is for that Agent. RS Learning has Lead, its main Agent on the
+// #2704: Connect apps opened from an Agent's own chat is for that Agent. PQ Learning has Lead, its main Agent on the
 // Company's profile, and board-watch on a profile of its own. From board-watch's chat, "+" › Connect apps opens the sheet
 // for board-watch: the own-tool form and an App opened from the list both start with board-watch ticked under "Who gets
 // access", Lead not. Opened from the sidebar, for no Agent, they start with the main Agent ticked as before.
@@ -28,7 +28,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${watch}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -45,14 +45,14 @@ test.afterAll(async()=>{ await fake?.close(); });
 const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
 async function openFromChat(page:Page,agent:string) {
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  await plus(page).click();
  await page.getByRole('menu').getByRole('menuitem',{name:/^Connect apps/}).click();
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
 }
 
 test('Connect apps opened from board-watch\'s chat ticks board-watch in the own-tool form and in an App opened from the list',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openFromChat(page,watch);
  const sheet=sheetOf(page);
  await sheet.locator('#apps-own').click();
@@ -72,7 +72,7 @@ test('Connect apps opened from board-watch\'s chat ticks board-watch in the own-
 });
 
 test('opened from the sidebar, for no Agent, the own-tool form ticks the main Agent',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openApps(page);
  const sheet=sheetOf(page);
  await expect(sheet.locator('.app-card').first()).toBeVisible();
@@ -84,7 +84,7 @@ test('opened from the sidebar, for no Agent, the own-tool form ticks the main Ag
 for(const [label,viewport] of [['a phone',{width:390,height:844}],['a desktop',{width:1440,height:900}]] as const) {
  test(`an Administrator reaches the own-tool form from the sheet's header without scrolling, on ${label}`,async({page})=>{
   await page.setViewportSize(viewport);
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await openFromChat(page,lead);
   const sheet=sheetOf(page);
   const button=sheet.locator('#apps-own');
@@ -101,7 +101,7 @@ for(const [label,viewport] of [['a phone',{width:390,height:844}],['a desktop',{
 }
 
 test('a Member who is not an Administrator has no "Add your own tool" in the header',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await openApps(page);
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
  await expect(sheetOf(page).locator('#apps-own')).toHaveCount(0);
@@ -111,7 +111,7 @@ test('a Member who is not an Administrator has no "Add your own tool" in the hea
 // (lib/agent-toolsets.mjs publishingRule) is that they publish or spend only when a member in the conversation asks for
 // that exact thing.
 test('the sheet\'s line under its title says an Agent publishes or spends only when a member asks',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openApps(page);
  const sub=sheetOf(page).locator('.apps-sub');
  await expect(sub).toHaveText('An agent publishes or spends only when a member asks for exactly that.');

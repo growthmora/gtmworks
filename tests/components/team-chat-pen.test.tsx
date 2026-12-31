@@ -10,18 +10,18 @@ import '@/app/globals.css';
 
 // #2080 (ADR 0041 item 2): a Team chat's header has a pen beside the Agent's name that opens a new private Conversation with
 // that Agent, a Viewer has none, and the chat says at its top that the team reads it.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
-const chat = (writer: boolean, owner = false) => render(<ComposerPlaceProvider place={{ company: 'co-1', owner }}><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></ComposerPlaceProvider>);
+const chat = (writer: boolean, owner = false) => render(<ComposerPlaceProvider place={{ company: 'co-1', owner }}><TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></ComposerPlaceProvider>);
 
 for (const [pen, line] of [['New private conversation with Mona', 'Everyone who works with Mona can read this']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it,`, async () => {
  const screen = await chat(true);
  const link = screen.getByRole('link', { name: pen });
  await expect.element(link).toBeVisible();
- await expect.element(link).toHaveAttribute('href', '/c/rs-learning/chat/ag-1');
+ await expect.element(link).toHaveAttribute('href', '/c/pq-learning/chat/ag-1');
  // Beside the name, in the header: the pen follows the title's pill in the same bar.
  const bar = document.querySelector('.chat__top')!;
  expect(bar.contains(link.element())).toBe(true);
@@ -33,7 +33,7 @@ test('a Viewer\'s Team chat has no pen', async () => {
  const screen = await chat(false);
  await expect.element(screen.getByText('Everyone who works with Mona can read this')).toBeVisible();
  expect(document.querySelector('.head-pen')).toBeNull();
- expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
+ expect(document.querySelector('a[href="/c/pq-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
 });
 
 test.each([true, false])('the Team chat draws no live line and no Stop when nothing runs (writer = %s)', async writer => {

@@ -1,11 +1,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
--- Company isolation at the database (ADR 0004, #337): the Owner of Aleem, a member of no other Company, can neither read
--- nor change RS Learning's rows in any table that carries company_id. The matrix names every such table; a new one turns
+-- Company isolation at the database (ADR 0004, #337): the Owner of Alder, a member of no other Company, can neither read
+-- nor change PQ Learning's rows in any table that carries company_id. The matrix names every such table; a new one turns
 -- the first test red until it is added here.
 -- The old board's part of this test left with its tables (#1296).
 -- A Guest's standing (#1371) is read and written by no role: its row is the Guest's own Company and person.
--- The seed has the Plan board on for RS Learning (#1367); its row's key is the Company and the Add-on, so it is taken out
+-- The seed has the Plan board on for PQ Learning (#1367); its row's key is the Company and the Add-on, so it is taken out
 -- for the test to write its own.
 delete from public.company_addons where company_id='10000000-0000-0000-0000-000000000001';
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
@@ -26,8 +26,8 @@ insert into isolation_matrix(name) values
  ('waiting_items'),
  ('whiteboards'),('whiteboard_items'),('whiteboard_agent_changes'),('whiteboard_marks'),
  ('work_projects');
--- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
--- Company, as naming the caller would make them a member of RS Learning, and a Contributor, so the Owner-only guard
+-- Values a table's own checks need, as SQL (PQ Learning is 10000000-...-0001). The member row names a person of no
+-- Company, as naming the caller would make them a member of PQ Learning, and a Contributor, so the Owner-only guard
 -- does not answer before the policy does.
 update isolation_matrix m set fixed = v.fixed::jsonb from (values
  -- A handover sits in one place: a Conversation's or a channel message's (#150); this row names a Conversation.
@@ -144,7 +144,7 @@ select set_eq(
 
 insert into auth.users(id,email) values ('e3370000-0000-0000-0000-000000000001','isolation-owner@example.test'),
  ('e3370000-0000-0000-0000-000000000002','isolation-nobody@example.test');
-insert into public.people(id,name) values ('e3370000-0000-0000-0000-000000000001','Owner of Aleem only'),
+insert into public.people(id,name) values ('e3370000-0000-0000-0000-000000000001','Owner of Alder only'),
  ('e3370000-0000-0000-0000-000000000002','Member of no Company');
 insert into public.members(company_id,person_id,role) values
  ('10000000-0000-0000-0000-000000000003','e3370000-0000-0000-0000-000000000001','owner');
@@ -184,21 +184,21 @@ begin
  return format('insert into public.%I (%s) values (%s)', t, array_to_string(cols, ','), array_to_string(vals, ','));
 end $$;
 
--- RS Learning gets one row in `t`, written past triggers and foreign keys so every table has one; then the Owner of Aleem
--- tries to read, add, change and remove RS Learning's rows. Everything is rolled back after.
+-- PQ Learning gets one row in `t`, written past triggers and foreign keys so every table has one; then the Owner of Alder
+-- tries to read, add, change and remove PQ Learning's rows. Everything is rolled back after.
 create function pg_temp.attempts(t text, fixed jsonb) returns table(action text, outcome text) language plpgsql as $$
-declare rs constant uuid := '10000000-0000-0000-0000-000000000001'; caller constant uuid := 'e3370000-0000-0000-0000-000000000001';
- n bigint; second text := pg_temp.made_row(t, fixed, rs, caller);
+declare pq constant uuid := '10000000-0000-0000-0000-000000000001'; caller constant uuid := 'e3370000-0000-0000-0000-000000000001';
+ n bigint; second text := pg_temp.made_row(t, fixed, pq, caller);
 begin
  begin
   set local session_replication_role = replica;
-  execute pg_temp.made_row(t, fixed, rs, caller);
+  execute pg_temp.made_row(t, fixed, pq, caller);
   set local session_replication_role = origin;
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', caller::text, true);
   action := 'select';
   begin
-   execute format('select count(*) from public.%I where company_id = %L', t, rs) into n;
+   execute format('select count(*) from public.%I where company_id = %L', t, pq) into n;
    outcome := case when n = 0 then 'refused' else n || ' row(s) seen' end;
   exception when insufficient_privilege then outcome := 'refused';
   end;
@@ -213,7 +213,7 @@ begin
   return next;
   action := 'update';
   begin
-   execute format('update public.%I set company_id = company_id where company_id = %L', t, rs);
+   execute format('update public.%I set company_id = company_id where company_id = %L', t, pq);
    get diagnostics n = row_count;
    outcome := case when n = 0 then 'refused' else n || ' row(s) changed' end;
   exception when insufficient_privilege then outcome := 'refused';
@@ -222,7 +222,7 @@ begin
   return next;
   action := 'delete';
   begin
-   execute format('delete from public.%I where company_id = %L', t, rs);
+   execute format('delete from public.%I where company_id = %L', t, pq);
    get diagnostics n = row_count;
    outcome := case when n = 0 then 'refused' else n || ' row(s) removed' end;
   exception when insufficient_privilege then outcome := 'refused';
@@ -233,12 +233,12 @@ begin
  exception when sqlstate 'P0337' then null;
   when others then
    action := 'build';
-   outcome := 'RS Learning''s row could not be written: ' || sqlstate || ' ' || sqlerrm;
+   outcome := 'PQ Learning''s row could not be written: ' || sqlstate || ' ' || sqlerrm;
    return next;
  end;
 end $$;
 
-select is(a.outcome, 'refused', format('%s: the Owner of another company cannot %s RS Learning''s rows', m.name, a.action))
+select is(a.outcome, 'refused', format('%s: the Owner of another company cannot %s PQ Learning''s rows', m.name, a.action))
 from isolation_matrix m, lateral pg_temp.attempts(m.name, m.fixed) with ordinality a
 order by m.name, a.ordinality;
 

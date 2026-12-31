@@ -11,12 +11,12 @@ import { motionEnded } from './settled';
 // on load, through sign-in; a Viewer reads it and is offered nothing that writes; a tab the Engine stops answering for
 // keeps what it last read while the rest of the window still draws.
 const query=laneRunAsync;
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004';
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
 const brief=['## Steps','- [x] Read last month’s numbers','- [ ] Draft three ads','- [ ] Send them for review','','Keep the **price** in every ad: [the course page](https://example.com/course).'].join('\n');
@@ -26,12 +26,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${seo}','${rs}','Seo',false,'${seoProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${seo}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${seo}','${pq}','Seo',false,'${seoProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}');
   end $$;`);
  const kanban=fake.settings.kanban;
  cards.page=kanban.task({title:'Course page copy',status:'running',assignee:adsProfile}).id;
@@ -42,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
  kanban.event(cards.report,'claimed',{run_id:asked.id},asked.id);
  kanban.event(cards.report,'blocked',{reason:'Which week?'},asked.id);
  kanban.comment(cards.report,adsProfile,'Which week should I cover?');
- kanban.comment(cards.report,'Omar Abdo','The last one, 29 Oct to 4 Nov.');
+ kanban.comment(cards.report,'Omar Hale','The last one, 29 Oct to 4 Nov.');
  kanban.event(cards.report,'unblocked',null);
  const finished=kanban.run(cards.report,{profile:adsProfile,status:'done',outcome:'completed',summary:'Sent the weekly report for 29 Oct to 4 Nov to the team.',ended_at:Math.floor(Date.now()/1000)});
  kanban.event(cards.report,'claimed',{run_id:finished.id},finished.id);
@@ -206,7 +206,7 @@ test('a done Card shows its summary above the tabs, and its comments, activity a
  await expect(rows).toHaveCount(2);
  await expect(rows.nth(0).locator('.lg-name')).toHaveText('Ads');
  await expect(rows.nth(0).locator('.lg-note')).toHaveText('Which week should I cover?');
- await expect(rows.nth(1).locator('.lg-name')).toHaveText('Omar Abdo');
+ await expect(rows.nth(1).locator('.lg-name')).toHaveText('Omar Hale');
  await expect(rows.nth(1).locator('.lg-time')).toHaveText(/\d{1,2}:\d{2}/);
  // Activity: the Engine's events in words, by the keyboard as a tab list.
  await sheet.getByRole('tab',{name:'Comments 2'}).focus();
@@ -214,7 +214,7 @@ test('a done Card shows its summary above the tabs, and its comments, activity a
  await expect(sheet.getByRole('tab',{name:/^Activity \d+$/})).toBeFocused();
  await expect(panel.locator('.lg-line')).toHaveText(['Task made','Started working','Stopped on a question','Commented','Commented','Going on again','Started working','Finished']);
  await expect(panel.locator('[data-event="blocked"] .lg-meta')).toContainText('Ads');
- await expect(panel.locator('[data-event="commented"] .lg-meta')).toContainText([/Ads/,/Omar Abdo/]);
+ await expect(panel.locator('[data-event="commented"] .lg-meta')).toContainText([/Ads/,/Omar Hale/]);
  // Runs: each attempt, newest first, with its state and summary.
  await page.keyboard.press('ArrowRight');
  await expect(sheet.getByRole('tab',{name:'Runs 2'})).toHaveAttribute('aria-selected','true');
@@ -248,13 +248,13 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
  // A Card given to an Agent hidden from the Viewer is not on their board, on the page or on the route.
- const hidden=await page.request.get(`/api/board/card?company=${rs}&card=${cards.hidden}`);
+ const hidden=await page.request.get(`/api/board/card?company=${pq}&card=${cards.hidden}`);
  expect(hidden.status()).toBe(404);
  expect(await hidden.text()).not.toContain('Seo keywords');
  await page.goto(`${board}?card=${cards.hidden}`);
  await expect(sheet.getByRole('alert')).toHaveText('Not on your board: perhaps removed, or given to an Agent you can’t see.');
  await expect(sheet).not.toContainText('Seo keywords');
- // Aleem's board is closed to the Viewer, who is no Member there: the route finds no Card.
+ // Alder's board is closed to the Viewer, who is no Member there: the route finds no Card.
  expect((await page.request.get(`/api/board/card?company=10000000-0000-0000-0000-000000000003&card=${cards.report}`)).status()).toBe(404);
 });
 
@@ -263,11 +263,11 @@ test('nothing the browser is sent for a Card names a profile, the Engine\'s addr
  page.on('response',response=>{ if(/text|json|javascript/.test(response.headers()['content-type']||'')) void response.text().then(body=>answers.push(body),()=>{}); });
  await signIn(page,'omar@example.com',`${board}?card=${cards.report}`);
  await expect(windowOf(page).locator('.cw-sum')).toBeVisible();
- const read=await page.request.get(`/api/board/card?company=${rs}&card=${cards.report}`);
+ const read=await page.request.get(`/api/board/card?company=${pq}&card=${cards.report}`);
  expect(read.status()).toBe(200);
  answers.push(await read.text(),await page.content());
- for(const leak of [fake.settings.key,fake.address,fake.managementAddress,adsProfile,rsProfile]) expect(answers.some(body=>body.includes(leak)),leak).toBe(false);
- expect((await page.request.get(`/api/board/card?company=${rs}&card=..%2Fboard`)).status()).toBe(400);
+ for(const leak of [fake.settings.key,fake.address,fake.managementAddress,adsProfile,pqProfile]) expect(answers.some(body=>body.includes(leak)),leak).toBe(false);
+ expect((await page.request.get(`/api/board/card?company=${pq}&card=..%2Fboard`)).status()).toBe(400);
  expect((await page.request.get(`/api/board/card?company=not-a-company&card=${cards.report}`)).status()).toBe(400);
 });
 
@@ -306,7 +306,7 @@ test('a Member who may write gives an open Task to an Agent or to nobody from it
  await assignee.click();
  const menu=sheet.getByRole('menu',{name:'Assignee'});
  await expect(menu.getByRole('menuitemradio',{name:'Assign to me'})).toHaveCount(0);
- await expect(menu.getByRole('menuitemradio',{name:'مدير'})).toHaveCount(0);
+ await expect(menu.getByRole('menuitemradio',{name:'Marta'})).toHaveCount(0);
  await menu.getByRole('menuitemradio',{name:'No one'}).click();
  await expect.poll(()=>task.assignee).toBeNull();
  await expect(sheet.getByRole('button',{name:'Assignee: No one'})).toBeFocused();

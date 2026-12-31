@@ -11,7 +11,7 @@ import { signIn } from './sign-in';
 // being written, and Stop keeps them to edit; a recording with no words or that fails posts nothing and says why.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const company='10000000-0000-0000-0000-000000000001', mainAgent='a3421000-0000-4000-8000-0000000000aa', reviewer='20000000-0000-0000-0000-000000000003';
 const desktop={name:'computer',viewport:{width:1280,height:900},touch:false} as const;

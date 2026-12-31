@@ -24,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ if(made) await laneRunAsync(`delete from public.hermes_agents where id='${lead}'`); });
 
 test('a Manager finds a capability, reads where it lives, and opens its home',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=capabilities');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=capabilities');
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Everything the Engine can do'})).toBeVisible();
  await expect(overlay.getByRole('status').filter({hasText:/of 102$/})).toHaveText('102 of 102');
@@ -34,15 +34,15 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  const browser=overlay.getByRole('listitem').filter({has:page.getByText('Browser toolset',{exact:true})});
  await expect(browser).toContainText('Held off');
  await expect(browser).toContainText('gtmworks has its own instead.');
- await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-browser`);
+ await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/tools#held-browser`);
  // A row that waits on the Engine says so, and a shown row says where it lives and carries no state.
  const routing=overlay.getByRole('listitem').filter({has:page.getByText('Sub-agent backends and routing',{exact:true})});
  await expect(routing).toContainText('Held off');
  await expect(routing).toContainText('Waiting on the Engine.');
- await expect(routing.getByRole('link',{name:'See why Sub-agent backends and routing is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-subAgentRouting`);
+ await expect(routing.getByRole('link',{name:'See why Sub-agent backends and routing is held'})).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/tools#held-subAgentRouting`);
  const quick=overlay.getByRole('listitem').filter({has:page.getByText('Quick commands',{exact:true})});
  await expect(quick.locator('.badge')).toHaveCount(0);
- await expect(quick.getByRole('link',{name:'Open Quick commands'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings#set-h-quick`);
+ await expect(quick.getByRole('link',{name:'Open Quick commands'})).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/settings#set-h-quick`);
  // The tools' keys are an Administrator's alone: a Manager reads where Web search lives, with no way in.
  const web=overlay.getByRole('listitem').filter({has:page.getByText('Web search and extract',{exact:true})});
  await expect(web).toContainText("Tools' keys");
@@ -51,16 +51,16 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  await overlay.getByRole('searchbox',{name:'Find a capability'}).fill('archive idle');
  await expect(overlay.getByRole('status').filter({hasText:/of 102$/})).toHaveText('1 of 102');
  await overlay.getByRole('link',{name:'Open Archive idle conversations'}).click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${lead}/settings#set-h-conversations`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/settings#set-h-conversations`);
  await expect(page.getByRole('heading',{name:'Conversations'})).toBeVisible();
 });
 
 test('a search that finds nothing says so; a Viewer is not offered the page',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=capabilities');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=capabilities');
  const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.getByRole('searchbox',{name:'Find a capability'}).fill('zebra');
  await expect(overlay.getByText('No capability matches “zebra”.')).toBeVisible();
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=capabilities');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=capabilities');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Everything the Engine can do'})).toHaveCount(0);
 });

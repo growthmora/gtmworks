@@ -61,7 +61,7 @@ const engineOn=(fake,profile)=>hermesEngine({address:fake.address,managementAddr
 // An Agent's own profile made once as the make-Agent tool makes one, with nothing of the
 // Company's Providers: since #887 no gtmworks tool makes an Agent in a Conversation, and the main Agent's plugin tool
 // makes its profile inside the Engine (spec #865).
-const agentMade=(fake,lead=main)=>engineOn(fake,lead).provideAgent({name:later,instructions:'You write for RS Learning.'});
+const agentMade=(fake,lead=main)=>engineOn(fake,lead).provideAgent({name:later,instructions:'You write for PQ Learning.'});
 
 test('the waiting Agent is listed for the Owner until the next set gives its own profile the key and model, then it runs there and never on Lead\'s', async () => {
  const fake=await engineServing(company);
@@ -378,7 +378,7 @@ test('a new Agent on a Company with an API key is made though its model waits fo
   await change(sessions(fake),fake,{intent:'set',value:known});
   assert.deepEqual([fake.settings.profiles.get(main).provider,fake.settings.profiles.get(main).model],['openrouter','anthropic/claude-opus-4.6']);
   fake.settings.modelNeedsKey=true;
-  const provided=await engineOn(fake,main).provideAgent({name:later,instructions:'You write for RS Learning.',mainAgent:main});
+  const provided=await engineOn(fake,main).provideAgent({name:later,instructions:'You write for PQ Learning.',mainAgent:main});
   assert.notEqual(provided.state,'failed','the profile is made, not left unconfirmed');
   assert.notEqual(provided.state,'refused');
   assert.equal(envOf(fake,later).OPENROUTER_API_KEY,undefined,'it holds no key yet');

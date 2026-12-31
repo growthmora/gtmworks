@@ -18,7 +18,7 @@ afterEach(() => { refresh.mockReset(); replace.mockReset(); installAddon.mockRes
 // request was received rather than asking for it again.
 test('an Add-on change made whose rows were not read again draws the page again and says the request was received', async () => {
  installAddon.mockResolvedValue({ outcome: 'addonDoneUnread', done: true });
- const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[]} available/>);
+ const screen = await render(<AddonsSection company="c-1" companyName="PQ Learning" initial={[]} available/>);
  await screen.getByRole('button', { name: words.addonInstall }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent(words.addonDoneUnread);
  expect(installAddon).toHaveBeenCalledWith('c-1', 'plan-board');
@@ -27,7 +27,7 @@ test('an Add-on change made whose rows were not read again draws the page again 
 
 test('a refused Add-on change draws nothing again and says why', async () => {
  installAddon.mockResolvedValue({ outcome: 'addonNotAllowed' });
- const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[]} available/>);
+ const screen = await render(<AddonsSection company="c-1" companyName="PQ Learning" initial={[]} available/>);
  await screen.getByRole('button', { name: words.addonInstall }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent(words.addonNotAllowed);
  expect(refresh).not.toHaveBeenCalled();
@@ -37,9 +37,9 @@ test('a refused Add-on change draws nothing again and says why', async () => {
 test('Remove asks first: Cancel keeps the Add-on, and only the second press removes it for everyone', async () => {
  const row = { addon: 'plan-board', on: true, removed: false, erasing: false, version: '0.13.0', state: 'done', changedAt: null } as unknown as AddonRow;
  removeAddon.mockResolvedValue({ outcome: 'addonActionFailed' });
- const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[row]} available/>);
+ const screen = await render(<AddonsSection company="c-1" companyName="PQ Learning" initial={[row]} available/>);
  const remove = screen.getByRole('button', { name: words.addonRemove, exact: true });
- const asked = screen.getByText(/^Removes Plan board for everyone in RS Learning\./);
+ const asked = screen.getByText(/^Removes Plan board for everyone in PQ Learning\./);
  await remove.click();
  await expect.element(asked).toBeVisible();
  expect(removeAddon).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ const checked = (addon: unknown, status = 200) => {
  return fetched;
 };
 const drawn = async (row: AddonRow, more: { installOwner?: boolean, bySource?: boolean } = {}) => {
- const screen = await render(<AddonsSection company="c-1" companyName="RS Learning" initial={[row]} available installOwner {...more}/>);
+ const screen = await render(<AddonsSection company="c-1" companyName="PQ Learning" initial={[row]} available installOwner {...more}/>);
  const button = (name: string) => screen.getByRole('button', { name, exact: true });
  return { screen, button, version: () => screen.container.querySelector<HTMLElement>('#addon-plan-board-version') };
 };
@@ -85,7 +85,7 @@ test('with a newer one published, the row names both versions, and Update opens 
  checked({ version: published, changed: true });
  const person = 'p-1';
  localStorage.setItem(hiddenKey(person), updateKey(update));
- const screen = await render(<div className="gw"><UpdateReady person={person} installOwner/><AddonsSection company="c-1" companyName="RS Learning" initial={[on('current')]} available installOwner/></div>);
+ const screen = await render(<div className="gw"><UpdateReady person={person} installOwner/><AddonsSection company="c-1" companyName="PQ Learning" initial={[on('current')]} available installOwner/></div>);
  try {
   await expect.element(screen.getByText(`Version ${running} → ${published}`, { exact: true })).toBeVisible();
   await expect.element(screen.getByText(words.addonComesWithUpdate, { exact: true })).toBeVisible();

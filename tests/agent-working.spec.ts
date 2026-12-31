@@ -40,7 +40,7 @@ const groupOf=(page:Page)=>page.getByRole('tabpanel',{name:'Settings'}).getByRol
 
 test('an Administrator sets an Agent\'s personality, time zone and context settings, the Engine keeps each, and each is logged once',async({page})=>{
  const {id,profile}=await scout();
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/settings`);
  const group=groupOf(page);
  await expect(group.getByRole('heading',{name:'Personality',exact:true})).toBeVisible();
  // The Engine's own defaults on a fresh profile.
@@ -88,7 +88,7 @@ test('a personality given another way is drawn as its own choice; a Manager and 
  const {id,profile}=await scout({display:{personality:'pirate'},timezone:'Asia/Riyadh',prompt_caching:{cache_ttl:'auto'}});
  await access(manager,id); await access(viewer,id);
  for(const who of ['manager@example.com','viewer@example.com']) {
-  await signIn(page,who,`/c/rs-learning/agents/${id}/settings`);
+  await signIn(page,who,`/c/pq-learning/agents/${id}/settings`);
   const group=groupOf(page);
   // A reader reads the personality it has as text, as every other choice of an Agent's page reads for one (#615): no
   // choices to press.
@@ -105,7 +105,7 @@ test('a personality given another way is drawn as its own choice; a Manager and 
   await page.context().clearCookies();
  }
  // An Administrator's value outside the Engine's bounds is refused before any write.
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${id}/settings`);
  for(const [setting,value] of [['display.personality','captain'],['compression.threshold',0.2],['prompt_caching.cache_ttl','2h'],['tool_output.max_bytes',0]] as const) {
   const asked=await page.request.post('/api/agent-settings',{data:{company,agent:id,setting,value}});
   expect(asked.status(),setting).toBe(400);

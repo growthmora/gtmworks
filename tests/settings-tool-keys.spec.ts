@@ -46,7 +46,7 @@ const groupsOf=(page:Page)=>page.locator('#tk-list > section').evaluateAll(secti
 for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys are grouped by what the Agents can do`,async({page})=>{
  await page.setViewportSize({width,height});
  await query(`update public.people set language='en' where id='${owner}'`);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=tools');
  await expect(page.locator('#tk-list')).toBeVisible();
  expect(await groupsOf(page)).toEqual([
   ['Web search','0 of 2 set',['EXA_API_KEY','KEENABLE_API_KEY']],
@@ -71,7 +71,7 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, the keys 
 });
 
 test('setting a key and clearing it work as before, and its group counts it',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=tools');
  const row=page.locator('#tk-exa-api-key');
  await row.getByRole('button',{name:'Give a key · Exa'}).click();
  await expect(row.locator('#tk-exa-api-key-value')).toBeVisible();
