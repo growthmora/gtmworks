@@ -1,11 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 import AllConversations from '@/app/c/[slug]/conversations/all-conversations';
 import { SidebarPerson } from '@/app/sidebar-foot';
 import { conversationViewPage } from '@/lib/conversation-filter.mjs';
 import { PageFrame } from '@/app/frame';
+import type Page from '@/app/page-frame';
 import RoutineRunPage from '@/app/c/[slug]/routines/[agent]/runs/[session]/page';
 import { named } from '@/lib/bidi';
 import type { ConversationPage } from '@/lib/all-conversations';
@@ -87,8 +88,8 @@ test.for([390, 1440])('Ask with a long Agent name stays on the page at %i px and
 // A run's page titles itself in both heads with a sentence that has a name in it. The sentence reads left to right whatever
 // script the name is in; on a head held to one line a long name keeps its first word and loses its last.
 /** A server component's tree: called inside a render, where the compiled function may ask React for its cache. */
-async function treeOf(component: any, props: object) {
- let drawn: Promise<any> | undefined;
+async function treeOf<Props>(component: (props: Props) => Promise<ReactElement>, props: Props) {
+ let drawn: Promise<ReactElement> | undefined;
  const Call = () => { drawn ??= component(props); return null; };
  await render(<Call/>);
  return drawn!;
@@ -107,7 +108,8 @@ test.for([390, 1440])('a run page\'s title reads in order at %i px, and a long n
  for (const name of ['خطة الشهر', `${arabic} ${arabic} ختام`, `${english} ${english} omega`]) {
   routine.name = name;
   const run = await treeOf(RoutineRunPage, { params: Promise.resolve({ slug: 'saltmarsh', agent: '10000000-0000-0000-0000-0000000000aa', session: 'cron_aaaaaaaaaaa1_1' }), searchParams: Promise.resolve({}) });
-  const screen = await render(<div dir="ltr"><div className="gw">{await treeOf(run.type, run.props)}</div></div>);
+  const shell = run as ReactElement<ComponentProps<typeof Page>>;
+  const screen = await render(<div dir="ltr"><div className="gw">{await treeOf(shell.type as typeof Page, shell.props)}</div></div>);
   await document.fonts.ready;
   // Each head is named by the sentence as written: its drawn parts alone would be read with spaces inside the quotes.
   for (const head of document.querySelectorAll('h1.page-title')) await expect.element(page.elementLocator(head)).toHaveAccessibleName(`“${name}” · a run`);
