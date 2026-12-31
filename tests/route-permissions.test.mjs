@@ -58,8 +58,8 @@ export function unguarded(files, read) {
       // A Company's Engine key with an Agent's profile is checked by lib/plan-board-member-agent.mjs (#3421) or, for a report's
       // words, lib/agent-reports.mjs (#4561), or what may be recalled, lib/agent-recall.mjs (ADR 0072), or a whiteboard, lib/whiteboards/agent.mjs (ADR 0092), or a question left for a person, lib/agent-questions/agent.mjs (ADR 0103), through lib/engine-caller.mjs in each.
       else if (levels.has('companyKey')) { if (!/(?:planBoardMemberAnswer|agentReportAnswer|agentRecallAnswer|agentWhiteboardAnswer|agentQuestionAnswer)\(/.test(source)) problems.push(file); }
-      // A screen's read decides itself who may have it (#5781): its route answers through lib/screen-read.ts and nothing else.
-      else if (file.startsWith('app/api/screens/')) { if (!/\bscreenAnswer\(/.test(source)) problems.push(file); }
+      // A screen's read decides itself who may have it (#5781): its route is a GET alone, answered through lib/screen-read.ts.
+      else if (file.startsWith('app/api/screens/')) { if (!/\bscreenAnswer\(/.test(source) || exportedMethods(source).some(method => method !== 'GET')) problems.push(file); }
       // A route may pass the entry's level to a gate in lib (requiredFor with the table and its own file) that reads it.
       else if (![...levels].every(level => level === 'public') && !((/\b(routeAllowed|routePermission)\(/.test(source) || /requiredFor\(routePermissions\s*,/.test(source)) && source.includes(`'${file}'`))) problems.push(file);
     } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`) && !source.includes(`actionPermission(db,'${action}'`)) problems.push(`${file} ${action}`);
@@ -98,6 +98,9 @@ test('a route or action added without a table entry is reported, and needs Owner
   // And a password link (#954).
   assert.equal(requiredFor(routePermissions, 'app/password/submit/route.ts', 'POST'), 'passwordLink');
   assert.deepEqual(unguarded(['app/password/submit/route.ts'], () => 'export async function POST() {}'), ['app/password/submit/route.ts']);
+  // A screen's route is one GET answered through its read (#5781).
+  const screen = 'app/api/screens/conversations/route.ts', get = 'export const GET=()=>screenAnswer(read);';
+  assert.deepEqual([get, 'export const GET=()=>read();', `${get} export const POST=()=>write();`].map(source => unguarded([screen], () => source).length), [0, 1, 1]);
   // An action whose kinds each need their own level is read by its kind, and an unnamed kind by its default.
   const kinds = { someAction: { default: 'contributor', settings: 'manager' } };
   assert.equal(requiredFor(kinds, 'someAction', 'settings'), 'manager');
