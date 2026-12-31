@@ -39,6 +39,7 @@
   "agentTasksEmpty": "No tasks on the board for this agent yet.",
   "agentOpenLog": "Open the activity log",
   "agentLogEmpty": "Nothing in this agent’s log yet.",
+  "agentLogUnread": "The Agent’s log can’t be read right now.",
   "agentVisibilityFailed": "Couldn’t change who sees this agent. Try again.",
   "agentVisibilityNotSent": "Not saved: no connection. Try again.",
   "agentNameEmpty": "Give the Agent a name.",
