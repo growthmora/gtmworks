@@ -34,7 +34,8 @@ test('a chat is told of files, pages and choices; a Card, a Routine and the Run 
  assert.equal(said.tui,said.cli,'a private Conversation and a Team chat are drawn alike');
  for(const held of [/Markdown is drawn/,/MEDIA:\/work\//,/html, svg or mermaid/,/data-hermes-send=/,/clarify/,/gtmworks_voice_note/,/gtmworks_react/,/a path is never an answer/,new RegExp(`an issue in ${repository} with your github App`),new RegExp(`${repositoryUrl}/issues/new\\?title=`)]) assert.match(said.tui,held);
  assert.match(said.kanban,/artifacts of kanban_complete/);
- assert.doesNotMatch(said.kanban,/shared folder/,'a Card never hands over a file of the shared folder (company-card.mjs)');
+ // #5772: an Agent asked for a check in a comment and named the files there by paths nobody could open.
+ assert.match(said.kanban,/in a comment or the summary, write MEDIA: and its full path alone on a line, one line for each, from your own folder, \/work\/ag-a+\/, or the company's shared folder in \/work\./);
  assert.doesNotMatch(said.cron,/clarify/,'nobody is there to answer a Routine');
  assert.match(said.api_server,/no file is attached/);
  assert.deepEqual([said.webhook,said['']],['','']);

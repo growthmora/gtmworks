@@ -1,0 +1,5 @@
+{
+ "issue": 5772,
+ "date": "2026-12-31",
+ "en": { "title": "Files your agents name on a task open from the task", "body": "A file an agent hands in or names in a comment on a Kanban task now opens from there, your company’s shared folder included, and a long title in Waits for, Sub-tasks or Files is easy to read." }
+}

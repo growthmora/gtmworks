@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { existsSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { heldFiles, listOnce } from '../lib/held-files.mjs';
 import { replyFileTags, takeFileTags } from '../lib/media-tags.mjs';
 
 // #4445: a model that has written one full path names the next files alone, "in the same folder". A line that is only a
@@ -15,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(file(url)) return {url:url.href,shortCircuit:true}; }
  return next(specifier,context);
 }});
-const {filesNamed,heldFiles,listOnce}=await import('../lib/reply-message-files.ts');
+const {filesNamed}=await import('../lib/reply-message-files.ts');
 const {heldBeside,pageMessages}=await import('../lib/conversation-messages.ts');
 
 const profile='ag-8823e92ef312f4867aa523e5d9fd5108';

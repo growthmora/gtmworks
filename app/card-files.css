@@ -1,12 +1,13 @@
 /* A Card's files (#843; design-reference-card: .cw-files, .cw-file, .cw-fls, .cw-fl, .ib--sm, .cwp__add) */
 .gw .cw .cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.gw .cw .cw-fls { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; }
-.gw .cw .cwp--chips > .cw-fls { flex: 1 1 0; min-width: 0; padding-block: 4px; }
+.gw .cw .cw-fls { list-style: none; margin: 0; padding-inline: 0; display: grid; gap: 6px; width: 100%; }
 /* A file and its × on one line; its picture, and anything it says, on lines of their own. */
-.gw .cw .cw-fl { display: grid; grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr); align-items: center; gap: 2px; justify-items: start; min-width: 0; max-width: 100%; }
+.gw .cw .cw-fl { display: grid; grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr); align-items: start; gap: 2px; justify-items: start; min-width: 0; max-width: 100%; }
 .gw .cw .cw-fl > :not(.cw-file, .cw-chip__x) { grid-column: 1 / -1; }
-.gw .cw .cw-file { max-width: 100%; min-width: 0; color: var(--gw-text-1); }
-.gw .cw .cw-file bdi { min-width: 0; text-align: start; padding-block: 4px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.gw .cw .cw-file { align-items: flex-start; max-width: 100%; min-width: 0; height: auto; min-height: var(--chip); padding-block: 0; border: 0; color: var(--gw-text-1); font-weight: inherit; line-height: 1.4; }
+.gw .cw .cw-file[data-long] { border-radius: var(--gw-r-md); }
+.gw .cw .cw-file > .gw-icon { width: 14px; height: 14px; margin-top: calc((var(--chip) - 14px) / 2); }
+.gw .cw .cw-file bdi { min-width: 0; text-align: start; padding-block: calc((var(--chip) - 1lh) / 2); white-space: normal; overflow-wrap: anywhere; }
 @media (hover: hover) { .gw .cw a.cw-file:hover { background: var(--gw-bg-secondary-hover); } }
 .gw .cw a.cw-file:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .cw .cw-file.is-off { color: var(--gw-text-3); cursor: default; }

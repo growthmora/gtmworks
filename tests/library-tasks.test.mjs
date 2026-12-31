@@ -40,6 +40,8 @@ test('a Task\'s files an Agent made are listed with their Agent, Card and time; 
   kanban.run(post,{profile:companyProfile,status:'done',outcome:'blocked',ended_at:1797000000,summary:`Here is the draft.\nMEDIA:/work/${companyProfile}/facebook-post-excel-certificate.txt`});
   const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
   kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md\nMEDIA:/opt/data/auth.json`});
+  // A file of the Company's shared folder an Agent handed in is one too, and another Company's is not (#5772).
+  kanban.event(report,'completed',{summary:'Done.',artifacts:[`/work/cs-${company.replaceAll('-','')}/reports/numbers.csv`,`/work/cs-${'0'.repeat(32)}/reports/theirs.csv`]});
   kanban.attach(report,{filename:'brief.txt',body:'a person\'s brief'});
   const hidden=kanban.task({title:'Keywords',status:'done',assignee:profileOf(seo)}).id;
   kanban.run(hidden,{profile:profileOf(seo),status:'done',outcome:'completed',ended_at:1797200000,summary:`MEDIA:/work/${profileOf(seo)}/keywords.csv`});
@@ -48,6 +50,7 @@ test('a Task\'s files an Agent made are listed with their Agent, Card and time; 
   assert.equal(asMona.failed,false);
   assert.deepEqual(asMona.files.map(file=>[file.name,file.agent.name,file.card.title,file.card.board,file.waiting,typeof file.at]).sort(),[
    ['facebook-post-excel-certificate.txt','Lead','Facebook post for the Excel certificate','default',true,'number'],
+   ['numbers.csv','Ads','Weekly report','default',false,'number'],
    ['weekly-report.md','Ads','Weekly report','default',false,'number'],
   ],'an Agent\'s files only, the hidden Agent\'s Card never read, Waiting on you from the Task\'s own state, each at the time the Engine gives it');
   assert.ok(!fake.settings.managementRequests.some(request=>String(request.path).includes(`/tasks/${hidden}`)),'a Card hidden from the reader is not read');
