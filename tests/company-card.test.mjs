@@ -665,7 +665,6 @@ test('a Run whose worker broke inside itself says that no provider is connected 
   const profile={soul:'',model:'gpt-5',provider:'openai-codex',key:fake.settings.key,config:{},credentials:{}};
   fake.settings.profiles.set(ad,profile);
   fake.settings.defaultPool={};
-  fake.settings.bundledPlugin=true;
   const causes=async()=>{ const {card}=await readCompanyCard(reader(),{company,me:omar,card:id}); return [card.cause,card.runs.map(run=>run.cause),card.diagnostics[0].cause]; };
   const gone=['noModel',['worker','noModel'],'noModel'], crashed=['worker',['worker','worker'],'worker'];
   fake.settings.profilePools.set(ad,{'openai-codex':[{id:'a1',label:'a',auth_type:'oauth',source:'manual',priority:0,access_token:'t'}]});
