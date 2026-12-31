@@ -1,0 +1,5 @@
+{
+ "issue": 5744,
+ "date": "2026-12-31",
+ "en": { "title": "An Agent on a task shows Working", "body": "An Agent working a task now shows as Working, and Stop on its page stops the task until someone starts it again." }
+}
