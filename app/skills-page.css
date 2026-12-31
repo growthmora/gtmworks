@@ -60,3 +60,5 @@
 .gw #skill-hub-open :is(p, ul) { margin-block: 4px; }
 .gw .sk-adding { display: flex; flex-direction: column; gap: 16px; max-width: 752px; margin-inline: auto; }
 @media (prefers-reduced-motion: reduce) { .gw .sk-chip { transition: none; } }
+@media (max-width: 767px) { .gw .sk-back { min-height: 44px; } }
+@media (max-width: 767px) { .gw .sk-adding input.field { min-height: 44px; } }

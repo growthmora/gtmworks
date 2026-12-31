@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { unstable_isUnrecognizedActionError as isOfOlderBuild } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { reportClientError } from '@/lib/client-errors';
+import { keepsPage } from '@/lib/quiet-moment';
 
 // What the notice says (#5250). `unsent`: the request could not be sent. `answered`: an answer came, and it was an error.
 // `other`: another account has signed in on this browser, so proxy.ts refused it. `updated`: this page is of an older
 // build, whose actions the running one does not know. The last two stand until the page is loaded again, so they stay on
-// the page, with Reload, and a lesser failure never takes their place. The page never reloads by itself (ADR 0088).
+// the page, with Reload, and a lesser failure never takes their place. The page loads itself only at a quiet moment (ADR 0088).
 const causes={
  unsent:{words:'somethingWentWrongCheckYourConnectionAndTryAgain',weight:0,reload:false},
  answered:{words:'failureAnswered',weight:0,reload:false},
@@ -53,12 +54,18 @@ export function FailureNotice() { const {t}=useI18n();
   // What fetch itself threw: a rejection nobody handled is the connection's only when it is one of these.
   const unsent=new WeakSet<object>();
   const original=window.fetch;
+  // A message, a file or a save on its way holds the page (lib/quiet-moment.ts): every request that is no read.
+  let sending=0; const free=keepsPage(()=>sending>0);
   window.fetch=async (input,init)=>{
    const action=new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).has('next-action');
    const pressed=performance.now()-pressedAt.current<pressLasts;
-   let response:Response;
+   const writes=!['GET','HEAD'].includes((init?.method??(input instanceof Request?input.method:'GET')).toUpperCase());
+   let response:Response; if(writes) sending++;
    try { response=await original.call(window,input,init); }
    catch(error) { if(error instanceof Error) unsent.add(error); if(action) setTimeout(()=>{ if(!leaving) { reportClientError('server-action',error); show('unsent'); } }); throw error; }
+   finally { if(writes) sending--; }
+   // So does a file read whole on its way to the person's disk (an export).
+   const file=response.blob.bind(response); response.blob=()=>{ sending++; return file().finally(()=>{ sending--; }); };
    if(action&&response.status>=400) {
     const cause=await causeOf(response);
     reportClientError('server-action',reportOf(cause,response.status));
@@ -71,7 +78,7 @@ export function FailureNotice() { const {t}=useI18n();
   window.addEventListener('unhandledrejection',rejected);
   window.addEventListener('pagehide',leave); window.addEventListener('pageshow',back);
   for(const each of presses) window.addEventListener(each,press,true);
-  return ()=>{ window.fetch=original; window.removeEventListener('unhandledrejection',rejected); window.removeEventListener('pagehide',leave); window.removeEventListener('pageshow',back); for(const each of presses) window.removeEventListener(each,press,true); };
+  return ()=>{ window.fetch=original; free(); window.removeEventListener('unhandledrejection',rejected); window.removeEventListener('pagehide',leave); window.removeEventListener('pageshow',back); for(const each of presses) window.removeEventListener(each,press,true); };
  },[]);
  // Read out as it comes and gone by itself, unless only a reload ends it: it covers the page's top, and what failed is usually said beside its button too.
  useEffect(()=>{ if(!failed||causes[failed].reload) return; const gone=setTimeout(()=>setFailed(null),8000); return ()=>clearTimeout(gone); },[failed]);

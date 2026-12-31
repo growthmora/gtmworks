@@ -24,6 +24,8 @@ let limit = 120;
 const writings = new Map();
 /** Each box's own drawing while it records, so a comment's Save follows its dictation. */
 const redraws = new WeakMap();
+// gtmworks's page around this one does not load itself for a new version meanwhile (lib/quiet-moment.ts).
+addEventListener('gtmworks:may-load', event => { if (recording || writings.size) event.preventDefault(); });
 const redraw = area => redraws.get(area)?.();
 /** Whether this box is recording now. @param {HTMLElement} area */
 export const recordingIn = area => recording?.area === area;

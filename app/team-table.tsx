@@ -26,7 +26,7 @@ import { named } from '@/lib/bidi';
 // Agent shown to all. Settings, Company and the Team dialog in the account menu draw the same table, so it
 // is one component with its saves handed in: the two overlay wrappers bind them to the server actions. An email
 // invitation made before Invite links (#953) is listed as ended and can no longer be claimed.
-export type TeamAgent={id:string,connection_id:string,name:string,is_default?:boolean};
+export type TeamAgent={id:string,connection_id?:string,name:string,is_default?:boolean};
 // `last_active_at` and `boards` are Settings › Members' Last active and Boards (n) (#3704, app/member-meta.tsx).
 export type TeamMember={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
 export type TeamEndedInvitation={id:string,email:string,role:string};

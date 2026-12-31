@@ -1,6 +1,6 @@
 type Write = (line: string) => void;
 type Env = Record<string, string | undefined>;
-type Form = { get(name: string): unknown } | null | undefined;
+type Form = { get(name: string): unknown } | { company?: unknown; slug?: unknown } | null | undefined;
 export function companyContext(form: Form): { company: string | null; slug: string | null };
 export function logActionFailure(action: string, error: unknown, options?: { outcome?: 'threw' | 'returned'; write?: Write; env?: Env; form?: Form }): void;
 export function withActionLog<A extends unknown[], R>(action: string, run: (...args: A) => Promise<R>, options?: { write?: Write; env?: Env }): (...args: A) => Promise<R>;
@@ -12,7 +12,7 @@ export function newChatOpenLine(open: { company: string; steps: Record<string, n
 export function settingsOpenLine(open: { company: string; section: string; steps: Record<string, number>; render?: RenderKind }, options?: { now?: Date }): string;
 export function settingsPartReadLine(read: { company: string; part: string; ms: number; profiles?: number; source: 'engine' | 'kept'; engine?: { engineMs: number; asked: number; joined: number; landed: number }; authMs?: number }, options?: { now?: Date }): string;
 export function readsTogetherLine(read: { ms: number; authMs: number; reads: { url: URL; status: number; ms: number }[] }, options?: { now?: Date }): string;
-export function settingsRenderKind(headers: { get(name: string): string | null }, slug: string, query: Record<string, string | undefined>): RenderKind;
+export function settingsRenderKind(headers: { get(name: string): string | null }, slug: string, query: Record<string, string | string[] | undefined>): RenderKind;
 export function renderKind(headers: { get(name: string): string | null }, path: string): RenderKind;
 export function carriesWholePage(headers: { get(name: string): string | null }, path: string): boolean;
 export type Wait = { event: 'message_drawn' | 'reply_drawn'; company: string; conversation: string; ms: number };

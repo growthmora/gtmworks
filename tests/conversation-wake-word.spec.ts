@@ -3,6 +3,7 @@ import type { WebSocketRoute } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 import { engineName } from './ui-words.mjs';
 
@@ -88,12 +89,14 @@ test('with the ear on and the page open, saying the phrase starts the voice conv
  await expect(ear(page)).toHaveAccessibleName('Listen for the wake word');
  await expect(ear(page)).toHaveAttribute('aria-pressed','false');
  await expect(earStatus(page)).toHaveCount(0);
+ await expect.poll(()=>holdsPage(page)).toBe(false);
  expect(fake.settings.wake.starts).toBe(0);
 
  await ear(page).click();
  await expect(earStatus(page)).toHaveText('Listening for the wake word',{timeout:20000});
  await expect(ear(page)).toHaveAttribute('aria-pressed','true');
  await expect(ear(page)).toHaveAccessibleName('Stop listening for the wake word');
+ expect(await holdsPage(page),'a page whose ear is on does not load itself (#5814)').toBe(true);
  expect(fake.settings.wake.starts).toBe(1);
  // The Engine's phrase, its bundled "hey hermes", names the Engine, which no page shows (#286): the ear says "the wake word".
  expect(await readable(page)).not.toMatch(engineName);

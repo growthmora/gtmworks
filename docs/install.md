@@ -431,11 +431,12 @@ gtmworks pages-switch back    # the version before serves again, while it is kep
 
 With it on, the pages do not wait for anybody. The new version starts beside the one that serves, with no
 visitor, and is checked. Then it takes over the replies being written, the requests that wait for an answer and the
-background work, and only then do people reach it. A page that was already open goes on as it is and never loads again
-by itself. Each Company's Agents follow as above, once they have finished.
+background work, and only then do people reach it. A page that was already open goes on as it is, and once the new version
+has served for ten minutes it loads itself again, at a moment when nobody is using it and nothing on it would be lost: an unsent message,
+its files and the place in the page are still there. Each Company's Agents follow as above, once they have finished.
 
 The version before stays beside the new one, ready to take back, for ten minutes and then until every page opened on it
-has been closed or loaded again for two minutes. Only one is kept, so a tab left open for a day holds the next version for a day; the Updates window
+has been closed or loaded again for two minutes. Only one is kept, so a page that is never left alone holds the next version; the Updates window
 says so. Going back moves the people and leaves the data: whatever was written since stays.
 
 - **The pages wait for a quiet hour, as described above, when** the release changes the database in a way the version

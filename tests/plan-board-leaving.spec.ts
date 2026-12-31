@@ -1,5 +1,6 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { Browser, FrameLocator, Page } from '@playwright/test';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 
 // #4226: what a person changed on a Plan board is saved when they go on to another page of gtmworks at once. The page's
@@ -85,6 +86,7 @@ test('the Kanban tab opens at once with a change on its way, which is saved, and
   await completed(inside,cards[0]);
   await completed(inside,cards[1]);
   await expect.poll(line.asked).toBe(1);
+  expect(await holdsPage(page),'a board not saved yet does not load the page itself (#5814)').toBe(true);
   // Reloaded, and the person stays: the board is as it was, with its changes still on their way.
   await page.reload({timeout:3000}).catch(()=>{});
   expect(asked).toEqual(['beforeunload']);
@@ -98,6 +100,7 @@ test('the Kanban tab opens at once with a change on its way, which is saved, and
   expect(await saved()).toEqual({done:[],files:[]});
   line.letGo();
   await expect.poll(saved,{timeout:20000}).toEqual({done:['Post','Story'],files:[]});
+  await expect.poll(()=>holdsPage(page)).toBe(false);
   expect(asked,'leaving for Kanban asks nothing').toEqual(['beforeunload']);
  } finally { await context.close(); }
 });

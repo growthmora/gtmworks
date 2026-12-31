@@ -1,0 +1,8 @@
+{
+ "issue": 5814,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A page left open takes the new version by itself",
+  "body": "After an update, a page you are not using loads itself again, with your unsent message, its files and your place still there. It never does so while you type, talk, save or wait for a reply."
+ }
+}

@@ -260,6 +260,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const flipFor=(id:string)=>(event:MouseEvent<HTMLInputElement>)=>{ if(event.shiftKey) range(id); else toggle(id); };
  const clearChosen=()=>{ setSelected(new Set()); bulk.clearLeft(); deleting.clearLeft(); };
  useEscapeClears(selected.size>0&&!showArchived,clearChosen);
+ // The bar goes with the choice (Clear, Escape, an act's end): a keyboard that stood on it is given the first Task chosen, where
+ // that is drawn then.
+ const [first]=selected; const firstChosen=useRef(''); useEffect(()=>{ if(first) firstChosen.current=first; },[first]);
+ const barGone=()=>requestAnimationFrame(()=>{ if(document.activeElement===document.body) (document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(firstChosen.current)}"] .kt-pick`)??document.querySelector<HTMLElement>('.bt-new'))?.focus(); });
  const chosenMoves=handMoves(workflow,inView.filter(card=>selected.has(card.id)).map(card=>card.column));
  // A move the board makes (#837): one the Engine's workflow does not allow says why at once; any other is the Engine's
  // to take, and the keyboard stays on the Task where it is drawn after.
@@ -384,7 +388,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
    onPriority={value=>void act(bulk.priority([...selected],value))} onAssign={(value,agent,reclaim)=>void act(bulk.assign([...selected],value,agent,reclaim))}
-   onAll={()=>setSelected(new Set(inView.map(card=>card.id)))} onClear={clearChosen}
+   onAll={()=>setSelected(new Set(inView.map(card=>card.id)))} onClear={clearChosen} onGone={barGone}
    onDelete={manager?()=>deleting.ask([...selected],removed):undefined} deleteLabel={dl('deleteAction')}/>}
   {bulk.left}
   {archiving.left}

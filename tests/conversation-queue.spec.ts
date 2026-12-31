@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Locator, typ
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
 
@@ -166,8 +167,11 @@ test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" s
  await page.reload();
  await expect(panel(page)).toContainText('Paused',{timeout:20000});
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer']);
+ // Nothing runs, and an edit of one of them holds the page back from loading itself (#5814): it is kept nowhere until it is saved.
+ await opened(page); await expect.poll(()=>holdsPage(page)).toBe(false);
+ await panel(page).getByRole('button',{name:'Edit queued message 1'}).click(); await expect.poll(()=>holdsPage(page)).toBe(true);
+ await page.locator('.composer__ctx').getByRole('button',{name:'Cancel'}).click(); await expect.poll(()=>holdsPage(page)).toBe(false);
  // Send next with nothing running sends that one now; the rest stay paused.
- await opened(page);
  await panel(page).getByRole('button',{name:'More for queued message 3'}).click();
  const menu=panel(page).getByRole('menu',{name:'Queued message 3'});
  await expect(menu.getByRole('menuitem',{name:/Send next/})).toContainText('Sends now; the rest stay paused');

@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
@@ -47,6 +48,7 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
  await page.mouse.up();
  await expect(box).toHaveValue('Plan: Draft the launch note');
  await expect(box).toBeFocused();
+ await expect.poll(() => holdsPage(page)).toBe(false);
  expect(fake.settings.transcriptions.length).toBeGreaterThan(0);
 });
 
@@ -113,6 +115,7 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
  await expect(page.locator('.wave__hint')).toContainText('Ctrl+Shift+Space to finish');
  // A second of sound, so the recorder has something to hand over.
  await expect(page.locator('.composer__rec')).toContainText('0:01');
+ expect(await holdsPage(page), 'a page that records does not load itself (#5814)').toBe(true);
  await page.keyboard.press('Control+Shift+Space');
  await expect(box).toHaveValue('Plan: Draft the launch note');
  await expect(box).toBeFocused();

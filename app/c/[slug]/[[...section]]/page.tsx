@@ -6,22 +6,23 @@ import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
-import Skills, { mayAddSkill, skillsHead } from './skills';
+import Skills, { skillsHead } from './skills';
 import Library from './library';
-import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
 import { boardPath, boardScreen } from './board-screen-read';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
 import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
-import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { homeScreen } from './home-read';
 import { inboxScreen } from './inbox-read';
+import { libraryScreen } from './library-read';
+import { skillsScreen } from './skills-read';
 import { sectionScreen, type Asked } from './section-read';
 
-// The Inbox and Home are each drawn from their screen's read (inbox-read.ts, home-read.ts, #5790), and any other address
-// under the Company leads where section-read.ts says; GET /api/screens/inbox, home and section answer the same.
+// The Inbox and Home (inbox-read.ts, home-read.ts, #5790), Skills and the Library (skills-read.ts, library-read.ts, #5787)
+// are each drawn from their screen's read, and any other address under the Company leads where section-read.ts says;
+// GET /api/screens/inbox, home, skills, library and section answer the same.
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<Asked&{message?:string,view?:string,add?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams; const address=parts?.join('/')||'chats';
  // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
@@ -43,17 +44,16 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    {view==='done'?<InboxDone items={done.items} failed={done.unread}/>:view?<InboxNotes slug={slug} plan={catalogueAddon('plan-board')?.path??'plan'} view={view}/>:<Waiting key={`${company}:waiting`} company={company} slug={slug} writer={writer} me={person} items={waiting.items} questions={waiting.questions} unread={waiting.unread} message={pageAlert(asked.message,t)}
    people={{slug}}/>}</main></Page>;
  }
- const {person,data:{section,company,role}}=drawnFrom(await sectionScreen({slug,section:address,asked}));
- const title=t(sections[section]);
- const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
- // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
- if(section==='skills') {
-  const writers=manage?await companySkillWriters(company.id):[];
-  const canAdd=mayAddSkill(writers,canOwner);
-  const adding=asked.add!==undefined&&canAdd;
-  const agents=adding?null:await companySkillsPage(company.id);
-  const head=await skillsHead({slug,title,canAdd,adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills company={company.id} person={person} slug={slug} agents={agents} writers={writers} manage={manage} owner={canOwner} adding={adding}/></main></Page>;
+ if(address==='skills') {
+  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined,asked})), title=t('skills');
+  const head=skillsHead({slug,title,canAdd:data.canAdd,adding:data.adding});
+  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills person={person} slug={slug} read={data}/></main></Page>;
  }
- return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ if(address==='library') {
+  const {data}=drawnFrom(await libraryScreen({slug,asked}));
+  return <Page title={t('library')}><main className="content"><Library key={data.company} slug={slug}/></main></Page>;
+ }
+ const {data:{section}}=drawnFrom(await sectionScreen({slug,section:address,asked}));
+ const title=t(sections[section]);
+ return <Page title={title}><main className="content"><section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section></main></Page>;
 }

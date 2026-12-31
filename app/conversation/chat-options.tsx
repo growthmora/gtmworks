@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { mostTogether, read as readRoute } from '@/lib/together.mjs';
 import { effortLabelKey, effortLevels, knownEffort } from '@/lib/engine-effort.mjs';
+import { whileSaving } from '../while-saving';
 
 // A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
 // and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
@@ -117,12 +118,12 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
   </div>}
   {open&&<div ref={intoView} className="chat-options__panel" id={`chat-options-${conversation}`} role="region" aria-label={t('chatOptions')}>
    {options.model!==undefined&&<><label className="set-field"><span className="set-label">{t('chatOptionModel')}</span>
-    <select className="set-input" value={current} disabled={!writer||busy} onChange={event=>void change('model',event.target.value)}>
+    <select className="set-input" value={current} disabled={!writer} {...whileSaving(busy)} onChange={event=>void change('model',event.target.value)}>
      {choices.map(row=>{ const value=keyOf(row.model,row.provider); return <option key={`${value}-${row.providerName}`} value={value}>{row.model} · {row.providerName}</option>; })}
     </select></label>
    {/* Its level is read with the open options: until then there is none to show, and none to change from. */}
    {taken.length>0&&<label className="set-field"><span className="set-label">{t('chatOptionEffort')}</span>
-    <select className="set-input" value={effort??''} disabled={!writer||busy||!effort} onChange={event=>void change('effort',event.target.value)}>
+    <select className="set-input" value={effort??''} disabled={!writer||!effort} {...whileSaving(busy)} onChange={event=>void change('effort',event.target.value)}>
      {!effort&&<option value="">—</option>}
      {levels.map(level=><option key={level} value={level}>{t(effortLabelKey(level))}</option>)}
     </select></label>}

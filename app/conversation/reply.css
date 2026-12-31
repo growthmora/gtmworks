@@ -35,6 +35,8 @@
 .gw .mdblock__h { display: flex; align-items: center; gap: 8px; min-height: 32px; padding-block: 2px; padding-inline: 12px 4px; border-bottom: 0.5px solid var(--gw-border-3);
   /* The page's own, not the reply's words: a selection passes over it, copied (addons/plan-board/public/copied-words.mjs) or cited (./cite-words.ts). */
   -webkit-user-select: none; user-select: none; }
+/* The Copy button's 44px on a phone was cut by the block's own edge above it: the head is as tall as the finger's there. */
+@media (max-width: 767px) { .gw .mdblock__h { min-height: 44px; } }
 .gw .mdblock__n { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw .mdblock__n > .gw-icon { width: 14px; height: 14px; }
 .gw .table-wrap { overflow-x: auto; overflow-y: hidden; }

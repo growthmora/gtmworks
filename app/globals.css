@@ -103,6 +103,8 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .mode-chip i { width:8px; height:8px; border-radius:999px; background:currentColor; }
 .detail-row { display:flex; align-items:flex-start; gap:12px; padding:12px 0; border-top:1px solid var(--border); }
 .detail-row>div { min-width:0; }
+/* A one-line task title in Home's recent list is 21px: the row's own padding is the finger's on a phone. */
+@media (max-width:767px) { .detail-row>a.link { display:block; padding-block:12px; margin-block:-12px; } }
 .detail-row p,.detail-row time { font-size:var(--gw-fs-xs); color:var(--muted-foreground); }
 .detail-row strong { font-weight:var(--gw-fw-medium); }
 .comment-body { white-space:pre-wrap; color:var(--foreground)!important; margin-top:8px; }
@@ -223,3 +225,5 @@ a:has(.link-pending) { background:var(--sidebar-accent)!important; color:var(--s
 
 }
 time[data-utc]{visibility:hidden}
+/* A finger's 44px on a phone for the sign-in screens' own links, the consent's two answers and the no-company page's way out. */
+@media (max-width:767px) { p.text-sm > a.link { display:inline-flex; align-items:center; min-height:44px; } .consent-act > button, .gw .sov .no-company-act > * { min-height:44px; } .gw .sov .no-company-act > a { display:inline-flex; align-items:center; } }

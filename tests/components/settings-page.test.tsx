@@ -138,7 +138,7 @@ test('with no draft a link out of the Settings page is followed as the link says
 // newest first, and opens the licenses.
 const about = (version?: string) => render(<>
  <SettingsChrome t={i18n().t} slug="pq-learning" role="viewer" section="about">
-  <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
+  <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew.slice(0, 5)} inAll={whatsNew.length}/>
  </SettingsChrome>
 </>);
 
@@ -189,7 +189,7 @@ test('the earlier changes that could not be read say so, and opening the row aga
 // #4185: Help in the rail opened GitHub, which asks for an account a team member may not have. It opens here, and GitHub
 // is the last thing offered, said to need an account.
 test('About starts with Help: the box for who can write, the Company\'s Administrators, and the project on GitHub last', async () => {
- const screen = await render(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew} writer/>);
+ const screen = await render(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew.slice(0, 5)} inAll={whatsNew.length} writer/>);
  const help = screen.getByRole('region', { name: 'Help' });
  await expect.element(help.getByText(/^Type \? in an empty message box/)).toBeVisible();
  await expect.element(help.getByText(/^An Administrator can change your role/)).toBeVisible();
@@ -197,13 +197,13 @@ test('About starts with Help: the box for who can write, the Company\'s Administ
  await expect.element(project).toHaveAttribute('href', '/support');
  await expect.element(project.getByText(/You need a GitHub account/)).toBeVisible();
  // A Viewer has no message box.
- await screen.rerender(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew}/>);
+ await screen.rerender(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew.slice(0, 5)} inAll={whatsNew.length}/>);
  await expect.element(help.getByText(/^Type \? in an empty message box/)).not.toBeInTheDocument();
 });
 
 test('About names a main build and a source build', async () => {
  const screen = await about('main');
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('Versiongtmworksmain');
- await screen.rerender(<><AboutSection t={i18n().t} locale="en-US" entries={whatsNew}/></>);
+ await screen.rerender(<><AboutSection t={i18n().t} locale="en-US" entries={whatsNew.slice(0, 5)} inAll={whatsNew.length}/></>);
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('VersiongtmworksBuilt from source');
 });

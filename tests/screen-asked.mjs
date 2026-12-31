@@ -28,13 +28,22 @@ const {routePermissions}=await import('../lib/route-permissions.mjs');
 
 /** @typedef {Record<string,any>} Row */
 const part=(/** @type {object} */ value)=>Buffer.from(JSON.stringify(value)).toString('base64url');
+// The columns a read names, as the database answers no other: `*` or none is every one. An embedded row is answered under
+// its alias, else its table's name, whatever relationship it names (`requester:people!a_key(name)`).
+/** @param {Row} row @param {string} [columns] @returns {Row} */
+const chosen=(row,columns)=>!columns||columns.includes('*')?row:Object.fromEntries((columns.match(/[^,(]+(?:\([^)]*\))?/g)??[]).flatMap(column=>{
+ const [,alias,table,inner]=/^\s*(?:(\w+):)?(\w+)(?:!\w+)*(?:\((.*)\))?\s*$/s.exec(column)??assert.fail(`a column this helper cannot read: ${column}`), name=alias??table; if(!(name in row)) return [];
+ return [[name,inner&&row[name]?chosen(row[name],inner):row[name]]];
+}));
+/** A column's value, or a key's inside one (`details->>part`). @param {Row} row @param {string} column */
+const valueOf=(row,column)=>{ const [name,key]=column.split('->>'); return key?row[name]?.[key]:row[name]; };
 const tokenOf=(/** @type {string} */ person)=>`${part({alg:'HS256'})}.${part({sub:person,session_id:randomUUID(),aud:'authenticated',role:'authenticated',iss:authorizationServerUrl(),exp:Date.now()/1000+600})}.signature`;
 
-/** One Company with a person of each Role, one who left, and one of another Company alone; a main Agent on its Engine. */
+/** One Company with a person of each Role, one who left, one of another Company alone, and a Guest, who is a Member of none; a main Agent on its Engine. */
 export async function companyAsked() {
  const company=randomUUID(), elsewhere=randomUUID(), agent=randomUUID(), profile=`main-${company.slice(0,8)}`;
- const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger'].map(who=>[who,randomUUID()])));
- const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund'});
+ const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger','guest'].map(who=>[who,randomUUID()])));
+ const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund',guest:'Pia Holt'});
  const engine=await engineServing(company);
  engine.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
  const member=(/** @type {string} */ who,/** @type {string} */ at,/** @type {string} */ role)=>({company_id:at,person_id:people[who],role,removed_at:null,people:{id:people[who],name:names[who],photo:who==='owner'?'photos/nour.png':null}});
@@ -50,11 +59,12 @@ export async function companyAsked() {
  /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
+ /** Who made the install, and each person's grants to Outside assistants. */ const install={owner:/** @type {string|null} */(null)}, grants=/** @type {Record<string,Row[]>} */({});
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
  const client=(/** @type {string|null} */ person)=>{
   const of=(/** @type {string} */ at)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
   const answers=/** @type {typeof functions} */({
-   session_person:()=>({id:person}),is_install_owner:()=>false,touch_member_activity:()=>null,
+   session_person:()=>({id:person}),is_install_owner:()=>person!==null&&person===install.owner,touch_member_activity:()=>null,
    company_app_agents:({c})=>of(c)?shown:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
    addons_on:({c})=>of(c)?addons:[],
@@ -62,22 +72,28 @@ export async function companyAsked() {
    ...functions,
   });
   return {
-   auth:{getSession:async()=>({data:{session:person?{access_token:tokenOf(person)}:null}}),getUser:async()=>({data:{user:person?{id:person}:null}})},
+   auth:{getSession:async()=>({data:{session:person?{access_token:tokenOf(person)}:null}}),getUser:async()=>({data:{user:person?{id:person}:null}}),
+    oauth:{listGrants:async()=>{ asked.push('listGrants'); return down.has('listGrants')?failed:{data:grants[person??'']??[],error:null}; }}},
    rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{ asked.push(name); return down.has(name)?failed:name in answers?{data:answers[name](given,person),error:null,status:200}:{data:null,error:{code:'PGRST202',message:name},status:404}; },
    from:(/** @type {string} */ table)=>{
     asked.push(table);
-    let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:of(row.company_id)), one=false, most=Infinity;
+    let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:'company_id' in row?of(row.company_id):row.person_id===person), one=false, most=Infinity;
+    let columns=/** @type {string|undefined} */(undefined), head=false;
     const as=(/** @type {unknown} */ like,/** @type {string} */ value)=>typeof like==='number'?Number(value):value;
     const keep=(/** @type {(row:Row)=>boolean} */ held)=>{ found=found.filter(held); return query; };
-    const query=/** @type {any} */({select:()=>query,order:()=>query,not:()=>query,
-     eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>keep(row=>row[column]===value),
+    const query=/** @type {any} */({select:(/** @type {string} */ names,/** @type {{head?:boolean}} */ options)=>{ columns=names; head=options?.head===true; return query; },order:()=>query,
+     not:(/** @type {string} */ column,/** @type {string} */ _is,/** @type {unknown} */ value)=>keep(row=>valueOf(row,column)!==value),
+     eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>keep(row=>valueOf(row,column)===value),
      gte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]>=value),lt:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<value),
      lte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<=value),
-     or:(/** @type {string} */ any)=>{ const parts=any.split(',').map(part=>/^(\w+)\.(lt|eq)\."?(.+?)"?$/.exec(part)??assert.fail(part)); return keep(row=>parts.some(([,column,op,value])=>op==='lt'?row[column]<as(row[column],value):row[column]===as(row[column],value))); },
+     or:(/** @type {string} */ any)=>{
+      const parts=any.match(/and\([^)]*\)|[^,]+/g)?.map(part=>part.replace(/^and\(|\)$/g,'').split(',').map(one=>/^(\w+)\.(lt|eq)\."?(.+?)"?$/.exec(one)??assert.fail(one)))??[];
+      return keep(row=>parts.some(all=>all.every(([,column,op,value])=>op==='lt'?row[column]<as(row[column],value):row[column]===as(row[column],value))));
+     },
      limit:(/** @type {number} */ count)=>{ most=count; return query; },maybeSingle:()=>query.single(),is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>keep(row=>values.includes(row[column])),
      range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
-     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found.slice(0,most),count:found.length,error:null,status:200}).then(done)});
+     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:head?null:one?found[0]?chosen(found[0],columns):null:found.slice(0,most).map(row=>chosen(row,columns)),count:found.length,error:null,status:200}).then(done)});
     return query;
    },
   };
@@ -90,9 +106,9 @@ export async function companyAsked() {
   engine.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
   shown.push({agent:id,name,connection:null,profile:own,main:false,own:true});
   rows.hermes_agents.push({id,company_id:company,connection_id:randomUUID(),name,is_default:false,requested_by:null,requester_opened_at:null});
-  return {agent:id,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
+  return {agent:id,profile:own,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
  };
- return {company,agent,profile,people,rows,addons,functions,ownAgent,down,engine,as,asked:()=>asked,
+ return {company,agent,profile,people,rows,addons,functions,install,grants,ownAgent,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */
   ask:(route,who,query)=>as(who,async()=>{ const answer=await route(new NextRequest(`http://app.test/api/screens/asked${query}`)); return {status:answer.status,cache:answer.headers.get('cache-control'),body:await answer.json()}; }),
  };
