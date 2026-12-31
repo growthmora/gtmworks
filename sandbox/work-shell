@@ -60,8 +60,9 @@ if (my ($terminal) = $text =~ m{/tmp/hermes-snap-([0-9a-f]+)\.sh}) {
 }
 sub put { my ($file, $words) = @_; if (open my $kept, '>', $file) { print $kept $words; close $kept } }
 
-# A person who logs in by hand gets a plain shell.
-exec '/bin/bash', @ARGV unless @ARGV;
+# A person who logs in by hand gets a plain shell. So does what runs on a terminal, such as a program tmux starts through
+# the login shell: a group of its own is not the terminal's foreground one, so reading what is typed stopped it.
+exec '/bin/bash', @ARGV if !@ARGV || -t STDIN;
 
 # What runs belongs to its session. The Engine stops a command (Stop, its time ran out, the Engine itself restarted), and
 # ends a command server (lib/sandbox-command.mjs, lib/open-design.mjs), by ending its ssh client. sshd signals nothing to a

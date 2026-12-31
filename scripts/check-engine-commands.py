@@ -151,6 +151,31 @@ def a_background_command_stopped() -> None:
     told("and one that is not ends by itself", ended.get("exit_code") == 3 and "made" in ended["output"], ended)
 
 
+def typing_into_a_program() -> None:
+    """A program left running takes no input here, and the refusal says how to type into one, on the Agent's own tmux
+    server (gtmworks-plugin/background_input.py), through Hermes's own dispatch for the first Agent there is. A program
+    given to tmux as a session's command reads what is typed into it too (sandbox/work-shell)."""
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("input refused to a program says how to type into one", False, "this Engine has no Agent")
+    code = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import json, model_tools\n"
+            "call = lambda tool, args, n: json.loads(model_tools.handle_function_call(tool, args, task_id='typing', tool_call_id=n))\n"
+            "left = call('terminal', {'command': 'sleep 30', 'background': True, 'pty': True}, 'a')\n"
+            "print('SAID', json.dumps(call('process_manage', {'action': 'submit', 'session_id': left['session_id'], 'data': 'x'}, 'b')))\n"
+            "call('process_manage', {'action': 'kill', 'session_id': left['session_id']}, 'c')")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=180,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    said = next((json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")), {})
+    tmux = f"tmux -L agent-{agent.name}"
+    told("input refused to a program says how to type into one", f"`{tmux} new-session" in str(said.get("error")), said or ran.stderr[-300:])
+    env = terminal("typing")
+    env.execute(f"{tmux} new-session -d -s check-typing 'read word; echo heard:$word; sleep 30'")
+    env.execute(f"{tmux} send-keys -t check-typing 'yes' Enter")
+    time.sleep(1)
+    shown = env.execute(f"{tmux} capture-pane -p -t check-typing; {tmux} kill-session -t check-typing")["output"]
+    told("and a program in tmux reads what a later command types", "heard:yes" in shown, shown.strip())
+
+
 def a_patch_of_files_by_name() -> None:
     """A patch of several files, the form Hermes offers an OpenAI model, finds a file by its name alone
     (gtmworks-plugin/patch_paths.py), through Hermes's own dispatch of a tool call for the first Agent there is."""
@@ -319,6 +344,7 @@ code_in_the_chats_folder()
 a_skills_script()
 an_arabic_invoice()
 a_background_command_stopped()
+typing_into_a_program()
 a_patch_of_files_by_name()
 a_sub_agent_in_a_folder_of_its_own()
 all_that_code_prints()
