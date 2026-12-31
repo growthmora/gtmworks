@@ -35,5 +35,5 @@ test('every Skills control is at least 44px tall on a phone', async () => {
  assert.equal(page.match(/className="panel agents-panel section-title"/g), null, 'each Skills panel carries skills-controls');
  assert.equal(page.match(/className="panel agents-panel section-title skills-controls"/g).length, 2);
  const phone = readFileSync('app/globals.css', 'utf8').split('@media(max-width:767px) {')[1].split('@media(prefers-reduced-motion')[0];
- assert.match(phone, /\.skills-controls button,\.skills-controls input\[type=file\] \{ min-height:44px; \}/);
+ assert.match(phone, /\.skills-controls button,\.skills-controls select,\.skills-controls input\[type=file\] \{ min-height:44px; \}/);
 });
