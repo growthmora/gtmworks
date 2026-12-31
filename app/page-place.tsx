@@ -16,7 +16,7 @@ const placeWait=8000, stands=300;
 const boxesAtLoad=[...boxes,'.cvp','.lgp'];
 type Left={box:string,top:number};
 const mark='place:', left=new Map(broughtOver<Left>(mark));
-const standing=(names:string[]):Left|undefined=>{
+const scrolledBox=(names:string[]):Left|undefined=>{
  for(const box of names) { const top=document.querySelector(box)?.scrollTop; if(top) return {box,top}; }
 };
 const here=()=>`${location.pathname}${location.search}`;
@@ -37,7 +37,7 @@ export function PagePlace() {
   loaded=null;
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
-   over[mark+here()]=standing(boxesAtLoad);
+   over[mark+here()]=scrolledBox(boxesAtLoad);
   });
   window.addEventListener('popstate',back); document.addEventListener('scroll',note,{capture:true,passive:true});
   return ()=>{ loads(); window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };
@@ -46,7 +46,7 @@ export function PagePlace() {
   const at=here(), back=coming.current===at; shown.current=at; coming.current=null;
   // Opened by a link, it stands where it does now, and no longer where an earlier visit left it: a box at its top tells no scroll. One
   // whose address alone changed may be down the page still.
-  if(!back) { const now=standing(boxes); if(now) left.set(at,now); else left.delete(at); return; }
+  if(!back) { const now=scrolledBox(boxes); if(now) left.set(at,now); else left.delete(at); return; }
   const place=left.get(at);
   if(!place?.top) return;
   const until=performance.now()+placeWait; let frame=0, since=0; putting.current=true;
