@@ -44,7 +44,7 @@ export function tileMap({ label, onPress = null, className = '' }) {
     el('div', { class: 'map-zooms', role: 'group', 'aria-label': t('mapZoom') }, zoomIn, zoomOut),
     layerButtons.length ? el('div', { class: 'map-layers', role: 'group', 'aria-label': t('mapLayer') }, layerButtons) : null);
   // Said over a map none of whose tiles load (no map service): a broken picture a tile said nothing.
-  const note = el('p', { class: 'map-note', role: 'status' });
+  const note = el('p', { class: 'map-lost', role: 'status' });
   note.hidden = true;
   const say = lost => { note.hidden = !lost; note.textContent = lost ? t('mapNoTiles') : ''; };
   const missed = image => { image.classList.add('missing'); if (![...tiles.children].some(one => one.complete && one.naturalWidth)) say(true); };

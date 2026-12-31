@@ -14,7 +14,7 @@ test('a map whose tiles cannot be loaded says so and draws no broken picture; on
  map.element.style.cssText = 'width: 600px; height: 400px';
  document.body.append(map.element);
  map.show([]);
- const note = () => map.element.querySelector('.map-note') as HTMLElement;
+ const note = () => map.element.querySelector('.map-lost') as HTMLElement;
  await expect.poll(() => note()?.hidden).toBe(false);
  expect(note().textContent).toBe('mapNoTiles');
  expect(note().getAttribute('role')).toBe('status');
