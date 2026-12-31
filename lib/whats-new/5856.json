@@ -1,0 +1,8 @@
+{
+  "issue": 5856,
+  "date": "2026-12-31",
+  "en": {
+    "title": "Fields keep the keyboard, and a panel that could not be read offers Try again",
+    "body": "A form that is saving no longer sends the keyboard to the top of the page, a panel that could not be read now has a Try again button, a failed reply in a Team chat still says why after a reload, and a few more small buttons take a finger on a phone."
+  }
+}
