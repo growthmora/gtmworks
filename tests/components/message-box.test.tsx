@@ -1009,6 +1009,24 @@ test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
  expect(boxOf(screen).hasAttribute('aria-describedby')).toBe(false);
 });
 
+test('the mic\'s tip shows while it is pointed at, and never on a phone, where there is no shortcut to name (#1481)', async () => {
+ mic(); dictate();
+ const screen = await voiced({ send: async () => null });
+ const button = boxOf(screen);
+ const tip = () => getComputedStyle(screen.container.querySelector('.mtip')!).display;
+ // The composer's styles are the shell's, so they need its root around them.
+ screen.container.classList.add('gw');
+ onTestFinished(async () => { await userEvent.unhover(button); await page.viewport(1280, 720); });
+ await page.viewport(1280, 720); await userEvent.unhover(button);
+ await expect.poll(tip).toBe('none');
+ await userEvent.hover(button);
+ await expect.poll(tip).toBe('block');
+ // A tap on a phone leaves the mic pointed at, as this does.
+ await userEvent.unhover(button); await page.viewport(390, 844); await userEvent.hover(button);
+ await expect.poll(() => button.matches(':hover')).toBe(true);
+ expect(tip()).toBe('none');
+});
+
 test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {
  for (const [words, keys] of [['Hold, or click once', '· Esc cancels']] as const) {
   mic(); dictate();

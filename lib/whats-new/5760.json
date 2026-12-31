@@ -1,0 +1,8 @@
+{
+ "issue": 5760,
+ "date": "2026-12-31",
+ "en": {
+  "title": "No keyboard tip over the microphone on a phone",
+  "body": "Tapping the microphone on a phone no longer covers the screen with a keyboard shortcut."
+ }
+}
