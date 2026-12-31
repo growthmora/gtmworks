@@ -1,0 +1,8 @@
+{
+ "issue": 5740,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Escape closes only the menu you opened",
+  "body": "On a narrow screen, pressing Escape on a menu inside the side drawer, such as the Company switcher, now closes that menu and leaves the drawer open."
+ }
+}
