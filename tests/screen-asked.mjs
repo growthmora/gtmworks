@@ -73,7 +73,10 @@ export async function companyAsked() {
      eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>keep(row=>row[column]===value),
      gte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]>=value),lt:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<value),
      lte:(/** @type {string} */ column,/** @type {string} */ value)=>keep(row=>row[column]<=value),
-     or:(/** @type {string} */ any)=>{ const parts=any.split(',').map(part=>/^(\w+)\.(lt|eq)\."?(.+?)"?$/.exec(part)??assert.fail(part)); return keep(row=>parts.some(([,column,op,value])=>op==='lt'?row[column]<as(row[column],value):row[column]===as(row[column],value))); },
+     or:(/** @type {string} */ any)=>{
+      const parts=any.match(/and\([^)]*\)|[^,]+/g)?.map(part=>part.replace(/^and\(|\)$/g,'').split(',').map(one=>/^(\w+)\.(lt|eq)\."?(.+?)"?$/.exec(one)??assert.fail(one)))??[];
+      return keep(row=>parts.some(all=>all.every(([,column,op,value])=>op==='lt'?row[column]<as(row[column],value):row[column]===as(row[column],value))));
+     },
      limit:(/** @type {number} */ count)=>{ most=count; return query; },maybeSingle:()=>query.single(),is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>keep(row=>values.includes(row[column])),
      range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
@@ -90,7 +93,7 @@ export async function companyAsked() {
   engine.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
   shown.push({agent:id,name,connection:null,profile:own,main:false,own:true});
   rows.hermes_agents.push({id,company_id:company,connection_id:randomUUID(),name,is_default:false,requested_by:null,requester_opened_at:null});
-  return {agent:id,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
+  return {agent:id,profile:own,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
  };
  return {company,agent,profile,people,rows,addons,functions,ownAgent,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */

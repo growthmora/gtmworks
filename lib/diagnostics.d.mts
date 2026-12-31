@@ -1,6 +1,6 @@
 type Write = (line: string) => void;
 type Env = Record<string, string | undefined>;
-type Form = { get(name: string): unknown } | null | undefined;
+type Form = { get(name: string): unknown } | { company?: unknown; slug?: unknown } | null | undefined;
 export function companyContext(form: Form): { company: string | null; slug: string | null };
 export function logActionFailure(action: string, error: unknown, options?: { outcome?: 'threw' | 'returned'; write?: Write; env?: Env; form?: Form }): void;
 export function withActionLog<A extends unknown[], R>(action: string, run: (...args: A) => Promise<R>, options?: { write?: Write; env?: Env }): (...args: A) => Promise<R>;

@@ -11,7 +11,7 @@ import { AgentWorking } from './agent-working';
 import { AgentSeersSection } from './agent-seers-section';
 
 type T=I18n['t'];
-type Agent={id:string,connection_id:string,name:string,is_default:boolean};
+type Agent={id:string,name:string,is_default:boolean};
 
 // One Agent's settings in five groups and More (#615), the one place they live: the Settings tab of the Agent's own page
 // in the Agents place (#3707, #4130). Talk is in the page's bar and its Apps, Tools, permissions and Skills are the Tools
