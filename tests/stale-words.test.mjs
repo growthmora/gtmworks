@@ -19,7 +19,7 @@ function repository(t, messages, spec) {
   const write = (file, text) => { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); };
   const say = (words, file = catalogue) => write(file, JSON.stringify(words));
   const commit = message => { git('add', '-A'); git('commit', '-qm', message); return git('rev-parse', 'HEAD'); };
-  for (const folder of ['app', 'components', 'lib', 'addons']) write(`${folder}/kept.ts`, 'export {};\n');
+  for (const folder of ['app', 'components', 'device', 'lib', 'addons']) write(`${folder}/kept.ts`, 'export {};\n');
   say({}, 'lib/messages/kept.en.json');
   say({}, 'addons/plan-board/messages/kept.en.json');
   say(messages);

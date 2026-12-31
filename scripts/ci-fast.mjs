@@ -31,6 +31,8 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
+  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783).
+  { name: 'device-size', command: 'node scripts/device-size.mjs' },
   // `npm test`'s files. `Full suite after merge` reads their failures to name them (#3633). CI gives them runners of their
   // own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
   { name: 'node', command: nodeTests('node', '${NODE_SHARD:+--test-shard="$NODE_SHARD"} ', "'tests/**/*.test.mjs'"), yields: true },
@@ -63,7 +65,7 @@ export const splitNetworkTests = (list, skip = []) => {
 // them all in `fast` and `node`: one missing here is found there.
 export const treeTests = ['adr-numbers', 'app-origin', 'area-specs', 'blocking-calls', 'component-imports', 'conversation-shape', 'design-values',
   'docs-entry', 'fixed-waits', 'hydrated-hook', 'license', 'member-roles', 'migration-statements', 'ordered-reads', 'plan-board-shape', 'provider-hosts',
-  'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'secret-probe-pins',
+  'public-tree', 'react-compiler', 'react-hooks-lint', 'register', 'repository', 'route-permissions', 'screen-strings', 'secret-probe-pins', 'server-drawn',
   'spec-awaits', 'spec-setup', 'stack-ports', 'staged-migrations', 'test-hooks', 'test-ports', 'testing-doc', 'testing-flaky', 'uuid'];
 /** `./ci.sh tree`'s steps: the fast layer's quick checks of the checkout, then the tests above. */
 export const treeSteps = [...steps.filter(({ name }) => ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'knip'].includes(name)),

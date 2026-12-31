@@ -1,0 +1,5 @@
+{
+ "issue": 5783,
+ "date": "2026-12-31",
+ "en": { "title": "Try gtmworks opening from your own device", "body": "A new switch, Device app, in Settings › Your account opens All conversations from files your browser keeps, so moving in it waits only for what it shows. It is off until you turn it on, for this browser alone, and the other screens open as before." }
+}

@@ -176,7 +176,7 @@ test('the command writes each step\'s result to the ledger as steps.json', t => 
 });
 
 test('the fast layer is the static checks, the node tests and the component tests', () => {
-  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'node', 'components']);
+  assert.deepEqual(steps.map(step => step.name), ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'probes', 'openapi', 'lint', 'typecheck', 'knip', 'device-size', 'node', 'components']);
   const command = name => steps.find(step => step.name === name).command;
   assert.match(command('node'), / 'tests\/\*\*\/\*\.test\.mjs'$/);
   // Offline, as `npm test` runs them (#266).

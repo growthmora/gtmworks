@@ -4,7 +4,7 @@ import { CountPill } from './approvals-count-pill';
 type Props={slug:string,company?:string,current?:boolean};
 
 // The approvals entry beside Marketing board in the sidebar (app/shell.tsx): its own link to the Inbox, with the count
-// of what waits on the reader. The count is a number when it was read with the page (app/shell.tsx reads it beside the
+// of what waits on the reader. The count is a number when it was read with the page (app/c/[slug]/frame-read.ts reads it beside the
 // sidebar's own reads, #789, #2392); a promise can still hand one that is on its way (#172), the pill holding its place,
 // empty, until it arrives. The Company's board Cards that wait on the reader are added in the browser, from the board
 // read (#841).

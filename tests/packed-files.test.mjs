@@ -51,6 +51,6 @@ test('everything else is Next\'s: a browser without Brotli, a part of a file, a 
 }));
 
 test('the build packs what it made, and the web server sends it before Next',()=>{
- assert.match(readFileSync('scripts/build.sh','utf8'),/next build\n(?:#.*\n)*exec node scripts\/pack-files\.mjs\n$/);
+ assert.match(readFileSync('scripts/build.sh','utf8'),/next build\n(?:#.*\n)*npx --no-install vite build --config device\/vite\.config\.mts[^\n]*\n(?:#.*\n)*exec node scripts\/pack-files\.mjs\n$/);
  assert.match(readFileSync('scripts/web-server.mjs','utf8'),/packedFiles\(dir, app\.getRequestHandler\(\)\)/);
 });

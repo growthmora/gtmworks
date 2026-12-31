@@ -11,7 +11,7 @@ import next from 'eslint-config-next/core-web-vitals';
 // baseline (lib/react-hooks-baseline.json: file → rule → number of comments) lists them all: a comment the baseline does
 // not hold fails here, and so does a baseline entry the code no longer has, so the baseline only shrinks (the pattern of
 // tests/test-ports.test.mjs). Fix a violation, delete its comment, and lower or remove its line in the baseline.
-const roots = ['app', 'components', 'lib', 'scripts', 'tests'];
+const roots = ['app', 'components', 'device', 'lib', 'scripts', 'tests'];
 const rootFiles = ['proxy.ts'];
 const sources = /\.(?:tsx?|mjs|jsx?)$/;
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

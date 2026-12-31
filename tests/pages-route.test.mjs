@@ -25,9 +25,12 @@ test('with two, everything is the serving one\'s but what a page of the kept bui
  assert.match(two,/location \/ \{ set \$web \$pages_page; proxy_pass http:\/\/\$web; \}/);
  // A write that was sent is never sent again: nginx passes on only what never reached the first (its default), here made no looser.
  assert.doesNotMatch(two,/non_idempotent/);
- // The Plan board's own files alone are asked of the other version when the serving one has none of that name, before the
- // location that takes the rest of it.
+ // The files a page asks for by a name that carries their content (the Plan board's own and the Device app's, #5783) are asked
+ // of the other version when the serving one has none of that name, before the location that takes the rest of the board.
  assert.equal(two.match(/http_404/g)?.length,1);
+ const files=new RegExp(two.match(/location ~ (\^\S*_next\/static\/device\S*) /)?.[1]??'none');
+ for(const file of ['/_next/static/device/main-BEAcfHZg.js','/c/acme/plan/addon/assets/0a1b/board.mjs']) assert.match(file,files);
+ for(const other of ['/_next/static/chunks/main.js','/c/acme/plan/addon','/c/acme/conversations']) assert.doesNotMatch(other,files);
  assert.ok(two.indexOf('plan/addon/assets/')<two.indexOf('(hermes|plan/addon)'));
  // Every address a client may claim is stripped as before: no header line changed.
  const headers=(/** @type {string} */ text)=>text.split('\n').filter(line=>/proxy_set_header|add_header/.test(line));

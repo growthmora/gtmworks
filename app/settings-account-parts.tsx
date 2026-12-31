@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { deviceCookie, movedScreens } from '@/lib/device-screens.mjs';
 import { whileSaving } from './while-saving';
 import { useSettingsRedraw } from './settings-redraw';
 import { applyReduceMotion } from './reduce-motion-mark';
@@ -36,6 +37,27 @@ export function DensityChoice() {
     <span className="panel-row__text"><span className="panel-row__t">{t(choice==='compact'?'accountDensityCompact':'accountDensityComfortable')}</span></span>
    </label>)}
   </div>
+ </section>;
+}
+
+// The Device app on this browser (#5783, ADR 0115), off until it is pressed: a cookie proxy.ts reads, so an address of a screen
+// that moved (lib/device-screens.mjs) is answered with the app. Turned on, it opens at the first of those screens; turned off, this
+// page, the server's, stays, and so is the next one. A browser that never pressed it keeps no cookie.
+const deviceAppChanged=new Set<()=>void>();
+const deviceAppOn=()=>document.cookie.split('; ').includes(`${deviceCookie}=on`);
+export function DeviceAppSwitch({slug}:{slug:string}) {
+ const {t}=useI18n(); const id=useId();
+ const on=useSyncExternalStore(changed=>{ deviceAppChanged.add(changed); return ()=>{ deviceAppChanged.delete(changed); }; },deviceAppOn,()=>false);
+ const change=()=>{
+  document.cookie=`${deviceCookie}=${on?'':'on'}; path=/; max-age=${on?0:31536000}; samesite=lax`;
+  deviceAppChanged.forEach(changed=>changed());
+  if(!on) location.assign(`/c/${slug}/${movedScreens.conversations.path}`);
+ };
+ return <section className="dp-sec" aria-labelledby={`${id}-head`}><h4 className="dp-label" id={`${id}-head`}>{t('accountDevice')}</h4>
+  <div className="panel-card"><div className="panel-row">
+   <span className="panel-row__text"><span className="panel-row__t" id={`${id}-t`}>{t('accountDeviceApp')}</span><span className="panel-row__d" id={`${id}-d`}>{t('accountDeviceAppHint')}</span></span>
+   <button type="button" role="switch" className="switch" aria-checked={on} aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} onClick={change}/>
+  </div></div>
  </section>;
 }
 

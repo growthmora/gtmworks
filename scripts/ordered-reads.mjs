@@ -56,6 +56,7 @@ export const apart = {
   'addons/plan-board/public/page/push-client.js#api': 'whether this browser may be sent notifications; nothing is drawn from it',
   'addons/plan-board/public/page/workspace.js: fetch(new URL(`api/workspace/export.': 'a file the person saves',
   'lib/plan-board-open.ts#workAddress': 'where a press goes, asked once for each press, which `wanted` lets go of when the person went elsewhere',
+  'device/app.tsx: follow(': 'reads nothing itself: it follows the browser\'s history, and the router draws the reads of the last page asked for (device/router.ts)',
   'lib/session-reaches-server.mjs#sessionReachesServer': 'asks only whether the sign-in just made reached the server',
 };
 
@@ -243,7 +244,7 @@ const texts = (/** @type {string[]} */ files) => new Map(files.map(file => [file
 
 /** The app's own files a browser runs: no route, no page the server draws, no type file. */
 export function appFiles() {
-  return texts(list('app', 'components', 'lib').filter(file => /\.(tsx?|mjs)$/.test(file) && !/\.d\.m?ts$/.test(file) && !file.startsWith('app/api/') && !file.startsWith('lib/engine/') && !/\/(route\.ts|page\.tsx|layout\.tsx)$/.test(file)));
+  return texts(list('app', 'components', 'device', 'lib').filter(file => /\.(tsx?|mjs)$/.test(file) && !/\.d\.m?ts$/.test(file) && !file.startsWith('app/api/') && !file.startsWith('lib/engine/') && !/\/(route\.ts|page\.tsx|layout\.tsx)$/.test(file)));
 }
 /** The Plan board page's modules. */
 export const pageFiles = () => texts(list('addons/plan-board/public/page').filter(file => file.endsWith('.js') && !file.endsWith('/shared.js')));

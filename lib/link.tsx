@@ -11,6 +11,7 @@ import { opensHere } from './opens-here';
 import { askChatFocus } from './composer-focus';
 import { takenBeside } from '@/app/beside-store';
 import { readAheadHeader } from './read-ahead.mjs';
+import { pageReadHeader } from './page-read.mjs';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -41,8 +42,10 @@ function trackPageRequests(noNetwork: () => void) {
   const fetch = window.fetch;
   window.fetch = async (input, init) => {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    if (headers.get('RSC') !== '1') return fetch.call(window, input, init);
-    const request = { path: new URL(input instanceof Request ? input.url : String(input), location.href).pathname };
+    // Next's request for a page, or the Device app's (device/reads.ts), whose address is its read's and not the page's.
+    const read = headers.get(pageReadHeader);
+    if (headers.get('RSC') !== '1' && !read) return fetch.call(window, input, init);
+    const request = { path: read ?? new URL(input instanceof Request ? input.url : String(input), location.href).pathname };
     requests.add(request);
     started.dispatchEvent(new Event('start'));
     try {

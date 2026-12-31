@@ -7,7 +7,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { formerMembers } from '@/lib/former-members';
 import type { ScreenRead } from '@/lib/screen-read';
 
-type ConversationsScreen={
+export type ConversationsScreen={
  company:string,tab:ConversationTab,
  /** The list's first page with its counts; null when it could not be read, which the screen says in the list's place. */
  first:ConversationPage|null,
