@@ -77,7 +77,7 @@
 .gw .frame-head[data-agents="list"] :is(.topbar__actions, a.ag-head-btn) { min-width: 0; }
 .gw .frame-head[data-agents="list"] button.ag-head-btn { flex: none; }
 .gw .frame-head[data-agents="list"] a.ag-head-btn > .ag-head-btn__t { display: flex; gap: .25em; min-width: 0; }
-.gw .frame-head[data-agents="list"] a.ag-head-btn bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .frame-head[data-agents="list"] a.ag-head-btn bdi { overflow: clip visible; min-width: 0; text-overflow: ellipsis; }
 @media (hover: hover) { .gw .ag-head-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .ag-head-btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 @media (max-width: 720px) {
