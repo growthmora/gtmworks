@@ -79,3 +79,44 @@ test('a rename made here is not taken back by the sidebar’s older row, nor by 
  await vi.advanceTimersByTimeAsync(5000); await expect.poll(() => asked).toBeGreaterThan(2);
  expect(name()).toBe('March sale');
 });
+
+// A page drawn again for any reason lets the sidebar's rows go until its next read (app/sidebar-live). A part whose own
+// read is older than those rows, and is not read again with the page, would take its old name back until then.
+for (const [what, part, at] of parts) test(`${what} keeps the list’s name while a page drawn again waits for the list`, async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let asked = 0;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (!url.startsWith('/api/sidebar')) return answers(url);
+  asked++; return Response.json({ agents: { 'ag-1': 'idle' }, chats: [{ id: 'cv-1', title: 'March sale' }] });
+ });
+ const drawn = () => <div className="gw"><SidebarLive company="co-1" person="p-1" agents={['ag-1']} states={{ 'ag-1': 'idle' }}>{part()}</SidebarLive></div>;
+ const screen = await render(drawn());
+ const name = () => screen.container.querySelector(at)?.textContent ?? '';
+ await expect.poll(name).toContain(read);
+ await vi.advanceTimersByTimeAsync(5000); await expect.poll(name).toContain('March sale');
+ await screen.rerender(drawn());
+ expect(name()).toContain('March sale');
+ await vi.advanceTimersByTimeAsync(5000); await expect.poll(() => asked).toBe(2);
+ expect(name()).toContain('March sale');
+});
+
+// A part's own read can land after the list's, as the panel card's can: it is paired with the list's name all the same.
+test('a read that lands after the list’s keeps the list’s name over a page drawn again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let asked = 0; let land: () => void = () => {};
+ const held = new Promise<void>(resolve => { land = resolve; });
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/sidebar')) { asked++; return Response.json({ agents: { 'ag-1': 'idle' }, chats: [{ id: 'cv-1', title: 'March sale' }] }); }
+  await held; return answers(url);
+ });
+ // A card no case above has read, so its read is still to land.
+ const part = () => <div className="ag-panel"><AgentConversations company="co-late" agent="ag-late" agentName="Lead" slug="pq" writer asked={1}/></div>;
+ const drawn = () => <div className="gw"><SidebarLive company="co-1" person="p-1" agents={['ag-1']} states={{ 'ag-1': 'idle' }}>{part()}</SidebarLive></div>;
+ const screen = await render(drawn());
+ const name = () => screen.container.querySelector('.agent-convo__link')?.textContent ?? '';
+ await vi.advanceTimersByTimeAsync(5000); await expect.poll(() => asked).toBe(1);
+ expect(name()).toBe('');
+ land(); await expect.poll(name).toContain('March sale');
+ await screen.rerender(drawn());
+ expect(name()).toContain('March sale');
+});

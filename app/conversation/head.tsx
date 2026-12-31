@@ -50,14 +50,14 @@ function useShownTitle(title:string,unnamed:boolean) {
 // old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
 // `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
 export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,more}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean,unnamed:boolean,more?:ReactNode}) {
- const {t}=useI18n(); const {live:store,slug}=useView(); const title=useShownTitle(drawn,unnamed); const nameOf=useChatName(); useTitleFeed(conversation.id,conversation.agent_name);
+ const {t}=useI18n(); const {live:store,slug}=useView(); const title=useShownTitle(drawn,unnamed); useTitleFeed(conversation.id,conversation.agent_name);
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const record=live?.record;
  // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- const shown=nameOf(conversation.id,conversation.agent_name,named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title);
+ const shown=useChatName(conversation.id,conversation.agent_name,named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title);
  useTabName(shown);
  return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} back={<HeadBack href={`/c/${slug}/conversations`} label={t('conversationBackToAll')}/>} sub={t('conversationPrivateHead')} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={24} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/>{more}</>} title={shown} titleDir="auto"/></>;
 }
@@ -69,7 +69,7 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,mo
 // opened, and a session the Engine would not resume is replaced by a new one.
 export function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
- const nameOf=useChatName(); const chat={id:conversation.id,title:nameOf(conversation.id,conversation.agent_name,useShownTitle(title,unnamed))};
+ const read=useShownTitle(title,unnamed); const chat={id:conversation.id,title:useChatName(conversation.id,conversation.agent_name,read)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));

@@ -121,9 +121,11 @@ function When({at}:{at:string}) {
 }
 
 function Origin({file}:{file:LibraryFile}) {
- const {t}=useI18n(); const nameOf=useChatName();
+ const {t}=useI18n();
  const {type,id,name}=file.origin;
- return <span className="lib-origin"><ShellIcon name={type==='task'?'board':'chat'}/><bdi>{t(type==='task'?'libraryFromTask':'libraryFromConversation',type==='task'?name:nameOf(id,file.agent.name,name))}</bdi></span>;
+ // A Task's id is no chat's, so its name stays.
+ const called=useChatName(id,file.agent.name,name);
+ return <span className="lib-origin"><ShellIcon name={type==='task'?'board':'chat'}/><bdi>{t(type==='task'?'libraryFromTask':'libraryFromConversation',called)}</bdi></span>;
 }
 
 export function LibraryRow({file,onOpen}:{file:LibraryFile,onOpen:()=>void}) {
