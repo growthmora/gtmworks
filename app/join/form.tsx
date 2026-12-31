@@ -9,6 +9,7 @@ import { named } from '@/lib/bidi';
 import { BackToSignIn } from '@/app/sign-in/form';
 import { LinkUnchecked, linkUnread } from '@/app/link-check';
 import { keepTyped, typedFromHash } from '@/app/link-typed';
+import { useFocusNext } from '@/app/while-saving';
 import { SignOutHere } from '@/app/no-company/sign-out';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { reportClientError } from '@/lib/client-errors';
@@ -39,6 +40,8 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  const {t}=useI18n();
  const [pending,setPending]=useState(false);
  const [signingIn,setSigningIn]=useState(signIn);
+ // Each form's button to the other leaves with it: the keyboard goes to the first field of the one drawn.
+ const focusNext=useFocusNext(); const field=()=>document.querySelector<HTMLElement>('form:not(.hidden) input:not([type="hidden"])');
  const [signInError,setSignInError]=useState<''|'wrongEmailOrPassword'|'tooManySignInAttempts'|'couldNotSignIn'>('');
  const signedInForm=useRef<HTMLFormElement>(null);
  const code=useSyncExternalStore(onHashChange,()=>setupCodeFromHash(window.location.hash),()=>null);
@@ -101,7 +104,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
    {signInError && <p role="alert">{t(signInError)}</p>}
    {invalid && signIn && <p role="alert">{t(invalid)}</p>}
    <Button className="w-full max-md:min-h-11" type="submit" disabled={pending}>{t('inviteLinkSignInJoin')}</Button>
-   <p className="text-sm"><Button type="button" variant="link" className="px-0 text-sm" disabled={pending} onClick={()=>{setSigningIn(false);setSignInError('');}}>{t('inviteLinkMakeAccount')}</Button></p>
+   <p className="text-sm"><Button type="button" variant="link" className="px-0 text-sm" disabled={pending} onClick={()=>{focusNext(field);setSigningIn(false);setSignInError('');}}>{t('inviteLinkMakeAccount')}</Button></p>
   </form>
   <form ref={signedInForm} action="/join/submit" method="post" className="hidden" aria-hidden="true">
    <input type="hidden" name="code" value={code}/>
@@ -119,6 +122,6 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   <label className="block text-xs text-muted-foreground">{t('confirmPassword')}<Input className="field max-md:min-h-11" dir="ltr" name="confirm" type="password" autoComplete="new-password" required/></label>
   {invalid && !signIn && <p role="alert">{t(invalid)}</p>}
   <Button className="w-full max-md:min-h-11" type="submit" disabled={pending}>{t('joinAndSignIn')}</Button>
-  <p className="text-sm"><Button type="button" variant="link" className="px-0 text-sm" disabled={pending} onClick={()=>{setSigningIn(true);setSignInError('');}}>{t('inviteLinkHaveAccount')}</Button></p>
+  <p className="text-sm"><Button type="button" variant="link" className="px-0 text-sm" disabled={pending} onClick={()=>{focusNext(field);setSigningIn(true);setSignInError('');}}>{t('inviteLinkHaveAccount')}</Button></p>
  </form>;
 }

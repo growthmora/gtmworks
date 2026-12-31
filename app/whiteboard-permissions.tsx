@@ -1,5 +1,6 @@
 'use client';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { focusBack, useFocusNext } from './while-saving';
 import { useI18n } from '@/lib/i18n-client';
 import { directionOf, named, OwnWords } from '@/lib/bidi';
 import Link from '@/lib/link';
@@ -50,6 +51,8 @@ function BoardPermissions({company,agent,name,slug,owner,mayAdd,permissions,agai
  const {t}=useI18n();
  const [open,setOpen]=useState(false); const [failed,setFailed]=useState<{at:string,word:string}|null>(null);
  const acting=useRef(false); const [busy,setBusy]=useState(false); const add=useRef<HTMLButtonElement>(null);
+ // The form closes to the button that opened it, and the keyboard goes back with it.
+ const focusNext=useFocusNext(); const addButton=()=>add.current;
  const act=async(at:string,body:Record<string,unknown>,done:string)=>{
   if(acting.current) return false;
   acting.current=true; setBusy(true); setFailed(null);
@@ -64,8 +67,8 @@ function BoardPermissions({company,agent,name,slug,owner,mayAdd,permissions,agai
   {permissions.length>0&&<ul className="panel-card">{permissions.map(permission=><Row key={permission.id} {...{permission,slug,agent,owner,busy}} failed={failed?.at===permission.id?failed.word:null}
    onAgain={routine=>act(permission.id,{action:'again',permission:permission.id,routine:{id:routine.id,print:routine.print}},'permAllowedAgain')}
    onTake={async()=>{ if(await act(permission.id,{action:'take back',permission:permission.id},'permTaken')) add.current?.focus(); }}/>)}</ul>}
-  {mayAdd&&(open?<AddForm {...{company,agent,name,slug,busy}} failed={failed?.at==='add'?failed.word:null} onCancel={()=>{ setFailed(null); setOpen(false); }}
-    onGive={async given=>{ if(await act('add',{action:'give',...given},'permGiven')) setOpen(false); }}/>
+  {mayAdd&&(open?<AddForm {...{company,agent,name,slug,busy}} failed={failed?.at==='add'?failed.word:null} onCancel={()=>{ focusNext(addButton); setFailed(null); setOpen(false); }}
+    onGive={async given=>{ if(await act('add',{action:'give',...given},'permGiven')) { focusNext(addButton); setOpen(false); } }}/>
    :<button ref={add} type="button" className="btn btn--secondary btn--sm bp-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('permAdd')}</span></button>)}
  </div>;
 }
@@ -101,7 +104,11 @@ function AddForm({company,agent,name,slug,busy,failed,onCancel,onGive}:{company:
  const {t}=useI18n();
  const [read,again,asking]=usePart(`${route}?${new URLSearchParams({company,agent,choices:'1'})}`,choicesOf);
  const [board,setBoard]=useState(''); const [writes,setWrites]=useState(false); const [picked,setPicked]=useState<string[]>([]); const [words,setWords]=useState('');
- const cancel=<button type="button" className="btn btn--secondary btn--sm" onClick={onCancel}>{t('cancel')}</button>;
+ // The button that opened this form left with the press: the keyboard goes to the first choice once the choices are read,
+ // or to Cancel where there is nothing to choose.
+ const first=useRef<HTMLSelectElement>(null); const out=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{ if(read.state!=='loading') focusBack(first.current??out.current); },[read.state]);
+ const cancel=<button ref={out} type="button" className="btn btn--secondary btn--sm" onClick={onCancel}>{t('cancel')}</button>;
  const stop=(line:ReactNode)=><div className="ag-setup bp-form">{line}<div className="panel-form__row">{cancel}</div></div>;
  if(read.state==='loading') return stop(<p className="muted t-12" role="status">{t('permLoading')}</p>);
  if(read.state==='failed') return stop(<PartUnread words={t('permUnread')} again={again} asking={asking}/>);
@@ -117,7 +124,7 @@ function AddForm({company,agent,name,slug,busy,failed,onCancel,onGive}:{company:
  return <form className="ag-setup bp-form" aria-label={t('permAdd')} onSubmit={event=>{ event.preventDefault(); if(!busy&&board&&chosen.length) give(); }}>
   <p className="ag-setup__t">{named(t,'permAddTitle',name)}</p>
   <label className="set-field"><span className="set-label">{t('permWhich')}</span>
-   <select className="set-input" value={board} onChange={event=>setBoard(event.target.value)}><option value="" disabled>{t('permWhichPick')}</option>
+   <select ref={first} className="set-input" value={board} onChange={event=>setBoard(event.target.value)}><option value="" disabled>{t('permWhichPick')}</option>
     {boards.map(each=><option key={each.id} value={each.id} dir={directionOf(each.title,'ltr')}>{each.shared?t('permShared',each.title||t('permBoardUntitled')):each.title||t('permBoardUntitled')}</option>)}</select></label>
   <fieldset className="rt-skills"><legend className="set-label">{t('permWhat')}</legend>{[false,true].map(change=><label key={String(change)} className="rt-skill"><input type="radio" name={`bp-writes-${agent}`} checked={writes===change} onChange={()=>setWrites(change)}/>
    <span className="rt-skill__text"><span className="rt-skill__name">{t(change?'permWrite':'permRead')}</span><span className="rt-skill__d">{t(change?'permWriteHint':'permReadHint')}</span></span></label>)}</fieldset>

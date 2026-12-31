@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentPermissionsPart, useBoardPermissions } from '@/app/whiteboard-permissions';
 import type { BoardChoices, BoardPermission } from '@/lib/whiteboard-permissions.mjs';
@@ -61,6 +62,14 @@ test('with no Routine the form says to make one first; with no board, or an Engi
  }
  answering([], { offered: choices({ routines: [] }) }); const page = await render(<Section/>); await page.getByRole('button', { name: 'Add a whiteboard' }).click();
  await expect.element(page.getByRole('link', { name: 'Open its Routines' })).toHaveAttribute('href', '/c/acme/agents/ag-1/routines');
+});
+
+test('the form takes the focus as it opens, and Cancel gives it back to Add a whiteboard', async () => {
+ answering([]); const page = await render(<Section/>); const add = page.getByRole('button', { name: 'Add a whiteboard' });
+ (await vi.waitFor(() => add.element() as HTMLElement)).focus(); await userEvent.keyboard('{Enter}');
+ await expect.element(page.getByRole('combobox', { name: 'Whiteboard' })).toHaveFocus();
+ (page.getByRole('button', { name: 'Cancel' }).element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}');
+ await expect.element(add).toHaveFocus();
 });
 
 test('it is offered to nobody but an Administrator, and not for an Agent with no profile of its own; the details panel shows rows alone', async () => {

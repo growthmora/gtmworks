@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useFocusNext } from './while-saving';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentMemorySettings, MemoryProviders, MemoryWorks } from '@/lib/agent-memory-settings.d.mts';
@@ -109,12 +110,15 @@ function Providers({company,agent,provider,canChange,toolKeysHref,reread}:{compa
  const {t}=useI18n();
  const [open,setOpen]=useState<string|null>(null);
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+ // Its radio has the keyboard again once a choice is taken: the radios were disabled meanwhile, and a setup form closes.
+ const focusNext=useFocusNext();
+ const radio=(name:string)=>document.getElementById(`lm-${name||'builtin'}`);
  const choose=async(name:string,values?:Record<string,string>)=>{
   setBusy(true); setError('');
   const answer=await send('/api/agent-memory-settings',{company,agent,provider:name,...(values?{values}:{})});
   setBusy(false);
   if(!answer.ok) { setError(t(refusalWords(answer.error))); return; }
-  setOpen(null); toast(name?t('memoryProviderUsed',name):t('memoryProviderBuiltInUsed')); reread();
+  focusNext(()=>radio(name)); setOpen(null); toast(name?t('memoryProviderUsed',name):t('memoryProviderBuiltInUsed')); reread();
  };
  const choices=[{name:'',description:t('memoryBuiltInD'),status:'ready' as MemoryProviderState},...provider.providers];
  return <>
@@ -131,7 +135,7 @@ function Providers({company,agent,provider,canChange,toolKeysHref,reread}:{compa
    })}
   </div>
   {error&&<p className="set-err" role="alert">{error}</p>}
-  {open&&canChange&&<ProviderSetup key={open} company={company} agent={agent} name={open} busy={busy} toolKeysHref={toolKeysHref} onUse={values=>choose(open,values)} onCancel={()=>{ setOpen(null); setError(''); }}/>}
+  {open&&canChange&&<ProviderSetup key={open} company={company} agent={agent} name={open} busy={busy} toolKeysHref={toolKeysHref} onUse={values=>choose(open,values)} onCancel={()=>{ radio(open)?.focus(); setOpen(null); setError(''); }}/>}
  </>;
 }
 

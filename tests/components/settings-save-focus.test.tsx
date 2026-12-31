@@ -13,6 +13,7 @@ import { BusinessLines } from '@/app/settings-business-lines';
 import { LeaveCompany } from '@/app/settings-leave-company';
 import { AgentSafety } from '@/app/agent-safety';
 import { AgentWebhooks } from '@/app/agent-webhooks';
+import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { PartsReader } from '@/app/settings-part-read';
 import { CompanyName } from '@/app/settings-company-name';
 import { CompanyProfile } from '@/app/settings-company-profile';
@@ -619,4 +620,58 @@ test('An Agent\'s safety: cancelling the question about never asking gives the f
  document.querySelector<HTMLButtonElement>('#sa-mode-off')!.click();
  await enter(screen.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }));
  await expect.poll(() => document.activeElement?.id).toBe('sa-mode-manual');
+});
+
+test('Outside assistants: a revoked grant leaves the focus on the next one\'s Revoke, and the last on the section', async () => {
+ actions.revokeOutsideAssistant.mockResolvedValue('');
+ const grant = (name: string) => ({ id: name, name, granted_at: '2026-12-01T10:00:00Z', last_used_at: null });
+ const screen = await render(en(<AssistantsWithAccess assistants={[grant('Claude'), grant('Cursor')]}/>));
+ await enter(screen.getByRole('button', { name: 'Revoke Claude' }));
+ await expect.element(screen.getByRole('button', { name: 'Revoke Cursor' })).toHaveFocus();
+ await screen.unmount();
+ const last = await render(en(<AssistantsWithAccess assistants={[grant('Claude')]}/>));
+ await enter(last.getByRole('button', { name: 'Revoke Claude' }));
+ await expect.poll(() => document.activeElement?.getAttribute('aria-labelledby')).toBe('sov-assistants');
+});
+
+test('Your profile: a photo\'s Remove leaves the focus on the button that uploads one', async () => {
+ server(() => false);
+ const screen = await render(en(<YourProfile profile={{ person: 'p-1', name: 'Nour', username: null, bio: null, photo: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }}/>));
+ await enter(screen.getByRole('button', { name: 'Remove photo' }));
+ await expect.element(screen.getByRole('button', { name: 'Upload photo' })).toHaveFocus();
+});
+
+test('An Agent\'s webhooks: the form takes the focus as it opens and gives it back to Add, after Cancel, a make and Done', async () => {
+ const made = { name: 'new-lead', description: '', events: [], deliver: 'log', prompt: 'Add it', url: 'https://engine.test/webhooks/new-lead', enabled: true, secretSet: true };
+ let items: typeof made[] = [];
+ const page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
+ const screen = await render(en(<AgentWebhooks company={company} agent="ag-1" owner/>));
+ const add = screen.getByRole('button', { name: 'Add a webhook' });
+ const name = screen.getByRole('textbox', { name: 'Name' });
+ await enter(add);
+ await expect.element(name).toHaveFocus();
+ await enter(screen.getByRole('button', { name: 'Cancel' }));
+ await expect.element(add).toHaveFocus();
+ await enter(add);
+ await name.fill('new-lead');
+ await screen.getByRole('textbox', { name: 'What to do with the event' }).fill('Add it');
+ await enter(screen.getByRole('button', { name: 'Make the webhook' }));
+ items = [made];
+ page.finish(json({ item: made, secret: 'made-up' }));
+ await expect.poll(() => document.activeElement?.id).toBe('ag-wh-made');
+ await enter(screen.getByRole('button', { name: 'Done' }));
+ await expect.element(add).toHaveFocus();
+});
+
+test('An Agent\'s quick commands: a removed one leaves the focus on the next one\'s Remove, and the last on the name', async () => {
+ let commands = [{ name: 'recap', target: '/plan recap' }, { name: 'weekly', target: '/plan week' }];
+ vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+  if (init.method === 'POST') commands = commands.filter(one => one.name !== JSON.parse(String(init.body)).name);
+  return json({ commands });
+ }));
+ const screen = await render(en(<AgentQuickCommands company={company} agent="ag-1" owner/>));
+ await enter(screen.getByRole('button', { name: 'Remove /recap' }));
+ await expect.element(screen.getByRole('button', { name: 'Remove /weekly' })).toHaveFocus();
+ await enter(screen.getByRole('button', { name: 'Remove /weekly' }));
+ await expect.poll(() => document.activeElement?.id).toBe('quick-name');
 });

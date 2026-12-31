@@ -137,7 +137,7 @@ export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,o
  const [choices,setChoices]=useState<Choices|null>(null); const [reads]=useState(readOrder);
  useEffect(()=>reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async response=>response.ok?await response.json() as Choices:null),setChoices),[company,reads]);
  const stuck=busy;
- const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
+ const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} data-bulk={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
  const number=priority.trim()===''?null:Number(priority);
  // The note is optional (#2984): with none, the person's own line is the Engine's evidence.
@@ -172,7 +172,7 @@ export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,o
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="bbar-summary" data-pasted="markdown" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!stuck) complete(); })}/>
    <div className="bbar__send">
-    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{b('bulkCancel')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" onClick={event=>{ event.currentTarget.closest('.bbar')?.querySelector<HTMLElement>(`[data-bulk="${moves.find(move=>move.act==='complete')?.to}"]`)?.focus(); setCompleting(false); setSummary(''); }}>{b('bulkCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={stuck} onClick={complete}>{b('bulkCompleteSend')}</button>
    </div>
   </div>}
