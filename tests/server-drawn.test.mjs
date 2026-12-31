@@ -6,7 +6,8 @@ import { SERVER_DRAWN, readsForItself, serverDrawn, serverDrawnFaults, treeActio
 
 // #5794 (ADR 0115): screens move to the Device app one at a time, so a new page that reads for itself, or a new server action
 // the API does not answer, is refused; tests/server-drawn.json holds today's, and only shrinks.
-registerHooks({ resolve: (specifier, context, next) => specifier === 'server-only' ? { url: 'data:text/javascript,', shortCircuit: true } : next(specifier, context) });
+registerHooks({ resolve: (specifier, context, next) => specifier === 'server-only' ? { url: 'data:text/javascript,', shortCircuit: true }
+  : next(context.parentURL?.includes('/lib/device-actions') && specifier.startsWith('./') ? `${specifier}.ts` : specifier, context) });
 const { deviceActions } = await import('../lib/device-actions.ts');
 const answered = Object.keys(deviceActions);
 
