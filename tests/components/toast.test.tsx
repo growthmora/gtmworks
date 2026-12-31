@@ -348,8 +348,6 @@ test('on a phone, a short action stays whole beside a long line, and one that ho
   const name = 'Abcdefghij'.repeat(6);
   toast(`${name} was made and shows in your agents`, { action: { label: `Open ${name}`, run: () => {} } });
   await untilDrawn(() => document.querySelector('.toast__act')?.textContent === `Open ${name}`, 'the action with the name');
-  // Where it rests, past its rise into place.
-  await Promise.all(document.querySelector('.toast')!.getAnimations().map(animation => animation.finished));
   const outer = box(); const inner = action().getBoundingClientRect();
   expect(outer.left).toBeGreaterThanOrEqual(0);
   expect(outer.right).toBeLessThanOrEqual(390);
