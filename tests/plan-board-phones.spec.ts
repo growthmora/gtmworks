@@ -650,3 +650,78 @@ test('on a phone the Power-Ups directory opens without putting the keyboard in i
   await expect.poll(async()=>(await inner.locator('.export-files').boundingBox())?.height??0).toBeGreaterThanOrEqual(44);
  } finally { await context.close(); }
 });
+
+/**
+ * The controls of `selectors` on the page that give a finger less than 44 x 44 px, and the selectors that match nothing.
+ * A control's target is measured as a finger finds it: how far from its middle a point still reaches it (or its label),
+ * so what a neighbour's target covers counts against it.
+ */
+const smallTargets=(root:Locator,selectors:string[])=>root.evaluate((scope,selectors)=>selectors.flatMap(selector=>{
+ const found=[...scope.querySelectorAll<HTMLElement>(selector)].filter(one=>one.getClientRects().length);
+ if(!found.length) return [`${selector}: none`];
+ const steps=Array.from({length:60},(_,at)=>at+1);
+ return found.flatMap(one=>{
+  one.scrollIntoView({block:'center',inline:'center'});
+  const box=one.getBoundingClientRect(), x=box.left+box.width/2, y=box.top+box.height/2;
+  const mine=(dx:number,dy:number)=>{ const at=document.elementFromPoint(x+dx,y+dy); return !!at&&(one.contains(at)||!!at.closest('label.cal-hit')?.contains(one)); };
+  // How many points that way still reach it, from its middle; its middle covered counts as none.
+  const reach=(dx:number,dy:number)=>{ if(!mine(0,0)) return -1; const miss=steps.findIndex(step=>!mine(dx*step,dy*step)); return miss<0?steps.length:miss; };
+  const width=reach(-1,0)+reach(1,0)+1, height=reach(0,-1)+reach(0,1)+1;
+  // A point less than 44 is the rounding of a box that does not start on a whole pixel.
+  return width>=43&&height>=43?[]:[`${selector} "${one.getAttribute('aria-label')??one.textContent}": ${width}x${height}`];
+ });
+}),selectors);
+
+test('on a phone the views\' Close, the Table\'s boxes and headings, the Calendar\'s and Timeline\'s ticks, a tile\'s menu and a card\'s pencil each give a finger 44 px of its own',async({browser})=>{
+ const context:BrowserContext=await browser.newContext(phone);
+ const page=await context.newPage();
+ const t=catalogues.en;
+ try {
+  await signIn(page,'manager@example.com',frame);
+  const request=page.request;
+  const board=(await call(request,'POST','boards',{name:'Small targets'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const add=async(name:string)=>(await call(request,'POST',`lists/${list}/cards`,{name})).body.id as string;
+  // Two cards of a name alone, one under the other: the shortest a card is.
+  await add('Book'); await add('Call');
+  const dated=await add('Design the landing page of the winter campaign');
+  const today=new Date(); today.setUTCHours(10,0,0,0);
+  const day=(from:number)=>new Date(today.getTime()+from*86400000).toISOString();
+  expect((await call(request,'PATCH',`cards/${dated}`,{dates:{start:day(-5),due:day(0),repeat:null,reminder:null,zone}})).status).toBe(200);
+  const checklist=(await call(request,'POST',`cards/${dated}/checklists`,{name:'Steps'})).body.made.id as string;
+  const item=(await call(request,'POST',`checklists/${checklist}/items`,{name:'Photograph the venue'})).body;
+  expect((await call(request,'PATCH',`items/${item.made?.id??item.id}`,{due:day(0)})).status).toBe(200);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=page.frameLocator('iframe');
+  const body=inner.locator('body');
+  await expect(inner.locator('.list .card')).toHaveCount(3);
+  await settled(inner.locator('#canvas'),'the board');
+  expect.soft(await smallTargets(body,['.list .card .front-edit'])).toEqual([]);
+
+  await showView(inner,t,'table');
+  await expect(inner.locator('.board-table tbody tr')).toHaveCount(3);
+  // No pointer rests on a phone's screen, so a row's handle and box are drawn without one.
+  for(const part of ['.row-handle','.row-complete']) await expect.soft(inner.locator(part).first()).toHaveCSS('opacity','1');
+  expect.soft(await smallTargets(body,['.table-view > .view-close','.row-handle','.row-complete','.table-th','.row-name','.table-tools .view-fab'])).toEqual([]);
+
+  await showView(inner,t,'calendar');
+  await expect(inner.locator('.cal-tick')).toBeVisible();
+  // A checklist's item, like a card, stays inside its day.
+  expect.soft(await inner.locator('.cal-item, .cal-card').evaluateAll(entries=>entries.flatMap(entry=>{
+   const cell=entry.closest('.cal-cell')!.getBoundingClientRect();
+   return [entry,...entry.querySelectorAll('*')].filter(part=>{ const box=part.getBoundingClientRect(); return box.width>0&&(box.left<cell.left-1||box.right>cell.right+1); }).map(part=>part.className);
+  }))).toEqual([]);
+  expect.soft(await smallTargets(body,['.calendar-view .view-close','.cal-complete','.cal-tick','.cal-card .cal-open','.cal-item .cal-open','.day-add'])).toEqual([]);
+
+  await showView(inner,t,'timeline');
+  await inner.locator('.timeline .view-select').first().selectOption('day');
+  await expect(inner.locator('.timeline-complete')).toBeVisible();
+  expect.soft(await smallTargets(body,['.timeline .view-close','.timeline-complete','.timeline-bar-name','.timeline .view-fab'])).toEqual([]);
+
+  await showView(inner,t,'dashboard');
+  await expect(inner.locator('.tile-menu-button').first()).toBeVisible();
+  expect.soft(await smallTargets(body,['.dashboard > .view-close','.tile-menu-button'])).toEqual([]);
+ } finally {
+  await context.close();
+ }
+});

@@ -187,8 +187,8 @@ const nothingStored=async()=>({});
 const sections={
  company:async({db,company,solo}:SectionReader)=>{
   const [count,details]=await Promise.all([
-   // The team's size, for the page's way of working line; the people themselves are on Members (#612).
-   solo?0:db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company).is('removed_at',null).then(({count})=>count??0),
+   // The team's size, for the page's way of working line; the people themselves are on Members (#612). Null when they could not be counted, never none (#5820).
+   solo?0:db.from('members').select('person_id',{count:'exact',head:true}).eq('company_id',company).is('removed_at',null).then(({count,error})=>error||count===null?failed(company,'the count of Members',null)(error):count),
    // The Company's short name, website, description, logo and AI switch (#3704); a read that fails draws the part as unread.
    db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:companyLogoHref(company,data.logo as string|null),ai:data.ai_enabled!==false}),
   ]);

@@ -9,6 +9,7 @@ import type { LogEntryData } from './log-entry';
 import { formerMembers } from './former-members';
 import { openTurnsRead, renderOf } from './open-turns-read.mjs';
 import { mustRead } from './read-failed';
+import { agentFaceStates, type AgentFaceState } from './agent-face-states';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 const logShown=50;
@@ -20,7 +21,8 @@ export type OpenRun={startedAt?:string,mine:boolean};
 // its newest log lines with how many there are; `unread` when the log could not be read, which is no empty log. Everything
 // else in the details is read by the browser once they are drawn (app/agent-details-drawn.tsx).
 export type AgentDetailsRead={run:OpenRun|null,recent:LogEntryData[],log:{entries:LogEntryData[],count:number},unread:boolean};
-export async function agentDetailsRead(db:Db,{company,agent,me}:{company:string,agent:string,me:string}):Promise<AgentDetailsRead> {
+type DetailsOfReader={company:string,agent:string,me:string};
+export async function agentDetailsRead(db:Db,{company,agent,me}:DetailsOfReader):Promise<AgentDetailsRead> {
  // Each owner read carries the id of the render it is made for (#3591, lib/open-turns-read.mjs).
  const render=renderOf(await headers());
  // The Turns the owner holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation, read
@@ -39,4 +41,11 @@ export async function agentDetailsRead(db:Db,{company,agent,me}:{company:string,
  const entry=(row:LogRow)=>entryOf(row,people,t);
  // The earliest of its open Turns gives the row its start (#1606).
  return {run:runOf(!!mine?.length)??null,recent:latestActivity(rows,feedSince()).map(entry),log:{entries:rows.map(entry),count:count??rows.length},unread:!!error};
+}
+
+/** All that the details beside a chat are drawn from: that read, and the Agent's state for the reader (#699), the sidebar's own read. */
+export type AgentDetailsSeen=AgentDetailsRead&{state:AgentFaceState};
+export async function agentDetailsSeen(db:Db,asked:DetailsOfReader):Promise<AgentDetailsSeen> {
+ const [read,faces]=await Promise.all([agentDetailsRead(db,asked),headers().then(given=>agentFaceStates(db,asked.company,undefined,renderOf(given)))]);
+ return {...read,state:faces.of(asked.agent).state};
 }

@@ -71,9 +71,8 @@ export function drawTimeline() {
       open ? el('ul', { class: 'timeline-unscheduled-cards', 'aria-label': t('timelineNotScheduledIn', name) },
         group.unscheduled.map(card => el('li', { 'data-card-id': card.id }, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null);
     // Each lane's bars are one list of elements: `el` flattens its own children one level.
-    const lanes = group.lanes.flatMap((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, 8 + laneAt * 40)));
-    const laneHeight = Math.max(57, 16 + group.lanes.length * 40);
-    const track = el('div', { class: 'tl-lane', 'data-group': key, role: 'group', 'aria-label': name, style: `min-height: ${laneHeight}px; width: ${days * width}px` },
+    const lanes = group.lanes.flatMap((lane, laneAt) => lane.map(bar => drawBar(bar, window, width, laneAt)));
+    const track = el('div', { class: 'tl-lane', 'data-group': key, role: 'group', 'aria-label': name, style: `--lanes: ${group.lanes.length}; width: ${days * width}px` },
       today >= window.from && today < window.to ? el('span', { class: 'tl-today', style: `inset-inline-start: ${at(today)}; width: ${width}px`, 'aria-hidden': 'true' }) : null,
       lanes);
     return el('div', { class: 'tl-row timeline-group', 'data-group': key, 'aria-label': name }, head, track);
@@ -109,7 +108,7 @@ export function drawTimeline() {
  * A card's bar: its complete box, its name, which opens the card on a press, and its members' faces. Dragging it, or one
  * of its ends, moves its dates by whole days.
  */
-function drawBar(bar, window, width, top) {
+function drawBar(bar, window, width, lane) {
   const { card } = bar;
   const from = Math.max(bar.from, window.from), to = Math.min(bar.to, window.to);
   const said = spanText(card);
@@ -117,7 +116,7 @@ function drawBar(bar, window, width, top) {
   const labels = held.board.labels.filter(label => card.labels.includes(label.id));
   // A bar too short to hold its name writes it after its end, and one too short for its box and faces leaves them out.
   const look = el('div', { class: `timeline-bar${card.complete ? ' complete' : ''}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}${wide < besideName(card) + nameRoom ? ' name-after' : ''}${wide < besideName(card) ? ' narrow' : ''}`, 'data-card': card.id,
-    style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px; top: ${top}px` },
+    style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px; --lane: ${lane}` },
   labels[0] ? el('span', { class: 'tl-stripe', style: `--stripe: ${colourOf(labels[0].colour).value}`, 'aria-hidden': 'true' }) : null,
   canChange ? el('span', { class: 'timeline-end start', 'data-part': 'start', 'aria-hidden': 'true' }) : null,
   completeBox(card),

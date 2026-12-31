@@ -57,7 +57,7 @@ export async function companyAsked() {
  /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
  /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
- /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
+ /** The tables and functions that do not answer; `count <table>` is a table's count alone. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
  /** Who made the install, and each person's grants to Outside assistants. */ const install={owner:/** @type {string|null} */(null)}, grants=/** @type {Record<string,Row[]>} */({});
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
@@ -98,7 +98,7 @@ export async function companyAsked() {
      limit:(/** @type {number} */ count)=>{ most=count; return query; },maybeSingle:()=>query.single(),is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>keep(row=>values.includes(row[column])),
      range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
-     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:head?null:one?found[0]?chosen(found[0],columns):null:found.slice(0,most).map(row=>chosen(row,columns)),count:found.length,error:null,status:200}).then(done)});
+     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)||head&&down.has(`count ${table}`)?failed:{data:head?null:one?found[0]?chosen(found[0],columns):null:found.slice(0,most).map(row=>chosen(row,columns)),count:found.length,error:null,status:200}).then(done)});
     return query;
    },
   };
