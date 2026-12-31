@@ -60,6 +60,8 @@ test('the Engine restarted mid-Turn: the Turn and the message queued behind it e
   const rows=fake.settings.sessions.get(session).messages;
   assert.ok(rows.some(row=>row.role==='user'&&row.content.includes('REPLY never')));
   assert.ok(rows.some(row=>row.role==='tool'&&row.tool_name==='skills_list'));
+  // The resume retired the queued one's row, so no read draws it as waiting beside its "Not sent".
+  assert.ok(!rows.some(row=>row.content==='REPLY queued'));
   const next=await sendTurn({conversation,text:'REPLY after the restart'});
   assert.equal(next.state,'started');
   await ended(conversation,3);
