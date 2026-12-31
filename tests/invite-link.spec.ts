@@ -258,6 +258,12 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const late=await dead.request.post('/join/submit',{form:{code:ended,name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(late.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
+ // An old email invitation's link ends on the same signed-out page, with its name.
+ await dead.goto('/auth/accept?token_hash=ended&type=invite');
+ await expect(dead).toHaveTitle(/Join your team/);
+ await expect(dead.getByRole('main').getByRole('heading',{name:'Join your team'})).toBeVisible();
+ await expect(dead.getByRole('main').getByRole('alert')).toHaveText(refusedPage);
+ await expect(dead.getByRole('link',{name:'Back to sign in'})).toBeVisible();
  // The Administrator makes a new link for the same Person after the cancelled one, and it works.
  const second=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  expect(second).not.toBe(first);

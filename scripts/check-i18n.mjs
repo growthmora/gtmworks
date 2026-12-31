@@ -22,7 +22,7 @@ export function catalogueProblems(en) {
 
 // Product wordmark, the design thumbnail glyph, and the headings a whiteboard's details are read by and written with in the
 // board's own language (#5239: a person's content, no interface text) are the only text exceptions.
-const textAllowlist={'app/shell.tsx':['gtm','works'],'app/sign-in/page.tsx':['gtm','works'],'app/first-run/page.tsx':['gtm','works'],'app/first-run/not-found.tsx':['gtm','works'],'app/first-owner/page.tsx':['gtm','works'],'app/join/page.tsx':['gtm','works'],'app/forgot-password/page.tsx':['gtm','works'],'app/password/page.tsx':['gtm','works'],'app/no-company/page.tsx':['gtm','works'],'app/oauth/consent/page.tsx':['gtm','works'],'app/c/[slug]/[[...section]]/approvals.tsx':['Aa'],
+const textAllowlist={'app/shell.tsx':['gtm','works'],'app/sign-in/page.tsx':['gtm','works'],'app/auth/accept/page.tsx':['gtm','works'],'app/first-run/page.tsx':['gtm','works'],'app/first-run/not-found.tsx':['gtm','works'],'app/first-owner/page.tsx':['gtm','works'],'app/join/page.tsx':['gtm','works'],'app/forgot-password/page.tsx':['gtm','works'],'app/password/page.tsx':['gtm','works'],'app/no-company/page.tsx':['gtm','works'],'app/oauth/consent/page.tsx':['gtm','works'],'app/c/[slug]/[[...section]]/approvals.tsx':['Aa'],
  'lib/whiteboards/levels.mjs':['ليه','الأرقام','مش هنعمل إيه','هنعمل إيه','الدليل','البدايل','المقياس','إمتى نغيّر رأينا','المطلوب','يخلص لما']};
 const visibleAttributes=new Set(['aria-label','aria-description','aria-valuetext','title','placeholder','alt']);
 export function literalProblems(file, source) {
