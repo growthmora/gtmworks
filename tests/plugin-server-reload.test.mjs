@@ -160,3 +160,81 @@ test('a Team chat that has its Agent\'s servers already keeps its tools as they 
  assert.deepEqual(chatTurn({session:'run',had:['web'],now:['miro']}),[]);
  assert.deepEqual(chatTurn({source:'cron',had:['web'],now:['miro']}),[],'a session the Engine\'s own refresh passes over is passed over');
 });
+
+// #5851: a server the Engine marked as being connected, whose pass is over and left the mark, is let go of and connected
+// at the turn's start. The Engine takes such a server for one on its way and never tries it again by itself.
+const stuck=String.raw`
+import asyncio, importlib, json, pathlib, sys, threading, types
+
+given = json.loads(sys.argv[2])
+plugin = pathlib.Path(sys.argv[1])
+package = types.ModuleType('gtmworks_plugin'); package.__path__ = [str(plugin)]; sys.modules['gtmworks_plugin'] = package
+servers = importlib.import_module('gtmworks_plugin.servers')
+
+keys = {name: tuple(key) for name, key in given['connecting'].items()}
+held = types.SimpleNamespace(lock=threading.RLock(), connecting=set(keys.values()), lazy_configs={tuple(key): {} for key in given.get('lazy', [])},
+                             scope_keys={key: key[0] for name, key in keys.items() if name != 'sign-in'})
+released = []
+
+class Lock:
+    def release(self): released.append(True)
+
+unavailable = object()
+def take():
+    if given['lock'] == 'fails': raise RuntimeError('the Engine renamed it')
+    if given['lock'] == 'ends':  # the pass that held the lock took its mark off as it ended
+        held.connecting.clear()
+    return {'held': None, 'unavailable': unavailable}.get(given['lock'], Lock())
+
+for name in ('tools', 'tools.mcp'):
+    made = types.ModuleType(name); made.__path__ = []; sys.modules[name] = made
+models = types.ModuleType('tools.mcp.models')
+models.get_runtime_store, models._profile_scope, models._key_name, models._LOCK_UNAVAILABLE = lambda: held, lambda: '/mine', lambda key: key[1], unavailable
+if given.get('loaded', True):
+    sys.modules['tools.mcp.models'] = models
+loop = asyncio.new_event_loop()
+threading.Thread(target=loop.run_forever, daemon=True).start()
+async def _discover_all(): await asyncio.sleep(60)
+async def serving(): await asyncio.sleep(60)
+asyncio.run_coroutine_threadsafe(_discover_all() if given.get('pass') else serving(), loop)
+asyncio.run_coroutine_threadsafe(asyncio.sleep(0), loop).result()
+runtime = types.ModuleType('tools.mcp.runtime')
+runtime._running_loop, runtime._try_acquire_mcp_discovery_lock = lambda: loop, take
+sys.modules['tools.mcp.runtime'] = runtime
+
+asked = []
+servers.pending = lambda: given.get('pending', {})
+servers._take_servers = lambda home, session: None
+servers._restart = lambda home, wanted: asked.append([home, sorted(wanted)])
+servers.turn_started('/mine', ('session', 'turn'))
+print(json.dumps({'reloaded': asked, 'connecting': sorted(key[1] for key in held.connecting), 'released': len(released)}))
+`;
+const letGo=given=>{
+ const ran=spawnSync('python3',['-c',stuck,plugin,JSON.stringify({connecting:{odoo:['/mine','odoo']},lock:'free',...given})],{encoding:'utf8'});
+ assert.equal(ran.status,0,ran.stderr);
+ return {...JSON.parse(ran.stdout),said:ran.stderr};
+};
+test('a server the Engine left half connected is connected at the turn\'s start, and said in the log', () => {
+ const {said,...done}=letGo({});
+ assert.deepEqual(done,{reloaded:[['/mine',['odoo']]],connecting:[],released:1});
+ assert.match(said,/MCP server\(s\) odoo were left half connected/);
+});
+test('one still being connected is left to the pass that connects it', () => {
+ const left={reloaded:[],connecting:['odoo'],said:''};
+ assert.deepEqual(letGo({lock:'held'}),{...left,released:0},'a pass holds the profile\'s discovery lock');
+ assert.deepEqual(letGo({lock:'unavailable'}),{...left,released:0},'a lock that cannot be taken says nothing');
+ assert.deepEqual(letGo({pass:true}),{...left,released:1},'a pass with no lock is at work on the loop');
+ assert.deepEqual(letGo({lock:'ends'}),{...left,connecting:[],released:1},'a pass that ended meanwhile took its own mark off');
+});
+test('another profile\'s server, one that starts at its first use and an open sign-in are not touched', () => {
+ assert.deepEqual(letGo({connecting:{theirs:['/theirs','theirs'],lazy:['/mine','lazy'],'sign-in':['/mine/apart','sign-in']},lazy:[['/mine','lazy']]}),
+  {reloaded:[],connecting:['lazy','sign-in','theirs'],released:0,said:''});
+});
+test('a look that fails holds back none of the reloads that were asked', () => {
+ const {said,...done}=letGo({lock:'fails',pending:{miro:4e9}});
+ assert.deepEqual(done,{reloaded:[['/mine',['miro']]],connecting:['odoo'],released:0});
+ assert.match(said,/could not be looked at/);
+});
+test('a process that never loaded the Engine\'s servers looks at none', () => {
+ assert.deepEqual(letGo({loaded:false}),{reloaded:[],connecting:['odoo'],released:0,said:''});
+});

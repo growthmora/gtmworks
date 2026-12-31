@@ -108,6 +108,8 @@ A standing permission holds in one Routine's own Run (#5427, ADR 0100). gtmworks
 
 An App connected for an Agent reaches its private Conversations, its Team chat and its Runs' sessions on their next turn through three different refreshes of the Engine (#2253, #4450), each an Engine internal. The pull request that bumps the pin runs `sh docs/engine-probes/app-reload/run.sh` on the new image (about a minute and a half); it exits non-zero when an answer changed.
 
+An App the Engine left half connected at its start is connected by gtmworks's plugin at the next turn (#5851), by five Engine internals. The pull request that bumps the pin runs `sh docs/engine-probes/half-connected/run.sh` on the new image (about a minute); it exits non-zero when an answer changed, or when the Engine starts its loop another way: then read whether the plugin's part (`servers.py`, `_let_go`) can go, as `docs/engine-probes/half-connected.md` says.
+
 ## Deploying
 
 CI deploys nothing. An install picks up a merge when its owner runs `sh scripts/install.sh update` (README), which applies new migrations before the new app version starts; a failed migration rolls back and the previous app keeps serving. A later version does not undo an applied migration; recovery needs a new forward migration. A forward migration cannot bring back deleted data; restore it from a backup.
