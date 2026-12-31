@@ -7,7 +7,9 @@ import { connect } from 'node:net';
 // install has, https on 443 with no port in it, while nothing on the machine binds 443, which a runner's own listener
 // can hold (run 48948852146). Any other host or port is refused and named.
 //   node scripts/proxy-tunnel.mjs <host> <listen port> <caddy port>
+// It listens on 127.0.0.1, or on the loopback address PROXY_TUNNEL_HOST names (a test's own, tests/lane.mjs ownAddress, #5634).
 const [host, listenPort, caddyPort] = process.argv.slice(2);
+const listenHost = process.env.PROXY_TUNNEL_HOST || '127.0.0.1';
 if (!host || !Number(listenPort) || !Number(caddyPort)) {
  console.error('usage: node scripts/proxy-tunnel.mjs <host> <listen port> <caddy port>');
  process.exit(2);
@@ -32,4 +34,4 @@ server.on('connect', (request, client, head) => {
  upstream.on('error', close);
  client.on('error', close);
 });
-server.listen(Number(listenPort), '127.0.0.1', () => console.log(`proxy tunnel: ${host}:443 -> 127.0.0.1:${caddyPort}, on 127.0.0.1:${listenPort}`));
+server.listen(Number(listenPort), listenHost, () => console.log(`proxy tunnel: ${host}:443 -> 127.0.0.1:${caddyPort}, on ${listenHost}:${listenPort}`));

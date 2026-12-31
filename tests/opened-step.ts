@@ -3,8 +3,7 @@ import { motionEnded } from './settled';
 
 // #4474: a Step pressed in a reply opens its panel beneath its name, never beside it. Read from the boxes the browser drew,
 // as only a real page has a layout: at each size, with the side panel open and folded where it folds, the Step is measured
-// closed, pressed, measured open, and closed again. The list of Steps is as wide as what it holds, so the Step given must
-// open to a line longer than the column: its row is then the whole column, the width at which the panel stayed beside the name.
+// closed, pressed, measured open, and closed again. The card of Steps is as wide as the column.
 type Size=[width:number,height:number];
 const everySize:Size[]=[[1920,1006],[1440,900],[768,1024],[390,844]];
 const reading=560;
@@ -58,9 +57,9 @@ async function opensHere(step:Locator,size:string) {
  const at=`${size}, ${open.direction}`;
  expect(open.panel!.top,`the panel is beneath the name at ${at}`).toBeGreaterThanOrEqual(open.label.bottom-0.5);
  if(open.state) expect(open.panel!.top,`the panel is beneath the state at ${at}`).toBeGreaterThanOrEqual(open.state.bottom-0.5);
- // The panel's own width: 560 px where the row has them, the row's where it has not.
+ // The panel's own width: 560 px where the row has them, the row's inside its padding where it has not.
  expect(open.panel!.width,`the panel's width at ${at}`).toBeLessThanOrEqual(reading+0.5);
- expect(open.panel!.width,`the panel's width at ${at}`).toBeGreaterThanOrEqual(Math.min(reading,open.row)-0.5);
+ expect(open.panel!.width,`the panel's width at ${at}`).toBeGreaterThanOrEqual(Math.min(reading,open.row-24)-0.5);
  // The name breaks over no more lines than it did closed and stays where it was, its label at least as wide.
  expect(open.lines,`the name's lines at ${at}`).toBe(closed.lines);
  expect(open.label.width,`the label's width at ${at}`).toBeGreaterThanOrEqual(closed.label.width-0.5);

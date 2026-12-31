@@ -57,7 +57,11 @@ export const onThisClock=(view:LiveView,before:LiveRun|null,at=Date.now()):LiveR
  const call=view.now?.call;
  const nowSince=steady(call?same?.calls?.[call]:undefined,view.now?.ran,at);
  const calls=call&&nowSince!==undefined?{...same?.calls,[call]:nowSince}:same?.calls;
- return {...view,...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
+ // When the last call ended (#5660), which the Agent thinks since: the same end read again is held as a start is. A server from before
+ // tells none, and this page then knows the ones it saw.
+ const held=same&&!same.now&&same.steps.length===view.steps.length?same.rested:undefined;
+ const rested=view.now?undefined:view.idle!==undefined?steady(held,view.idle,at):held??(same&&(same.now||view.steps.length>same.steps.length)?at:undefined);
+ return {...view,...(rested!==undefined?{rested}:{}),...(since!==undefined?{since}:{}),...(calls?{calls}:{}),now:view.now&&{...view.now,...(nowSince!==undefined?{since:nowSince}:{})}};
 };
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view, with the files it carries (#5168). One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`), as does one told with another.
@@ -93,10 +97,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // What each call of the open Turn opens to (#1475), by its `call`, as its `{detail}` lines send it; let go with the view.
  const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
- // A socket Turn's thinking as it is written (#1487), and whether the model reasons now: it folds once a Step or the reply's
- // words come after it, and a new piece opens live in its place when it reasons again after a call (#5523).
+ // A socket Turn's thinking as it is written (#1487), a new piece in its place when the model reasons again after a call (#5523), and
+ // whether the reply's words are the last thing it wrote: the work before them is over then, until a call or more thinking (#5660).
  const [thoughts,setThoughts]=useState<readonly Thought[]>([]);
- const [thinking,setThinking]=useState(false);
+ const [writing,setWriting]=useState(false);
  // The Engine's own words while a provider makes the Turn wait (#2520), shown in the working line until the Turn goes on.
  const [wait,setWait]=useState('');
  // The Engine sums up the earlier Conversation before it answers (#5481): the working line says so until the Turn goes on.
@@ -202,7 +206,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    }
   };
   // What was drawn inside a Turn's live bubble goes with that Turn, at its end or once another is followed.
-  const letDrawnGo=()=>{ drawn.current={run:null,said:'',thought:''}; setDetails(new Map()); setReply(''); setThoughts([]); setThinking(false); setAsking(null); setSteers([]); };
+  const letDrawnGo=()=>{ drawn.current={run:null,said:'',thought:''}; setDetails(new Map()); setReply(''); setThoughts([]); setWriting(false); setAsking(null); setSteers([]); };
   const read=async(failures:number):Promise<void>=>{
    let end:string|null=null; let said=''; let thoughtSaid=''; let thought:Thought[]=[]; let told:Unfinished|null=null;
    // Each change goes into the view this read has told so far (#5542), never the one drawn, which an earlier read told.
@@ -275,8 +279,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        else if('wait' in line) { setWait(line.wait); if(line.wait) { seen=true; setWorking(true); } }
        else if('summing' in line) { setSumming(line.summing); if(line.summing) { seen=true; setWorking(true); } }
        else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
-       else if('thought' in line) { thoughtSaid+=line.thought; thought=withThought(thought,line); seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThoughts(thought); } setThinking(!line.over); setWait(''); setSumming(false); setWorking(true); }
-       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setThinking(false); setWait(''); setSumming(false); setWorking(true); }
+       else if('thought' in line) { thoughtSaid+=line.thought; thought=withThought(thought,line); seen=true; if(caughtUp(thoughtSaid,drawn.current.thought)) { drawn.current.thought=thoughtSaid; setThoughts(thought); } if(!line.over) setWriting(false); setWait(''); setSumming(false); setWorking(true); }
+       else if('delta' in line) { said+=line.delta; seen=true; if(caughtUp(said,drawn.current.said)) { drawn.current.said=said; setReply(said); } setWriting(!line.over); setWait(''); setSumming(false); setWorking(true); }
        // A message another page of the Conversation sent (#1589), drawn at once: a read again that plays it back draws it
        // once, under the id it was drawn by first.
        else if('sent' in line) {
@@ -323,7 +327,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         // session, which holds its reply, is read.
         if(drawn.current.run!==null&&drawn.current.run!==line.run) { said=''; thoughtSaid=''; thought=[]; letDrawnGo(); void catchUp([]); }
         drawn.current.run=line.run;
-        readRun=line.run; readKey=key; filing?.frame(key,{kind:'steps',turn:line.run,steps:line.steps.length+(line.now?1:0)}); namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; drawn.current.steps=true; setThinking(false); } setView(before=>before&&before.run===line.run&&stepsIn(line)<stepsIn(before)?before:onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        readRun=line.run; readKey=key; filing?.frame(key,{kind:'steps',turn:line.run,steps:line.steps.length+(line.now?1:0)}); namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; drawn.current.steps=true; setWriting(false); } setView(before=>before&&before.run===line.run&&stepsIn(line)<stepsIn(before)?before:onThisClock(line,before)); setWorking(true); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
         // that no retry waits (a send let it go, and its end was not read here).
         const waited=retryRef.current;
@@ -457,7 +461,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   if(!steersAsked.current) unheldDrops.current.clear();
   return text;
  },[setSteers]);
- return {view,details,reply,thoughts,thinking,wait,summing,working,turnMessages,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
+ return {view,details,reply,thoughts,writing,wait,summing,working,turnMessages,unfinished,follow,begun,following,noConnection,asking,settle,retry,steers,sends,retireSends,steerAsking,steerSent,heldLimit};
 }
 // The limit a day or more away the Conversation holds for a press (#2669), as the sidebar's poll reads it (`limit`: none
 // for null, undefined while the poll does not list this Conversation): a change is told to the live read (`heldLimit`), so

@@ -4,7 +4,6 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
 import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail, version } from '../addons/plan-board/app.mjs';
@@ -21,6 +20,7 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
+import { ownAddress } from './lane.mjs';
 import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -31,8 +31,6 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const key=randomBytes(32).toString('hex');
 // The port the OS hands the server (#2150), so files running at once never take each other's.
 let port;
-/** A port the OS hands out, for a child told its port before it starts (#2150). */
-const freePort=()=>new Promise(resolve=>{ const probe=createServer(); probe.listen(0,'127.0.0.1',()=>{ const {port}=probe.address(); probe.close(()=>resolve(port)); }); });
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
@@ -452,8 +450,9 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
 
 test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, and without its database',async()=>{
  const database='postgresql://plan_board:x@127.0.0.1:1/postgres';
+ const {host,port:childPort}=ownAddress();
  for(const [given,url] of [['',database],['short',database],['g'.repeat(64),database],[key,''],[key,'http://elsewhere']]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(await freePort()),HOST:'127.0.0.1'},stdio:'ignore'});
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(childPort),HOST:host},stdio:'ignore'});
   assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,url]));
  }
 });

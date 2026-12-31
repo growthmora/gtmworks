@@ -170,6 +170,9 @@ test('a Skill refused, then corrected, is written into the Agent chosen, not the
  expect(fake.settings.skills.get(other)?.has('month-recap')).toBe(false);
  // The upload's form keeps its Agent the same way, and takes the file out for the corrected one to be picked.
  const upload=page.locator('form',{has:page.locator('input[type=file]')}); const file=(content:string)=>({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(content)});
+ // The upload's Agent, file and button stand on one line (a wide screen).
+ const line=await Promise.all([upload.getByRole('combobox',{name:'Agent'}),upload.locator('input[type=file]'),upload.getByRole('button',{name:'Install skill'})].map(async one=>{ const box=(await one.boundingBox())!; return [box.y,box.y+box.height]; }));
+ for(const edge of [0,1]) expect(Math.max(...line.map(one=>one[edge]))-Math.min(...line.map(one=>one[edge]))).toBeLessThan(2);
  await upload.getByRole('combobox',{name:'Agent'}).selectOption(chosen.id);
  await upload.locator('input[type=file]').setInputFiles(file('No header.'));
  await upload.getByRole('button',{name:'Install skill'}).click();

@@ -12,7 +12,8 @@ const resetIn=words=>{
 // A message's stored words: the `@image:` lines the Engine adds for the images sent with it (18.18).
 const steerOpens='[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]';
 const steerCloses='[/OUT-OF-BAND USER MESSAGE]';
-const withImages=(words,images)=>images.length?`${words}\n${images.map(path=>`@image:${path}`).join('\n')}`:words;
+// `seen`: the row of a Turn whose model reads images itself, which ends in one `[screenshot]` line for each too (part 18, #5653).
+const withImages=(words,images,seen=false)=>images.length?`${words}\n${[...images.map(path=>`@image:${path}`),...(seen?images.map(()=>'[screenshot]'):[])].join('\n')}`:words;
 
 // Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: a turn
 // as the pinned Engine plays one, and the methods that send, steer and stop it.
@@ -228,6 +229,17 @@ export function turnsOf(ctx) {
   return play(chat,words,undefined,images);
  }
 
+ // Every steer the Agent holds, read into the running Turn as one row, a line each (v1.1.0 agent/interrupt_control.py),
+ // which gtmworks's plugin tells the chat (gtmworks-plugin/steers.py). Its words as the model reads them, between the
+ // Engine's own lines, and as a person reads them (24.3). Answers what they ask the model to do, or nothing with none.
+ const readSteers=chat=>{
+  const steer=chat.steers.splice(0).join('\n');
+  if(!steer) return null;
+  push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer});
+  emit(chat,'gtmworks.steer_read',{});
+  return planOf(steer,replyTo(steer));
+ };
+
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text; chat.vaultClosed=false;
@@ -243,7 +255,8 @@ export function turnsOf(ctx) {
    state.turnImages.push([...taken]);
    // The row takes what the Engine read of the references as the turn begins (_adopt_submit_user_row, set_user_message_content).
    const row=store(chat)?.messages.find(each=>each.role==='user'&&each.row_id===chat.userRow);
-   if(row&&prompt!==text) row.content=taken.length?`${prompt}\n${taken.map(path=>`@image:${path}`).join('\n')}`:prompt;
+   const seen=settings.chat.readsImages===true;
+   if(row&&(prompt!==text||seen&&taken.length)) row.content=withImages(prompt,taken,seen);
   }
   const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],closing:[],kept:true}:linkedFirst(planOf(settings.plays?.(prompt)??prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
@@ -297,11 +310,16 @@ export function turnsOf(ctx) {
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer),...(ran.diff?{display_metadata:{tool_result_metadata:{inline_diff:ran.diff}}}:{})});
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
-    // Every steer it holds, as one row, a line each (v1.1.0 agent/interrupt_control.py).
-    const steer=chat.steers.splice(0).join('\n')||undefined;
-    // The words as the model reads them, between the Engine's own lines, and as a person reads them (24.3). The model does what
-    // the steer says next: the calls it names, in place of those left, and its reply.
-    if(steer!==undefined) { push(chat,{role:'user',content:`${steerOpens}\n${steer}\n${steerCloses}`,display_kind:'steer',display_content:steer}); const next=planOf(steer,replyTo(steer)); reply=next.reply; closing=next.closing; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
+    // The model does what a steer says next: the calls it names, in place of those left, and its reply.
+    const next=readSteers(chat);
+    if(next) { reply=next.reply; closing=next.closing; calls.splice(calls.indexOf(call)+1,calls.length,...next.calls); }
+   }
+   // A steer taken after a tool's end and before the model is asked again is put there too (v1.1.0
+   // agent/turn_iteration_prep.py); `beforeAsking`, which a test sets, holds the Turn between the two.
+   if(stepped&&state.beforeAsking) {
+    const hold=state.beforeAsking; state.beforeAsking=null; await hold();
+    const next=readSteers(chat);
+    if(next) reply=next.reply;
    }
    if(!chat.interrupted) { thinks(closing); keeps(closing); }
   }

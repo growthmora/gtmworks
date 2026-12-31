@@ -1,0 +1,5 @@
+{
+ "issue": 5693,
+ "date": "2026-12-31",
+ "en": { "title": "No more Edit that does nothing", "body": "After a chat is compacted, Edit on an older message is off and says why, instead of saying the message changed in another tab." }
+}

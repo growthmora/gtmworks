@@ -53,6 +53,6 @@ export function replySteps(rows:SessionMessage[],at:number,{details=false,profil
  const began={role:'user',content:'',timestamp:rows[Math.max(from,0)].timestamp} as SessionMessage;
  const read=stepsBetween([began,...rows.slice(from+1,at+1)],0,at-from,{details,profile});
  const list=(read?.list??[]).filter(step=>step.tool!==questionTool);
- const {took,...thoughts}=turnThoughts(rows.slice(from+1,at+1));
- return {...thoughts,...(list.length?{steps:{list,seconds:from<0?null:read!.seconds,...(took?{took}:{})}}:{})};
+ const thoughts=turnThoughts(rows.slice(from+1,at+1));
+ return {...thoughts,...(list.length?{steps:{list,seconds:from<0?null:read!.seconds}}:{})};
 }

@@ -1,0 +1,5 @@
+{
+ "issue": 5653,
+ "date": "2026-12-31",
+ "en": { "title": "A message sent with an image shows your words and the image, nothing else", "body": "On a model that reads images, the chat drew file paths and marks under your words and left the image out. Messages you already sent are right too." }
+}

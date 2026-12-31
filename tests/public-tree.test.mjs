@@ -154,6 +154,7 @@ const aboutArabic = new Map([
  ['tests/components/thinking-block.test.tsx', 'the direction of a line'],
  ['tests/components/toast.test.tsx', "an Arabic name's direction in a line"],
  ['tests/components/turn-cards.test.tsx', "the direction of a changed file's line"],
+ ['tests/components/turn-work.test.tsx', 'a search in Arabic keeps its own direction in its row'],
  ['tests/components/unsent-draft.test.tsx', 'an Arabic draft comes back as written'],
  ['tests/components/whiteboard-came-back.test.tsx', 'the direction of a result'],
  ['tests/components/whiteboard-levels.test.tsx', "a whiteboard's headings in Arabic"],
