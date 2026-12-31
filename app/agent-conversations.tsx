@@ -7,6 +7,7 @@ import { sayHref } from '@/lib/said-command.mjs';
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { ChatOptions } from '@/app/conversation/chat-options';
 import { ChatView } from '@/app/conversation/chat-view';
+import { useChatName } from '@/app/chat-name';
 
 // The Agent's Activity › Conversations (#3707, #4042; design-reference-layout/app/agents.js AG.parts.activity and
 // agent-settings.js AG.gauge): the reader's Conversations with this Agent, each with its context gauge and own options.
@@ -20,7 +21,7 @@ type List={state:'found',conversations:Conversation[],starting?:true};
 
 export function AgentConversations({company,agent,agentName,slug,writer,asked:drawnAt=0,ownChat}:{company:string;agent:string;agentName:string;slug:string;writer:boolean;asked?:number;ownChat?:string}) {
  const {t}=useI18n();
- const router=useRouter();
+ const router=useRouter(); const nameOf=useChatName();
  const [saidAt,setSaidAt]=useState(0); const asked=Math.max(drawnAt,saidAt);
  const lacks=(data?:List)=>!!ownChat&&!data?.conversations?.some(chat=>chat.id===ownChat);
  const read=useSettingsPart<List>(partUrl(company,'agentConversations',{agent}),asked,data=>data?.state==='found'&&Array.isArray(data.conversations),
@@ -47,7 +48,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
    :<ul className="panel-card agent-convos__list">{conversations.map(chat=><li key={chat.id} className="agent-convo" data-conversation={chat.id}>
      <ChatOptions company={company} conversation={chat.id} writer={writer} refresh={String(asked)}
       onPlan={writer?()=>router.push(sayHref(`/c/${slug}/conversations/${chat.id}`,'plan')):undefined}>
-      <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{chat.title}</Link></p>
+      <p className="agent-convo__t"><Link className="agent-convo__link" dir="auto" href={`/c/${slug}/conversations/${chat.id}`}>{nameOf(chat.id,agentName,chat.title)}</Link></p>
      </ChatOptions>
     </li>)}</ul>)}
  </section>;
