@@ -9,19 +9,20 @@ import { signIn } from './sign-in';
 // person had: their words and file in the box, the place in what they read, a reply never cut. Told here as the updater tells it, once
 // another web process took over. The lane has one build, so each page comes back on the build it was of, and stays: it loads once.
 const company = '10000000-0000-0000-0000-000000000001', at = '/c/pq-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`, lead = randomUUID();
-const made = randomUUID().slice(0, 8), chat = (g: number) => `c5814000-0000-0000-0000-${String(g).padStart(12, '0')}`;
+// A run's own: the lane's web server outlives the fake Hermes a run before it had, and knows a Conversation by its id.
+let made = ''; const chat = (g: number) => `c5814000-0000-4000-8000-${made}${String(g).padStart(4, '0')}`;
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 let second: Awaited<ReturnType<typeof secondWeb>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
- freshSeed(testInfo); fake = await laneHermes();
+ freshSeed(testInfo); made = randomUUID().slice(0, 8); fake = await laneHermes();
  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
  await laneRunAsync(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true) on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at)
-   select ('c5814000-0000-0000-0000-'||lpad(g::text,12,'0'))::uuid,'${company}','${omar}','${lead}','Lead','session-${made}-'||g,now()-make_interval(hours=>g) from generate_series(1,70) g;
+   select ('c5814000-0000-4000-8000-${made}'||lpad(g::text,4,'0'))::uuid,'${company}','${omar}','${lead}','Lead','session-${made}-'||g,now()-make_interval(hours=>g) from generate_series(1,70) g;
  end $$;`);
  const said = (g: number, turns: number) => Array.from({ length: turns }, (_, n) => [{ role: 'user', content: `Plan number ${g}, question ${n}`, timestamp: Math.floor(Date.now() / 1000) - g * 3600 + n * 2 }, { role: 'assistant', content: `Answer ${n}. ${'A line of the plan. '.repeat(20)}`, timestamp: Math.floor(Date.now() / 1000) - g * 3600 + n * 2 + 1 }]).flat();
  for (let g = 1; g <= 70; g++) fake.settings.sessions.set(`session-${made}-${g}`, { profile, messages: said(g, g === 1 ? 60 : 1) });
@@ -79,10 +80,11 @@ test('answers chosen and written on a question\'s card, not confirmed yet, are o
 test('the place in a long Conversation is the same, and one read at its end opens at its end', async ({ page }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 700 }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(1)}`); await ready(page);
  const view = page.locator('.transcript'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
- const reads = () => view.evaluate(one => { const top = one.getBoundingClientRect().top; const turn = [...one.querySelectorAll('.turns > li')].find(each => each.getBoundingClientRect().bottom > top)!; return [turn.textContent?.slice(0, 40), Math.round(turn.getBoundingClientRect().top - top)]; });
+ // Null while no turn is drawn yet.
+ const reads = () => view.evaluate(one => { const top = one.getBoundingClientRect().top; const turn = [...one.querySelectorAll('.turns > li')].find(each => each.getBoundingClientRect().bottom > top); return turn ? [turn.textContent?.slice(0, 40), Math.round(turn.getBoundingClientRect().top - top)] : null; });
  await view.hover(); for (let n = 0; n < 8; n++) await page.mouse.wheel(0, -400);
  // The wheel's own way there ends: where it stands is read until it stands twice alike.
- let left = await reads(); await expect.poll(async () => { const was = String(left); left = await reads(); return String(left) === was; }).toBe(true); await expect(view.getByText('Answer 59.')).not.toBeInViewport(); await mark(page); await hide(page); await told(); await loaded(page); await expect.poll(async () => await view.count() ? reads() : null, { timeout: 20000 }).toEqual(left);
+ let left = await reads(); await expect.poll(async () => { const was = String(left); left = await reads(); return left !== null && String(left) === was; }).toBe(true); await expect(view.getByText('Answer 59.')).not.toBeInViewport(); await mark(page); await hide(page); await told(); await loaded(page); await expect.poll(async () => await view.count() ? reads() : null, { timeout: 20000 }).toEqual(left);
  await expect(view.locator('[aria-busy="true"]')).toHaveCount(0); expect(await reads()).toEqual(left);
  // The person's own reload opens it at its last message, as ever.
  await page.reload(); await expect(view.getByText('Answer 59.')).toBeInViewport({ timeout: 20000 });
