@@ -254,8 +254,10 @@ export function usePageHolds({chat,board,card}:Changing) {
 // busy, draws that page's placeholder and says the page is opening, and the page's own content stays mounted out of sight (app/shell.css), so the
 // frame adds no second top bar and no page is drawn again. The page that lands fades in as any new page does.
 // `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039). `back`: a phone's head
-// row Back button (Settings, #3950), hidden on a computer. `holds`: what the server knows the page holds.
-export function PageFrame({title,breadcrumb,actions,back,holds={},children}:{title:ReactNode,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,holds?:PageHolds,children:ReactNode}) {
+// row Back button (Settings, #3950), hidden on a computer. `holds`: what the server knows the page holds. `shown`: the
+// title as the heads draw it where it has a name in it (namedTitle, lib/bidi.tsx); the heading's name stays `title`, as its
+// drawn parts would be read with spaces between them.
+export function PageFrame({title,shown,breadcrumb,actions,back,holds={},children}:{title:string,shown?:ReactNode,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,holds?:PageHolds,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,overlay,menu,opening}=useContext(DrawerContext);
  // The closed drawer's button says how many Conversations wait on the reader (#4434), else a dot for what finished since
@@ -292,11 +294,11 @@ export function PageFrame({title,breadcrumb,actions,back,holds={},children}:{tit
   {/* Under Lead's dock the whole bar is behind it; under the drawer its menu button stays the drawer's own control. */}
   <header className="m-top" inert={covered&&overlay==='dock'} data-covered={carded}>
    <button ref={menu} type="button" className="mobile-menu circle-btn" aria-label={waiting?t('openMenuWaiting',waiting):finished?t('openMenuFinished',finished):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{waiting?<span className="mobile-menu__count" aria-hidden="true">{waiting}</span>:!!finished&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
-   <div className="contents" inert={covered}><span className="m-title" aria-hidden="true">{over??loading??title}</span><PhoneTop/></div>
+   <div className="contents" inert={covered}><span className="m-title" aria-hidden="true">{over??loading??shown??title}</span><PhoneTop/></div>
   </header>
   <header className={`topbar frame-head${plain?' frame-head--plain':''}${back?' frame-head--back':''} shrink-0 flex items-center gap-2`} data-covered={carded} data-gone={gone} data-tools={(holds.tools&&loading===null)||undefined} data-agents={holds.agents}>
    <div className="contents" inert={covered}>{back&&loading===null&&<div className="frame-head__back">{back}</div>}{loading!==null?<div className="heading m-0 min-w-0"><h1 className="page-title">{loading}</h1></div>
-    :breadcrumb??<div className="heading heading--page m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}
+    :breadcrumb??<div className="heading heading--page m-0 min-w-0"><h1 className="page-title" aria-label={shown?title:undefined}>{shown??title}</h1></div>}
     {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>
   <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined} data-page-opening={loading!==null||undefined} data-own-scroll={holds.scrolls||undefined}>

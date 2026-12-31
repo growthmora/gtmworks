@@ -109,6 +109,8 @@ test.for([390, 1440])('a run page\'s title reads in order at %i px, and a long n
   const run = await treeOf(RoutineRunPage, { params: Promise.resolve({ slug: 'saltmarsh', agent: '10000000-0000-0000-0000-0000000000aa', session: 'cron_aaaaaaaaaaa1_1' }), searchParams: Promise.resolve({}) });
   const screen = await render(<div dir="ltr"><div className="gw">{await treeOf(run.type, run.props)}</div></div>);
   await document.fonts.ready;
+  // Each head is named by the sentence as written: its drawn parts alone would be read with spaces inside the quotes.
+  for (const head of document.querySelectorAll('h1.page-title')) await expect.element(page.elementLocator(head)).toHaveAccessibleName(`“${name}” · a run`);
   const top = document.querySelector(width < 768 ? '.m-title' : '.frame-head .page-title')!, own = document.querySelector('.plan-run-head .page-title')!;
   const first = name.split(' ')[0], last = name.split(' ').at(-1)!;
   for (const head of [top, own]) expect(rectOf(head, '“').left, `${first}: the sentence opens on the left`).toBeLessThan(rectOf(head, first).left);
