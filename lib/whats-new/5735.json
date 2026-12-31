@@ -1,0 +1,8 @@
+{
+ "issue": 5735,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Saving in Providers and disconnecting an app keep your place",
+  "body": "In Settings, saving a key or an account's name in Providers, changing the speech-to-text provider, cancelling an app's sign-in and disconnecting an app by keyboard no longer drop you back to the top of the page."
+ }
+}
