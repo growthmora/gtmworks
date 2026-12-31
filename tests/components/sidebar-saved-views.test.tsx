@@ -5,7 +5,11 @@ import { userEvent } from 'vitest/browser';
 import RecentChats from '@/app/recent-chats';
 import { SidebarViewProvider } from '@/app/sidebar-view';
 import type { SidebarView } from '@/lib/sidebar.mjs';
+import { SavedViewsMenu } from '@/app/conversation-saved-views';
 import '@/app/globals.css';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/sidebar-view.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -135,4 +139,21 @@ test('a view saved while another device changed the list keeps the arrangement t
  const view = kept.view as SidebarView;
  expect(view.saved).toMatchObject([{ name: 'My day', conversations: { sort: 'activity', group: 'day', rows: 'one' } }]);
  expect(view.conversations).toMatchObject({ sort: 'name', group: 'agent', rows: 'two' });
+});
+
+// A name is up to 60 characters and need not hold a space: it breaks inside the menu, never pushing a view's Rename,
+// Update and Delete out of it.
+test('a long one-word view name breaks inside the menu, and the view’s three buttons stay in it', async () => {
+ const name = 'Quarterly_report_waiting_for_the_whole_team_2026_final_copy';
+ const nothing = () => {};
+ const screen = await render(<div className="gw"><div className="sb-viewmenu"><div className="menu more-menu__pop sb-viewpop" role="menu">
+  <SavedViewsMenu views={[{ id: 'one', name, conversations: {} as SidebarView['conversations'] }]} close={nothing} save={nothing} apply={nothing} rename={nothing} update={nothing} remove={nothing}/>
+ </div></div></div>);
+ const menu = screen.container.querySelector<HTMLElement>('.sb-viewpop')!;
+ expect(menu.scrollWidth).toBeLessThanOrEqual(menu.clientWidth);
+ const remove = screen.getByRole('menuitem', { name: `Delete view ${name}` }).element();
+ expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(menu.getBoundingClientRect().right);
+ // Every character of the name is in sight.
+ const words = menu.querySelector<HTMLElement>('.sb-savedview__apply .menu__t')!;
+ expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth);
 });
