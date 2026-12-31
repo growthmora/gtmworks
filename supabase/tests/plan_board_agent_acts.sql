@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(20);
 -- #1385: an AI act on a Plan card is done by the Company's main Agent. The Add-on writes the act a person asks and may
 -- withdraw it, never start or end one; the worker reads the open acts with the main Agent and its profile and whether each
 -- may still go on, and a Run's grant answers by its hash only while its Run goes on, as the person who asked.
@@ -53,6 +53,13 @@ select is((select row(act,kind,person_id,role,board_id)::text from public.plan_b
  'a Run''s grant answers its act, as the Member who asked');
 select is((select count(*)::int from public.plan_board_act_granted('BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'another grant answers nothing');
 reset role;
+
+-- The Run ended: its grant reaches nothing any more.
+update public.plan_board_acts set ended_at=now(),outcome='completed' where id='b1385000-0000-0000-0000-000000000001';
+set local role service_role;
+select is((select count(*)::int from public.plan_board_act_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'a Run that ended has a grant that answers nothing');
+reset role;
+update public.plan_board_acts set ended_at=null,outcome=null where id='b1385000-0000-0000-0000-000000000001';
 
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
