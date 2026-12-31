@@ -8,6 +8,7 @@ import { cdp, page } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { FeedWhen, LogDays, LogFilters } from '@/app/c/[slug]/log/log-client';
 import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
+import { entryOf } from '@/lib/activity-log-read';
 import { LogEmpty, LogLoading } from '@/app/c/[slug]/log/parts';
 import { i18n } from '@/lib/i18n.mjs';
 import { logEmptyNote } from '@/lib/activity-log.mjs';
@@ -69,7 +70,7 @@ test('the log\'s day headings and times the server drew in UTC read in the reade
  onTestFinished(async () => { await zone(''); });
  const row = { id: 1, created_at: '2025-11-12T22:30:00Z', actor_kind: 'system', actor_id: null, subject: 'company', action: 'company.created' } as const;
  const view = () => <><div className="gw"><div className="log-page">
-  <LogDays items={[{ id: 1, at: row.created_at, node: <LogEntry row={row} people={{} as never} me="" t={i18n().t}/> }]}/>
+  <LogDays items={[{ id: 1, at: row.created_at, node: <LogEntry entry={entryOf(row, {} as never, i18n().t)} me="" t={i18n().t}/> }]}/>
   <FeedWhen value="2025-11-12T06:05:00Z"/>
  </div></div></>;
  for (const [utc, cairo] of [
@@ -107,7 +108,7 @@ test('an Agent\'s own Skill and memory saves read under the Agent', async () => 
  ];
  const lines = async () => {
   const screen = await render(<>{rows.map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
+   <LogEntry entry={entryOf(row as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Lead').first()).toBeVisible();
   const read = [...document.querySelectorAll('.lg-line')].map(line => line.textContent);
   expect(document.querySelectorAll('.lg-face').length, 'each line wears the Agent\'s face').toBe(rows.length);
@@ -140,7 +141,7 @@ test('a learned Skill links for the Roles that read Learning, and stays plain fo
   details: { agent_name: 'Lead', skill }, body: null, source: 'hermes_agent_audit', source_id: 1 });
  const shown = async (role: string, skill = 'weekly-recap') => {
   const screen = await render(<><div className="lg-row">
-   <LogEntry row={row(skill) as never} people={people} me="" t={i18n().t} slug="pq-learning" role={role}/>
+   <LogEntry entry={entryOf(row(skill) as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role={role}/>
   </div></>);
   const link = document.querySelector<HTMLAnchorElement>('.lg-obj a');
   const read = { href: link?.getAttribute('href'), text: link?.textContent, line: document.querySelector('.lg-line')?.textContent };
@@ -163,8 +164,8 @@ test('the details log and the Latest activity feed link a learned Skill to its p
  const href = `/c/pq-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
  {
   const screen = await render(<>
-   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="manager"/></div>
-   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n().t} slug="pq-learning" role="manager"/></span>
+   <div className="lg-row"><LogEntry entry={entryOf(row as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role="manager"/></div>
+   <span className="feed__t"><FeedText entry={entryOf(row as never, people, i18n().t)} t={i18n().t} slug="pq-learning" role="manager"/></span>
   </>);
   const quotes = '“weekly-recap”';
   const text = `Lead learned the skill ${quotes}`;
@@ -186,7 +187,7 @@ test('a row an Outside assistant made says it came from that assistant, and a br
   agent_id: lead, action: 'conversation_message', details: { agent_name: 'Lead', private: true, teller: omar }, body: null, source: 'outside_assistant', source_id: id, via });
  const lines = async () => {
   const screen = await render(<>{[sent(1, 'Claude'), sent(2, null)].map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
+   <LogEntry entry={entryOf(row as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Omar').first()).toBeVisible();
   const marks = [...document.querySelectorAll('.lg-row')].map(row => row.querySelector('.lg-via')?.textContent ?? null);
   expect([...document.querySelectorAll('.lg-via')].map(mark => mark.getAttribute('data-via'))).toEqual(['Claude']);
@@ -246,7 +247,7 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
   row(7, 'app_connected', { app: 'gone-app' }, { subject: 'company', agent_id: null }),
  ];
  const view = (role: string) => <>{rows.map(each => <div className="lg-row" key={each.id}>
-  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="pq-learning" role={role}/></div>)}</>;
+  <LogEntry entry={entryOf(each as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role={role}/></div>)}</>;
  const screen = await render(view('owner'));
  const links = [...document.querySelectorAll<HTMLAnchorElement>('.lg-row .lg-obj a')].map(link => [link.textContent, link.getAttribute('href')]);
  expect(links).toEqual([
@@ -274,7 +275,7 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  const fallback = { action: 'fallback_model_used', details: { agent_name: 'Lead', from_model: 'vendor/one', to_model: 'vendor/two' } };
  for (const [actor, act, words] of [['system', fallback, 'Its usual model’s accounts ran out. To keep using that model, add another.'], ['system', renamed, undefined], ['agent', renamed, undefined]] as const) {
   const screen = await render(<><div className="lg-row">
-   <LogEntry row={row(actor, act) as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div></>);
+   <LogEntry entry={entryOf(row(actor, act) as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role="owner"/></div></>);
   expect(document.querySelector('.lg-auto')?.textContent).toBe(words);
   await screen.unmount();
  }
@@ -290,7 +291,7 @@ test('a Company knowledge edit shows the text before and after, or says an older
   actor_name: 'Nour', subject: 'company', action: 'company_knowledge_changed', details: { part: 'audience', cleared: false }, body: null,
   source: 'company_audit', source_id: id, ...(knowledge ? { knowledge } : {}) });
  const view = (rows: ReturnType<typeof row>[]) => <>{rows.map(each => <div className="lg-row" key={each.id}>
-  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>;
+  <LogEntry entry={entryOf(each as never, people, i18n().t)} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>;
  const screen = await render(view([row(1, { old: 'Old words', new: 'New words' }), row(2, { old: 'New words', new: '' }), row(3, 'older'), row(4)]));
  await expect.element(screen.getByText('Old words')).toBeVisible();
  await expect.element(screen.getByText('New words').first()).toBeVisible();
