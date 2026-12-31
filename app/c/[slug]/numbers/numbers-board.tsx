@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
-import { named } from '@/lib/bidi';
+import { named, quoted } from '@/lib/bidi';
 import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { useBack } from '@/app/use-back';
 import { AgentsOlder } from '@/app/agents-older';
@@ -16,7 +16,6 @@ import { activityLogHref, settingsHref, usageMoney, usageRead, usageTotals } fro
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import type { UsageRow } from '@/lib/company-app-items';
 import { FeedWhen } from '../log/log-client';
-import { quote } from '../log/entries';
 
 // The Numbers page's two panels that read every board of the Company's Engine in the browser (#3284, #3338; ADR 0030,
 // ADR 0033), beside what the server drew from gtmworks's own records. gtmworks keeps none of the board: each part reads
@@ -139,12 +138,12 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0
  const tasks=agentsWeek([...weekCards.values()],undefined,routines?.agents??[]).map(line=>{ const at=new Date(line.at*1000).toISOString();
   // A Routine that ran this week (#3402): its Agent, the Routine (opening its row in Settings › Routines for a Role that
   // has the section), how many times, and whether its last run failed.
-  if(line.kind==='routine') { const href=activityLogHref(slug,role,{kind:'routine',agent:line.agent.id,id:line.id}); const name=<bdi>{quote(line.title)}</bdi>;
+  if(line.kind==='routine') { const href=activityLogHref(slug,role,{kind:'routine',agent:line.agent.id,id:line.id}); const name=quoted(line.title);
    return {key:`routine:${line.agent.id}:${line.id}`,at,node:<>
     {face(line.agent)}<div className="feed__body"><span className="feed__t">{named(t,'numbersAgentRan',line.agent.name)} {href?<Link href={href} data-routine={line.id}>{name}</Link>:name} {line.capped?t('numbersRoutineTimesAtLeast',line.runs??0):t(...counted('numbersRoutineTimes',line.runs??0))}</span>
      {line.failed&&<span className="feed__m feed__m--failed">{t('numbersRoutineFailed')}</span>}<FeedWhen value={at}/></div></>}; }
   const card=weekCards.get(`${line.board??''}:${line.id}`); return {key:`card:${line.board??''}:${line.id}`,at,node:<>
-  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
+  {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}>{quoted(line.title)}</Link></span>
    {card?.board&&<span className="feed__m"><bdi>{card.board.name}</bdi></span>}<FeedWhen value={at}/></div></>}; });
 
  // The week's whole list is kept here, not only the first six lines: a busy week says how many more there are and

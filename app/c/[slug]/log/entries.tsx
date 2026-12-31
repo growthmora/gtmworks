@@ -1,6 +1,7 @@
 import { AgentFace } from '@/components/agent-face';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { entryLine, whoOf, type LiveRoutines, type LogPeople, type SeenTasks, type Who } from '@/lib/activity-log-read';
+import { quoted } from '@/lib/bidi';
 import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { activityLogHref, learningSkillHref } from '@/lib/settings-sections.mjs';
@@ -14,8 +15,6 @@ export function WhoFace({who,size=28}:{who:Who,size?:number}) {
  // A person's photo where they set one (#3418), else their initial.
  return <PersonFace person={who.id} name={who.name} size={size} className="lg-av"/>;
 }
-
-export const quote=(text:string)=>`“${text}”`;
 
 // The page a row's quoted object opens (#2066): a learned or improved Skill's page, for a reader whose Role may read it.
 const skillHrefOf=(skill:{agent:string,name:string}|undefined,slug?:string,role?:string)=>
@@ -32,7 +31,7 @@ export function FeedText({row,people,t,slug,role,routines}:{row:LogRow,people:Lo
  const who=whoOf(row,people,t); const line=entryLine(row,people,t,routines);
  const href=skillHrefOf(line.skill,slug,role)??activityLogHref(slug??'',role??'',line.link);
  const objHref=line.link?.inAct?undefined:href;
- return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> <bdi>{objHref?<Link href={objHref}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
+ return <><b><bdi>{who.name}</bdi></b> <ActText line={line} href={line.link?.inAct?href:undefined}/>{line.obj&&<> {objHref?<Link href={objHref}>{quoted(line.obj)}</Link>:quoted(line.obj)}</>}{line.to&&<>: <bdi>{line.to}</bdi></>}</>;
 }
 
 // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is
@@ -46,7 +45,7 @@ export function LogEntry({row,people,me,t,faceSize,slug,role,routines,tasks}:{ro
  return <>
   <WhoFace who={who} size={faceSize}/>
   <div className="lg-body">
-   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act"><ActText line={line} href={line.link?.inAct?href:undefined}/></span>{line.obj&&<> <span className="lg-obj"><bdi>{objHref?<Link href={objHref}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></span></>}</p>
+   <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act"><ActText line={line} href={line.link?.inAct?href:undefined}/></span>{line.obj&&<> <span className="lg-obj">{objHref?<Link href={objHref}>{quoted(line.obj)}</Link>:quoted(line.obj)}</span></>}</p>
    {line.to!=null&&<p className="lg-change">{line.from!=null&&<><span className="sr-only">{t('logFrom')}</span><span className="lg-val lg-val--old" dir="auto">{line.from}</span><PageIcon name="arrow" className="lg-arrow"/><span className="sr-only">{t('logTo')}</span></>}<span className="lg-val" dir="auto">{line.to}</span></p>}
    {line.auto&&<p className="lg-auto">{t(line.auto)}</p>}
    {row.action==='company_knowledge_changed'&&row.knowledge&&(row.knowledge==='older'
