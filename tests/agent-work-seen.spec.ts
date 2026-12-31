@@ -90,10 +90,7 @@ const folded=async(page:Page,said:string)=>{
  await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','false');
  return reply;
 };
-const shots=process.env.DELIVERY_SHOTS;
-if(shots) test.use({deviceScaleFactor:2});
 const picture=async(page:Page,name:string)=>{
- if(!shots) return;
  mkdirSync('design/compare/5811',{recursive:true}); const size=page.viewportSize()!;
  for(const width of [1440,390]) for(const dir of ['ltr','rtl']) {
   await page.setViewportSize({width,height:width===390?844:900});
@@ -148,19 +145,15 @@ for(const [name,chat] of [['a private Conversation',privately],['a Team chat',te
   await page.reload();
   await seenAtWork(page);
   await expect.poll(()=>fromEnd(page)).toBeLessThan(2);
-  const which=chat===privately?'private':'team';
-  await picture(page,`${which}-working`); await expect.poll(()=>fromEnd(page)).toBeLessThan(2);
   await watchPlace(page,null);
   await chat.end();
   const reply=await folded(page,'The plan is ready.');
   expect((await placeSeen(page)).end,'the reader at the end was never taken from it').toBeLessThan(2);
   await expect(reply.locator('.bubble--agent')).toBeInViewport();
-  await picture(page,`${which}-folded`);
   // The line opens to every call and thought, and closes the whole.
   await reply.locator('.steps__toggle').click();
   await expect(reply.locator('.steps__list > li')).toHaveCount(12);
   await expect(reply.locator('.steps__list')).toBeVisible();
-  await picture(page,`${which}-opened`);
   await reply.locator('.steps__toggle').click();
   await expect(reply.locator('.steps__list')).toBeHidden();
  });
@@ -200,4 +193,22 @@ test('a reader inside the words of a reply keeps them where they are as the rows
  fake.settings.chat.release(turn()!.live);
  await folded(page,'Post 40');
  expect(Math.abs(await place()-before)).toBeLessThan(2);
+});
+
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
+ test.setTimeout(240000);
+ const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:2});
+ for(const [name,chat] of [['private',privately],['team',team]] as const) {
+  const path=await chat.path();
+  if(name==='private') await signIn(page,'omar@example.com',path); else await page.goto(path);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await chat.begin(page,words('Course')); await seenAtWork(page);
+  await picture(page,`${name}-working`);
+  await chat.end(); const reply=await folded(page,'The plan is ready.');
+  await picture(page,`${name}-folded`);
+  await reply.locator('.steps__toggle').click();
+  await picture(page,`${name}-opened`);
+ }
+ await page.close();
 });
