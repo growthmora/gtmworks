@@ -194,6 +194,8 @@
 /* The one line that tells a Company's only Administrator to name a second (#4796), over the table's search. */
 .gw :is(.sov, .ag-page) .ta-second { margin: 0 2px var(--s2); }
 .gw :is(.sov, .ag-page) .ta-second .link-btn { font-size: inherit; }
+/* Change a Role takes 11px above and below its words on a phone: the field under the sentence stays out of them. */
+@media (max-width: 767px) { .gw :is(.sov, .ag-page) .ta-second { margin-bottom: var(--s4); } }
 /* The Settings page's Team table sits in a panel (design-reference: teamDlgHTML). */
 .gw :is(.sov, .ag-page) .sov-ta .table-wrap, .gw :is(.sov, .ag-page) .sov-ta > .panel { padding: var(--s1) var(--s3) var(--s2); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); margin: 0; }
 .gw :is(.sov, .ag-page) .sov-ta .ta-hint { margin: var(--s2) 2px 0; }
@@ -561,7 +563,7 @@
   .gw :is(.sov, .ag-page) .segmented--eight { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: var(--gw-r-lg); }
   .gw :is(.sov, .ag-page) .segmented--eight button { min-height: 44px; }
   .gw :is(.sov, .ag-page) .segmented--eight button::before { content: none; }
-  .gw :is(.sov, .apps-sheet, .ag-page) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw :is(.sov, .apps-sheet, .ag-page) .link-btn::before { content: ""; position: absolute; inset: -11px min(0px, calc((100% - 44px) / 2)); }
   .gw :is(.sov, .ag-page) .switch::before { content: ""; position: absolute; inset: -12px -6px; }
   /* A Member's Role select (#1351) is drawn at 44px on a phone; its Save and Cancel reach 44px with the small buttons'
      ring below. */

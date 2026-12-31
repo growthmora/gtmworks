@@ -74,7 +74,7 @@
   .gw .note__link::before { content: ""; position: absolute; inset: -11px 0; }
   /* A button inside a sentence (Try again, Change a Role, a tab's Add) keeps its words' size: 44px to the finger. */
   .gw .tap44 { position: relative; }
-  .gw .tap44::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; }
+  .gw .tap44::before { content: ""; position: absolute; inset: min(0px, calc((100% - 44px) / 2)); }
   /* A line's own button (Try again) under or beside that link: a real 44px, drawn over the link's band, so a finger on
      the button never opens the link. */
   .gw .note > .link-btn { position: relative; min-height: 44px; }

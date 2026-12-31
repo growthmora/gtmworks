@@ -477,7 +477,7 @@
 /* 44px touch targets on a phone (PRODUCT.md): the details' links and buttons keep the reference's size with an invisible band. */
 @media (max-width: 767px) {
   .gw :is(.details, .ag-panel) :is(.link-btn, .btn) { position: relative; }
-  .gw :is(.details, .ag-panel) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw :is(.details, .ag-panel) .link-btn::before { content: ""; position: absolute; inset: -11px min(0px, calc((100% - 44px) / 2)); }
   .gw :is(.details, .ag-panel) .btn::before { content: ""; position: absolute; inset: -7px 0; }
 }
 [dir="ltr"] .gw .details :is(.panel-row__t, .panel-row__d) { unicode-bidi: plaintext; }
