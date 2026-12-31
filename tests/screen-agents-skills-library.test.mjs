@@ -34,7 +34,7 @@ const agentQuery=(tab='',id=writer)=>`?slug=saltmarsh&agent=${id}${tab&&`&tab=${
  * @type {[string,(request:any)=>Promise<Response>,string,string,string[]][]} */
 const screens=[
  ['agents',agentsRoute,'?slug=saltmarsh','/c/saltmarsh/agents',['hermes_agents']],
- ['agent',agentRoute,agentQuery('log'),`/c/saltmarsh/agents/${writer}/log`,['hermes_agents']],
+ ['agent',agentRoute,agentQuery('log'),`/c/saltmarsh/agents/${writer}/log`,['hermes_agents','company_log']],
  ['skills',skillsRoute,'?slug=saltmarsh','/c/saltmarsh/skills',[]],
  ['library',libraryRoute,'?slug=saltmarsh','/c/saltmarsh/library',[]],
 ];
@@ -99,7 +99,9 @@ test('its Activity and its Log are the lines as they read, with no more of a row
  for(const role of ['owner','viewer']) {
   const {activity,log}=await data(agentRoute,role,agentQuery('activity'));
   assert.equal(log,null);
-  assert.deepEqual([activity.run,activity.recent.map((/** @type {any} */ said)=>[said.id,said.who.name,said.to])],[null,[[3,'Nour Adel','Basil']]]);
+  assert.deepEqual([activity.run,activity.recent.map((/** @type {any} */ said)=>[said.id,said.by,said.to])],[null,[[3,'Nour Adel','Basil']]]);
+  // The name it had is the Log's to say.
+  assert.equal(JSON.stringify(activity).includes('Bay'),false);
   const shown=await data(agentRoute,role,agentQuery('log'));
   assert.equal(shown.activity,null);
   assert.equal(shown.log.count,3);

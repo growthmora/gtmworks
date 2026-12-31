@@ -17,8 +17,8 @@ export async function screenReader(slug:string,back:string) {
  const reader=await companyReader(slug);
  if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(back)}`} as const;
  if(reader.removed) return {kind:'go',to:removedHref(reader.removed)} as const;
- const {user,person,company,role}=reader;
- return company?{kind:'reader',user,person,company,role} as const:{kind:'missing'} as const;
+ const {company}=reader;
+ return company&&reader.role?{...reader,kind:'reader',company} as const:{kind:'missing'} as const;
 }
 
 /** The read as a page takes it: what to draw, or Next's own redirect or "not found". */

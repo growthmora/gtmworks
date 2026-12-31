@@ -4,14 +4,11 @@ import { useI18n } from '@/lib/i18n-client';
 import { useAgentState } from '@/app/sidebar-live';
 import { useChatKnows } from '@/lib/live-runs';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import type { EntrySaid } from '@/lib/activity-log-read';
+import type { EntrySaid, FeedSaid } from '@/lib/activity-log-read';
+import type { OpenRun } from '@/lib/agent-details-read';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
 import { EntryDrawn, FeedDrawn } from '@/app/c/[slug]/log/entry-drawn';
 import { Empty } from '@/app/agent-details-tabs';
-
-// The open Turn the server held when it drew the details: when it began (none for a send the Engine has not begun), and
-// whether it is of the reader's own Conversation.
-export type OpenRun={startedAt?:string,mine:boolean};
 
 // The details' "Latest activity" (design-reference: activityHTML): the "Working now" row (dp-now), then what the Agent
 // did this week (`recent`, each line as the server read it). The row follows the state the details' head follows (app/sidebar-live
@@ -19,7 +16,7 @@ export type OpenRun={startedAt?:string,mine:boolean};
 // once a Run ends or begins while the panel stays open (#1606). The server's Run gives the row its start and says
 // whether it is a teammate's; once the Agent has stopped working, a later Run's row says neither, which the server
 // did not read; a Run the server draws later says both again.
-export function AgentActivity({agent,state,run,recent=[]}:{agent:string,state:AgentFaceState,run?:OpenRun|null,recent?:EntrySaid[]}) {
+export function AgentActivity({agent,state,run,recent=[]}:{agent:string,state:AgentFaceState,run?:OpenRun|null,recent?:FeedSaid[]}) {
  const {t}=useI18n();
  const working=useAgentState(agent,state)==='working';
  // A Run the open chat sees waiting out the Engine's retry of a provider's usage limit is not worked on now (#3194): the

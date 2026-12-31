@@ -9,11 +9,13 @@ In this order:
 1. **Move the page's reads into one function**, in `screen-read.ts` beside the page. It takes the values of the page's
    address and returns a `ScreenRead` (`lib/screen-read.ts`). The page's checks move with the reads, in the order they
    stood: each `redirect(to)` becomes `{kind:'go',to}`, each `notFound()` becomes `{kind:'missing'}`, and a signed-out
-   reader gets `go` to the sign-in page with the way back.
+   reader gets `go` to the sign-in page with the way back: `screenReader` (`lib/screen-read.ts`) answers those first checks.
    Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`.
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
-   for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page.
+   for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page, but
+   for a sentence made of a stored row (a line of the Activity log, `entrySaid` in `lib/activity-log-read.ts`): it is
+   answered as it reads, so the row stays on the server.
    Example: `ConversationsScreen` in the same file.
 3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.
    A part the screen itself says it could not read stays in `data` as `null`.

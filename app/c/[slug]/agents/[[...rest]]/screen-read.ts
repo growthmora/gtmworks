@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { supabase } from '@/lib/supabase';
-import { mustRead } from '@/lib/read-failed';
+import { mustRead, ReadFailed } from '@/lib/read-failed';
 import { screenReader, type ScreenRead } from '@/lib/screen-read';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
@@ -70,6 +70,8 @@ export async function agentScreen({slug,parts,view}:{slug:string,parts:string[],
   // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
   tab==='learning'&&roleAtLeast(role,'contributor')?lastChatWith(db,{company:company.id,agent:id,person:user.id}):null,
  ]);
+ // A log that could not be read is not an empty one (#776).
+ if(details?.unread) throw new ReadFailed('the Agent\'s log');
  return {kind:'screen',person:user.id,data:{
   company:{id:company.id,name:company.name},role,personName:person?.name||user.email||'',
   agent:{id,name,is_default},state:stateOf(id),made:madeOf(agent,user.id),isNew:isNewFor(agent,user.id),

@@ -108,6 +108,9 @@ export type EntrySaid = {
  // The key of an automatic line's plain words, and the text before and after an edit of the Company knowledge.
  auto: string | null, knowledge: NonNullable<LogRow['knowledge']> | null,
 };
+/** What a feed draws of a row: the sentence and when, and nothing else of it. */
+export type FeedSaid = Pick<EntrySaid, 'id' | 'at' | 'act' | 'href' | 'inAct' | 'obj' | 'to'> & { by: string };
+export const feedSaid = ({ id, at, act, href, inAct, obj, to, who }: EntrySaid): FeedSaid => ({ id, at, act, href, inAct, obj, to, by: who.name });
 // What the row is about opens its page (#2066, #3370): a learned or improved Skill's, for a reader whose Role may read it, an App, a
 // Routine, an Agent's settings, a Member or a Task.
 export function entrySaid(row: LogRow, people: LogPeople, t: I18n['t'], { slug = '', role = '', routines, tasks }: { slug?: string, role?: string, routines?: LiveRoutines, tasks?: SeenTasks } = {}): EntrySaid {

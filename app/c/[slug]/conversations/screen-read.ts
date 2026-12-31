@@ -1,11 +1,10 @@
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader, removedHref } from '@/lib/company-reader';
 import { conversationPage, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
 import { companyAgents } from '@/lib/sidebar.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { formerMembers } from '@/lib/former-members';
-import type { ScreenRead } from '@/lib/screen-read';
+import { screenReader, type ScreenRead } from '@/lib/screen-read';
 
 type ConversationsScreen={
  company:string,tab:ConversationTab,
@@ -20,11 +19,9 @@ type ConversationsScreen={
 /** All that All conversations is drawn from, with the values of its address. */
 export async function conversationsScreen({slug,tab:asked}:{slug:string,tab?:string}):Promise<ScreenRead<ConversationsScreen>> {
  const tab:ConversationTab=asked==='archived'||asked==='both'?asked:'current';
- const [db,reader]=await Promise.all([supabase(),companyReader(slug)]);
- if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations${tab==='current'?'':`?tab=${tab}`}`)}`};
+ const [db,reader]=await Promise.all([supabase(),screenReader(slug,`/c/${slug}/conversations${tab==='current'?'':`?tab=${tab}`}`)]);
+ if(reader.kind!=='reader') return reader;
  const {company,role,user}=reader;
- if(reader.removed) return {kind:'go',to:removedHref(reader.removed)};
- if(!company||!role) return {kind:'missing'};
  // The list and its counts are one read: a second read could land after the Engine's archived mark and disagree with it
  // (#1636).
  const admin=roleAtLeast(role,'owner');
