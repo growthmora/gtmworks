@@ -135,3 +135,4 @@
 @media (hover: hover) { .gw .editbox .sbtn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 @media (prefers-reduced-motion: reduce) { .gw .editbox { animation: none; } }
 @media (max-width: 767px) { .gw .editbox { width: 100%; } }
+@media (max-width: 767px) { .gw .rx-sheet__close { min-width: 44px; } }

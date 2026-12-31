@@ -634,3 +634,19 @@ test('on a phone a board whose live connection is lost says so on a line under i
   expect(await unseen()).toBe(false);
  } finally { await context.close(); }
 });
+
+test('on a phone the Power-Ups directory opens without putting the keyboard in its search',async({browser})=>{
+ const context=await browser.newContext(phone); const page=await context.newPage();
+ const inner=page.frameLocator('iframe').first();
+ try {
+  await signIn(page,'omar@example.com',frame);
+  const made=await page.request.post(`${addon}/api/boards`,{headers:{'content-type':'application/json'},data:JSON.stringify({name:'Power-Ups on a phone'})});
+  await page.goto(`${frame}/b/${(await made.json()).id}`);
+  await inner.getByRole('button',{name:t.boardMenu,exact:true}).tap();
+  await inner.locator('#menu-features').tap();
+  await expect(inner.locator('#power-ups-close')).toBeFocused();
+  // The Company export's choice of files is a finger's 44px too.
+  await page.goto(`${frame}/export`);
+  await expect.poll(async()=>(await inner.locator('.export-files').boundingBox())?.height??0).toBeGreaterThanOrEqual(44);
+ } finally { await context.close(); }
+});

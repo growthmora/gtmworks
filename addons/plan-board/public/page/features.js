@@ -329,7 +329,8 @@ export function openDirectory() {
   document.getElementById('power-ups-button')?.setAttribute('aria-expanded', 'false');
   if (held.menuOpen) closeBoardMenu();
   drawPowerUps();
-  document.getElementById('pu-search')?.focus();
+  // A finger's screen gets no keyboard it did not ask for (as popover-parts.js firstIn): the way back takes the focus.
+  document.getElementById(matchMedia('(pointer: coarse)').matches ? 'power-ups-close' : 'pu-search')?.focus();
 }
 /** Both closed. */
 export function closePowerUps() {
