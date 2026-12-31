@@ -148,7 +148,10 @@ test('the Usage row says when it was last read and offers Refresh to a Manager, 
   await screen.rerender(tree({ ...props, refreshingUsage: true }));
   const working = document.querySelector<HTMLButtonElement>('#pv-d-sub-openai-codex-86c091-usage-refresh')!;
   expect(working.textContent).toBe(en.providersUsageRefreshing);
-  expect(working.disabled).toBe(true);
+  // It waits without dropping the focus (#3518), and a press while it does asks nothing.
+  expect(working.getAttribute('aria-disabled')).toBe('true');
+  working.click();
+  expect(onRefreshUsage).toHaveBeenCalledTimes(1);
 });
 
 test('every connected subscription and held key shows its state and details inline, with none opened as an accordion', async () => {

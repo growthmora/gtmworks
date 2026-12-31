@@ -6,6 +6,7 @@ import type { Answering } from '@/lib/agents-answering.mjs';
 import { ReaderLine, useZone } from './agent-made';
 import { clockOf, textOf, type Said } from './settings-accounts';
 import { fallbackErrorKey, useFallbackApply, type AgentModels } from './settings-models';
+import { useFocusNext, whileSaving } from './while-saving';
 
 // Settings › Providers opens on whether the Agents can answer (#2705), from the Engine's own state (lib/agents-answering.mjs):
 // a heading with a coloured mark, the reason in one line, the one press that brings them back, and the Agents the heading
@@ -23,6 +24,11 @@ const modelText=(value:string|null)=>{ if(!value) return ''; const at=value.inde
 export function AgentsStatus({company,owner,answering,unread,agents,readAt,providerName,keyed,checkedAt,check,openAccount,addAccount}:{company:string,owner:boolean,answering:Answering|null,unread:boolean,
  agents:AgentModels[],readAt:number,providerName:(provider:string|null)=>string,keyed:(provider:string|null)=>boolean,checkedAt:number,check:()=>void,openAccount:(provider:string)=>void,addAccount:(()=>void)|null}) {
  const {t}=useI18n(); const zone=useZone();
+ // Continue, Let them wait, Check now and Try again keep the focus while they run, and the button that takes their place
+ // has it once it is drawn (#3518).
+ const focusNext=useFocusNext();
+ const keep=()=>focusNext(()=>document.querySelector<HTMLElement>('#md-status .pvs-actions button:not([data-saving])'));
+ const choose=(model:string|null)=>{ if(fallback.applying) return; keep(); void fallback.choose(model,{restore:fallback.restorable}); };
  // The Fallback model, applied to every Agent at once with Undo (app/company-apply.tsx); the Models row reads the same
  // held values, so both show the new one.
  const fallback=useFallbackApply(company,agents,readAt);
@@ -31,7 +37,7 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    <span>{unread?t('settingsStatusUnsure',t('settingsStatusTheAgents')):t('settingsStatusReading')}</span></h3>
    {/* The Agents and their models could not be read, with nothing kept: not sure, and Try again. */}
    {unread&&<><p className="pvs-line" id="md-status-line">{t('settingsModelsUnread')}</p>
-    <div className="pvs-actions"><button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button></div></>}
+    <div className="pvs-actions"><button type="button" className="btn btn--secondary" id="md-status-retry" onClick={()=>{ keep(); check(); }}>{t('settingsStatusRetry')}</button></div></>}
   </div>
  </section>;
  const provider=providerName(answering.provider);
@@ -60,15 +66,15 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    <h3 className="pvs-head" id="md-status-h"><span className={`pvs-mark pvs-mark--${answering.state==='reading'?'unknown':answering.state}`} aria-hidden="true"/><span>{head}</span></h3>
    {line&&<p className="pvs-line" id="md-status-line"><ReaderLine {...line} format={clockOf}/></p>}
    <div className="pvs-actions">
-    {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" disabled={fallback.applying}
-     onClick={()=>{ void fallback.choose(`${suggestion.provider}/${suggestion.model}`,{restore:fallback.restorable}); }}>{t('settingsStatusContinue',suggestion.model)}</button>}
+    {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" {...whileSaving(fallback.applying)}
+     onClick={()=>choose(`${suggestion.provider}/${suggestion.model}`)}>{t('settingsStatusContinue',suggestion.model)}</button>}
     {answering.state==='stopped'&&answering.provider&&<button type="button" className="btn btn--secondary" id="md-status-open" onClick={()=>openAccount(answering.provider!)}>
      {t(answering.reason==='removed'?'settingsStatusAddAccount':'settingsStatusOpen',provider)}</button>}
     {answering.state==='stopped'&&answering.reason==='none'&&addAccount&&<button type="button" className="btn btn--primary" id="md-status-add" onClick={addAccount}>{t('providersAdd')}</button>}
-    {answering.state==='fallback'&&owner&&<button type="button" className="btn btn--secondary" id="md-status-wait" disabled={fallback.applying}
-     onClick={()=>{ void fallback.choose(null,{restore:fallback.restorable}); }}>{t('settingsStatusWait')}</button>}
-    {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={check}>{t('settingsStatusCheck')}</button>}
-    {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={check}>{t('settingsStatusRetry')}</button>}
+    {answering.state==='fallback'&&owner&&<button type="button" className="btn btn--secondary" id="md-status-wait" {...whileSaving(fallback.applying)}
+     onClick={()=>choose(null)}>{t('settingsStatusWait')}</button>}
+    {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={()=>{ keep(); check(); }}>{t('settingsStatusCheck')}</button>}
+    {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={()=>{ keep(); check(); }}>{t('settingsStatusRetry')}</button>}
    </div>
    {fallback.error&&<p className="set-err" role="alert">{t(fallbackErrorKey(fallback.error))}</p>}
    {/* Continue, Let them wait or Undo that reached some Agents only: the others are named, and Continue tries them again. */}

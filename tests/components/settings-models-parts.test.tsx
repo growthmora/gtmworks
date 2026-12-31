@@ -382,6 +382,8 @@ test('each Agent keeps its latest known answer across the quota\'s reads asked a
 const account = '#pv-d-sub-openai-codex-c0dex1-usage';
 const spent = () => document.querySelector(`${account}-0`)?.textContent;
 const refreshButton = () => document.querySelector<HTMLButtonElement>(`${account}-refresh`)!;
+// A busy Refresh waits with the focus on it (aria-disabled, #3518).
+const waits = () => refreshButton().getAttribute('aria-disabled') === 'true';
 const drawUsage = async (company: string, usageNow: () => number | 'never' | 'cut') => {
   const accounts = [{ provider: 'openai-codex', account: 'c0dex1', exhausted: false }];
   const modelsAt = (used: number) => ({ models: { default: { model: 'openai-codex/gpt-5', options: [] }, agents: [], limits: {}, usage: { providers: {}, accounts: { c0dex1: [{ label: 'Session', used, resets: null, account: true }] } } } });
@@ -406,7 +408,7 @@ test('Refresh reads the models part again a few seconds later and shows the newe
   refreshing = true;
   refreshButton().click();
   await expect.poll(() => refreshButton().textContent).toBe(en.providersUsageRefreshing);
-  expect(refreshButton().disabled).toBe(true);
+  expect(waits()).toBe(true);
   await expect.poll(spent, { timeout: 10000 }).toContain('41% spent');
   await expect.poll(() => refreshButton().textContent).toBe(en.providersUsageRefresh);
   expect(refreshReads).toBe(2);
@@ -423,15 +425,15 @@ test('Refresh whose reads are never answered keeps the last usage and can be pre
   usageNow = () => asks.models === before + 1 ? 'never' : 'cut';
   fakeClock();
   refreshButton().click();
-  await untilDrawn(() => refreshButton().disabled && asks.models === before + 1, 'Refresh busy');
+  await untilDrawn(() => waits() && asks.models === before + 1, 'Refresh busy');
   // The server may need long for a slow Engine: its read is not given up on, and no second is asked beside it.
   await vi.advanceTimersByTimeAsync(55_000);
   expect(asks.models).toBe(before + 1);
-  expect(refreshButton().disabled).toBe(true);
+  expect(waits()).toBe(true);
   await vi.advanceTimersByTimeAsync(10_000);
   await untilDrawn(() => asks.models === before + 2, 'the second read');
   await vi.advanceTimersByTimeAsync(65_000);
-  await untilDrawn(() => !refreshButton().disabled, 'Refresh free again');
+  await untilDrawn(() => !waits(), 'Refresh free again');
   expect(refreshButton().textContent).toBe(en.providersUsageRefresh);
   expect(spent()).toContain('93% spent');
   expect(settingsReads.idle()).toBe(true);

@@ -27,6 +27,7 @@ import { useSaidWhen } from './agent-made';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
+import { whileSaving } from './while-saving';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
 // app-pick cases). The server reads each Agent's state of each app from the Engine (lib/company-app-items.ts); here the
@@ -449,6 +450,8 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const cancel=async()=>{
   const agent=run.following; if(!agent||cancelling.current) return;
   cancelling.current=true;
+  // Cancel leaves the footer as the sign-in ends: Connect has the keyboard in its place (#3518).
+  focusNext.current='app-connect';
   const answer=await ask({company,agent,app:item.key,action:'cancel'});
   // Which Agents have it is the poll's to say: another tab may have signed in for others than the ones picked here.
   const ended=answer.ok&&answer.body.status==='connected'?await ask({company,agent,app:item.key,action:'poll'}):null;
@@ -616,9 +619,9 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
    {results&&setResults&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say}/>}
    {/* A server the Owner added keeps Remove while it is off for every Agent: it is still in their profiles. */}
    {owner&&(on||custom)&&(asking?<div className="app-off" role="group" aria-labelledby="app-off-t"><p id="app-off-t">{named(say(custom?'removeAsk':'disconnectAsk'),item.name,names(having.map(agent=>agent.id)))}</p>
-     <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" id="app-off-cancel" disabled={pending} onClick={()=>setAsking(false)}>{say('cancel')}</button>
-      <button type="button" className="btn btn--primary btn--sm" id="app-off-go" disabled={pending} aria-busy={pending||undefined} onClick={disconnect}>{say(pending?custom?'removing':'disconnecting':custom?'remove':'disconnect')}</button></div></div>
-    :<div><button type="button" className="link-btn" id="app-off" onClick={()=>setAsking(true)}>{say(custom?'remove':'disconnect')} <bdi>{item.name}</bdi></button></div>)}
+     <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" id="app-off-cancel" {...whileSaving(pending)} onClick={()=>{ if(!pending) { focusNext.current='app-off'; setAsking(false); } }}>{say('cancel')}</button>
+      <button type="button" className="btn btn--primary btn--sm" id="app-off-go" {...whileSaving(pending)} aria-busy={pending||undefined} onClick={()=>{ if(!pending) disconnect(); }}>{say(pending?custom?'removing':'disconnecting':custom?'remove':'disconnect')}</button></div></div>
+    :<div><button type="button" className="link-btn" id="app-off" onClick={()=>{ focusNext.current='app-off-cancel'; setAsking(true); }}>{say(custom?'remove':'disconnect')} <bdi>{item.name}</bdi></button></div>)}
   </div>
   <footer className="modal__foot modal__foot--end">
    {owner&&(state!=='connected'&&state!=='checking'||waiting)?<>{waiting?<button type="button" className="btn btn--secondary" id="app-wait-cancel" disabled={pending} onClick={()=>void cancel()}>{say('cancel')}</button>:back}
