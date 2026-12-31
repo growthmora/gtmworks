@@ -120,10 +120,11 @@ test('a reader who comes after a call the Agent made since its words is told the
  await until(()=>fake.settings.chat.release(liveOf(session)?.live??''),'the first hold');
  const first=reader(conversation);
  await until(()=>stands(first.lines).view?.steps.length===1,'the call to end');
+ await new Promise(resolve=>setTimeout(resolve,60));
  const late=reader(conversation);
  await until(()=>late.lines.some(line=>'delta' in line),'the late reader to be told the words');
  assert.deepEqual(late.lines.filter(line=>'delta' in line),[{delta:'Let me check.',over:true}]);
- const {idle}=late.lines.find(line=>'steps' in line); assert.ok(idle>=0&&idle<=Date.now()-at,String(idle));
+ const {idle}=late.lines.find(line=>'steps' in line); assert.ok(idle>=50&&idle<=Date.now()-at,String(idle));
  await Promise.all([first.stop(),late.stop()]);
 });
 

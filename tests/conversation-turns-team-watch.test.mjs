@@ -83,9 +83,9 @@ test('two Members on one chat read the same Steps from one watch, and it ends a 
  const both=Promise.all([told(),told()]);
  fake.settings.release(run);
  const [one,two]=await both;
- // `ran` is a time since a Turn or a Step began, read when each page asks, so it differs by the moments between the two
- // reads, on a line and inside its Steps: the lines are compared without it.
- const timeless=lines=>JSON.parse(JSON.stringify(lines,(key,value)=>key==='ran'?undefined:value));
+ // `ran` is a time since a Turn or a Step began, and `idle` one since the last call ended: each is counted as a page reads,
+ // so it differs by the moments between the two reads, on a line and inside its Steps. The lines are compared without them.
+ const timeless=lines=>JSON.parse(JSON.stringify(lines,(key,value)=>key==='ran'||key==='idle'?undefined:value));
  assert.deepEqual(timeless(one),timeless(two),'the same lines for both');
  assert.ok(one.some(line=>[...line.steps??[],line.change?.ended?.step].some(step=>step?.tool==='skills_list'&&step.state==='done')),'the Steps are told');
  assert.equal(one.at(-1).end,'ended');
