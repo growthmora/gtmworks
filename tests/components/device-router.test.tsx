@@ -1,17 +1,23 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { partsType } from '@/lib/page-read.mjs';
 import { committed, follow, opened, router, written, type State } from '@/device/router';
+
+// What draws a screen, and the code it brings, are no matter of the router's.
+vi.mock('@/device/screens', () => ({ drawingOf: async (screen: string) => () => screen }));
 
 // The Device app's router apart from the page it draws (#5783): what it asks for, and which answer the page is drawn from, when
 // one thing is asked for before the last is drawn. tests/device-app.spec.ts and the specs of tests/doors.ts prove it whole.
 const home = '/c/saltmarsh/conversations';
 const here = location.href;
+/** What the server answers an address, where a test says more than "a screen". */
+let answers: (address: string) => Response | undefined;
 let asked: string[], state: State, waiting: ((state: State) => State)[], stop: () => void;
 /** React's part: the changes that waited are applied in order, then the page is on. */
 const drawn = () => { for (const next of waiting.splice(0)) state = next(state); written(state); committed(state); return state; };
 const screenOf = async () => ((await state.reads.screen)?.data as { answer: number }).answer;
 beforeEach(() => {
- history.pushState(null, '', home); asked = []; waiting = [];
- vi.stubGlobal('fetch', async (address: string) => { asked.push(address); return Response.json({ kind: 'screen', person: 'ana', data: { answer: asked.length } }); });
+ history.pushState(null, '', home); asked = []; waiting = []; answers = () => undefined;
+ vi.stubGlobal('fetch', async (address: string) => { asked.push(address); return answers(address) ?? Response.json({ kind: 'screen', person: 'ana', data: { answer: asked.length } }); });
  state = opened()!; written(state); committed(state);
  stop = follow(next => { waiting.push(next); });
  asked = [];
@@ -48,4 +54,63 @@ test('a component\'s own change of the address asks for nothing and does not scr
  expect(state.search).toBe('?tab=archived');
  expect(state.scroll).toBe(false);
  expect(asked).toEqual([]);
+});
+
+const screensAsked = () => asked.filter(address => !address.startsWith('/api/screens/frame'));
+const go = (to: string) => Response.json({ kind: 'go', to });
+
+test('Work opens the board it is sent to inside the app, as one step of the history', async () => {
+ answers = address => address.startsWith('/api/screens/section') ? go('/c/saltmarsh/work/kanban?board=b1') : undefined;
+ const added = vi.spyOn(history, 'pushState');
+ router.push('/c/saltmarsh/work');
+ await expect.poll(() => screensAsked().at(-1)).toContain('/api/screens/kanban');
+ drawn();
+ expect(state.place.screen).toBe('kanban');
+ expect(location.pathname + location.search).toBe('/c/saltmarsh/work/kanban?board=b1');
+ expect(added).toHaveBeenCalledTimes(1);
+});
+
+test('a page sent on after another was asked for leads nowhere: the last one asked for opens', async () => {
+ let send = (_answer: Response) => {};
+ vi.stubGlobal('fetch', (address: string) => { asked.push(address); return address.startsWith('/api/screens/section') ? new Promise<Response>(done => { send = done; }) : Promise.resolve(Response.json({ kind: 'screen', person: 'ana', data: {} })); });
+ router.push('/c/saltmarsh/work'); router.push('/c/saltmarsh/numbers');
+ send(go('/c/saltmarsh/work/kanban')); await new Promise(done => setTimeout(done));
+ drawn();
+ expect(state.place.screen).toBe('numbers');
+ expect(screensAsked().some(address => address.startsWith('/api/screens/kanban'))).toBe(false);
+});
+
+test('Back to a page whose address a component changed in place draws it from what it was drawn from', async () => {
+ router.push('/c/saltmarsh/work/kanban'); drawn();
+ history.replaceState(history.state, '', '/c/saltmarsh/work/kanban?board=b2'); drawn();
+ const { screen } = state.reads;
+ router.push('/c/saltmarsh/numbers'); drawn();
+ asked = [];
+ history.back(); await expect.poll(() => waiting.length).toBeGreaterThan(0); drawn();
+ expect(state.search).toBe('?board=b2');
+ expect(state.reads.screen).toBe(screen);
+ expect(asked).toEqual([]);
+});
+
+test('a page that draws its head first is given it before the rest has come, and a rest that failed is a failed read', async () => {
+ let out!: ReadableStreamDefaultController<string>;
+ answers = address => address.startsWith('/api/screens/log') ? new Response(new ReadableStream<string>({ start(to) { out = to; } }).pipeThrough(new TextEncoderStream()), { headers: { 'Content-Type': partsType } }) : undefined;
+ // One line of the answer may come in two pieces.
+ const open = async (address: string) => { router.push(address); drawn(); await expect.poll(() => screensAsked().at(-1)).toContain('/api/screens/log'); out.enqueue('{"kind":"screen","person":"ana",'); out.enqueue('"data":{"role":"owner"}}\n'); return state.reads.screen; };
+ const page = await open('/c/saltmarsh/log');
+ expect(page).toMatchObject({ kind: 'screen', data: { role: 'owner' } });
+ out.enqueue('{"rest":{"count":3}}\n'); out.close();
+ expect(await page!.rest).toEqual({ count: 3 });
+ const failed = await open('/c/saltmarsh/log?who=s'); out.enqueue('{"error":"screenUnread"}\n'); out.close();
+ await expect(failed!.rest).rejects.toThrow('/api/screens/log was answered with status 503');
+ const cut = await open('/c/saltmarsh/log?who=t'); out.close();
+ await expect(cut!.rest).rejects.toThrow('ended before its last line');
+});
+
+test('a screen that stands alone is drawn with no frame, whatever the frame\'s own read says', async () => {
+ answers = address => address.startsWith('/api/screens/frame') ? go('/no-company') : address.startsWith('/api/screens/plan') ? Response.json({ kind: 'screen', person: 'pia', alone: true, data: {} }) : undefined;
+ router.push('/c/elsewhere/plan/b/b1'); drawn();
+ expect(await state.reads.to).toBeNull();
+ expect(await state.reads.frame).toBeNull();
+ expect((await state.reads.screen)?.person).toBe('pia');
 });

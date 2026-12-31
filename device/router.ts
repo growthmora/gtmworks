@@ -34,14 +34,25 @@ function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:
  return reads;
 }
 
+/** Whether a step of the browser's history is to a page still held as it was drawn, the address it stands at having been changed in
+ * place since (a board named, the Plan board's own pages): it is drawn from the same reads, as Next draws it. */
+const heldAs=(place:Place,entry:unknown)=>{
+ const ask=(entry as Record<string,unknown>|null)?.[mark], held=typeof ask==='string'?kept.get(ask):undefined;
+ return held&&Date.now()-held.at<keptFor&&String(ask).split('?')[0]===place.ask.split('?')[0]?{...place,ask:String(ask)}:place;
+};
+
 // The last page asked for is the one that may send the person elsewhere, and the one a refresh asks for again: while it is not
 // the one on the page, it is still being opened.
 let turn=0;
 let wanted:Place;
 function asked(place:Place,how:'assign'|'replace',afresh=false):Reads {
- const reads=readsAt(place,{afresh}), mine=++turn;
+ const first=!state, reads=readsAt(place,{afresh}), mine=++turn;
  wanted=place;
- reads.to.then(to=>{ if(to!==null&&mine===turn) location[how](to); },()=>undefined);
+ reads.to.then(to=>{
+  if(to===null||mine!==turn) return;
+  // Sent on to another moved screen (Work to its board), the app opens it itself; the page's own address again is one to load anew.
+  if(!first&&to!==place.href&&placeOf(new URL(to,location.href))) navigate(to,how==='assign'?'push':'replace',true); else location[how](to);
+ },()=>undefined);
  return reads;
 }
 
@@ -105,8 +116,8 @@ export function follow(drawing:(next:(state:State)=>State)=>void) {
   const url=new URL(location.href), place=placeAt(url), at={pathname:url.pathname,search:url.search,hash:url.hash,write:null,scroll:false,leaving:false};
   if((entry as Record<string,unknown>|null)?.[mark]===state.place.ask) { turn+=1; wanted=state.place; startTransition(()=>draw(()=>({...state,...at}))); return; }
   if(!place) { location.reload(); return; }
-  const reads=asked(place,'replace');
-  startTransition(()=>draw(()=>({place,reads,...at})));
+  const held=heldAs(place,entry), reads=asked(held,'replace');
+  startTransition(()=>draw(()=>({place:held,reads,...at})));
  };
  // Back from the server's page, the browser may show this one again as it left it.
  const back=({persisted}:PageTransitionEvent)=>{ if(!persisted) return; setPageBeingOpened(null); startTransition(()=>draw(()=>({...state,write:null,scroll:false,leaving:false}))); };

@@ -1,13 +1,11 @@
-import { Component, use, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, Fragment, use, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { CompanyFrame } from '@/app/company-frame';
 import ErrorPage from '@/app/error';
 import NotFound from '@/app/not-found';
 import { WindowParts } from '@/app/window-parts';
-import { movedScreens } from '@/lib/device-screens.mjs';
 import { AddressContext, NotFoundError, type Address } from './next-navigation';
 import { never } from './reads';
 import { committed, follow, written, type State } from './router';
-import { screens } from './screens';
 
 /** What Next draws in a page's place when it throws: "not found", or the error page, until the person goes to another page or
  * tries again. */
@@ -23,11 +21,11 @@ class Boundary extends Component<{at:string,children:ReactNode},{error:Error|nul
 }
 
 function Drawn({place,reads}:State) {
- const frame=use(reads.frame), screen=use(reads.screen);
- if(!frame||!screen) return <NotFound/>;
- const Screen=screens[place.screen];
+ const screen=use(reads.screen), frame=use(reads.frame), draw=use(reads.draw);
+ if(!screen||!frame&&!screen.alone) return <NotFound/>;
+ const page=<Fragment key={place.pathname}>{draw({slug:place.slug,params:place.params,person:screen.person,data:screen.data as never,rest:screen.rest as Promise<never>|undefined})}</Fragment>;
  // A Company's frame stays from page to page of it, as its layout on the server does; a page is its own at each path.
- return <CompanyFrame key={place.slug} person={frame.person} frame={frame.data}><Screen key={place.pathname} slug={place.slug} person={screen.person} data={screen.data}/></CompanyFrame>;
+ return frame?<CompanyFrame key={place.slug} person={frame.person} frame={frame.data}>{page}</CompanyFrame>:page;
 }
 
 export function DeviceApp({first,at}:{first:State,at:number}) {
@@ -42,6 +40,6 @@ export function DeviceApp({first,at}:{first:State,at:number}) {
   if(named) named.scrollIntoView(); else window.scrollTo(0,0);
  },[state]);
  const {pathname,search,place}=state;
- const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug},segments:movedScreens[place.screen].path.split('/')}),[pathname,search,place]);
+ const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug,...place.params},segments:place.path.split('/')}),[pathname,search,place]);
  return <AddressContext value={address}><WindowParts at={at}><Boundary at={place.pathname}><Drawn {...state}/></Boundary></WindowParts></AddressContext>;
 }

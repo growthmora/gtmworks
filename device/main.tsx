@@ -11,7 +11,7 @@ import { opened } from './router';
 const first=opened();
 if(!first) location.replace('/');
 else {
- await Promise.allSettled([first.reads.frame,first.reads.screen]);
+ await Promise.allSettled([first.reads.frame,first.reads.screen,first.reads.draw]);
  // In the body itself, where the root layout draws the server's pages, so one stylesheet fits both.
  createRoot(document.body).render(<DeviceApp first={first} at={Date.now()}/>);
 }

@@ -13,7 +13,7 @@ import { screenReader } from '@/lib/screen-reader';
 import type { LogFilterState } from './log-client';
 
 type Named={id:string,name:string|null};
-type LogHead={role:string,
+export type LogHead={role:string,
  /** The filters in force; the zone while a period is chosen, and the two days of a chosen range alone. */
  filter:LogFilterState,
  /** Whether the address names a place below the newest rows. */

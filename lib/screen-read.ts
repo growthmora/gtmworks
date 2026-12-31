@@ -7,7 +7,7 @@ export type ScreenEnds=
  |{kind:'go',to:string}                   // where the page redirects
  |{kind:'missing'};                       // where the page answers "not found"
 export type ScreenRead<Data>=
- |{kind:'screen',person:string,data:Data} // only what JSON carries: no element, no function
+ |{kind:'screen',person:string,data:Data,alone?:true} // only what JSON carries: no element, no function; `alone`: no frame of the Company's stands around it
  |ScreenEnds;
 /** The read of a screen whose page draws its head first and the rest as it arrives (#172, #3385): `data` is known with the
  * reader, `rest` follows. Its route answers both as one (`wholeRead`). */

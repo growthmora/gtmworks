@@ -25,6 +25,15 @@ const deviceOnly=():Plugin=>({name:'gtmworks:device-only',enforce:'pre',resolveI
  this.error(`${from?.replace(`${root}/`,'')} asks for ${asked}, which the Device app does not have (device/vite.config.mts)`);
 }}});
 
+const entry=join(import.meta.dirname,'main.tsx');
+let first:Set<string>|undefined;
+/** The code the app starts with goes in one file, and its styles in one, however many screens share parts of it: split by who else uses
+ * each part, it was twenty files, which pack worse and whose styles come in another order. */
+function startOf(id:string,graph:{getModuleInfo(id:string):{importedIds:readonly string[]}|null}) {
+ if(!first) { first=new Set(); const add=(at:string)=>{ if(first!.has(at)) return; first!.add(at); graph.getModuleInfo(at)?.importedIds.forEach(add); }; add(entry); }
+ return first.has(id)?'start':null;
+}
+
 /** Writes which files start the app, for the page that starts it (app/device/route.ts). */
 const startsWith=():Plugin=>({name:'gtmworks:device-start',generateBundle:{order:'post',handler(_,files) {
  const entry=Object.values(files).find(file=>file.type==='chunk'&&file.isEntry);
@@ -51,6 +60,6 @@ export default defineConfig({
  define:{'process.env.NEXT_DEPLOYMENT_ID':JSON.stringify(process.env.NEXT_DEPLOYMENT_ID??'')},
  build:{
   outDir:join(root,'.next',deviceFolder),emptyOutDir:true,target:packed.browserslist.map(name=>name.replace(' ','')),reportCompressedSize:false,
-  rolldownOptions:{input:join(import.meta.dirname,'main.tsx'),output:{entryFileNames:'[name]-[hash].js',chunkFileNames:'[name]-[hash].js',assetFileNames:'[name]-[hash][extname]'}},
+  rolldownOptions:{input:entry,output:{codeSplitting:{groups:[{name:startOf,debugName:'start'}]},entryFileNames:'[name]-[hash].js',chunkFileNames:'[name]-[hash].js',assetFileNames:'[name]-[hash][extname]'}},
  },
 });
