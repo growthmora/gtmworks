@@ -78,6 +78,8 @@ test.beforeAll(async () => {
   });
  });
  await new Promise<void>(done => supabase.listen(0, '127.0.0.1', done));
+ // The app is asked at an address of this process's own (#5692); APP_ORIGIN names 127.0.0.1, the plain-http loopback
+ // address lib/settings.mjs accepts, and nothing asks it there.
  const own = ownAddress();
  origin = own.address;
  const address = `http://127.0.0.1:${portOf(supabase)}`;
