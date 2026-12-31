@@ -32,6 +32,9 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/switch.css';
 import '@/app/settings.css';
+// SetPasswordForm loads the sign-in client on its first save (app/set-password-form.tsx). It is loaded here, before any
+// press: on a busy runner that first load alone can outlast the second a send is waited for below.
+import '@/lib/browser-supabase';
 
 // #3518: in every Settings section, the control a person presses to save keeps the keyboard focus while its save runs,
 // as the Members table's do since #3485: the disabled attribute would hand the focus to the page, and the next Tab would
@@ -70,8 +73,8 @@ async function pressedWhileSaving(control: Locator, key: string, sent: () => num
  await expect.element(control).toHaveAttribute('aria-disabled', 'true');
  expect(control.element().hasAttribute('disabled')).toBe(false);
  expect(document.activeElement).toBe(control.element());
- // The control waits from the press on; a send that comes after some steps of its own (a module read, the session) is
- // waited for, so the second press is made of one that is out.
+ // The control waits from the press on; a send that comes after some steps of its own (the session) is waited for, so the
+ // second press is made of one that is out.
  await expect.poll(sent).toBe(1);
  await userEvent.keyboard(key);
  expect(sent()).toBe(1);
