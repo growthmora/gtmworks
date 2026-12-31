@@ -80,6 +80,7 @@ An exported server action is one the Device app can call (`POST /api/actions/<na
 2. **Arguments and an answer JSON carries**: no form, no element, no `Date`. A part it draws is drawn by a client component from its answer.
 3. **Its name** in its area's file in `lib/device-actions/` (a new area's file has its line in `areas.ts` there), and its arguments in
    the area's file in `tests/fixtures/device-actions/`, with which `tests/device-actions.test.mjs` proves its gate for every Role. An action of the person's own (`signedIn`) is not of a Company: its case goes in that file's test of those.
+
 ## What CI refuses
 
 `./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):

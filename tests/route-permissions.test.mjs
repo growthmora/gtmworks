@@ -69,7 +69,11 @@ export function namedTwice(files) {
 test('the table is joined from one file for each area, and a key is named in one of them alone (#5848)', async () => {
   const files = globSync('lib/route-permissions/*.mjs').map(path => basename(path, '.mjs')).filter(name => name !== 'areas').sort();
   const listed = {};
-  for (const name of files) Object.assign(listed, await import(`../lib/route-permissions/${name}.mjs`));
+  for (const name of files) {
+    const own = await import(`../lib/route-permissions/${name}.mjs`);
+    assert.deepEqual(Object.keys(own), [name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())], `${name}.mjs exports its area alone, by its name`);
+    Object.assign(listed, own);
+  }
   assert.deepEqual({ ...areas }, listed, 'every file beside areas.mjs has its line there');
   for (const [area, parts] of Object.entries(areas)) assert.deepEqual(Object.keys(parts).filter(part => !['routes', 'actions'].includes(part)), [], `${area} holds routes and actions alone`);
   assert.deepEqual(namedTwice(areas), []);

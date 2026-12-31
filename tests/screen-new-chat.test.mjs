@@ -2,6 +2,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { rpcAnswers, withDriver } from './engine-records.mjs';
+import { agentFunctions } from './fixtures/agent-functions.mjs';
 import { companyAsked } from './screen-asked.mjs';
 
 // #5784: what a new chat is drawn from is one read, which its page calls and GET /api/screens/new-chat answers.
@@ -10,15 +11,9 @@ const {landedRead}=await import('../lib/screen-read.ts');
 const {newChatScreen}=await import('../app/c/[slug]/chat/[[...agent]]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,profile,people,rows,down,functions,engine}=place;
+const place=await companyAsked(); const {company,agent,people,rows,down,functions,engine}=place;
 after(()=>engine.close());
-// What the database tells a Member of the Agents: who sees one (none for an Agent they do not see), their profiles, faces and keys.
-const of=(/** @type {string} */ at,/** @type {string|null} */ person)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
-Object.assign(functions,{
- agent_audience:(/** @type {any} */ {c,agent:one},/** @type {string|null} */ person)=>of(c,person)&&rows.hermes_agents.some(row=>row.id===one&&row.company_id===c)?[{others:true,everyone:true}]:[],
- company_engine_target:(/** @type {any} */ {c},/** @type {string|null} */ person)=>of(c,person)?[{profile,profiles:[profile]}]:[],
- agent_face_states:()=>[],ready_role_looks:()=>[],company_key_profiles:()=>[{profile,kind:'space',agent:null,name:null}],
-});
+Object.assign(functions,agentFunctions(place));
 // A second Agent the main one made at the Administrator's request, and the Manager's Conversation with the main one.
 const writer=randomUUID();
 rows.hermes_agents.push({id:writer,company_id:company,connection_id:randomUUID(),name:'Basil',is_default:false,requested_by:people.owner,requester_opened_at:null,created_at:'2026-01-03T09:00:00.000Z',requester:{name:'Nour Adel'}});
