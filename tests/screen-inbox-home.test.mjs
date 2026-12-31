@@ -66,12 +66,6 @@ test('Home gives the Company\'s Agents, the reader\'s Role and how many rows wai
 const leads=async(/** @type {string|null} */ who,/** @type {string} */ query)=>(await place.ask(section,who,`?slug=saltmarsh${query}`)).body;
 const go=(/** @type {string} */ to)=>({kind:'go',to:`/c/saltmarsh/${to}`});
 test('an address that moved is sent to its new place',async()=>{
- // The board's old addresses move before anyone is asked who they are.
- for(const who of ['viewer',null]) {
-  assert.deepEqual(await leads(who,'&path=projects'),go('work/kanban'));
-  assert.deepEqual(await leads(who,'&path=work/board'),go('work/kanban'));
-  assert.deepEqual(await leads(who,'&path=work/board/12&card=t_1a2b3c4d'),go('work/kanban?card=t_1a2b3c4d'));
- }
  assert.deepEqual(await leads('viewer','&path=history'),go('log'));
  assert.deepEqual(await leads('viewer','&path=connections'),go('settings?section=apps'));
  assert.deepEqual(await leads('viewer','&path=recurring'),go('settings?section=routines'));
@@ -98,6 +92,6 @@ test('Work opens the Kanban board, and the Plan board where the Company has it',
 });
 
 test('a section with a screen is named, and one that is gone is "not found"',async()=>{
- assert.deepEqual((await leads('viewer','&path=work/kanban')).data,{section:'work/kanban',company:{id:company,name:'Saltmarsh'},role:'viewer'});
+ assert.deepEqual((await leads('viewer','&path=skills')).data,{section:'skills',company:{id:company,name:'Saltmarsh'},role:'viewer'});
  assert.deepEqual(await leads('owner','&path=reports'),{kind:'missing'});
 });

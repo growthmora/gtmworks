@@ -33,9 +33,11 @@ export const movedSections = (slug: string): Record<string,string> => ({history:
  'settings/members':settingsHref(slug,'members')});
 // A sign-in may return to a Company page, or to the consent screen Supabase Auth sent an Outside assistant's person to
 // (#2134): that path and its one authorization id alone, never any other address. Auth makes that id from 32 letters and
-// digits, so a path, a query or a slash cannot hide in it.
+// digits, so a path, a query or a slash cannot hide in it. Or to an App vendor's way back (#5782), which checks the sign-in
+// again and goes nowhere but the Company's Apps.
 const consentNext = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9]{1,64}$/;
-export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value)) ? value : '/'; }
+const appBackNext = /^\/api\/apps\/callback\/[a-z0-9-]+\?[^\s#]+$/;
+export function safeNext(value: string | null) { return value && !value.startsWith('//') && !value.includes('\\') && (/^\/c\/[^/]+\//.test(value) || consentNext.test(value) || appBackNext.test(value)) ? value : '/'; }
 // The page the Company switcher opens in another Company (#789, #3701): the same page while its address names nothing of
 // this Company's own; a chat, an Agent's Team chat or a Conversation opens the other Company's Chats, All conversations its
 // own list, and a Routine's result its Agents. The Plan board opens its Work, which is the Plan board where that is on, and a whiteboard the list

@@ -687,6 +687,35 @@ test('an automatic update that failed after its migrations finishes itself in th
  assert.equal(m.file('.install-release'),`${ref('v1.10.0')}\n`);
 });
 
+// With automatic updates off, one a power cut left half installed waited for a person, with no nightly backup meanwhile.
+test('an update that did not finish finishes itself with automatic updates off too, and nothing newer comes with it', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const cut=m.gtmworks(['update','--version','v1.3.0'],{extra:{DIE_REF:ref('v1.3.0')}});
+ assert.equal(cut.signal,'SIGKILL',cut.stderr);
+ assert.match(m.gtmworks(['status']).stdout,/^An update did not finish: the updater finishes it in the next quiet hour\. To finish it now: Update now, or gtmworks install\.$/m);
+ // Someone uses gtmworks: it waits, and status says why.
+ m.setRow('button=t auto=f state=idle used=60');
+ m.idle(); m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.installer(),[]);
+ assert.match(m.gtmworks(['status']).stdout,/^Why it waits: someone used gtmworks 1 minute ago\.$/m);
+ // Quiet: the version that was begun is finished, and not v1.10.0, the newest there is.
+ m.setRow('button=t auto=f state=idle used=7200');
+ m.idle(); m.clear(); m.clearUpdates();
+ const finished=m.gtmworks(['updater']);
+ ok(finished);
+ assert.match(finished.stdout,/The updater runs gtmworks install \(auto\) to finish the update that did not finish/);
+ assert.equal(m.file('.install-release'),`${ref('v1.3.0')}\n`);
+ assert.deepEqual(m.updates().at(-1),'updated v1.3.0');
+ assert.match(m.row(),/^button=t auto=f /,'automatic updates stay off');
+ // And with it whole, the newer one still waits for a person.
+ m.idle(); m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater']));
+ assert.deepEqual(m.installer(),[]);
+ assert.equal(m.file('.install-release'),`${ref('v1.3.0')}\n`);
+});
+
 // A database that stopped before this release's migrations has no reason unfinished yet: the failure is still recorded,
 // with no reason, never lost (Claude review, #3434).
 test('a failure the database cannot name unfinished is recorded with no reason', t => {
@@ -704,7 +733,7 @@ test('Update now finishes an update that did not finish, at once', t => {
  m.setRow('button=t auto=f state=requested used=');
  assert.equal(m.gtmworks(['updater'],{extra:{ENGINE_FAIL_REF:ref('v1.10.0')}}).status,1);
  const status=m.gtmworks(['status']);
- assert.match(status.stdout,/Automatic updates: off\.\nAn update did not finish: Update now finishes it, or run gtmworks install\./);
+ assert.match(status.stdout,/Automatic updates: off\.\nAn update did not finish: the updater finishes it in the next quiet hour\. To finish it now: Update now, or gtmworks install\./);
  m.setRow('button=t auto=f state=requested used=0');
  m.clear(); m.clearUpdates();
  ok(m.gtmworks(['updater']));

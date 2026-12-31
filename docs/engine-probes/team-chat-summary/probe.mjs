@@ -8,7 +8,8 @@ import {liveRows} from '../../../lib/compaction-carrier.mjs';
 import {deliveryOf} from '../../../lib/team-chat-message.mjs';
 import {openBotChat,readBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {readRun} from '../../../lib/engine/runs.mjs';
-import {forgetWatches,stopTeamChatTurn,watchTeamChat} from '../../../lib/engine/turns/watch.mjs';
+import {forgetWatches,watchTeamChat} from '../../../lib/engine/turns/watch.mjs';
+import {stopTeamChatTurn} from '../../../lib/engine/turns/team-stop.mjs';
 
 const mode=process.argv[2];
 const TRIGGER=80000, FILLER='words '.repeat(2000);

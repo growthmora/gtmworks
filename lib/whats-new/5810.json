@@ -1,0 +1,5 @@
+{
+ "issue": 5810,
+ "date": "2026-12-31",
+ "en": { "title": "A reviewer's answer reads as a sentence in the Inbox", "body": "When a Plan board's reviewer answers content you submitted, the Inbox now says who answered, which card and what they said, where it showed an internal name." }
+}

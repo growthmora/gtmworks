@@ -1,17 +1,16 @@
 import { i18n } from '@/lib/i18n.mjs';
-import { supabase } from '@/lib/supabase';
 import { sections } from '@/lib/navigation';
 import { drawnFrom } from '@/lib/screen-read';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
-import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
 import Skills, { mayAddSkill, skillsHead } from './skills';
 import Library from './library';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
+import { boardPath, boardScreen } from './board-screen-read';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
 import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
@@ -19,12 +18,19 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { homeScreen } from './home-read';
 import { inboxScreen } from './inbox-read';
-import { planBoardOffered, sectionScreen, type Asked } from './section-read';
+import { sectionScreen, type Asked } from './section-read';
 
 // The Inbox and Home are each drawn from their screen's read (inbox-read.ts, home-read.ts, #5790), and any other address
 // under the Company leads where section-read.ts says; GET /api/screens/inbox, home and section answer the same.
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<Asked&{message?:string,view?:string,add?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams; const address=parts?.join('/')||'chats';
+ // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
+ // from its screen's read (board-screen-read.ts, #5788), which GET /api/screens/kanban and /api/screens/new-task answer too,
+ // and the browser reads its columns and Tasks after (ADR 0030). A Task opens over it at ?card=<its id> in the Engine's Task
+ // window (#835), which the board draws and reads itself. New task (/work/new) is the board with its New task open (#836); a
+ // Viewer gets the board alone. The board's old addresses are sent on by the same read.
+ if(boardPath(address)) { const {person,data:board}=drawnFrom(await boardScreen({slug,path:address,card:asked.card,board:asked.board}));
+  return <Page title={t(board.creating?'newCard':'kanbanBoard')} tabs={<WorkTabs slug={slug} plan={!!board.plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={board.company} {...board} slug={slug} me={person}/></main></Page>; }
  if(address==='home') {
   const {data}=drawnFrom(await homeScreen({slug,asked}));
   return <Page title={t('home')}><main className="content"><Home slug={slug} home={data}/></main></Page>;
@@ -40,17 +46,6 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const {person,data:{section,company,role}}=drawnFrom(await sectionScreen({slug,section:address,asked}));
  const title=t(sections[section]);
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
- const canCreate=canCreateCard({role:role});
- // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
- // from nothing the Engine keeps, and the browser reads its columns and Tasks after (ADR 0030); a person who is no Member
- // found no Company above. A Task opens over it at ?card=<its id> in the Engine's Task window (#835), which the board
- // draws and reads itself. New task (/work/new) is the board with its New task open (#836); a Viewer gets the board alone.
- // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
- // for a Member goes there, with a link (#2984).
- if(section==='work/new'||section==='work/kanban') {
-  const plan=await planBoardOffered(await supabase(),company.id)?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null;
-  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={person} creating={section==='work/new'} plan={plan}/></main></Page>;
- }
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
  if(section==='skills') {
   const writers=manage?await companySkillWriters(company.id):[];

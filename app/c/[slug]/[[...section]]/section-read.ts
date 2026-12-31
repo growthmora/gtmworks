@@ -26,14 +26,8 @@ export const planBoardOffered=(db:Awaited<ReturnType<typeof supabase>>,company:s
  Promise.resolve(db.rpc('addons_on',{c:company})).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
 
 /** Where a section's address leads: on to the place that has it now, "not found", or its own screen, which `section` names
- * with the Company and the reader's Role there. */
+ * with the Company and the reader's Role there. The Kanban board's addresses, old ones too, are board-screen-read.ts's. */
 export async function sectionScreen({slug,section,asked}:{slug:string,section:string,asked:Asked}):Promise<ScreenRead<{section:string,company:{id:string,name:string},role:string}>> {
- // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
- // old address of the page opens the board.
- if(section==='projects') return {kind:'go',to:`/c/${slug}/work/kanban`};
- // The Marketing board became the Kanban board at work/kanban (#2154): an old link, an old Task's own address
- // (/work/board/<number>) among them, keeps the Task it had open.
- if(/^work\/board(?:\/|$)/.test(section)) return {kind:'go',to:`/c/${slug}/work/kanban${asked.card?`?${new URLSearchParams({card:asked.card})}`:''}`};
  const [db,{reader,ends}]=await Promise.all([supabase(),screenReader(slug,sectionBack(slug,section,asked))]);
  if(ends) return ends;
  const {user,company,role}=reader;

@@ -35,6 +35,8 @@ export function watchOf(ctx) {
  const {settings,state:shared}=ctx;
  /** @type {Map<string,any>} */
  const chats=new Map();
+ // The stream's epoch, a new one for each start of the Engine's process.
+ let epoch='fake';
  const isBotChat=(/** @type {unknown} */ id)=>typeof id==='string'&&[...settings.botChats.values()].some(chat=>chat.id===id);
  const chatFor=(/** @type {string} */ id)=>{
   if(!chats.has(id)) chats.set(id,{id,watchers:new Set(),seq:0,generation:0,admission:'',running:false,run:null,ring:[]});
@@ -83,6 +85,8 @@ export function watchOf(ctx) {
    signIn:(/** @type {string} */ id,/** @type {string} */ request,/** @type {string} */ value)=>{ const one=chatFor(id).signIn; if(one?.prompt.prompt_id===request) one.answer(value); },
   keep:(/** @type {string} */ id,on=true)=>{ chatFor(id).keep=on; },
    trimmed:(/** @type {string} */ id)=>chatFor(id).trimmed===true,
+   // A test says the Engine restarted: its streams have a new epoch.
+   restart:()=>{ epoch=hex(12); },
    // A test says the Engine's Turn moved on to another generation, so a Stop that names the old one is stale (#2082).
    moveOn:(/** @type {string} */ id)=>{ chatFor(id).generation+=1; },
   },
@@ -149,7 +153,7 @@ export function watchOf(ctx) {
     chat.watchers.add(ws);
     ws.once('close',()=>chat.watchers.delete(ws));
     const messages=params.omit_messages===true?undefined:(settings.sessions.get(params.session_id)?.messages??[]).map((/** @type {any} */ row)=>({role:row.role,content:row.content}));
-    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,replay_epoch:'fake',
+    return ok({session_id:params.session_id,resumed:params.session_id,running:chat.running,execution_generation:chat.generation,last_sequence:chat.seq,replay_epoch:epoch,
      subscription_id:hex(12),prompts:openPrompts(chat),pending:[],...(messages?{messages,message_count:messages.length}:{messages_omitted:true})}),true;
    }],
    // The stream read again from a sequence number (`session.events.since`, gateway/session_controls.py `events_since`): the
@@ -160,8 +164,8 @@ export function watchOf(ctx) {
     const after=Number.isInteger(params.last_sequence)?params.last_sequence:0;
     // As the Engine's stream does (gateway/session_events.py `since`): a read that does not name the stream's epoch, which
     // the resume reply carries, is answered `snapshot_required` and no frame.
-    if(chat.trimmed||params.replay_epoch!=='fake') return ok({events:[],snapshot_required:true,replay_epoch:'fake',open_requests:[]}),true;
-    return ok({events:chat.ring.filter((/** @type {any} */ event)=>event.seq>after).map((/** @type {any} */ event)=>structuredClone(event)),snapshot_required:false,replay_epoch:'fake',open_requests:openPrompts(chat)}),true;
+    if(chat.trimmed||params.replay_epoch!==epoch) return ok({events:[],snapshot_required:true,replay_epoch:epoch,open_requests:[]}),true;
+    return ok({events:chat.ring.filter((/** @type {any} */ event)=>event.seq>after).map((/** @type {any} */ event)=>structuredClone(event)),snapshot_required:false,replay_epoch:epoch,open_requests:openPrompts(chat)}),true;
    }],
    [['session.interrupt'],({params,ok,fail})=>{
     const chat=chatFor(params.session_id);

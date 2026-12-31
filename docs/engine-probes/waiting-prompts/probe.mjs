@@ -7,7 +7,8 @@ import {docker,engine,main,fail,makeProfile,sleep} from '../engine-stack/engine.
 import {openBotChat,readWaiting,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {readRun} from '../../../lib/engine/runs.mjs';
 import {turnEvents} from '../../../lib/engine/turns.mjs';
-import {answerTeamChatPrompt,forgetWatches,stopTeamChatTurn,teamChatKey,watchTeamChat} from '../../../lib/engine/turns/watch.mjs';
+import {answerTeamChatPrompt,forgetWatches,teamChatKey,watchTeamChat} from '../../../lib/engine/turns/watch.mjs';
+import {stopTeamChatTurn} from '../../../lib/engine/turns/team-stop.mjs';
 
 const P=`ag-${randomUUID().replaceAll('-','')}`, agent=randomUUID(), company=randomUUID();
 const conn={address:engine.run,managementAddress:engine.manage,profile:P,key:engine.key};

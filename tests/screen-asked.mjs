@@ -47,6 +47,7 @@ export async function companyAsked() {
  });
  /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
+ /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
@@ -56,6 +57,7 @@ export async function companyAsked() {
    session_person:()=>({id:person}),is_install_owner:()=>false,touch_member_activity:()=>null,
    company_app_agents:({c})=>of(c)?shown:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
+   addons_on:({c})=>of(c)?addons:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
    ...functions,
   });
@@ -90,7 +92,7 @@ export async function companyAsked() {
   rows.hermes_agents.push({id,company_id:company,connection_id:randomUUID(),name,is_default:false,requested_by:null,requester_opened_at:null});
   return {agent:id,at:/** @type {any} */({address:engine.address,managementAddress:engine.managementAddress,profile:own,key:engine.settings.key})};
  };
- return {company,agent,profile,people,rows,functions,ownAgent,down,engine,as,asked:()=>asked,
+ return {company,agent,profile,people,rows,addons,functions,ownAgent,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */
   ask:(route,who,query)=>as(who,async()=>{ const answer=await route(new NextRequest(`http://app.test/api/screens/asked${query}`)); return {status:answer.status,cache:answer.headers.get('cache-control'),body:await answer.json()}; }),
  };
