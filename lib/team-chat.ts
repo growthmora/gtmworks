@@ -293,7 +293,7 @@ export function drawn({messages,context,from,newest,names,agentName,agents,waits
   // the Steps the Turn made stay, under the line that it was cut off, and a Turn that made none says the Agent did not answer.
   if(isFailedRow(message)&&!isStopRow(message)||isCutRow(message)) {
    const id=idOf(message); const steps=replySteps(context,from+at);
-   return [steps.steps?{id,author:'agent' as const,author_name:agentName,body:'',created_at:atOf(message),...steps,cut:true as const}:{id,author:'engine' as const,author_name:'',body:'',to:agentName,created_at:atOf(message),kind:'noReply' as const}];
+   return [steps.steps?{id,author:'agent' as const,author_name:agentName,body:'',created_at:atOf(message),...steps,cut:true as const}:{id,author:'engine' as const,author_name:'',body:'',to:agentName,created_at:atOf(message),kind:'noReply' as const,why:whyOfLine(message)}];
   }
   const cards=message?.role==='assistant'?pastCards(context,from+at,newest,agentName):[];
   if(cards.length) {
@@ -383,6 +383,13 @@ function closingLine(stored:SessionMessage[],at:number) {
  const closing=stored.slice(at+1).find(message=>message?.role==='user'||isFailedRow(message));
  return isFailedRow(closing)?closing:undefined;
 }
+/** Why, by the line the Engine closed the turn with: the cause a retry cannot fix, or the rate limit, when it names one. */
+function whyOfLine(line:SessionMessage|undefined):NotAnswered {
+ const cause=line&&causeOfCode.get(failedSurface(line).code);
+ if(cause) return {cause};
+ const limit=limitOf(line);
+ return limit?{limited:true,...limit}:{};
+}
 /** The end of the Run a page names: `unstored` when it ended with no reply and the rows read hold no message it delivered, as a
  * Run that fails before its model call never stores the one it carried (#4397), with the cause when the Engine named one a
  * retry cannot fix, or the rate limit that ended it, with its reset (#2520). */
@@ -397,11 +404,10 @@ export function runEndOf(held:{state:string,delivery?:string,noModel?:boolean,mo
  const line=closingLine(stored,at);
  // The code on the Engine's line is its own reading of the provider's whole answer, so it comes before the Run's words: a
  // spent budget answered 403 is billing there, and reads by its status as a refused key.
- const coded=line&&causeOfCode.get(failedSurface(line).code);
+ const {cause:coded,...limit}=whyOfLine(line);
  const cause=held.noModel?'noModel':coded??(held.modelRefused?refusalCause[held.modelRefused]:undefined);
- const limit=cause?null:limitOf(line);
  return {unstored:held.state!=='completed'&&at<0,
-  ...(cause?{cause}:{}),...(cause&&held.resetsAt?{resets:held.resetsAt}:{}),...(limit?{limited:true as const,...limit}:{})};
+  ...(cause?{cause,...(held.resetsAt?{resets:held.resetsAt}:{})}:limit)};
 }
 
 /** The chat on the Agent's profile, marked with its name, found or made, through the one way a team chat comes to be
