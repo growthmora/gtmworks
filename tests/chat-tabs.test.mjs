@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterClosing, becomeTab, boardComes, closeTabs, loseTabs, listOf, mostClosed, mostTabs, moveTab, newChatOf, noTabs, openTab, readTabs, reopenTab, tabAgent, tabBoard, tabConversation, tabKey } from '../lib/chat-tabs.mjs';
+import { afterClosing, becomeTab, boardComes, closeTabs, joinTabs, loseTabs, listOf, mostClosed, mostTabs, moveTab, newChatOf, noTabs, openTab, readTabs, reopenTab, tabAgent, tabBoard, tabConversation, tabKey } from '../lib/chat-tabs.mjs';
 
 // #5035: the chats a person has open as tabs, as a list and what was closed from it (lib/chat-tabs.mjs).
 const lead='a5035000-0000-4000-8000-000000000001', ads='a5035000-0000-4000-8000-000000000002';
@@ -131,4 +131,39 @@ test('what the browser kept is read as tabs, whatever it holds',()=>{
   {tabs:[{key:chat(1),agent:lead,from:'chat'}],closed:[{key:'chat',at:0},{key:chat(2),at:1}]});
  const state=closeTabs(opened(chat(1),chat(2)),[chat(1)]);
  assert.deepEqual(readTabs(JSON.parse(JSON.stringify(state))),state);
+});
+
+// #5795: the lists of two devices joined.
+const joins=(base,mine,theirs)=>keysOf(joinTabs(base,opened(...mine),theirs));
+test('a device cut off, with tabs opened on both sides, ends with all of them, on both devices (#5795)',()=>{
+ const base=[chat(1),chat(2)];
+ // The laptop opened two and the computer one, each with no word of the other.
+ const all=joins(base,[...base,chat(3),chat(4)],[...base,chat(5)]);
+ assert.deepEqual([...all].sort(),[1,2,3,4,5].map(chat).sort());
+ // The laptop's join is the install's next list, and the computer, with one more opened since, takes it with its own.
+ const there=joins([...base,chat(5)],[...base,chat(5),chat(6)],all);
+ assert.deepEqual([...there].sort(),[1,2,3,4,5,6].map(chat).sort());
+ assert.deepEqual(joins(all,all,there),there,'and the laptop then has the same list');
+ assert.deepEqual(joins([],[chat(1),chat(2)],[chat(2),chat(3)]).sort(),[1,2,3].map(chat),'the first time, with nothing agreed yet, neither side loses one');
+});
+
+test('joining closes what either side closed, and keeps the order of the side that moved a tab, the install\'s when both did (#5795)',()=>{
+ const base=[1,2,3,4].map(chat);
+ assert.deepEqual(joins(base,[1,3,4].map(chat),[1,2,3].map(chat)),[1,3].map(chat),'one closed on each side goes');
+ assert.deepEqual(joins(base,base,[4,1,2].map(chat)),[4,1,2].map(chat),'nothing changed here: the install\'s list');
+ assert.deepEqual(joins(base,[2,1,3,4].map(chat),base),[2,1,3,4].map(chat),'nothing changed there: this device\'s');
+ assert.deepEqual(joins(base,[4,1,2,3].map(chat),[1,2,3,4,5].map(chat)),[4,5,1,2,3].map(chat),'moved here, opened there: after the one it was opened beside');
+ assert.deepEqual(joins(base,[1,2,3,4,5].map(chat),[4,1,2,3].map(chat)),[4,5,1,2,3].map(chat),'and the other way round');
+ assert.deepEqual(joins(base,[2,1,3,4].map(chat),[4,1,2,3].map(chat)),[4,1,2,3].map(chat),'moved on both');
+ // A new chat that became a Conversation on the other device is that Conversation here.
+ assert.deepEqual(joins([chat(1),'chat',chat(2)],[chat(1),'chat',chat(2),chat(4)],[chat(1),chat(3),chat(2)]),[chat(1),chat(3),chat(2),chat(4)]);
+});
+
+test('a joined list keeps what this device knows of its tabs, lets go of a closed one that is open again, and holds no more than the most (#5795)',()=>{
+ const mine=closeTabs({tabs:[{key:chat(1),agent:ads},{key:chat(2)}],closed:[]},[chat(2)]);
+ const joined=joinTabs([chat(1)],mine,[chat(1),chat(2)]);
+ assert.deepEqual(joined,{tabs:[{key:chat(1),agent:ads},{key:chat(2)}],closed:[]});
+ const many=(from,count)=>Array.from({length:count},(_,n)=>chat(from+n));
+ const full=joinTabs([],opened(...many(100,30)),many(0,30));
+ assert.equal(full.tabs.length,mostTabs); assert.deepEqual(full.closed.map(tab=>tab.key).sort(),many(0,10),'the oldest may be opened again');
 });

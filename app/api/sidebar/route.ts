@@ -13,6 +13,7 @@ import { teamChatMarks } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { mostClosed, mostTabs } from '@/lib/chat-tabs.mjs';
 import { tabBoards } from '@/lib/tab-boards.mjs';
+import { openTabsKept } from '@/lib/open-tabs';
 import { asOneRequest } from '@/lib/one-request.mjs';
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -44,12 +45,15 @@ async function read(request:NextRequest) {
   const tabs=(request.nextUrl.searchParams.get('tabs')??'').split(',').filter(isUuid).slice(0,mostTabs+mostClosed);
   // And the boards (#5171), each kind's names from what holds them; one that cannot be read in time says nothing (lib/tab-boards.mjs).
   const boards=(request.nextUrl.searchParams.get('boards')??'').split(',').filter(Boolean).slice(0,mostTabs+mostClosed);
-  const [faces,listed,waiting,team,writer,named]=await Promise.all([agentFaceStates(db,company),
+  // The install's list of the reader's tabs (#5795), told when it is another than the one this browser has.
+  const had=request.nextUrl.searchParams.get('open');
+  const [faces,listed,waiting,team,writer,named,kept]=await Promise.all([agentFaceStates(db,company),
    chatsAndTabs(db,company,user.id,tabs),approvalQueue(db,company,user.id).then(({waiting,available})=>available?waiting:undefined,()=>undefined),teamChatMarks(db,company).catch(()=>null),
    // Projects are shown to a reader who writes Conversations (lib/conversation-projects.mjs, the same check): only their
    // poll asks for the projects' marks or is told them (#1692).
    Promise.resolve(db.rpc('conversation_can_write',{c:company})).then(({data})=>data===true,()=>false),
-   boards.length?tabBoards(db,{company,person:user.id,role:role??''},boards).catch(()=>undefined):undefined]);
+   boards.length?tabBoards(db,{company,person:user.id,role:role??''},boards).catch(()=>undefined):undefined,
+   had===null?undefined:openTabsKept(db,company)]);
   // The marks of the Agents' projects (#1692), read behind the answer as the Routines are: a project another Member made
   // or changed shows in this reader's sidebar within the 15-second read and the 5-second poll.
   if(writer) void refreshProjectMarks(company);
@@ -66,7 +70,7 @@ async function read(request:NextRequest) {
   // `beside`: the Agent of the chat beside the page that is open (#5172).
   const beside=request.nextUrl.searchParams.get('beside');
   const [hidden,hiddenBeside]=await Promise.all([hiddenFrom(request.nextUrl.searchParams.get('watch')),beside===null?undefined:hiddenFrom(beside)]);
-  return reply({agents:faces.states,asks:Object.keys(faces.asks).length?faces.asks:undefined,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,hiddenBeside,role:role??undefined} satisfies SidebarNow);
+  return reply({agents:faces.states,asks:Object.keys(faces.asks).length?faces.asks:undefined,chats:listed?.chats??null,...(tabs.length&&listed?.tabs?{tabs:listed.tabs}:{}),boards:named,approvals:waiting,team,projects,hidden,hiddenBeside,role:role??undefined,...(kept&&kept.revision!==(had||null)?{open:{was:had||null,...kept}}:{})} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);
