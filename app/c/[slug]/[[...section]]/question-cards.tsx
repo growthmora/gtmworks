@@ -6,6 +6,7 @@ import { AgentFace } from '@/components/agent-face';
 import { PersonFace } from '@/app/person-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { useNow } from '@/app/conversation-row';
+import { useZone } from '@/app/agent-made';
 import { useSettingsRedraw } from '@/app/settings-redraw';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import { dismissToast, toast } from '@/app/toast';
@@ -59,7 +60,8 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
  const redrawn=useRef({version,at:0}); useEffect(()=>{ if(redrawn.current.version!==version) redrawn.current={version,at:Date.now()}; },[version]);
  const changedNow=()=>{ setUnsent(true); toast(t('questionRewordedToast'),{icon:'alert'}); };
  const dir=lineDirection(`${question.question} ${question.facts.join(' ')}`)||'ltr'; const chat=questionChat(slug,question); const days=Math.floor((now.getTime()-Date.parse(question.asked_at))/86_400_000);
- const tomorrow=snoozePresets(now).find(preset=>preset.key==='tomorrow')!.at; const puttable=!question.closes_at||Date.parse(question.closes_at)>Date.parse(tomorrow);
+ // 9:00 tomorrow in UTC until hydrated, then in the reader's zone (useZone), so the server's draw and the browser's first offer the same.
+ const zone=useZone(); const tomorrow=zone?`${new Date(now.getTime()+86_400_000).toISOString().slice(0,10)}T09:00:00Z`:snoozePresets(now).find(preset=>preset.key==='tomorrow')!.at; const puttable=!question.closes_at||Date.parse(question.closes_at)>Date.parse(tomorrow);
  const post=async(what:string,body:object,done:(said:Said)=>void)=>{
   if(out.current) return; out.current=true; setSending(what); setError('');
   try {
@@ -89,7 +91,7 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
  return <article className="qcard" data-question={id} tabIndex={chat?undefined:-1} aria-label={t('questionLabel',asker,question.question)}>
   <span className="qcard__face" aria-hidden="true">{agent?<AgentFace agent={agent.id} size={28}/>:<PersonFace name={asker} photo={null} size={28}/>}</span>
   <div className="qcard__body">
-   <p className="qcard__top"><span className="od-fill"><b dir="auto">{asker}</b> {t(assistant?'questionAssistantAsks':'questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'})}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
+   <p className="qcard__top"><span className="od-fill"><b dir="auto">{asker}</b> {t(assistant?'questionAssistantAsks':'questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'},now)}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
    {question.changed&&<p className="qcard__changed" role={unsent?'alert':undefined} dir="auto">{t(unsent?'questionRewordedUnsent':'questionReworded')} <bdi>{question.changed}</bdi></p>}
    <div className="qcard__words" dir={dir}>
     <h2 className="qcard__q" dir="auto">{question.question}</h2>

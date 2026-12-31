@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDrawnNow } from '@/lib/hydrated';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { PersonFace } from '@/app/person-face';
@@ -20,9 +21,9 @@ const said=(place:RowPlace,key:string)=>place.key===key||place.under===key;
 
 /** The time now, which moves on by itself: a row that says how long it has waited is not left saying it. */
 export function useNow(every=30000):Date {
- const [now,setNow]=useState(()=>new Date());
- useEffect(()=>{ const timer=setInterval(()=>{ if(document.visibilityState==='visible') setNow(new Date()); },every); return ()=>clearInterval(timer); },[every]);
- return now;
+ const drawn=useDrawnNow(); const [ticked,setTicked]=useState<number|null>(null);
+ useEffect(()=>{ const timer=setInterval(()=>{ if(document.visibilityState==='visible') setTicked(Date.now()); },every); return ()=>clearInterval(timer); },[every]);
+ return useMemo(()=>new Date(ticked??drawn),[ticked,drawn]);
 }
 
 const marks:Record<Exclude<Standing,''>,{icon:ShellIconName,word:string}>={waiting:{icon:'hand',word:'sbViewStatusWaiting'},unanswered:{icon:'alert',word:'sbViewStatusUnanswered'},finished:{icon:'passed',word:'sbViewStatusFinished'},working:{icon:'todoNow',word:'sbViewStatusWorking'}};

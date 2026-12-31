@@ -10,7 +10,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { searchFold } from '@/lib/arabic-search.mjs';
 import { named } from '@/addons/plan-board/public/meant.mjs';
 import { directionOf } from '@/lib/bidi';
-import { useHydrated } from '@/lib/hydrated';
+import { useDrawnNow, useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { workDate } from '@/lib/work-date.mjs';
 import { counted, say } from './words';
@@ -72,6 +72,7 @@ export function Boards({ company, slug, makes, first }: { company: string, slug:
 }
 
 function Row({ board, href, hydrated, items, renaming, rename, leave }: { board: Listed, href: string, hydrated: boolean, items: MoreMenuItem[], renaming: boolean, rename: (name: string) => void, leave: () => void }) {
+ const drawnNow = useDrawnNow();
  const name = nameOf(board); const over = useRef(false);
  return <li className="wbl-row">
   <span className="wbl-mark" aria-hidden="true"><ShellIcon name="branch" /></span>
@@ -79,7 +80,7 @@ function Row({ board, href, hydrated, items, renaming, rename, leave }: { board:
    {renaming ? <input className="wbl-name" autoFocus dir="auto" maxLength={200} defaultValue={board.title ?? board.topic ?? ''} aria-label={say('boardName')} onFocus={event => { over.current = false; event.target.select(); }} onBlur={event => { if (!over.current) rename(event.target.value); }}
      onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); else if (event.key === 'Escape') { over.current = true; leave(); } }} />
     : <Link className="wbl-name" href={href} dir={directionOf(name, 'ltr')} data-more-focus="">{name}</Link>}
-   <p className="wbl-facts"><span>{board.shared ? board.mine || !board.maker ? say('shared') : <bdi>{say('sharedBy', board.maker)}</bdi> : say('private')}</span><span>{counted('nodesOne', 'nodesMany', board.nodes)}</span><span>{say('changedAt', workDate(board.changed, hydrated ? { month: 'short', timeZone: undefined } : { month: 'short' }))}</span></p>
+   <p className="wbl-facts"><span>{board.shared ? board.mine || !board.maker ? say('shared') : <bdi>{say('sharedBy', board.maker)}</bdi> : say('private')}</span><span>{counted('nodesOne', 'nodesMany', board.nodes)}</span><span>{say('changedAt', workDate(board.changed, hydrated ? { month: 'short', timeZone: undefined } : { month: 'short' }, new Date(drawnNow)))}</span></p>
   </div>
   {!board.shared && <span className="wbl-lock" title={say('onlyYouNote')} aria-hidden="true"><ShellIcon name="lock" /></span>}
   {items.length > 0 && <MoreMenu items={items} label={say('moreFor', name)} area=".wbl-row" />}

@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { dayOf, daysBack, groupByDay, logKindLabels, logKinds } from '@/lib/activity-log.mjs';
 import { workDate } from '@/lib/work-date.mjs';
+import { useDrawnNow } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { clockOf, useToday, useZone } from '@/app/agent-made';
 
@@ -13,12 +14,12 @@ import { clockOf, useToday, useZone } from '@/app/agent-made';
 // Today, Yesterday, then the weekday and date (design-reference: dayName).
 function useDayName() {
  const {t}=useI18n(); const zone=useZone();
- const today=useToday(zone);
+ const today=useToday(zone); const now=new Date(useDrawnNow());
  return {zone,name:(day:string)=>{
   const back=daysBack(day,today);
   if(back===0) return t('logToday');
   if(back===1) return t('logYesterday');
-  return workDate(`${day}T12:00:00Z`,{weekday:'short',day:'numeric',month:'short'});
+  return workDate(`${day}T12:00:00Z`,{weekday:'short',day:'numeric',month:'short'},now);
  }};
 }
 

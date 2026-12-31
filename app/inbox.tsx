@@ -12,6 +12,8 @@ import { endSaid } from '@/lib/agent-questions/words.mjs';
 import { locale } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { useDrawnNow } from '@/lib/hydrated';
+import { useZone } from '@/app/agent-made';
 import { useTabName } from '@/app/tab-name';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
@@ -87,7 +89,9 @@ export function InboxHead({slug,company,plan,drawn,doneDrawn}:{slug:string,compa
  * left them that ended (#5559), each with how. */
 export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean}) {
  const {t}=useI18n();
- const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at),hour:'numeric',minute:'2-digit'});
+ // UTC and hidden until hydrated, then the reader's own zone, as ReaderTime (app/agent-made useZone).
+ const zone=useZone(); const now=new Date(useDrawnNow());
+ const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at,zone,now),hour:'numeric',minute:'2-digit',timeZone:zone});
  return <div className="inbox-list" role="region" aria-label={t('inboxDone')}>
   {failed&&<p role="alert" className="board-status">{t('inboxDoneFailed')}</p>}
   {!failed&&!items.length&&<div className="board-bare" role="note"><p>{t('inboxNoDone')}</p></div>}
@@ -97,7 +101,7 @@ export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean
     {item.question&&<p className="inbox-card__sub" dir="auto">{endSaid(item.question)}</p>}
     {item.asked_by&&<p className="inbox-card__sub"><bdi dir="auto">{item.asked_by}</bdi></p>}
    </div>
-   <time className="inbox-card__at" dateTime={item.resolved_at}>{when(item.resolved_at)}</time>
+   <time className="inbox-card__at" dateTime={item.resolved_at} data-utc={zone}>{when(item.resolved_at)}</time>
   </article>)}
  </div>;
 }
