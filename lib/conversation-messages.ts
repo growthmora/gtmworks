@@ -7,7 +7,8 @@ import { agentEngine, companyEngine, heldSession, stopMarked, profileGone, seenA
 import { logActionFailure } from './diagnostics.mjs';
 import { fileTagName } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
-import { earlierFiles, filesNamed, heldFiles, withSandboxState, type NamedFile } from './reply-message-files';
+import { heldFiles } from './held-files.mjs';
+import { earlierFiles, filesNamed, withSandboxState, type NamedFile } from './reply-message-files';
 import type { BoardCarried } from './carried-boards.mjs';
 import { messageParts, sentFiles, textOf, type Reader } from './conversation-messages/parts';
 import { importedSources } from './foreign-log.mjs';

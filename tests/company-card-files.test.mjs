@@ -350,8 +350,110 @@ test('a file a Run both named and handed in is listed once, under its first key,
 
 test('a Card hands over no copy of what a person sent in a private Conversation, by any spelling of its path', () => {
  const profile=`ag-${'0'.repeat(32)}`;
- const at=(/** @type {string} */ path,/** @type {string} */ [handed]=[])=>agentFileAt({key:'s0',path,profile,from:'summary',at:null,...handed?{handed:'t_00000000'}:{}});
+ const at=(/** @type {string} */ path,/** @type {string} */ [handed]=[])=>agentFileAt({key:'s0',path,profile,from:'summary',at:null,...handed?{handed:'t_00000000'}:{}},company);
  for(const path of [`/work/${profile}/attachments/salaries.csv`,'attachments/salaries.csv','./attachments/salaries.csv']) assert.equal(at(path),null,path);
  for(const path of [`/work/${profile}/attachments/salaries.csv`,`/opt/data/work/${profile}/attachments/salaries.csv`]) assert.equal(at(path,'h'),null,path);
  assert.equal(at(`/work/${profile}/reports/salaries.csv`)?.name,'salaries.csv');
 });
+
+// #5772: the Agents work in the Company's shared folder, so the files they hand in lie there, and the paths in their
+// comments start at the folder they work in.
+const space=`cs-${company.replaceAll('-','')}`;
+/** A Task of Ads on an Engine whose shared folder holds these files, each by its path there. */
+async function withShared(names,run,own=[]) {
+ const fake=await engineServing(company);
+ try {
+  const ad=profileOf(ads);
+  fake.settings.profiles.set(ad,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  for(const [home,held] of [[space,names],[ad,own]]) for(const name of held) {
+   const cut=name.lastIndexOf('/'); const folder=`/opt/data/work/${home}/${name.slice(0,cut)}`;
+   fake.settings.files.set(folder,[...fake.settings.files.get(folder)??[],{name:name.slice(cut+1),size:4}]);
+   fake.settings.fileBytes.set(`/opt/data/work/${home}/${name}`,{body:`${home===ad?'own':'shared'} ${name}`,type:'application/octet-stream'});
+  }
+  const id=fake.settings.kanban.task({title:'Course brochure',status:'done',assignee:ad}).id;
+  const listed=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/files?')).map(request=>decodeURIComponent(String(request.path).split('path=')[1]));
+  await run({fake,ad,id,kanban:fake.settings.kanban,listed,card:async()=>(await readCompanyCard(reader(),{company,card:id})).card,read:file=>readCardFile(reader(),{company,card:id,file})});
+ } finally { await fake.close(); }
+}
+
+test('a file of the Company\'s shared folder handed in with kanban_complete or kanban_request_review opens from its Card; another Company\'s, another Agent\'s, a hidden name, a `..` and an attachment copy stay refused (#5772)',()=>
+ withShared(['marketing/brochure.pdf','marketing/draft.pdf'],async({fake,ad,id,kanban,card,read})=>{
+  const elsewhere=`cs-${'0'.repeat(32)}`;
+  const refused=[`/work/${elsewhere}/marketing/brochure.pdf`,`/work/${profileOf(seo)}/marketing/brochure.pdf`,`/work/${space}/.keys/brochure.pdf`,`/work/${space}/marketing/../../${profileOf(seo)}/brochure.pdf`,`/work/${ad}/attachments/brochure.pdf`];
+  const first=kanban.run(id,{profile:ad,status:'done',outcome:'review_requested',ended_at:3,summary:'Ready to review.'});
+  kanban.event(id,'review_requested',{summary:'Ready to review.',artifacts:[`/work/${space}/marketing/draft.pdf`]},first.id);
+  const review=`h${kanban.events.at(-1).id}`;
+  const last=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:'Done.'});
+  kanban.event(id,'completed',{summary:'Done.',artifacts:[`/opt/data/work/${space}/marketing/brochure.pdf`,...refused]},last.id);
+  const done=`h${kanban.events.at(-1).id}`;
+  assert.deepEqual((await card()).files.map(file=>[file.key,file.name,file.state]),[[`${review}-0`,'draft.pdf','ready'],[`${done}-0`,'brochure.pdf','ready'],
+   ...refused.map((_,n)=>[`${done}-${n+1}`,'brochure.pdf','unservable'])]);
+  assert.equal(text((await read(`${review}-0`)).body),'shared marketing/draft.pdf');
+  const got=await read(`${done}-0`);
+  assert.deepEqual([got.state,got.name,text(got.body)],['found','brochure.pdf','shared marketing/brochure.pdf']);
+  fake.settings.managementRequests.length=0;
+  for(const n of refused.keys()) assert.deepEqual(await read(`${done}-${n+1}`),{state:'missing'},refused[n]);
+  assert.ok(!fake.settings.managementRequests.some(request=>/^\/api\/f/.test(String(request.path))),'no file is asked of the Engine for them');
+  assert.ok(!JSON.stringify(await card()).includes('/work/'));
+ }));
+
+test('an Agent\'s comment that names files by their paths in the shared folder, and one by its name beside them, has a chip for each that is there (#5772)',()=>
+ withShared(['design/a/one.pdf','design/b/two.pdf','design/b/notes.md'],async({ad,id,kanban,listed,card,read,fake})=>{
+  kanban.comment(id,ad,'Compare `design/a/one.pdf` with `design/b/two.pdf`; `notes.md` is in the same folder, and `gone.md` was.');
+  kanban.comment(id,ad,'It was `design/c/lost.pdf`.');
+  const shown=await card(); const [said,lost]=shown.comments; const key=n=>`c${said.id}-${n}`;
+  assert.deepEqual(shown.comments.map(comment=>comment.body),['Compare one.pdf with two.pdf; notes.md is in the same folder, and `gone.md` was.','It was `design/c/lost.pdf`.']);
+  assert.deepEqual(shown.files.map(file=>[file.key,file.name,file.comment,file.state]),[[key(0),'one.pdf',said.id,'ready'],[key(1),'two.pdf',said.id,'ready'],[key(2),'notes.md',said.id,'ready']]);
+  assert.equal(shown.files.filter(file=>file.comment===lost.id).length,0);
+  const asked=listed(); assert.equal(asked.length,new Set(asked).size,'each folder is listed once');
+  for(const [n,name] of ['a/one.pdf','b/two.pdf','b/notes.md'].entries()) assert.equal(text((await read(key(n))).body),`shared design/${name}`);
+  assert.deepEqual(await read(key(3)),{state:'missing'});
+  assert.deepEqual(await read(`c${lost.id}-0`),{state:'missing'});
+  fake.settings.sandboxDown=true;
+  assert.deepEqual((await card()).files.map(file=>file.state),['notNow','notNow','notNow'],'listed by the Engine, and read once the sandbox runs');
+ }));
+
+test('a relative path is the Agent\'s own file first, a summary\'s and a Run\'s too, and a person\'s own comment is never read this way (#5772)',()=>
+ withShared(['design/one.pdf','design/two.pdf'],async({ad,id,kanban,listed,card,read})=>{
+  kanban.comment(id,'Omar Hale','See `design/two.pdf`.');
+  assert.deepEqual([(await card()).files,(await card()).comments[0].body,listed()],[[],'See `design/two.pdf`.',[]]);
+  const first=kanban.run(id,{profile:ad,status:'done',outcome:'review_requested',ended_at:3,summary:'Draft: `design/two.pdf`'});
+  const last=kanban.run(id,{profile:ad,status:'done',outcome:'completed',ended_at:5,summary:`Made \`design/one.pdf\` from the draft.\nMEDIA:/work/${ad}/design/tagged.pdf`});
+  kanban.event(id,'completed',{summary:'Done.',artifacts:[`/work/${space}/design/two.pdf`]},last.id);
+  const handed=`h${kanban.events.at(-1).id}-0`;
+  const shown=await card();
+  // Handed in, the draft keeps the key it had; its Run's words name it.
+  assert.deepEqual(shown.files.map(file=>[file.key,file.name,file.from]),[['s0','tagged.pdf','summary'],[handed,'two.pdf','run'],['s1','one.pdf','summary']]);
+  assert.equal(shown.summary,'Made one.pdf from the draft.');
+  assert.deepEqual(shown.runs.map(run=>[run.id,run.summary]),[[first.id,'Draft: two.pdf'],[last.id,'Made one.pdf from the draft.\ntagged.pdf']]);
+  assert.equal(text((await read('s1')).body),'own design/one.pdf');
+  // Named again in a comment it has its chip there, and is in the list once.
+  kanban.comment(id,ad,'`design/one.pdf` is the last one.');
+  assert.deepEqual((await card()).files.filter(file=>file.name==='one.pdf').map(file=>[file.from,!!file.again]),[['summary',false],['comment',true]]);
+ },['design/one.pdf','design/tagged.pdf']));
+
+test('a relative path names no private attachment copy, and nothing for an Agent hidden from the reader (#5772)',()=>
+ withShared(['design/one.pdf'],async({ad,id,kanban,card})=>{
+  kanban.comment(id,ad,'See `attachments/salaries.csv`.');
+  kanban.comment(id,profileOf(seo),'See `design/one.pdf`.');
+  const shown=await card();
+  assert.deepEqual([shown.files,shown.comments.map(comment=>comment.body)],[[],['See `attachments/salaries.csv`.','See `design/one.pdf`.']]);
+ },['attachments/salaries.csv']));
+
+test('a folder listing that fails, or takes over two seconds, leaves the Card drawn with the comment as written (#5772)',()=>
+ withShared(['design/one.pdf'],async({fake,ad,id,kanban,card})=>{
+  kanban.comment(id,ad,'See `design/one.pdf`.');
+  const written=async()=>{ const shown=await card(); return [shown.title,shown.files.length,shown.comments[0].body]; };
+  assert.deepEqual(await written(),['Course brochure',1,'See one.pdf.']);
+  fake.settings.filesUnreadable.add(`/opt/data/work/${space}/design`);
+  assert.deepEqual(await written(),['Course brochure',0,'See `design/one.pdf`.']);
+  fake.settings.filesUnreadable.clear();
+  // The Engine answers everything else at once, and this folder never.
+  const real=globalThis.fetch; let held=0;
+  globalThis.fetch=(input,init)=>decodeURIComponent(String(input)).includes(`/api/files?path=/opt/data/work/${space}/design`)?(held++,new Promise(()=>{})):real(input,init);
+  try {
+   const started=performance.now();
+   assert.deepEqual(await written(),['Course brochure',0,'See `design/one.pdf`.']);
+   assert.ok(held===1&&performance.now()-started<4000,`${held} held, ${performance.now()-started} ms`);
+  } finally { globalThis.fetch=real; }
+ }));

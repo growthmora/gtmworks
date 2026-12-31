@@ -222,10 +222,10 @@ export function WaitsFor({company,board=boardChoice(company),card,chips,choices,
   </div>}
  </span>;
  return <>
-  {chips.length?<div className="cwp cwp--chips" data-label={word}><span className="cwp__ic" title={word} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{word}:</span>
+  {chips.length?<div className="cwp cwp--chips" data-label={word}><span className="cwp__ic" title={word} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{word}:</span>{add}
    <ul className="cw-chips">{chips.map((chip,index)=><li key={chip.id??`hidden-${index}`} className="cw-chip">{chip.node}
     {chip.id&&<button type="button" className="cw-chip__x" aria-label={c(kind==='parent'?'cwStopWaiting':'cwRemoveChild',chip.title??'')} title={c('cwRemove')}
-     onClick={()=>void send(kind==='parent'?{stopWaitingFor:chip.id!}:{stopChild:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
+     onClick={()=>void send(kind==='parent'?{stopWaitingFor:chip.id!}:{stopChild:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul></div>
    :<div className="cwp" data-label={word}>{add}</div>}
   {said===agentsOlder?<p className="cw-said"><AgentsOlder company={company} onUpdated={()=>setSaid('')}/></p>:said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;

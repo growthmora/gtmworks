@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readReplyFile } from '../lib/reply-files.mjs';
-import { anyAgent, replyFileTags, shownReply, takeFileTags } from '../lib/media-tags.mjs';
+import { anyAgent, cardFileTags, replyFileTags, shownReply, takeFileTags } from '../lib/media-tags.mjs';
 import { agentFileAt } from '../lib/company-card.mjs';
 
 // #708, ADR 0028: an Agent hands a file it made in its own work folder by a `MEDIA:` line in its reply. gtmworks reads
@@ -253,9 +253,49 @@ test('a bare path in the shared folder is told by the file\'s name alone, never 
  assert.deepEqual(takeFileTags(shared('marketing/a.png')),{body:shared('marketing/a.png'),paths:[]});
 });
 
-test('a Card never hands over a file of the Company\'s shared folder: that is the Conversation\'s to hand over (#2481)',()=>{
- assert.deepEqual(agentFileAt({profile,path:`/work/${profile}/report/market.pdf`}),{root:'work',folder:'report',name:'market.pdf'});
- assert.equal(agentFileAt({profile,path:shared('marketing/clip.mp4')}),null);
+test('a Card hands over a file of its own Company\'s shared folder that an Agent named on it, and of no other\'s (#5772)',()=>{
+ const card=path=>agentFileAt({key:'s0',profile,path,from:'summary',at:null},company);
+ assert.deepEqual(card(`/work/${profile}/report/market.pdf`),{root:'work',folder:'report',name:'market.pdf'});
+ assert.deepEqual(card(shared('marketing/clip.mp4')),{root:'work',folder:'marketing',name:'clip.mp4',space});
+ for(const path of ['/work/cs-00000000000000000000000000000000/marketing/clip.mp4',shared('marketing/../../x/clip.mp4'),shared('.hidden/clip.mp4'),`/work/${profile}/attachments/clip.mp4`]) assert.equal(card(path),null,path);
+});
+
+// #5772: on a Card the Agents write a path from the folder they work in. `held` is what the folders hold.
+const from=[`/work/${profile}`,`/work/${space}`];
+const onCard=(text,held=[],how)=>{ const {body,paths,near}=cardFileTags(text,[profile],{from,held:new Set(held)},how); return {body,paths,at:near.map(file=>file.at)}; };
+
+test('a Card\'s relative path in backticks or alone on its line is a file when a folder holds it, and stays as written when none does (#5772)',()=>{
+ const brief=shared('design/2026/brief.pdf'), own=`/work/${profile}/design/2026/brief.pdf`;
+ assert.deepEqual(onCard('Check `design/2026/brief.pdf` today.',[brief]),{body:'Check brief.pdf today.',paths:[],at:[brief]});
+ assert.deepEqual(onCard('Check `design/2026/brief.pdf` today.',[brief,own]).at,[own],'the Agent\'s own folder first');
+ assert.deepEqual(onCard('Files:\n- `design/2026/brief.pdf`\n**design/2026/brief.pdf**\n./design/2026/brief.pdf',[brief]),{body:'Files:',paths:[],at:[brief]});
+ assert.equal(onCard('Files:\n- `design/2026/brief.pdf`',[brief],{named:true}).body,'Files:\n- brief.pdf');
+ for(const text of ['  Check `design/2026/brief.pdf`  \n','design/2026/brief.pdf','| `design/2026/brief.pdf` |']) assert.deepEqual(onCard(text),{body:text,paths:[],at:[null]},text);
+ // Words, addresses, commands, code and a path in a sentence without backticks are not looked for.
+ for(const text of ['See design/2026/brief.pdf today.','`https://x.com/a.pdf`','`../a/b.pdf`','`.git/a.pdf`','`design/`','`/etc/a.pdf`','`a/b`','```\ndesign/2026/brief.pdf\n```','`brief.pdf`','[`design/2026/brief.pdf`](https://x.com)'])
+  assert.deepEqual(onCard(text,[brief]),{body:text,paths:[],at:[]},text);
+});
+
+test('a Card\'s name alone is looked for in the folder of the nearest path before it, in a sentence only in backticks (#5772)',()=>{
+ const [one,two,three]=['design/a/one.pdf','design/b/two.pdf','design/b/three.md'].map(shared);
+ const text='Check `design/a/one.pdf` against `design/b/two.pdf`, then read `three.md` and `four.md` in the same folder.';
+ assert.deepEqual(onCard(text,[one,two,three]),{body:'Check one.pdf against two.pdf, then read three.md and `four.md` in the same folder.',paths:[],at:[one,two,three,null]});
+ // The folder is the one the path before it was found in, though the Agent's own has a file of that name.
+ assert.deepEqual(onCard('`design/b/two.pdf` and `three.md`',[two,three,`/work/${profile}/design/b/three.md`]).at,[two,three]);
+ // A full path before it on the line, or above it, names the folder too; one after it does not.
+ assert.deepEqual(onCard(`From ${two}: \`three.md\``,[three]),{body:'From two.pdf: three.md',paths:[two],at:[three]});
+ assert.deepEqual(onCard(`\`design/a/one.pdf\`, \`three.md\` and ${two}\nthree.md`,[one,three]).at,[one,null,three]);
+ assert.deepEqual(onCard(`${two} and \`design/a/one.pdf\`\n\`three.md\``,[one,shared('design/a/three.md')]).at,[one,shared('design/a/three.md')]);
+});
+
+test('the numbers of a Card text\'s tags are what they were, and each file named with no full path keeps its own whether or not it is there (#5772)',()=>{
+ const text=`\`a/one.pdf\`\nMEDIA:${at('tagged.pdf')}\n\`a/two.pdf\`\n\`a/one.pdf\``; const [one,two]=[shared('a/one.pdf'),shared('a/two.pdf')];
+ assert.deepEqual(onCard(text,[two]),{body:'`a/one.pdf`\n`a/one.pdf`',paths:[at('tagged.pdf')],at:[null,two]});
+ assert.deepEqual(onCard(text,[one,two]),{body:'',paths:takeFileTags(text,[profile]).paths,at:[one,two]});
+ // `MEDIA:` before backticks is a tag, as everywhere; with no folder to look in nothing is looked for.
+ assert.deepEqual(onCard('MEDIA:`a/one.pdf`',[one]),{body:'',paths:['a/one.pdf'],at:[]});
+ assert.deepEqual(cardFileTags('`a/one.pdf`',[profile],{from:[],held:new Set([one])}),{body:'`a/one.pdf`',paths:[],near:[]});
+ assert.deepEqual(replyFileTags('`a/one.pdf`',[profile],new Set([one])),{body:'`a/one.pdf`',paths:[],beside:[]},'a chat\'s reply is read as before');
 });
 
 // Omar, 2026-12-23: a file arrives whatever way the model wrote it. Each line is one a model writes: what it says, the

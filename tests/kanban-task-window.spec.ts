@@ -311,3 +311,71 @@ test('a long code line in a Task\'s description scrolls in its own box, and the 
   const read=document.createRange(); read.selectNodeContents(words); const text=read.getBoundingClientRect(), box=code.getBoundingClientRect();
   return {words:text.left>=room.left&&text.right<=room.right,code:box.right<=room.right,scrolls:code.scrollWidth>code.clientWidth}; })).toEqual({words:true,code:true,scrolls:true});
 });
+
+// #5772: a waited-for Task with a title of about 90 characters was a tall ellipse eight lines high in a column of 85px.
+test('a long title in Waits for, Sub-tasks and Files is whole in a rounded rectangle the column\'s width, and a short one a pill of one line', async ({page})=>{
+ const english='Check the December brochure for the online course against the brand guide and the price list';
+ const arabic='مراجعة كتيب ديسمبر للدورة الإلكترونية ومقارنته بدليل الهوية وقائمة الأسعار قبل إرساله للعملاء';
+ const file='december-brochure-for-the-online-course-checked-against-the-brand-guide-and-price-list.pdf';
+ for(const title of [english,arabic]) expect(title.length).toBeGreaterThanOrEqual(88);
+ const tasks=kanban(); const id=tasks.task({title:'Send the brochure',status:'todo',assignee:adsProfile}).id;
+ for(const [title,status] of [[english,'done'],[arabic,'todo'],['The price list','done']]) { tasks.link(tasks.task({title,status,assignee:adsProfile}).id,id); tasks.link(id,tasks.task({title,status:'todo',assignee:adsProfile}).id); }
+ for(const filename of [file,'brief.pdf','notes.md']) tasks.attach(id,{filename,body:'the brochure',uploaded_by:'Omar'});
+ /** Each chip of the three rows as it is drawn: its lines, and what is out of place. */
+ const drawn=()=>details(page).locator('.cwp--chips').evaluateAll(rows=>rows.flatMap(row=>{
+  const box=(element:Element)=>element.getBoundingClientRect(); const middle=(rect:DOMRect)=>rect.top+rect.height/2;
+  const list=row.querySelector('ul')!, add=row.querySelector('.ib')!, column=box(row);
+  return [...list.children].map(item=>{
+   const open=item.querySelector<HTMLElement>('.cw-chip__open, .cw-file')!, words=open.querySelector('bdi')!, mark=open.querySelector('.gw-icon, .dot')!, away=item.querySelector('.cw-chip__x')!;
+   const range=document.createRange(); range.selectNodeContents(words);
+   const rects=[...range.getClientRects()]; const tops=[...new Set(rects.map(rect=>Math.round(rect.top)))];
+   // The chip's own box: the row's, whose × is inside it, or the file's.
+   const chip=item.matches('.cw-chip')?item:open; const around=box(chip); const radius=Math.min(parseFloat(getComputedStyle(chip).borderTopLeftRadius),around.height/2);
+   const cut=rects.some(rect=>[[rect.left,rect.top],[rect.right,rect.top],[rect.left,rect.bottom],[rect.right,rect.bottom]].some(([x,y])=>{
+    const across=Math.max(around.left+radius-x,x-around.right+radius,0), down=Math.max(around.top+radius-y,y-around.bottom+radius,0);
+    return across>0&&down>0&&Math.hypot(across,down)>radius; }));
+   const said=(name:string,wrong:boolean)=>wrong?[name]:[];
+   return {title:words.textContent,lines:tops.length,radius:Math.round(radius),height:Math.round(around.height),target:Math.round(Math.min(box(open).height,box(away).height,box(away).width)),faults:[
+    ...said('cut by a corner',cut),...said('not whole',words.scrollWidth>words.clientWidth+1),
+    ...said('mark off the first line',Math.abs(middle(box(mark))-middle(rects[0]))>2),...said('× off the first line',Math.abs(middle(box(away))-middle(rects[0]))>2),
+    ...said('past the column',[open,away,item].some(each=>box(each).right>column.right+1||box(each).left<column.left-1)),
+    ...said('not the column\'s width',Math.abs(box(list).width-column.width)>1),...said('beside the row\'s name',box(add).bottom>box(list).top+1||box(add).top<column.top-1)]};
+  });
+ }));
+ // The Engine gives linked Tasks in its own order.
+ const whole=(chips:Awaited<ReturnType<typeof drawn>>)=>chips.map(({title,faults})=>`${title}: ${faults.join(', ')}`).sort();
+ const titles=[english,arabic,'The price list',english,arabic,'The price list',file,'brief.pdf','notes.md'].map(title=>`${title}: `).sort();
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ await windowOf(page).getByRole('button',{name:'Open full'}).click();
+ await expect(windowOf(page)).toHaveClass(/is-full/);
+ await expect.poll(async()=>whole(await drawn())).toEqual(titles);
+ for(const chip of await drawn()) {
+  const long=chip.title!.length>80;
+  expect(chip.lines,chip.title!).toBeLessThanOrEqual(long?4:1);
+  if(long) expect([chip.lines>1,chip.radius],chip.title!).toEqual([true,12]);
+  else expect([chip.height,chip.radius],chip.title!).toEqual([30,15]);
+ }
+ await page.screenshot({path:'test-results/screenshots/task-window-long-chips-1440.png'});
+ await page.setViewportSize({width:390,height:844});
+ await expect.poll(async()=>whole(await drawn())).toEqual(titles);
+ for(const chip of await drawn()) {
+  expect(chip.lines,chip.title!).toBeLessThanOrEqual(chip.title!.length>80?4:1);
+  expect(chip.target,chip.title!).toBeGreaterThanOrEqual(44);
+  if(chip.title!.length<80) expect([chip.height,chip.radius],chip.title!).toEqual([44,22]);
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+ await details(page).locator('.cwp--chips').first().scrollIntoViewIfNeeded();
+ // The details keep their place above what follows them, a window opened full on a wider screen too.
+ expect(await windowOf(page).evaluate(sheet=>sheet.querySelector('.cw-side')!.getBoundingClientRect().bottom<=sheet.querySelector('.cw-main')!.getBoundingClientRect().top)).toBe(true);
+ await page.screenshot({path:'test-results/screenshots/task-window-long-chips-390.png'});
+ // A person who only reads the Task sees the same rows, with nothing to press beside their names.
+ await page.setViewportSize({width:1440,height:900});
+ await page.context().clearCookies();
+ await signIn(page,'viewer@example.com',`${board}?card=${id}`);
+ await windowOf(page).getByRole('button',{name:'Open full'}).click();
+ const chips=details(page).locator('.cwp--chips .cw-chip');
+ await expect(chips).toHaveCount(6);
+ await expect.poll(()=>chips.first().evaluate(chip=>getComputedStyle(chip).borderTopLeftRadius)).toBe('12px');
+ expect(await chips.first().evaluate(chip=>chip.getBoundingClientRect().height)).toBeLessThan(80);
+});
