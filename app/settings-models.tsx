@@ -386,10 +386,11 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
   setApplying(true);
   const answers=await Promise.all(chosen.map(async id=>({id,answer:await send('/api/agent-settings',{company,agent:id,setting:'agent.reasoning_effort',value:offer.to})})));
   setApplying(false);
-  const failed=answers.filter(found=>!found.answer.ok).map(found=>names.get(found.id)??found.id);
+  const failed=answers.filter(found=>!found.answer.ok);
+  // The offer stays for the Agents that did not take the level, those alone ticked, so it can be pressed again.
+  if(failed.length) { setPicked(new Set(failed.map(found=>found.id))); toast(t('settingsEffortApplyMissed',failed.map(found=>names.get(found.id)??found.id).join(', '))); return; }
   setOffer(null); setPicked(null);
-  if(failed.length) toast(t('settingsEffortApplyMissed',failed.join(', ')));
-  else if(chosen.length) toast(t('settingsEffortApplied'));
+  if(chosen.length) toast(t('settingsEffortApplied'));
  };
  return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))} saved={tick}>
   <div className="panel-card" role="radiogroup" aria-label={t('settingsThinkingRow')} aria-busy={saved.saving||undefined}>

@@ -13,6 +13,7 @@ promise: After a partly failed Company-wide Undo, choosing its value again sends
 promise, from any control that applies the same setting (the Providers status action or the Fallback row), and a different choice drops it even when its own apply fails (#3218).
 promise: A speech provider whose key is given elsewhere is a row only when it has one, with no key form of its own.
 promise: A button that only turns a speech provider off says Turn off, and the toast says the same.
+promise: An Agent that did not take the Company's new thinking level stays offered, and pressing apply again writes it alone.
 runtime: 7.4 s
 also guarded by: agent-models.test.mjs (the calls)
 also guarded by, agent-models.spec.ts (the section on the app)
