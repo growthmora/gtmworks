@@ -162,6 +162,12 @@ export const steps={
  'what the Routines that wait start after is read':{routes:['GET /routine-after'],
   does:async({kept,read})=>({state:await read.readStarts(kept.connection(agent)).then((/** @type {any} */ said)=>said instanceof Map?'found':said==='older'?'older':'unread')}),
   works:said=>said.state==='found'},
+ // A one-time one, which the route sets again whether or not it has run.
+ 'a one-time Routine is set to run again':{routes:['POST /routine-again/{job}'],
+  does:async({on,kept,read})=>{ const {routines}=on(); const made=await routines.create({name:'Once',prompt:'Say it.',schedule:'2099-01-01T00:00:00Z'}); if(!made.routine) return made;
+   const {response}=await read.manage(kept.connection(agent),`/api/plugins/gtmworks/routine-again/${made.routine.id}?profile=${agent}`,{method:'POST',body:{at:'2099-02-01T00:00:00Z'}});
+   await routines.remove({id:made.routine.id}); return {state:response.ok?'done':read.refusal(response)}; },
+  works:said=>said.state==='done'},
  // The rule it breaks is the plugin's own to say: a Routine that would wait for itself (#5426).
  'a Routine is asked to start after others':{routes:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off'],
   does:async({on,kept})=>{ const {routines}=on(); const {id}=await kept.routine; return [await routines.startAfter({id,sources:[{profile:agent,id}]}),await routines.startAfter({id,sources:null})]; },

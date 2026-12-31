@@ -425,3 +425,20 @@ test('a finished Routine offers its removal, asked twice, and neither Change tim
  await screen.getByRole('button', { name: 'Delete “Weekly report”' }).click();
  await vi.waitFor(() => expect(sent).toEqual([expect.objectContaining({ action: 'delete', routine: routine.id })]));
 });
+
+// The Engine starts a finished one-time job again at a new time (`cron resume --at`), and refuses it a repeating one.
+test('a finished one-time Routine keeps Change time, which offers one time only and sends it', async () => {
+ const sent: Record<string,unknown>[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { if(init?.body) sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(init?.body?{ok:true}:{result:result(null)}),{status:200}); }));
+ const done={...routine,schedule:{kind:'once' as const,expr:'2026-12-08T09:00:00+00:00',minutes:null,display:'once at 2026-12-08 09:00'},state:'completed' as const,on:false};
+ const screen = await render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={done} canManage now={new Date().toISOString()}/></div>);
+ await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
+ expect(screen.getByRole('button', { name: /How .* runs/ }).query()).toBeNull();
+ expect(screen.getByRole('switch', { name: 'Weekly report', exact: true }).query()).toBeNull();
+ await screen.getByRole('button', { name: t('routineChangeLabel','Weekly report') }).click();
+ const kinds=screen.getByRole('combobox', { name: t('routineWhen') });
+ expect([...kinds.element().querySelectorAll('option')].map(option=>option.value)).toEqual(['once']);
+ await screen.getByRole('button', { name: t('routineSave') }).click();
+ const tomorrow=new Date(Date.now()+864e5); tomorrow.setHours(9,0,0,0);
+ await vi.waitFor(() => expect(sent).toEqual([expect.objectContaining({ action: 'change', routine: routine.id, schedule: tomorrow.toISOString().replace('.000Z','Z') })]));
+});

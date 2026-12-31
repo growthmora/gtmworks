@@ -126,7 +126,7 @@ export type RoutineRunSummary={at:string|null,duration:number|null,outcome:'runn
 // `next` reads the runs before these (`before`, in Unix seconds), null when there are none.
 export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older',runs:null,next:null};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};
-export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
+export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'older'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).
 export type SessionMark='marked'|'missing'|'refused'|'unreachable';
 export type Engine={
