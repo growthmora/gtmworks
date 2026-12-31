@@ -278,3 +278,35 @@ test('a nightly backup that failed is said in the updates window with the date o
  await screen.rerender(shown(2));
  await expect.element(item(screen, /backup/)).not.toBeInTheDocument();
 });
+
+test('a disk that is nearly full and an updater that has stopped are each said in the updates window until it is so no more (#5766)', async () => {
+ const day = (when: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(when));
+ const disk = { freeMb: 1400, since: '2026-12-30T03:20:00Z' }, updaterStopped = '2026-12-28T09:00:00Z';
+ answering([{ ...idle, disk }]);
+ const screen = await render(shown());
+ await expect.poll(itemText(screen)).toBe('The server\'s disk is nearly full (new)');
+ let window = await openWindow(screen, /^The server's disk/);
+ const section = (id: string) => (window.element().querySelector(`[aria-labelledby="${id}"]`)?.textContent ?? '').replace(/[⁦-⁩]/g, '');
+ await expect.element(window.getByRole('heading', { name: 'The server\'s disk is nearly full' })).toBeVisible();
+ expect(section('upd-disk')).toContain('1.4 GB are left.');
+ expect(section('upd-disk')).toContain('gtmworks status');
+ await expect.element(window.getByText('Nothing new: gtmworks is up to date.')).not.toBeInTheDocument();
+ // Seen once the window was opened, and still there while the disk is short, also as less is left of it.
+ await window.getByRole('button', { name: 'Close' }).click();
+ await expect.poll(itemText(screen)).toBe('The server\'s disk is nearly full');
+ answering([{ ...idle, disk: { ...disk, freeMb: 900 } }]);
+ await screen.rerender(shown(1));
+ await expect.poll(itemText(screen)).toBe('The server\'s disk is nearly full');
+ // The updater stopped since: that is news.
+ answering([{ ...idle, updaterStopped }]);
+ await screen.rerender(shown(2));
+ await expect.poll(itemText(screen)).toBe('The server\'s updater has stopped (new)');
+ window = await openWindow(screen, /^The server's updater/);
+ expect(section('upd-updater')).toContain(`It last ran on ${day(updaterStopped)}. Until it runs again there is no new version and no nightly backup.`);
+ expect(section('upd-disk')).toBe('');
+ await window.getByRole('button', { name: 'Close' }).click();
+ // Both are over: nothing to say, so no item.
+ answering([idle]);
+ await screen.rerender(shown(3));
+ await expect.element(item(screen, /server/)).not.toBeInTheDocument();
+});

@@ -350,6 +350,8 @@ case "$*" in
   esac
   # Update now's stages (#3098) go to a log of their own, written only while the row says updating, as the statement does;
   # a failed update's stage, recovery and reason too.
+  # That the updater ran (#5766), with what is left of a short disk: a log of its own, as every run says it.
+  if [ "$step" = ran ]; then for arg; do case "$arg" in disk=*) printf '%s\n' "\${arg#disk=}" >> "$UPDATES_LOG.ran";; esac; done; exit 0; fi
   if [ "$step" = stage ]; then [ "\${state:-}" != updating ] || printf '%s %s %s %s\n' "$stage" "$done" "$total" "$unit" >> "$UPDATES_LOG.stages"; exit 0; fi
   [ "$step" != failed ] || printf '%s %s %s\n' "$stage" "$recovery" "$reason" >> "$UPDATES_LOG.outcome"
   # Why the pages wait (#4495) is a code among the values.
@@ -532,7 +534,7 @@ export function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3
   updates:()=>read(logs.UPDATES_LOG).split('\n').filter(Boolean),row:()=>read(logs.UPDATES_FILE).trim(),
   setRow:row=>writeFileSync(logs.UPDATES_FILE,row+'\n'),crontab:()=>read(logs.CRONTAB_FILE),scheduler:()=>read(logs.SCHEDULER_LOG),
   clearUpdates:()=>{ for(const file of [logs.UPDATES_LOG,`${logs.UPDATES_LOG}.stages`,`${logs.UPDATES_LOG}.outcome`]) rmSync(file,{force:true}); },
-  stages:()=>read(`${logs.UPDATES_LOG}.stages`).split('\n').filter(Boolean),outcomes:()=>read(`${logs.UPDATES_LOG}.outcome`).split('\n').filter(Boolean),addons:()=>read(logs.ADDONS_LOG).split('\n').filter(Boolean)};
+  ran:()=>read(`${logs.UPDATES_LOG}.ran`).split('\n').slice(0,-1),stages:()=>read(`${logs.UPDATES_LOG}.stages`).split('\n').filter(Boolean),outcomes:()=>read(`${logs.UPDATES_LOG}.outcome`).split('\n').filter(Boolean),addons:()=>read(logs.ADDONS_LOG).split('\n').filter(Boolean)};
 }
 export const ok=(result,label='')=>assert.equal(result.status,0,`${label}\n${result.stdout}\n${result.stderr}`);
 // A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.

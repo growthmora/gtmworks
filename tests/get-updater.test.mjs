@@ -766,3 +766,16 @@ test('an install with no Engine to ask does not hold an automatic update, and Up
  assert.doesNotMatch(asked.docker(),/engines-busy\.mjs/);
  assert.doesNotMatch(asked.file('.gtmworks-updater.log'),/waits for a quiet hour/);
 });
+
+// #5766: only a terminal said that the disk is nearly full or that the updater does not run. Each run of it says that it
+// runs, and what is left of a disk that is short, for the install owner's updates window.
+test('each run of the updater says that it ran, with what is left of a disk that is short', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const df=(/** @type {number} */ megabytes)=>writeFileSync(join(m.root,'bin/df'),`#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 ${megabytes*1024} 99%% /\\n"\n`,{mode:0o755});
+ for(const megabytes of [9000,3071,1450,40]) { df(megabytes); ok(m.gtmworks(['updater'])); }
+ assert.deepEqual(m.ran(),['','3000','1400','0'],'nothing of a disk with room, else what is left in steps of 100 MB');
+ // A database that does not answer, or one from before the columns, holds nothing else up.
+ assert.match(getText,/updates ran "[^\n]*" > \/dev\/null 2>&1 \|\| true\n/);
+ assert.equal(m.gtmworks(['updater'],{extra:{UPDATES_MISSING:'1'}}).status,0);
+});

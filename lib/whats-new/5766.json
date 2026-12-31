@@ -1,0 +1,8 @@
+{
+ "issue": 5766,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Updates tells you when your server needs you",
+  "body": "When the server’s disk is nearly full, or its updater has not run for a day, the updates window says so and what to do."
+ }
+}

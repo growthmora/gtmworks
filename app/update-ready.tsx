@@ -17,13 +17,17 @@ type Entry=WhatsNewEntry;
 type Update={version:string,date:string,entries:Entry[],addon?:string};
 // Lines of a newer version shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
-const updateCommand='gtmworks update', backupCommand='gtmworks backup';
+const updateCommand='gtmworks update', backupCommand='gtmworks backup', statusCommand='gtmworks status';
 // An update's turn shows as a toast this long, then leaves by itself (#3409).
 const turnToastTime=8000;
 // Kept in this browser for each person (#442, Decisions): the update they hid until a newer one, and the entries they saw.
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
 // The nightly backup's failure this browser has opened the window on (#4493), by when it failed.
 const backupSeenKey='gtmworks.backup.seen';
+// What the server says of itself (#5766) this browser has opened the window on: since when its disk is nearly full, and
+// when its updater last ran.
+const hostSeenKey='gtmworks.host.seen';
+const hostNews=(state:InstallUpdateState|null|undefined)=>[state?.disk?.since,state?.updaterStopped].filter(Boolean).join(' ');
 // Settings › Add-ons opens the updates window from its own Update (#4535): the updates item, mounted once, hears it.
 const openEvent='gtmworks:updates-open';
 export const openUpdates=()=>{ window.dispatchEvent(new Event(openEvent)); };
@@ -61,6 +65,16 @@ function BackupFailed({backup}:{backup:NonNullable<InstallUpdateState['backup']>
  </section>;
 }
 
+// The server's disk with little room left, and its updater when it has not run for a day (#5766): each until it is so no more.
+function Host({id,title,said,next}:{id:string,title:string,said:string,next:string}) {
+ return <section className="upd-sec" aria-labelledby={id}>
+  <h3 id={id} className="upd-sec__title">{title}</h3>
+  <p className="upd-out">{said}</p>
+  <p className="upd-run">{next}</p>
+  <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{statusCommand}</code><CopyCommand command={statusCommand}/></div>
+ </section>;
+}
+
 // The Companies whose Agents still wait for the version the pages run (#4492), in one line: each takes it by itself, so
 // nothing is asked of anyone.
 const waitWords={working:'agentsWaitWorking',unread:'agentsWaitUnread',backup:'agentsWaitBackup',failed:'agentsWaitFailed'} as const;
@@ -86,7 +100,7 @@ type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null,asked:bool
 
 // The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
 // at the foot of the rail (`rail`), on a phone at the foot of the drawer (#3701), with its dot, whenever there is something to say: a newer version waits, an update runs,
-// the last one failed, the nightly backup failed (#4493), or What's new holds entries not seen yet; Agents that wait for the
+// the last one failed, the nightly backup failed (#4493), the server's disk is nearly full or its updater stopped (#5766), or What's new holds entries not seen yet; Agents that wait for the
 // version that runs keep it with no dot (#4492); with nothing to say there is no item. Pressing it opens
 // the updates window: What's new, then the update that runs or how the last one ended, then the newer version with Update
 // now and the one command. Nothing opens by itself and nothing sits on the page: an update's start and its end are each a
@@ -104,6 +118,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const [opened,setOpened]=useState<Opened|null>(null);
  const [resultSeen,setResultSeen]=useState<string|null>(()=>read(resultSeenKey));
  const [backupSeen,setBackupSeen]=useState<string|null>(()=>read(backupSeenKey));
+ const [hostSeen,setHostSeen]=useState<string|null>(()=>read(hostSeenKey));
  const {update:state,lost}=useInstallUpdate(installOwner);
  useEffect(()=>{
   if(!installOwner) return;
@@ -137,6 +152,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
   setFresh([]);
   seeResult(state);
   if(state?.backup) { write(backupSeenKey,state.backup.failedAt); setBackupSeen(state.backup.failedAt); }
+  if(hostNews(state)) { write(hostSeenKey,hostNews(state)); setHostSeen(hostNews(state)); }
  };
  const outcome=state?outcomeOf(state):null;
  // The window shows how an update ended when it had not been seen as the window opened, or ended while it was open.
@@ -176,20 +192,23 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const runs=!!state&&running(state.state);
  // A nightly backup that failed (#4493) stays in the window until a full one is made; its dot goes once it was opened.
  const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
+ // So does what the server says of itself (#5766).
+ const disk=state?.disk??null, stopped=state?.updaterStopped??null, host=!!disk||!!stopped, hostNew=host&&hostNews(state)!==hostSeen;
+ const hostTitle=disk?t('diskLowTitle'):t('updaterStoppedTitle');
  // Agents that wait keep the item, with no dot: they need nobody (#4492).
  const agents=state?.agents?.length?state.agents:null;
  // So does why the newest version's pages wait (#4495).
  const pages=state?.pages??null;
  const offered=hidden?null:found, update=opened?.asked?found:offered;
- const something=!!offered||runs||failed||backupNew||fresh.length>0;
+ const something=!!offered||runs||failed||hostNew||backupNew||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
-  :backupNew?t('backupFailedTitle'):offered?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):(agents||pages)&&!fresh.length?t('updatesTitle'):t('whatsNew');
+  :hostNew?hostTitle:backupNew?t('backupFailedTitle'):offered?t('updateReady'):host&&!fresh.length?hostTitle:backup&&!fresh.length?t('backupFailedTitle'):(agents||pages)&&!fresh.length?t('updatesTitle'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setHidden(true); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished||backup||agents||pages)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={()=>openWindow()}>
+  {(something||unfinished||host||backup||agents||pages)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={()=>openWindow()}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
    <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
   :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={()=>openWindow()}>
@@ -211,6 +230,8 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
      </section>}
      {/* The update that runs, or how the last one ended (#3098). */}
      {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
+     {disk&&<Host id="upd-disk" title={t('diskLowTitle')} said={t('diskLowLeft',new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(disk.freeMb/1024))} next={t('diskLowNext')}/>}
+     {stopped&&<Host id="upd-updater" title={t('updaterStoppedTitle')} said={t('updaterStoppedAt',new Intl.DateTimeFormat(locale,{dateStyle:'long',timeStyle:'short'}).format(new Date(stopped)))} next={t('updaterStoppedNext')}/>}
      {backup&&<BackupFailed backup={backup}/>}
      {agents&&<AgentsWaiting agents={agents}/>}
      {pages&&<PagesWaiting why={pages}/>}
@@ -225,7 +246,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
       <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{updateCommand}</code><CopyCommand command={updateCommand}/></div>
       <InstallUpdate initial={state}/>
      </section>}
-     {!update&&!progress&&!backup&&!agents&&!pages&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
+     {!update&&!progress&&!host&&!backup&&!agents&&!pages&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
     {(offered||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
      {offered&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}

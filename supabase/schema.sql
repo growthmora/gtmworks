@@ -7149,7 +7149,9 @@ CREATE FUNCTION public.install_update() RETURNS json
      from jsonb_array_elements(u.agents_waiting) w(one)
      join public.company_engines e on e.address='http://'||(w.one->>'engine')||':8642'
      join public.companies c on c.engine_id=e.id),
-    'pages',u.pages_waiting)
+    'pages',u.pages_waiting,
+    'disk',case when u.disk_free_mb is not null and u.updater_ran_at > now()-interval '1 day' then json_build_object('freeMb',u.disk_free_mb,'since',u.disk_low_at) end,
+    'updaterStopped',case when u.updater_ran_at <= now()-interval '1 day' then u.updater_ran_at end)
    from (select 1) one left join public.install_updates u on u.singleton)
  end;
 $$;
@@ -18774,8 +18776,12 @@ CREATE TABLE public.install_updates (
     backup_good_at timestamp with time zone,
     agents_waiting jsonb,
     pages_waiting text,
+    updater_ran_at timestamp with time zone,
+    disk_free_mb integer,
+    disk_low_at timestamp with time zone,
     CONSTRAINT install_updates_agents_waiting_check CHECK (((agents_waiting IS NULL) OR (jsonb_typeof(agents_waiting) = 'array'::text))),
     CONSTRAINT install_updates_attempt_check CHECK ((attempt >= 0)),
+    CONSTRAINT install_updates_disk_free_mb_check CHECK ((disk_free_mb >= 0)),
     CONSTRAINT install_updates_generation_check CHECK ((generation >= 0)),
     CONSTRAINT install_updates_pages_waiting_check CHECK (((pages_waiting IS NULL) OR (pages_waiting ~ '^[a-z]{1,20}$'::text))),
     CONSTRAINT install_updates_reason_check CHECK ((reason = ANY (ARRAY['space'::text, 'interrupted'::text, 'unfinished'::text]))),
