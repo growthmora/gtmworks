@@ -8,7 +8,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # The areas `./ci.sh install` can name, one area of the install proof each (scripts/ci-install-check.sh); the whole proof
 # is no area at all, never `all`, so a whole run is admitted only on its own measured floor and builds its fixed
 # releases (#3710).
-install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]'
+install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | backup-store | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]'
 usage() {
   echo "usage: ./ci.sh check | tree | fast | static | components | node | again <base> | database | images | integration | smoke | boot | plugin-before [base] | plugin-store | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }

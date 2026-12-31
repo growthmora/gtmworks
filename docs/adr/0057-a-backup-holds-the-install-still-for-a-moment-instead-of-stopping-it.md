@@ -9,6 +9,9 @@ From #3079. Every update backs the install up before it switches versions (ADR 0
 backs it up again before its first migration (ADR 0023). Both used the installer's `backup` path, which stopped the
 whole stack, every Engine and every work sandbox, wrote and compressed the archive, then started everything again.
 
+An install can also name a store outside the server, where the same held moment is kept in two parts and only what changed is
+sent: [ADR 0116](0116-a-backup-can-go-to-a-store-outside-the-server-in-two-parts-of-one-moment.md). What follows is the archive's shape.
+
 ## Context
 
 - A monitored update on 2026-12-12 stopped the web container for 181 s while the backup compressed; the gateway

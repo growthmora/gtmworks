@@ -289,7 +289,7 @@ const nginx = 'nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463f
 test('fill pulls on the machine each Docker Hub image the proof pulls, by the reference the install names, and no other registry\'s', () => {
   const { out, calls } = fills();
   assert.equal(out.status, 0, out.stderr);
-  const dockerHub = run('images').stdout.trim().split('\n').filter(image => !image.startsWith('mcr.microsoft.com/'));
+  const dockerHub = run('images').stdout.trim().split('\n').filter(image => !/^(mcr\.microsoft\.com|ghcr\.io)\//.test(image));
   const pulls = calls.filter(line => line.includes(' pull -q '));
   assert.deepEqual(pulls.sort(), dockerHub.map(image => `--host tcp://127.0.0.1:2375 pull -q ${image}`).sort());
   // The fixed older releases' install.sh runs `alpine:3.21` and `node:22.14.0-alpine3.21` by tag alone: each pinned image
