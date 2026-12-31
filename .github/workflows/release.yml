@@ -738,22 +738,23 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
 
-  # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and the ones main held before it, which
-  # an install's Engines run until their Agents are updated. The newest of those is the published build's, and an install that
-  # skipped a build still runs an older one (#4544), so a few are proven (`earlierPlugins`, scripts/plugin-before.mjs), each on its
-  # own with the proof of CI's required check, one after another: how many, and what it takes, is in docs/testing.md. A plugin it
+  # The revisions of gtmworks's plugin this release's app works with (#4491): its own, and those of the builds main published
+  # in the last two days, which an install's Engines run until their Agents are updated (#5815, scripts/plugins-proven.mjs).
+  # plugin-choice says which, from the published main image; plugin-proof proves them side by side, each on its own with the
+  # proof of CI's required check; plugin-proven names them. How many, and what it takes, is in docs/testing.md. A plugin it
   # does not work with, or that a change says it cannot (lib/engine/plugin-breaks), is not named, and never holds the release
   # back: an install on it updates its pages with its Agents.
-  plugin-proven:
+  plugin-choice:
     needs: [provenance]
-    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.provenance.outputs.tag != '' }}
+    if: ${{ needs.provenance.outputs.tag != '' }}
     runs-on: ubuntu-latest
-    # Past three proofs, each tried twice and ended after five minutes: one that hangs is left out as one that fails.
-    timeout-minutes: 40
+    timeout-minutes: 10
     permissions:
       contents: read
+      packages: read
     outputs:
-      revisions: ${{ steps.revisions.outputs.revisions }}
+      plan: ${{ steps.choice.outputs.plan }}
+      prove: ${{ steps.choice.outputs.prove }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -762,29 +763,97 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: the plugin revisions this app is proven to work with
-        id: revisions
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - name: the plugins of the builds published before this one
+        id: choice
         env:
           BEFORE: ${{ needs.provenance.outputs.before }}
         run: |
           set -o pipefail
-          fail() { echo "::error::$1" >&2; exit 1; }
-          before=${BEFORE:-HEAD^1}
-          builds=$(node scripts/plugin-before.mjs builds "$before") || fail "the plugins of the builds before cannot be read"
-          while read -r revision _; do
-            [[ "$revision" =~ ^[0-9a-f]{12}$ ]] || fail "not a plugin revision: $revision"
-          done <<< "$builds"
-          named=$(head -1 <<< "$builds" | cut -d' ' -f1)
-          earlier=$(tail -n +2 <<< "$builds")
-          if [[ -n "$earlier" ]]; then
-            npm ci
-            while read -r revision commit; do
-              proof() { timeout 300 ./ci.sh plugin-before "$commit" < /dev/null; }
-              if proof || proof; then named+=" $revision"
-              else echo "::warning::This app does not work with the plugin of $commit: its revision, $revision, is not named."; fi
-            done <<< "$earlier"
-          fi
-          echo "revisions=$named" | tee -a "$GITHUB_OUTPUT"
+          # An index that cannot be read is an empty one: the choice then falls back, and says so.
+          index=$(docker buildx imagetools inspect --raw "$IMAGE:main") || index=
+          node scripts/plugins-proven.mjs choose "${BEFORE:-HEAD^1}" <<< "$index" | tee -a "$GITHUB_OUTPUT"
+
+  plugin-proof:
+    needs: [provenance, plugin-choice]
+    if: ${{ needs.plugin-choice.outputs.prove != '[]' }}
+    name: plugin-proof (${{ matrix.group.at }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plugin-choice.outputs.prove) }}
+    runs-on: ubuntu-latest
+    # Past three proofs, each tried twice and ended after five minutes: one that hangs is left out as one that fails. A
+    # runner that is lost leaves out its own plugins, and neither holds the release back nor ends its run red.
+    continue-on-error: true
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: the app is proven with each of these plugins
+        env:
+          PLUGINS: ${{ matrix.group.plugins }}
+          AT: ${{ matrix.group.at }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/proofs"
+          while read -r revision commit; do
+            proof() { timeout 300 ./ci.sh plugin-before "$commit" < /dev/null; }
+            if proof || proof; then answer=proven; else answer=failed; fi
+            echo "$revision $answer" | tee -a "$RUNNER_TEMP/proofs/$AT"
+          done <<< "$PLUGINS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: plugin-proof-${{ matrix.group.at }}
+          path: ${{ runner.temp }}/proofs/
+          overwrite: true
+          retention-days: 1
+
+  plugin-proven:
+    needs: [provenance, plugin-choice, plugin-proof]
+    # Whatever the proofs came to: one that failed or never started is left out by name.
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.plugin-choice.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      revisions: ${{ steps.revisions.outputs.revisions }}
+      record: ${{ steps.revisions.outputs.record }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # No artifact at all, when no proof started, is an answer too: none of them is named.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ needs.plugin-choice.outputs.prove != '[]' }}
+        continue-on-error: true
+        with:
+          pattern: plugin-proof-*
+          path: ${{ runner.temp }}/proofs
+          merge-multiple: true
+      - name: the plugin revisions this app is proven to work with
+        id: revisions
+        env:
+          PLAN: ${{ needs.plugin-choice.outputs.plan }}
+        run: |
+          set -o pipefail
+          node scripts/plugins-proven.mjs name "$RUNNER_TEMP/proofs" | tee -a "$GITHUB_OUTPUT"
 
   app-build:
     needs: [provenance, sandbox-index, plan-board-pin, plugin-proven]
@@ -857,8 +926,8 @@ jobs:
           retention-days: 1
 
   image:
-    needs: [provenance, sandbox-index, plan-board-pin, app-build]
-    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.app-build.result == 'success' && needs.provenance.outputs.tag != '' }}
+    needs: [provenance, sandbox-index, plan-board-pin, plugin-proven, app-build]
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.plugin-proven.result == 'success' && needs.app-build.result == 'success' && needs.provenance.outputs.tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -885,6 +954,7 @@ jobs:
           TAG: ${{ needs.provenance.outputs.tag }}
           SHA: ${{ needs.provenance.outputs.sha }}
           PLAN_BOARD_IMAGE: ${{ needs.plan-board-pin.outputs.image }}
+          PLUGINS: ${{ needs.plugin-proven.outputs.record }}
           DIGESTS: ${{ runner.temp }}/digests
         run: |
           set -o pipefail
@@ -895,9 +965,12 @@ jobs:
             [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE:$TAG pushed no digest"
           done
           ref="$IMAGE:$TAG"
+          # The plugins this build and the ones before it carried, which the next release reads (scripts/plugins-proven.mjs).
+          plugins=$(jq -c --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.[0].published = $now' <<< "$PLUGINS")
           docker buildx imagetools create \
             --annotation "index:org.opencontainers.image.revision=$SHA" \
             --annotation "index:io.gtmworks.plan-board.image=$PLAN_BOARD_IMAGE" \
+            --annotation "index:io.gtmworks.plugins=$plugins" \
             -t "$ref" \
             "$IMAGE@$amd64" "$IMAGE@$arm64"
           digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
