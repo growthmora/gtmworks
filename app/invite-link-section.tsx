@@ -7,6 +7,7 @@ import { SettingsIcon } from './settings-icons';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 import { newId } from '@/lib/new-id';
+import { whileSaving } from './while-saving';
 
 export type MakeLink=(label:string,role:string,agents:string[],attempt?:string)=>Promise<{link?:string,error?:string}>;
 type LinkAgent={id:string,name:string};
@@ -114,6 +115,6 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
      <button type="button" className="switch" role="switch" aria-checked={on} aria-label={agent.name} onClick={()=>toggle(agent.id)}/></li>; })}</ul>
     </fieldset>}
-   <button type="submit" className="btn btn--primary inv-go inv-go--end" disabled={state.pending}>{t('inviteLinkGo')}</button>
+   <button type="submit" className="btn btn--primary inv-go inv-go--end" {...whileSaving(state.pending)}>{t('inviteLinkGo')}</button>
   </form></section>;
 }

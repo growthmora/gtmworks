@@ -8,6 +8,7 @@ import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
+import { whileSaving } from './while-saving';
 
 export type AddMember=(person:string,role:string,agents:string[])=>Promise<{error?:string}>;
 type Person={person_id:string,name:string,company:string};
@@ -50,7 +51,7 @@ export function AddMemberSection({people,agents,add}:{people:Person[],agents:Lin
      <select className="set-input" id="addm-person" value={state.person} onChange={event=>setState({...state,person:event.target.value,error:''})}>{people.map(person=><option key={person.person_id} value={person.person_id}>{person.name} · {person.company}</option>)}</select></div>
     <div className="set-field"><label className="set-label" htmlFor="addm-role">{t('settingsRole')}</label>
      <select className="set-input" id="addm-role" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
-    <button type="submit" className="btn btn--primary inv-go" disabled={state.pending}>{t('addMemberGo')}</button>
+    <button type="submit" className="btn btn--primary inv-go" {...whileSaving(state.pending)}>{t('addMemberGo')}</button>
    </div>
    {state.error&&<span className="set-err" role="alert">{t(state.error)}</span>}
    {agents.length>0&&<fieldset className="inv-agents"><legend className="set-label">{t('inviteLinkAgents')}</legend>

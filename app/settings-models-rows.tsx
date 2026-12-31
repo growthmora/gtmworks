@@ -7,6 +7,7 @@ import { markOf } from '@/lib/app-mark.mjs';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import { whileSaving } from './while-saving';
 
 // Settings › Providers' third part, "Models and settings" (#2705): each setting is a closed row showing its current value,
 // which opens in place. A change saves at once: the row shows a short "Saved" tick beside its value and a toast offers
@@ -68,7 +69,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const rowId=(choice:Choice|null)=>choice?`${id}-${choice.provider}-${choice.model}`:`${id}-none`;
  const chosen=rows.findIndex(choice=>(choice?valueOf(choice):null)===value);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||disabled) return;
   // With nothing chosen yet, the arrow picks the row it is on.
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   pick(rows[next]?valueOf(rows[next]!):null);
@@ -77,7 +78,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const row=(choice:Choice|null,group?:string)=>{
   const index=rows.indexOf(choice); const on=(choice?valueOf(choice):null)===value;
   return <button type="button" className="panel-row" role="radio" id={rowId(choice)} key={choice?valueOf(choice):'none'} aria-checked={on} aria-describedby={group}
-   tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={disabled} onClick={()=>pick(choice?valueOf(choice):null)} onKeyDown={event=>move(event,index)}>
+   tabIndex={on||(chosen<0&&index===0)?0:-1} {...whileSaving(disabled)} onClick={()=>{ if(!disabled) pick(choice?valueOf(choice):null); }} onKeyDown={event=>move(event,index)}>
    <span className="panel-row__text"><span className="panel-row__t">{choice?<bdi dir="ltr">{choice.model}</bdi>:none?.title}</span>
     {!choice&&none&&<span className="panel-row__d">{none.hint}</span>}
     {choice&&choice===extra&&<span className="panel-row__d">{t('settingsFallbackOff')}</span>}</span>

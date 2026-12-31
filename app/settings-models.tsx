@@ -8,7 +8,7 @@ import { toast } from './toast';
 import { Advanced } from './settings-info';
 import { FactRow, Label } from './settings-page-parts';
 import { AppTile } from '@/components/app-tile';
-import { useFocusNext } from './while-saving';
+import { useFocusNext, whileSaving } from './while-saving';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { savedToast, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
 import { AppliedLines, useCompanyApply } from './company-apply';
@@ -237,7 +237,7 @@ export function ImagesMadeWith({company,owner,agents,images,reading,readAt}:{com
  const chosen=rows.findIndex(option=>option.name===apply.value);
  const heldUnavailable=typeof apply.common==='string'&&!optionsOf(apply.common)?apply.common:null;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||apply.applying) return;
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
@@ -249,7 +249,7 @@ export function ImagesMadeWith({company,owner,agents,images,reading,readAt}:{com
    :!rows.length?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
    :owner&&<div className="panel-card" role="radiogroup" aria-labelledby="md-images-head" aria-busy={apply.applying||undefined}>
     {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
-     aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} disabled={apply.applying} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
+     aria-checked={on} tabIndex={on||(chosen<0&&index===0)?0:-1} {...whileSaving(apply.applying)} onClick={()=>apply.pick(option.name)} onKeyDown={event=>move(event,index)}>
      <span className="panel-row__text"><span className="panel-row__t">{option.chatgpt?t('settingsImagesChatgpt'):<bdi>{option.name}</bdi>}</span></span>
      {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</button>; })}
    </div>}
@@ -321,7 +321,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
    {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>
   {!owner?<p className="panel-row__d" id={`${id}-value`}>{modelName(apply.value)??choice}</p>
    :choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
-    <select className="set-input" id={`${id}-model`} value={mixed?mixedValue:apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
+    <select className="set-input" id={`${id}-model`} value={mixed?mixedValue:apply.value??''} {...whileSaving(apply.applying)} aria-busy={apply.applying||undefined}
      onChange={event=>{ if(event.target.value!==mixedValue) apply.pick(event.target.value||null); }}>
      {mixed&&<option value={mixedValue} disabled>{t('settingsSideJobsMixed')}</option>}
      <option value="">{engine}</option>
@@ -356,6 +356,9 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
  const [offer,setOffer]=useState<{from:string,to:string}|null>(null);
  const [picked,setPicked]=useState<Set<string>|null>(null);
  const [applying,setApplying]=useState(false);
+ // The offer goes with the press that answers it: the level chosen has the keyboard then (#3518).
+ const focusNext=useFocusNext();
+ const toLevel=()=>focusNext(()=>document.getElementById(`mdl-eff-${current}`));
  const [tick,setTick]=useState(false);
  const tickTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>()=>{ if(tickTimer.current) clearTimeout(tickTimer.current); },[]);
@@ -377,7 +380,7 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
  };
  const chosenIndex=companyEfforts.indexOf(current as typeof companyEfforts[number]);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||saved.saving) return;
   const next=Math.max(0,Math.min(companyEfforts.length-1,index+step));
   void change(companyEfforts[next]);
   document.getElementById(`mdl-eff-${companyEfforts[next]}`)?.focus();
@@ -394,14 +397,14 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
   const failed=answers.filter(found=>!found.answer.ok);
   // The offer stays for the Agents that did not take the level, those alone ticked, so it can be pressed again.
   if(failed.length) { setPicked(new Set(failed.map(found=>found.id))); toast(t('settingsEffortApplyMissed',failed.map(found=>names.get(found.id)??found.id).join(', '))); return; }
-  setOffer(null); setPicked(null);
+  toLevel(); setOffer(null); setPicked(null);
   if(chosen.length) toast(t('settingsEffortApplied'));
  };
  return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))} saved={tick}>
   <div className="panel-card" role="radiogroup" aria-label={t('settingsThinkingRow')} aria-busy={saved.saving||undefined}>
    {companyEfforts.map((level,index)=>{ const line=effortHintKey(level); const on=level===current;
     return <button type="button" className="panel-row" role="radio" key={level} id={`mdl-eff-${level}`} aria-checked={on}
-     tabIndex={on||(chosenIndex<0&&index===0)?0:-1} disabled={saved.saving} onClick={()=>{ if(!on) void change(level); }} onKeyDown={event=>move(event,index)}>
+     tabIndex={on||(chosenIndex<0&&index===0)?0:-1} {...whileSaving(saved.saving)} onClick={()=>{ if(!on&&!saved.saving) void change(level); }} onKeyDown={event=>move(event,index)}>
      <span className="panel-row__text"><span className="panel-row__t">{t(effortLabelKey(level))}</span>
       {line&&<span className="panel-row__d">{t(line)}</span>}</span>
      {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}
@@ -418,8 +421,8 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
      </button>; })}
    </div>
    <div className="panel-form__row panel-form__row--end">
-    <button type="button" className="btn btn--secondary btn--sm" disabled={applying} onClick={()=>{ setOffer(null); setPicked(null); }}>{t('settingsEffortApplyDismiss')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="md-effort-apply-btn" disabled={applying||!selected.size} onClick={()=>void apply()}>
+    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(applying)} onClick={()=>{ if(applying) return; toLevel(); setOffer(null); setPicked(null); }}>{t('settingsEffortApplyDismiss')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id="md-effort-apply-btn" disabled={!applying&&!selected.size} {...whileSaving(applying)} onClick={()=>void apply()}>
      {t(...counted('settingsEffortApply',selected.size))}</button>
    </div>
   </div>}

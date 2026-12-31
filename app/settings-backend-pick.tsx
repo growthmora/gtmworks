@@ -4,6 +4,7 @@ import { send } from './settings-saved';
 import { partUrl, useSettingsPart } from './settings-part-read';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { AppliedLines, ApplyAgain, useCompanyApply } from './company-apply';
+import { whileSaving } from './while-saving';
 
 // One of the Engine's own backends, picked on Settings › Tools for every Agent at once and never stored (#3707): what the
 // Agents search the web with (lib/web-search.mjs) and what they make videos with (lib/video-provider.mjs). The part reads
@@ -42,7 +43,7 @@ function Picker({company,data,route,id,words}:{company:string,data:PickData,rout
  return <div className="ws-pick" id={id}>
   {options.length?<div className="set-field">
    <label className="set-label" htmlFor={`${id}-uses`}>{t(`${words}Uses`)}</label>
-   <select className="set-input" id={`${id}-uses`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
+   <select className="set-input" id={`${id}-uses`} value={apply.value??''} {...whileSaving(apply.applying)} aria-busy={apply.applying||undefined}
     onChange={event=>apply.pick(event.target.value)}>
     {apply.value===null&&<option value="" disabled>{apply.common===undefined?'—':t(`${words}Unset`)}</option>}
     {!offered&&apply.value&&<option value={apply.value} disabled>{t(`${words}Other`,apply.value)}</option>}
