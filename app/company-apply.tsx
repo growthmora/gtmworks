@@ -93,9 +93,18 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  // Agents that held different values are not offered an Undo that would write the most held one over the others.
  const restorable=differ===0&&!unread.length&&common!==undefined&&writable(common)?common:undefined;
  const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{restore:restorable}); };
- return {value,values,pick,choose:apply,common,restorable,differ,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
+ // The shown value is not on every Agent. A select fires no change when its shown value is chosen again, so a row that
+ // cannot be pressed again offers it by name (ApplyAgain).
+ const uneven=!applying&&(differ>0||missed.length>0);
+ return {value,values,pick,choose:apply,common,restorable,differ,uneven,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;
+
+/** The shown value applied to every Agent, while some hold another or did not take it. */
+export function ApplyAgain({apply}:{apply:CompanyApply}) {
+ const {t}=useI18n();
+ return apply.uneven&&apply.value!==null?<p className="set-hint"><button type="button" className="link-btn" onClick={()=>apply.pick(apply.value)}>{t('settingsApplyEveryAgent')}</button></p>:null;
+}
 
 // The value most of the Agents read hold, the first among equals; undefined when none was read.
 function mostHeld(values:(string|null|undefined)[]):string|null|undefined {
