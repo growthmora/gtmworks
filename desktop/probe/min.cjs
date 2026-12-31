@@ -1,1 +1,0 @@
-const {app,BaseWindow}=require('electron'),fs=require('fs');const log=t=>fs.appendFileSync(process.env.OUT,process.pid+" "+t+"\n");const l=app.requestSingleInstanceLock();log("lock "+l+" "+app.getPath("userData"));app.on("second-instance",()=>log("TOLD"));if(!l)app.quit();else app.whenReady().then(()=>{new BaseWindow({});log("ready")});

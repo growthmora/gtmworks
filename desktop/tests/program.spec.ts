@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { addInstall, choose, drawn, freshComputer, pageAt, picture, programArgs, standIn, startProgram, type Program, type StandIn } from './program';
+import { addInstall, choose, drawn, executable, freshComputer, pageAt, picture, programArgs, standIn, startProgram, type Program, type StandIn } from './program';
 
 // The program on its own, against stand-ins that answer the contract; two whole installs are installs.spec.ts's.
 let program: Program, computer: string;
@@ -111,7 +111,7 @@ test('Ctrl and a number goes to an install, and a second start brings the open w
     const kept = Object.assign(globalThis, { told: 0 });
     running.on('second-instance', () => { kept.told++; });
   });
-  const other = spawn(app.process().spawnfile, programArgs(computer), { stdio: 'ignore' });
+  const other = spawn(executable(), programArgs(computer), { stdio: 'ignore' });
   const [code] = await once(other, 'exit') as [number | null];
   await expect.poll(async () => ({ code, ...await app.evaluate(({ BaseWindow }) => ({ told: (globalThis as unknown as { told: number }).told, visible: BaseWindow.getAllWindows().map(window => window.isVisible()) })) }))
     .toEqual({ code: 0, told: 1, visible: [true] });

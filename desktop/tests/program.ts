@@ -12,7 +12,7 @@ export const freshComputer = () => mkdtempSync(join(tmpdir(), 'gtmworks-desktop-
 
 /** The packaged program when GTMWORKS_DESKTOP_PROGRAM names it, else the folder's own source. */
 const packaged = process.env.GTMWORKS_DESKTOP_PROGRAM && resolve(process.env.GTMWORKS_DESKTOP_PROGRAM);
-const executable = () => packaged ?? String(createRequire(import.meta.url)('../node_modules/electron'));
+export const executable = () => packaged ?? String(createRequire(import.meta.url)('../node_modules/electron'));
 /** Chromium's own sandbox cannot start as root, where a container runs its tests; anyone else runs with it. */
 const asRoot = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
 export const programArgs = (computer: string) => [...asRoot, ...(packaged ? [] : [folder]), `--user-data-dir=${computer}`, '--lang=en-US', '--use-fake-device-for-media-stream', ...(process.env.GTMWORKS_DESKTOP_PICTURES ? ['--force-device-scale-factor=2'] : [])];
