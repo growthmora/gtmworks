@@ -50,6 +50,8 @@ test('on a phone each of these takes a finger\u2019s 44px', async () => {
   const small = () => ids.filter(id => !takes(id));
   await expect.poll(small).toEqual([]);
   expect(document.getElementById('sheet')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+  // An Agent's name is a short word: as a link in the usage table it is as wide as a finger too.
+  expect(document.getElementById('used')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
   // The run page's way back is drawn as a button, not as a line of text.
   expect(getComputedStyle(document.getElementById('run-back')!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
  } finally { await page.viewport(1280, 720); }

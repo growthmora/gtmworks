@@ -934,4 +934,4 @@
 /* The choices' own line and the rows of Health's buttons take a finger. */
 @media (max-width: 767px) { .gw :is(.sov, .ag-page) .adv-choices summary { padding-block: 13px; } .gw :is(.sov, .ag-page) .engine-actions { row-gap: 14px; } }
 /* An Agent's name in the usage table opens its chat: a finger's 44px on a phone. */
-@media (max-width: 767px) { .gw :is(.sov, .ag-page) .usage-agent > a { display: inline-flex; align-items: center; min-height: 44px; } }
+@media (max-width: 767px) { .gw :is(.sov, .ag-page) .usage-agent > a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; } }

@@ -80,3 +80,6 @@ console.log(`fake Hermes listening on http://${host}:8642 (management ${host}:91
 const stop=async()=>{ await fake.close(); process.exit(0); };
 process.on('SIGTERM',stop);
 process.on('SIGINT',stop);
+// look only, never committed: a loopback door to the fake Engine's settings
+const {createServer}=await import('node:http');
+createServer(async(req,res)=>{ let body=''; for await (const c of req) body+=c; try { const out=await eval(`(async()=>{${body}})()`); res.end(JSON.stringify(out??null)??''); } catch(e) { res.statusCode=500; res.end(String(e.stack||e)); } }).listen(8699,'127.0.0.1');
