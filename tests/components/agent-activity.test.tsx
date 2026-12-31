@@ -3,11 +3,16 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { AgentTile, SharedFace, SharedState, SidebarLive } from '@/app/sidebar-live';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
-import { AgentActivity } from '@/app/agent-activity';
+import { AgentActivity, AgentLogUnread } from '@/app/agent-activity';
+import { agentDetailsParts } from '@/app/agent-details-drawn';
+import { detailsTabs } from '@/app/agent-details-tabs';
+import { DetailsChat } from '@/app/details-routines';
+import { i18n } from '@/lib/i18n.mjs';
 import { AgentStop } from '@/app/agent-stop';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -129,4 +134,42 @@ test('an Agent\'s face and state word outside the sidebar follow the sidebar\'s 
  await expect.poll(() => said('#head')).toBe('Idle');
  expect(said('#tile')).toBe('');
  expect(screen.container.querySelector('.dot--working')).toBeNull();
+});
+
+// #5845: a log the server could not read is not an empty one: both parts drawn from it say so, and Try again reads the page.
+const unreadParts = (state: 'idle' | 'working') => agentDetailsParts(i18n().t, { company: 'co-1', companyName: 'Acme', agent: 'lead', name: 'Lead', slug: 'pq', me: 'p-1', role: 'owner' },
+ { state, run: null, recent: [], log: { entries: [], count: 0 }, unread: true });
+const unreadLine = 'The Agent’s log can’t be read right now.';
+test('a log that could not be read says so in Latest activity and in the Log tab, with Try again and no empty state', async () => {
+ polls(['idle']); refresh.mockClear();
+ const parts = unreadParts('idle');
+ const screen = await render(<><div id="activity">{parts.activity}</div><div id="log">{detailsTabs(parts).log}</div></>);
+ for (const id of ['#activity', '#log']) expect(screen.container.querySelector(`${id} [role="alert"]`)?.textContent, id).toBe(`${unreadLine} Try again`);
+ expect(screen.container.textContent).not.toContain('Nothing done this week.');
+ expect(screen.container.textContent).not.toContain('Nothing in this agent’s log yet.');
+ expect(screen.container.querySelector('#log .dp-label .num'), 'no count of a log nobody read').toBeNull();
+ await screen.getByRole('button', { name: 'Try again' }).first().click();
+ expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test('an Agent at work whose log could not be read shows both its row and the unread line', async () => {
+ polls(['working']);
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>{unreadParts('working').activity}</SidebarLive>);
+ expect(screen.container.querySelector('.dp-now')?.textContent).toContain('Working now');
+ expect(screen.container.querySelector('[role="alert"]')?.textContent).toContain(unreadLine);
+});
+
+test('Try again reads the details the browser holds, once while that read is out', async () => {
+ let arrive = () => {}; const reread = vi.fn(() => new Promise<void>(done => { arrive = done; })); refresh.mockClear();
+ const screen = await render(<DetailsChat value={{ reread }}><AgentLogUnread/></DetailsChat>);
+ const again = screen.getByRole('button', { name: 'Try again' });
+ await again.click();
+ await expect.element(again).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(`${unreadLine} Trying again… Try again`);
+ // Waiting, it stays enabled for the keyboard, and a press does nothing.
+ (again.element() as HTMLElement).click();
+ arrive();
+ await expect.element(again).not.toHaveAttribute('aria-disabled');
+ expect(reread).toHaveBeenCalledTimes(1);
+ expect(refresh).not.toHaveBeenCalled();
 });
