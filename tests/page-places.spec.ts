@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { signIn, openMore } from './sign-in';
 
 // #5363: a long page comes back on Back and Forward as far down as it was left, and one opened by a link stands at its top.
 const company = '10000000-0000-0000-0000-000000000001', at = '/c/pq-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`, lead = 'a5363000-0000-0000-0000-000000000001';
@@ -52,6 +52,18 @@ test('Settings, an Agent\'s page and All conversations come back where they were
  await open(); await expect(page.locator(box)).toBeVisible({ timeout: 20000 }); expect(await down(page, box)).toBe(0); const left = await readOn(page, box);
  await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await page.goForward(); await expect.poll(() => reads(page, box), 'by Forward').toEqual(left);
  await page.goBack(); await expect(list).toBeVisible({ timeout: 20000 }); await open(); await expect(page.locator(box)).toBeVisible({ timeout: 20000 }); expect(await down(page, box)).toBe(0);
+});
+
+// #5868: the log's rows are read again on Back, after its filters' frame, and it stands where it was left.
+test('the Activity log comes back where it was left, and a link opens it at its top', async ({ page }) => {
+ test.setTimeout(60000); await page.setViewportSize({ width: 1280, height: 480 });
+ await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  select '${company}','${omar}','person','Omar','company','company_changed',jsonb_build_object('field','name','old','Plan','new','Plan '||g),'company_audit',5868000+g,now()-make_interval(mins=>g) from generate_series(1,40) g`);
+ await signIn(page, 'omar@example.com', `${at}/log`); await expect(page.locator('.lgp-body .lg-row').nth(39)).toBeAttached({ timeout: 20000 });
+ await page.locator('.lgp').hover(); await page.mouse.wheel(0, 900); await expect.poll(() => down(page, '.lgp')).toBe(900);
+ await leave(page); await page.goBack(); await expect.poll(() => down(page, '.lgp'), 'by Back').toBe(900);
+ await leave(page); await openMore(page); await page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Activity log' }).click(); await expect(page).toHaveURL(/\/log$/);
+ await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible({ timeout: 20000 }); expect(await down(page, '.lgp')).toBe(0);
 });
 
 // #5373: what the browser's keys move is the page, though the focus is on nothing after the search box and on the link after a press.
