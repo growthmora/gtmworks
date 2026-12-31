@@ -148,7 +148,7 @@ test('a Run still open, paused or not read now, or none named, says nothing of i
 // #5179: the page is the chat's newest 50 rows, tool calls included, so a long Turn pushes the message that began it off it.
 /** What the chat's newest page says of the Run it names, read from the fake Engine by the real reader. `failed`: the words the
  * chat's pages draw under the id it names, as the browser marks it. `requests`: how many the newest page cost. */
-async function endOf(session,held) {
+async function endOf(session,held,stops=[]) {
  const fake=await fakeHermes();
  try {
   fake.settings.sessions.set('bot-1',{profile:'co-test',messages:session});
@@ -156,7 +156,7 @@ async function endOf(session,held) {
   const company='10000000-0000-4000-8000-000000000001', agent='30000000-0000-4000-8000-000000000001';
   globalThis.failedTurnTarget={state:'found',agent:{agent,name:'Mona',profile:'co-test'},engine:{profile:'co-test',files:{},runs:{read:async()=>held},
    botChat:{find:async()=>({state:'found',session:'bot-1'}),read:(id,page)=>readBotChat(connection,id,page)}}};
-  const db={from:()=>({}),rpc:async name=>({data:name==='conversation_can_write'?true:[],error:null})};
+  const db={from:()=>({}),rpc:async name=>({data:name==='conversation_can_write'?true:name==='team_chat_stops_since'?stops:[],error:null})};
   const page=await teamChatPage(db,{company,agent,make:false,run:'run-1'});
   assert.equal(page.state,'found');
   const requests=fake.settings.managementRequests.length; const thread=[...page.record.messages];
@@ -192,4 +192,15 @@ test('a message found nowhere stays unstored, looked for over a bounded number o
  assert.deepEqual([gone.failed,gone.runEnd],[null,{unstored:true}]);
  assert.ok(gone.requests<=11,`${gone.requests} requests`);
  for(const state of ['running','completed']) assert.ok((await endOf(long,{state,delivery:omarDelivery})).requests<=3,state);
+});
+
+// A Turn a person stopped while a step ran: the Engine's call, its blocked result, and the empty row it marks and hides.
+const stoppedRow=seconds=>({id:++row,role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true},timestamp:start+seconds});
+test('a message whose Turn a person stopped is not said to be unanswered: the line naming who stopped it says how it ended',async()=>{
+ const session=[person('Omar','look it up',omarDelivery,0),...steps(1,2),stoppedRow(3)];
+ const held={state:'stopped',delivery:omarDelivery};
+ const at=new Date((start+3)*1000).toISOString();
+ assert.equal((await endOf(session,held,[{stopped_at:at,name:'Mona'}])).failed,null);
+ // A stop no name was kept for draws no words beside the Steps, so the line under the message is all that says it ended.
+ assert.equal((await endOf(session,held)).failed,'look it up');
 });

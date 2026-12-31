@@ -17,10 +17,11 @@ function loadStopAgent({turns,state='found'}) {
  const imports={
   'server-only':{},
   './engine/handle.mjs':{
-   agentEngine:async()=>{ engineReads++; return state==='found'?{state:'found',engine:{turns:{stop:async({conversation,turn})=>{ stopped.push({conversation,turn}); return 'stopped'; }},teamChat:{stop:async who=>{ teamStopped.push(who); return {state:'stopped'}; }}}}:{state}; },
+   agentEngine:async()=>{ engineReads++; return state==='found'?{state:'found',engine:{turns:{stop:async({conversation,turn})=>{ stopped.push({conversation,turn}); return 'stopped'; }},teamChat:{stop:async()=>assert.fail('the Team chat\'s own stop keeps who pressed it')}}}:{state}; },
    stoppableTurn:conversation=>`turn-${conversation}`,
   },
   './open-turns-read.mjs':{openTurnsRead:async()=>turns},
+  './team-chat':{stopTeamChat:async(db,who)=>{ teamStopped.push({...who}); return {state:'stopped'}; }},
  };
  const {outputText}=ts.transpileModule(readFileSync('lib/agent-stop.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
  const exports={};
@@ -35,9 +36,9 @@ test('Stop stops the Agent\'s own open Turns, private and Team, leaves another A
   {conversation:'someone-elses',agent:'another-agent',team:false,since:3},
  ];
  const {stopAgent,stopped,teamStopped,reads}=loadStopAgent({turns});
- const result=await stopAgent({}, {company,agent});
+ const result=await stopAgent({}, {company,agent,person});
  assert.deepEqual(stopped,[{conversation:'private-1',turn:'turn-private-1'}]);
- assert.deepEqual(teamStopped,[agent]);
+ assert.deepEqual(teamStopped,[{company,agent,person}],'the Member who pressed Stop is named on the Team chat');
  assert.deepEqual(JSON.parse(JSON.stringify(result)),{stopped:true,state:'stopped'});
  assert.deepEqual(Object.keys(result).sort(),['state','stopped']);
  assert.equal(reads(),1);
@@ -59,7 +60,7 @@ test('the Stop route is a Manager\'s or Owner\'s and answers only whether an Age
    'next/server':server,
    '@/lib/supabase':{supabase:async()=>db},
    '@/lib/route-permissions.mjs':{routeAllowed:async()=>permitted},
-   '@/lib/agent-stop':{stopAgent:async()=>stopped?{stopped:true,state:'stopped'}:{stopped:false,state:'none'}},
+   '@/lib/agent-stop':{stopAgent:async(db,stop)=>{ assert.equal(stop.person,person); return stopped?{stopped:true,state:'stopped'}:{stopped:false,state:'none'}; }},
    '@/lib/open-turns-read.mjs':{renderOf:()=>null},
    '@/lib/uuid.mjs':{isUuid:value=>typeof value==='string'&&/^[0-9a-f-]{36}$/.test(value)},
    '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},

@@ -2,7 +2,7 @@ import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from './supabase-config';
 import type { supabase } from './supabase';
-import { beginsTurn, isAside, type ConversationMessage, type MessageFile } from './conversations';
+import { beginsTurn, isAside, stoppedByAfter, type ConversationMessage, type MessageFile } from './conversations';
 import { pastedContent, referenceValue } from './attachments.mjs';
 import { namedFileTags } from './media-tags.mjs';
 import { readReplyFile, servedFile } from './reply-files.mjs';
@@ -362,7 +362,7 @@ export function unansweredMessageId(stored:SessionMessage[],messages:readonly Om
  if(!own) return null;
  const id=idOf(own);
  const at=messages.findIndex(message=>message.id===id);
- if(at<0||messages[at].silent) return null;
+ if(at<0||messages[at].silent||stoppedByAfter(messages,at)) return null;
  for(const later of messages.slice(at+1)) {
   // What follows a message that begins another Turn answers that one, not this.
   if(beginsTurn(later)) break;
