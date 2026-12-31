@@ -369,6 +369,9 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
  const shot=(name:string)=>admin.page.screenshot({path:testInfo.outputPath(`${name}-${viewport.width}.png`)});
  try {
   const {page,inner,request}=admin, {board,lists}=await boardWith(request,'The Calendar',['Ready','Schedule']);
+  // Both people read the board in the middle of the cards' month: as a month begins, Cairo is in it hours before New York, whose Calendar opens on the month before (#5864).
+  const midMonth=(by:Page)=>by.clock.setFixedTime(new Date(`${dayKey(13)}T12:00:00.000Z`));
+  await midMonth(page);
   await done(request,'PUT',`boards/${board}/schedule-list`,{list:lists.Schedule});
   // Due at 23:30 UTC on the 12th: the 13th in Cairo, the 12th in New York.
   const late=`${dayKey(12)}T23:30:00.000Z`, title='Course launch in Spring';
@@ -410,6 +413,7 @@ for(const viewport of sizes) test(`at ${viewport.width} px the Calendar shows tw
   // In New York the same minute is the day before: still one entry.
   const west=await signedIn(browser,'manager@example.com',viewport,'America/New_York');
   try {
+   await midMonth(west.page);
    await west.page.goto(`${frame}/b/${board}`);
    if(!await west.inner.locator('.calendar-view').isVisible()) await showView(west.inner,'calendar');
    await expect(west.inner.locator(`.calendar-view [data-day="${dayKey(12)}"] .cal-piece`)).toHaveAttribute('data-cards',`${one} ${two}`);

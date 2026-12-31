@@ -13,9 +13,13 @@ const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.app-content'];
 // What a page holds may arrive after it is drawn, and move as it does: it is brought to its place, and held there until nothing on
 // it is being read and it has stood there for a moment.
 const placeWait=8000, stands=300;
-const boxesAtLoad=[...boxes,'.cvp','.lgp'];
+const boxesOfOwn=['.cvp','.lgp'], boxesAtLoad=[...boxes,...boxesOfOwn];
 type Left={box:string,top:number};
-const mark='place:', left=new Map(broughtOver<Left>(mark));
+// An address with nothing beside it was opened by a link: said as this page goes, over the place an earlier one left of it.
+const mark='place:', left=new Map<string,Left|undefined>(broughtOver<Left>(mark));
+const scrolledBox=(names:string[]):Left|undefined=>{
+ for(const box of names) { const top=document.querySelector(box)?.scrollTop; if(top) return {box,top}; }
+};
 const here=()=>`${location.pathname}${location.search}`;
 let loaded=left.size?here():null;
 
@@ -31,14 +35,14 @@ export function PagePlace() {
    if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
    const name=boxesAtLoad.find(each=>box.matches(each)); if(!name) return;
    // One that keeps its own place is noted beside, but where an earlier page's was brought along: that one goes on being used.
-   if(boxes.includes(name)||left.has(shown.current)) left.set(shown.current,{box:name,top:box.scrollTop}); else own.current={at:shown.current,box:name,top:box.scrollTop};
+   if(boxes.includes(name)||left.get(shown.current)) left.set(shown.current,{box:name,top:box.scrollTop}); else own.current={at:shown.current,box:name,top:box.scrollTop};
   };
   loaded=null;
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
    // Under the frame of the page on its way, a box says it stands at its top: the last place seen of it is the one it was left at.
-   const name=boxesAtLoad.find(each=>document.querySelector(each)?.scrollTop), {at:of,...place}=own.current??{};
-   if(name) over[mark+shown.current]={box:name,top:document.querySelector(name)!.scrollTop}; else if(of===shown.current) over[mark+of]=place;
+   const now=scrolledBox(boxesAtLoad), {at:of,...place}=own.current??{};
+   if(now) over[mark+shown.current]=now; else if(of===shown.current) over[mark+of]=place;
    // One at its top says so, over what an earlier page left of the same address.
    else over[mark+shown.current]??=undefined;
   });
@@ -49,7 +53,11 @@ export function PagePlace() {
   return ()=>{ loads(); window.removeEventListener('pagehide',leaves); window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };
  },[]);
  useLayoutEffect(()=>{
-  const at=here(), place=coming.current===at?left.get(at):undefined; shown.current=at; coming.current=null;
+  const at=here(), back=coming.current===at; shown.current=at; coming.current=null;
+  // Opened by a link, it stands where it does now, and no longer where an earlier visit left it: a box at its top tells no scroll. One
+  // whose address alone changed may be down the page still.
+  if(!back) { const kept=scrolledBox(boxesOfOwn); left.set(at,scrolledBox(boxes)); own.current=kept?{at,...kept}:null; return; }
+  const place=left.get(at);
   if(!place?.top) return;
   const until=performance.now()+placeWait; let frame=0, since=0; putting.current=true;
   const acts=['wheel','touchstart','keydown','pointerdown'] as const;
