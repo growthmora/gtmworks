@@ -376,6 +376,7 @@ test('a long title in Waits for, Sub-tasks and Files is whole in a rounded recta
  await windowOf(page).getByRole('button',{name:'Open full'}).click();
  const chips=details(page).locator('.cwp--chips .cw-chip');
  await expect(chips).toHaveCount(6);
- await expect.poll(()=>chips.first().evaluate(chip=>getComputedStyle(chip).borderTopLeftRadius)).toBe('12px');
- expect(await chips.first().evaluate(chip=>chip.getBoundingClientRect().height)).toBeLessThan(80);
+ const long=chips.filter({hasText:english}).first();
+ await expect.poll(()=>long.evaluate(chip=>getComputedStyle(chip).borderTopLeftRadius)).toBe('12px');
+ expect(await long.evaluate(chip=>chip.getBoundingClientRect().height)).toBeLessThan(80);
 });
