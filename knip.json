@@ -30,6 +30,7 @@
   "ignoreBinaries": [
     "ssh-keygen",
     "jq",
-    "perl"
+    "perl",
+    "openssl"
   ]
 }

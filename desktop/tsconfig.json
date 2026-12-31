@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "plugins": [],
+    "baseUrl": "..",
+    "types": ["node"],
+    "paths": {
+      "@/*": ["./*"],
+      "electron": ["./desktop/node_modules/electron/electron.d.ts"]
+    }
+  },
+  "include": ["src/**/*.mjs", "tests/**/*.ts"],
+  "exclude": []
+}

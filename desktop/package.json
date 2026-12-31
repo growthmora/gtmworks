@@ -1,0 +1,28 @@
+{
+  "name": "gtmworks-desktop",
+  "productName": "gtmworks",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "gtmworks in a window of its own, for one install or several",
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "typecheck": "../node_modules/.bin/tsc --noEmit -p .",
+    "installer": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "works.gtmworks.desktop",
+    "artifactName": "gtmworks-setup-${version}.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["src/**"],
+    "extraResources": [{ "from": "../app/tokens.css", "to": "tokens.css" }, { "from": "../LICENSE", "to": "LICENSE.gtmworks.txt" }],
+    "win": { "icon": "../public/icons/icon-512.png" },
+    "nsis": { "oneClick": true, "perMachine": false }
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}
