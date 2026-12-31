@@ -84,7 +84,8 @@ export default defineConfig({
     { name: 'device-anchor', testMatch: /^$/, dependencies: ['alone-anchor'], teardown: 'device' },
     { name: 'functional-anchor', testMatch: /^$/, dependencies: ['device-anchor'], teardown: 'functional' },
     { name: 'functional', testIgnore: ['first-run.spec.ts', 'first-owner.spec.ts', 'fresh-install-journey.spec.ts', 'navigation.spec.ts', 'chat-steps.spec.ts', 'message-drawn.spec.ts', 'face-frames.spec.ts', 'settings-engine-fanout.spec.ts', 'takeover.spec.ts', '**/proxy/**'] },
-    { name: 'device', testMatch: throughBothDoors, use: { storageState: deviceDoor } },
+    // The pictures a delivery is shown by are taken once, through the server's door: a second would write over the first (#5793).
+    { name: 'device', testMatch: throughBothDoors, grepInvert: /the delivery screenshots/, use: { storageState: deviceDoor } },
     // CI runs the chat's open time in a job of its own with a machine to itself, on the pull request too (#421): the
     // browser shards leave this project empty, as they leave `measured` empty (#346). The faces' frame rate is measured
     // there too, on the same quiet machine (#697), and a sent message's 200 ms draw (#1945).
