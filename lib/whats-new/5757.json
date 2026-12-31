@@ -1,0 +1,5 @@
+{
+ "issue": 5757,
+ "date": "2026-12-31",
+ "en": { "title": "A routine’s time says whose clock it is", "body": "If your clock differs from a routine’s, its schedule and run times now name the routine’s time zone, such as “9:00 AM (Cairo time)”." }
+}
