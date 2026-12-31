@@ -1,0 +1,5 @@
+{
+ "issue": 5703,
+ "date": "2026-12-31",
+ "en": { "title": "A finished routine offers only what still works", "body": "A routine that has made all its runs no longer offers a new time or how it runs, which the Engine does not apply to a finished one. You can still edit or delete it." }
+}

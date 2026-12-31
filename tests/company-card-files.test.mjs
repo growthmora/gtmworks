@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServingWithTaskWindow as engineServing } from './engine-records.mjs';
 import { addCardFile, previewCardFile, readCardFile, removeCardFile, cardFileLimit } from '../lib/company-card-files.mjs';
-import { readCompanyCard } from '../lib/company-card.mjs';
+import { agentFileAt, readCompanyCard } from '../lib/company-card.mjs';
 
 // Spec #831 (#843): a person adds a file to a Card, and every Member who sees the Card reads it back; a file the Agent
 // named by a MEDIA line is read from its own work folder in the work sandbox, and says it cannot be read now when the
@@ -346,4 +346,12 @@ test('a file a Run both named and handed in is listed once, under its first key,
   assert.deepEqual(card.files.map(file=>[file.key,file.name,file.state]),[['s0','plan.txt','ready']]);
   assert.equal(text((await readCardFile(reader(),{company,card:id,file:'s0'})).body),'plan');
  } finally { await fake.close(); }
+});
+
+test('a Card hands over no copy of what a person sent in a private Conversation, by any spelling of its path', () => {
+ const profile=`ag-${'0'.repeat(32)}`;
+ const at=(/** @type {string} */ path,/** @type {string} */ [handed]=[])=>agentFileAt({key:'s0',path,profile,from:'summary',at:null,...handed?{handed:'t_00000000'}:{}});
+ for(const path of [`/work/${profile}/attachments/salaries.csv`,'attachments/salaries.csv','./attachments/salaries.csv']) assert.equal(at(path),null,path);
+ for(const path of [`/work/${profile}/attachments/salaries.csv`,`/opt/data/work/${profile}/attachments/salaries.csv`]) assert.equal(at(path,'h'),null,path);
+ assert.equal(at(`/work/${profile}/reports/salaries.csv`)?.name,'salaries.csv');
 });

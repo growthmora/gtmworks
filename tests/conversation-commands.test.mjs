@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing, withDriver } from './engine-records.mjs';
-import { conversationCommands, keptRun, runConversationCommand, runSideCommand } from '../lib/conversation-commands.mjs';
+import { conversationCommands, conversationReferences, keptRun, runConversationCommand, runSideCommand } from '../lib/conversation-commands.mjs';
 import { companyProfile, profileConfig, workFolder } from '../lib/agent-toolsets.mjs';
 import { provideProfile } from '../lib/engine/agents.mjs';
+import { startConversationTurn } from '../lib/conversation-start.mjs';
 import { saidCommand } from '../lib/said-command.mjs';
 import { carriedOf } from '../lib/carried-boards.mjs';
 import { forgetTurns, heldSession, openTurn, scheduledRetry } from '../lib/engine/turns.mjs';
@@ -80,6 +81,7 @@ async function newChat(run,boards=()=>[]) {
    rpc:async(name,args)=>{
     if(name==='start_engine_conversation') { const made=!rows.has(args.conversation); if(made) rows.set(args.conversation,`gtmworks-${randomUUID()}`); return {data:{state:'engine',agent,session:rows.get(args.conversation),note:null,owner:false,made},error:null}; }
     if(name==='whiteboard_list') return {data:boards(),error:null};
+    if(name==='is_company_owner') return {data:role==='owner',error:null};
     return name==='company_app_agents'?{data:[{agent,name:'Lead',profile,main:true,own:true}],error:null}
      :name==='company_engine_target'?{data:[{profile,profiles:[]}],error:null}:{data:null,error:null}; }};
   const service={rpc:async(name,args)=>{
@@ -88,7 +90,7 @@ async function newChat(run,boards=()=>[]) {
    if(name==='branch_conversation') { if(!rows.has(args.original)) return {data:null,error:{code:'P0002'}}; rows.set(args.conversation,args.session); }
    return {data:true,error:null}; }};
   const send=(conversation,text,more={})=>runConversationCommand(db,service,{company,person,conversation,agent,text,sendKey:randomUUID(),...more});
-  await run({fake,state,db,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})})
+  await run({fake,state,db,service,rows,dropped,send,profile,as:(/** @type {string} */ next)=>{ role=next; },at:conversation=>({company,person,conversation,agent})})
    // What follows a Turn to its end would wait for ever on one left running, and the file with it, also when a case fails.
    .finally(()=>until(()=>{ for(const live of [...state.held.keys()]) state.release(live); return [...rows.keys()].every(id=>{ const chat=chatOf(id); return !chat?.turn&&!chat?.waiting.length; }); },'every Turn to end'));
  } finally { forgetTurns(); await fake.close(); }
@@ -319,5 +321,30 @@ test('/undo gives back nothing of a message the Engine wrote, and a command\'s m
    await until(()=>!chat.running,'the Turn to end');
    assert.equal((await send(conversation,'/undo')).text,given);
   }
+ });
+});
+
+// ADR 0072: the copies of what people sent in private Conversations lie in the Agent's attachments/ folder (#3558).
+test('"@" lists and sends nothing of the work folder\'s attachments/ for anyone but an Administrator, and the person\'s own attached file still goes',async()=>{
+ await newChat(async({fake,state,db,service,send,profile,as,at})=>{
+  fake.settings.files.set(`/opt/data/work/${profile}`,[{name:'attachments',isFolder:true},{name:'notes.md',size:4,mtime:1}]);
+  fake.settings.files.set(`/opt/data/work/${profile}/attachments`,[{name:'salaries.csv',size:4,mtime:1}]);
+  fake.settings.fileBytes.set(`${workFolder}/${profile}/attachments/salaries.csv`,{body:new Uint8Array(4)});
+  const listed=async folder=>{ const {company,person,conversation}=at(randomUUID()); const read=/** @type {any} */(await conversationReferences(db,{company,person,conversation,agent:at(conversation).agent,folder})); return read.entries.map(entry=>entry.name).sort(); };
+  const message=(text,more={})=>startConversationTurn(db,service,{...at(randomUUID()),message:text,sendKey:randomUUID(),...more});
+  assert.deepEqual(await listed(''),['notes.md']);
+  assert.deepEqual(await listed('attachments'),[]);
+  for(const words of ['read @file:attachments/salaries.csv','read @folder:attachments']) {
+   assert.equal((await message(words)).error,'conversationReferenceMissing',words);
+   assert.equal((await send(randomUUID(),`/moa ${words}`)).error,'conversationReferenceMissing',words);
+  }
+  assert.deepEqual(state.attached,[],'nothing of the folder reached the Engine');
+  const own=await message('sum this',{files:[{name:'mine.csv',type:'text/csv',body:new Uint8Array(4)}]});
+  assert.equal(own.state,'started',JSON.stringify(own));
+  assert.deepEqual(state.attached.map(each=>each.name),['mine.csv']);
+  as('owner');
+  assert.deepEqual(await listed(''),['attachments','notes.md']);
+  assert.deepEqual(await listed('attachments'),['mine.csv','salaries.csv'],'the copy of their own file was made');
+  assert.equal((await message('read @file:attachments/salaries.csv')).state,'started');
  });
 });
