@@ -1,0 +1,5 @@
+{
+ "issue": 5743,
+ "date": "2026-12-31",
+ "en": { "title": "Archiving a task stops its command", "body": "Archiving a running task, or moving it back to Ready or Triage, now also stops the command its Agent was running." }
+}
