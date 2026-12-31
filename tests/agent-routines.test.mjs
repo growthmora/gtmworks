@@ -626,7 +626,9 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   // A result that waits to be delivered is not a run that did not finish.
   job.last_status='delivery_queued'; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'ok');
   const read=async()=>(await readRoutines(at(fake,adsProfile))).routines[0];
-  for(const status of ['blocked_config','cancelled']) { job.last_status=status; assert.equal((await read()).lastStatus,'failed',status); }
+  job.last_status='blocked_config'; assert.equal((await read()).lastStatus,'failed');
+  // A run stopped on request failed at nothing.
+  job.last_status='cancelled'; assert.equal((await read()).lastStatus,'cancelled');
   // A run that finished and whose result could not be sent did not fail, in its row or in its history.
   job.last_status='delivery_failed'; assert.equal((await read()).lastStatus,'unsent');
   for(const [id,found] of fake.settings.sessions) if(id.endsWith('_5')) fake.settings.sessions.delete(id);
