@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { UsageSection } from '@/app/settings-section-parts';
+import { Head } from '@/app/settings-page-parts';
 import { i18n, locale } from '@/lib/i18n.mjs';
 import { usageMoney } from '@/lib/settings-sections.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
@@ -173,4 +174,26 @@ for (const width of [390, 1440] as const) test(`what the Engine left out of ever
   expect(value.getBoundingClientRect().right).toBeLessThanOrEqual(tile.getBoundingClientRect().right);
   await screen.rerender(section([{ ...bare, models: models.map((model, n) => n === 3 ? { ...model, cost: 0.5 } : model) }]));
   await expect.poll(() => said('usage-models').length).toBe(15);
+});
+
+const long = 'Digital marketing, paid advertising and content assistant for every social platform we run';
+
+test('a long Agent name pushes neither the Per agent figures nor a head button off the screen', async () => {
+  const { t } = i18n();
+  const named = rows.map((row, at) => at ? row : { ...row, agents: [{ id: 'a-lead', name: long }] });
+  for (const width of [1280, 390]) {
+    await page.viewport(width, 800);
+    const screen = await render(<div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage">
+      <Head title="Agents" extra={<a className="btn btn--secondary btn--sm" href="#ask"><svg width="16" height="16"/><span>{t('settingsAskLead', long)}</span></a>}/>
+      <UsageSection t={t} locale={locale} company="co" rows={named}/>
+    </div></div></div>);
+    const wrap = document.querySelector('.table-wrap:has(> .usage-table)')!;
+    expect(wrap.scrollWidth, `${width}: the figures`).toBeLessThanOrEqual(wrap.clientWidth);
+    // The short column beside the long name keeps its words whole (it is under the name on a phone, so not drawn there).
+    const head = document.querySelector('.usage-table th.usage-co')!, word = document.createRange();
+    word.selectNodeContents(head);
+    expect(word.getClientRects().length, `${width}: the Company header`).toBeLessThanOrEqual(1);
+    expect(document.querySelector('.sov-head > .btn')!.getBoundingClientRect().right, `${width}: the button`).toBeLessThanOrEqual(width);
+    await screen.unmount();
+  }
 });
