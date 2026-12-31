@@ -20,7 +20,7 @@ const takes = (id: string) => {
  return [middle - 21.5, middle + 21.5].every(y => { const at = document.elementFromPoint(x, y); return !!at && element.contains(at); });
 };
 
-const ids = ['chip', 'choices', 'folder', 'back', 'copy', 'field', 'file-field', 'setup-field', 'setup-add', 'setup-copy', 'run-back', 'run-ask', 'forgot', 'consent', 'leave', 'ask', 'sheet', 'look', 'used', 'recent'];
+const ids = ['chip', 'choices', 'folder', 'back', 'copy', 'field', 'file-field', 'setup-field', 'setup-add', 'setup-copy', 'run-back', 'run-ask', 'forgot', 'consent', 'leave', 'ask', 'sheet', 'look', 'used', 'recent', 'group'];
 
 test('on a phone each of these takes a finger\u2019s 44px', async () => {
  await page.viewport(390, 844);
@@ -46,6 +46,7 @@ test('on a phone each of these takes a finger\u2019s 44px', async () => {
    <div className="gw"><div className="ag-page"><div className="lk-head"><button type="button" className="circle-btn lk-x" id="look" aria-label="Close">x</button></div></div></div>
    <div className="gw"><div className="sov"><table><tbody><tr><td className="usage-agent"><a id="used" href="#u">Lead</a></td></tr></tbody></table></div></div>
    <div className="detail-row"><a className="link" id="recent" href="#t">A task</a></div>
+   <div className="gw"><div className="bell-group__head" style={{ width: 300 }}><a className="bell-group__t" id="group" href="#n">A card</a></div></div>
   </div>);
   const small = () => ids.filter(id => !takes(id));
   await expect.poll(small).toEqual([]);
