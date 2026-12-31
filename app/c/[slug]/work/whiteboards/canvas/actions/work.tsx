@@ -1,7 +1,6 @@
 import { makesTasks } from '@/lib/whiteboards/branch-tasks.mjs';
 import { joinRead } from '@/lib/whiteboards/joins.mjs';
 import { directionOf } from '@/lib/bidi';
-import { handOver } from '@/lib/hand-over-ask';
 import { toast } from '@/app/toast';
 import { say } from '../../words';
 import { chosenOf, onMap, type Action, type PanelProps } from '../action';
@@ -25,10 +24,8 @@ function Work({ map, close }: PanelProps) {
   <p className="wb-hint wb-worked">{(may.task || may.card) && <span>{say('makesNothing')}</span>}<span>{say('joinHint')}</span></p></div>;
 }
 
-/** A phone's bar holds eight buttons (#5239). This one leaves it where it would be the ninth, beside Turn into Tasks or Hand
- * to an Agent, the node's panel holding it (Level too where both are there, ./level.tsx); and on the central node, where it
- * cannot be pressed. */
+/** On a phone a branch, which has Turn into Tasks as well, has this in its panel alone, where eight buttons fit (#5239). */
 export const work: Action = {
- key: 'work', label: (_, words) => words('work'), roomy: view => !chosenOf(view)?.parent || Boolean(handOver()) || view.may.task && makesTasks(view, view.picked), shown: view => onMap(view) && (view.state.board.edits || Boolean(chosenOf(view)?.thing.data.join)), off: view => !chosenOf(view)?.parent, Panel: Work,
+ key: 'work', label: (_, words) => words('work'), roomy: view => view.may.task && makesTasks(view, view.picked), shown: view => onMap(view) && (view.state.board.edits || Boolean(chosenOf(view)?.thing.data.join)), off: view => !chosenOf(view)?.parent, Panel: Work,
  icon: () => <Icon><rect x="4" y="4.5" width="16" height="15" rx="2.5" /><path d="M8 12.2l2.6 2.6L16 9.3" /></Icon>,
 };
