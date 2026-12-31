@@ -7,6 +7,8 @@ import { askedRowAgain, askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { markAgain } from '../lib/engine/plugin.mjs';
 import { lostStopMost } from '../lib/engine/turns/team-stop.mjs';
 import { watchGrace } from '../lib/engine/turns/watch.mjs';
+import { engineRequest } from '../lib/engine/transport.mjs';
+import { measuredRead } from '../lib/settings-part-kept.mjs';
 
 // #5280: a stop's mark lost on its way is asked for again. A row the Engine was slow to read (#4595) may be a later Member's
 // message, safe to name only while that Turn has not begun: once one has, the mark is not asked for again.
@@ -102,6 +104,28 @@ test('a Stop whose message\'s row could not be read reads it again, so the Turn 
 
 test('a row that is never read is given up after three reads, and the Turn is stopped all the same with no mark',async()=>{
  assert.equal(await stopWithReadsFailing(3),undefined);
+});
+
+// #5280: Node opens a WebSocket on a connection a finished `fetch` kept open, and its frames then come in that fetch's async
+// context. The first read here is one its browser left, on an address no other case asked, so the watch takes its connection.
+test('a Stop keeps its mark though its watch opened on the connection of a read its browser left',async()=>{
+ forgetWatches(); fake.settings.botChats.clear();
+ const apart={...connection,managementAddress:fake.managementAddress.replace('127.0.0.1','localhost')};
+ assert.notEqual(apart.managementAddress,fake.managementAddress);
+ const left=new AbortController();
+ await measuredRead(()=>engineRequest(apart,{listener:'management',path:'/api/status'}),{signal:left.signal});
+ left.abort();
+ const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ fake.settings.liveHold=true; markAgain.ms=1;
+ const reader=watchTeamChat(apart,{agent,company:randomUUID()});
+ try {
+  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+  await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
+  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='turn'),'the Turn to begin');
+  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
+  await until(()=>fake.settings.sessions.get(chat).messages.at(-1).display_metadata?.interrupted===true,'the closing row to be marked');
+ } finally { fake.settings.liveHold=false; markAgain.ms=200; reader.leave(); }
 });
 
 // #5807: the watch's connection drops as the Stop reaches the Engine, so whether the Engine took it is not told. The stop is kept
