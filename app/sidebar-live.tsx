@@ -15,6 +15,7 @@ import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 import { besideNow, tellGuest } from '@/app/beside-store';
 import { inSideFrame, sideHost } from '@/lib/side-frame';
+import type { TabsNews } from '@/app/chat-tabs-store';
 
 const pollEvery=5000;
 // How long one read may be out before it is let go (#5014): the timer's reads, one every `pollEvery`, are then four at most
@@ -36,7 +37,7 @@ const redrawEvery=12;
 // page may still stop (app/agent-stop.tsx).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,asks?:Record<string,boolean>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>};
+export type SidebarNow={agents:Record<string,AgentFaceState>,asks?:Record<string,boolean>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>,open?:TabsNews};
 type Live=SidebarNow;
 // The Conversations open as tabs (#5035, app/chat-tabs.tsx) go with the poll and come back in its answer's `tabs`, so a tab outside the
 // recent chats has its title too, with no request of its own; null is one the reader may no longer open, or archived.
@@ -48,6 +49,11 @@ let tabbed:string[]=[], tabbedBoards:string[]=[];
 let told:((answer:SidebarNow)=>void)|null=null;
 export const sidebarTold=(answer:SidebarNow)=>told?.(answer);
 export const askForTabs=(conversations:string[],boards:string[])=>{ tabbed=conversations; tabbedBoards=boards; };
+// The install's list of the person's tabs (#5795, app/chat-tabs-store.ts) comes with the poll where a strip is drawn, when it is another
+// than the one this browser has, whose revision is read as each poll is asked.
+let tabsHad:(()=>string|null)|null=null;
+export const askForOpenTabs=(revision:(()=>string|null)|null)=>{ tabsHad=revision; };
+export const useSidebarOpenTabs=()=>useLive(live=>live.open,undefined);
 export const useSidebarTabs=()=>useLive(live=>live.tabs,undefined);
 export const useSidebarBoards=()=>useLive(live=>live.boards,undefined);
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
@@ -163,7 +169,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const watching=openRef.current, beside=besideNow().guest?.agent;
      const taken=await reads.take(async()=>{
-      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}${beside?`&beside=${encodeURIComponent(beside)}`:''}${tabbed.length?`&tabs=${tabbed.join(',')}`:''}${tabbedBoards.length?`&boards=${encodeURIComponent(tabbedBoards.join(','))}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)});
+      const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}${beside?`&beside=${encodeURIComponent(beside)}`:''}${tabbed.length?`&tabs=${tabbed.join(',')}`:''}${tabbedBoards.length?`&boards=${encodeURIComponent(tabbedBoards.join(','))}`:''}${tabsHad?`&open=${tabsHad()??''}`:''}`,{cache:'no-store',signal:AbortSignal.timeout(answerWithin)});
       return {status:response.status,now:response.ok?await response.json() as SidebarNow:null};
      });
      if(taken?.answer) session(taken.answer.status,words.current);
@@ -206,10 +212,11 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
  const tabs=answer.tabs&&typeof answer.tabs==='object'?answer.tabs:prior.tabs;
  const boards=answer.boards&&typeof answer.boards==='object'?Object.fromEntries(Object.entries({...prior.boards,...answer.boards}).filter(([tab])=>tabbedBoards.includes(tab))):prior.boards;
+ const open=answer.open&&typeof answer.open==='object'?answer.open:prior.open;
  const asks=same(prior.asks,answer.asks)?prior.asks:answer.asks;
  const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,asks,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
-  projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs,boards:same(prior.boards,boards)?prior.boards:boards};
- if(now.agents===prior.agents&&now.asks===prior.asks&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards) return was?.basis===basis?was:{basis,now:prior};
+  projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs,boards:same(prior.boards,boards)?prior.boards:boards,open:same(prior.open,open)?prior.open:open};
+ if(now.agents===prior.agents&&now.asks===prior.asks&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards&&now.open===prior.open) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
