@@ -4,6 +4,7 @@ import WebSocket from 'ws';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 import { framesDrawn, pageRequests } from './page-quiet';
 import { readsIn } from './reads-in';
@@ -254,6 +255,7 @@ test('a Member takes control of the Screen for this session, works it with their
  await take.click();
  await expect(view.locator('.vw-mode')).toHaveText(inControl);
  await expect(page.locator('.toast')).toContainText('You have control for this session only');
+ expect(await holdsPage(page),'a page in control does not load itself (#5814)').toBe(true);
  await expect(view.locator('.scr.is-control')).toBeVisible();
  const done=view.getByRole('button',{name:'Done',exact:true});
  await expect(view.locator('.scr__live canvas')).toBeFocused();
