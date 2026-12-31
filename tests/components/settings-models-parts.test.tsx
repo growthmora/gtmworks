@@ -239,7 +239,7 @@ test('a key quota read that fails after a good one says the list is read again',
   // The next read of the quota alone, asked by a save that draws the section again, fails.
   quota = 'fail';
   await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="PQ Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
-  await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(`${en.settingsPartReadAgain} ${en.tryAgain}`);
+  await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
   quota = 'good';
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();
   await screen.unmount();

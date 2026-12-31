@@ -141,7 +141,7 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   <h3>{s('hubInstalledTitle')}</h3>
   {(error===agentsOlder||places?.some(one=>one.older))&&<p id="skill-hub-older"><AgentsOlder company={company} onUpdated={()=>{ setError(''); setAgain(value=>value+1); }}/></p>}
   {uncheckable&&<p role="status">{s('hubUpdateUnknown')}</p>}
-  {placesFailed&&!places&&<p role="status"><span>{s('hubNotRead')}</span> <TryAgain again={()=>setAgain(count=>count+1)}/></p>}
+  {placesFailed&&!places&&<p role="status"><span>{s('hubPlacesNotRead')}</span> <TryAgain again={()=>setAgain(count=>count+1)}/></p>}
   {places&&(places.every(one=>one.skills?.length===0)?<p className="empty" id="skill-hub-installed-none">{s('hubNone')}</p>
    :<div className="detail-rows" id="skill-hub-installed">{places.filter(one=>one.skills===null?!one.older:one.skills.length>0).map(one=>
     <div key={one.id} className="detail-row" role="group" aria-label={placeName(one.id)}><div className="agent-row-main">

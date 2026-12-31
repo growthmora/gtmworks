@@ -51,9 +51,9 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  if(reading(read)) return <>{head}<ReadingLine/></>;
  return <>{head}
   {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
-  {read.state==='failed'&&read.kept&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>}
+  {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {/* A first read that failed has no usage to speak of: it says so, never "no usage". */}
-  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{read.state==='failed'&&!read.kept?<><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></>:t('usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
+  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t(read.state==='failed'&&!read.kept?'settingsPartReadAgain':'usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
 }
 
 // The Usage section's figures, drawn from one period's rows: the total, the Engine's per-day cost, each Agent's and each

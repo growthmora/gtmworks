@@ -122,7 +122,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  return <><section className="dp-sec" aria-labelledby="sov-h">
   {body}
   {saved.saving&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
-  {read.state==='failed'&&read.data&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={()=>setAsked(count=>count+1)}/></p>}
+  {read.state==='failed'&&read.data&&<p className="set-hint" role="status"><span>{t('settingsVoiceUnread')}</span> <TryAgain again={()=>setAsked(count=>count+1)}/></p>}
   {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':saved.error==='liveVoiceNotReady'?'settingsLiveVoiceNeeds':'settingsVoiceError')}</p>}
   {shownMissed&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',shownMissed.names.join(', '))}{owner&&<> <button type="button" className="link-btn" onClick={()=>void change(shownMissed.change)}>{t('tryAgain')}</button></>}</p>}
   {!owner&&<p className="set-hint">{t('settingsVoiceOwnerOnly')}</p>}

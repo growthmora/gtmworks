@@ -243,6 +243,8 @@ function DeleteProject({project,cancel,confirm}:{project:Placed,cancel:()=>void,
 }
 
 type Folder={name:string,project:string|null};
+// The words of a folder read that failed, beside its Try again: the same errors, told to a press on Make, ask for one.
+const unreadWords:Record<string,string>={projectUnavailable:'projectFoldersUnread',projectEngineNotReached:'projectFoldersNotAnswered'};
 // A folder of an Agent's work folder, opened as a project (design: picker): whose work folder, where in it, its
 // folders, each a choice unless it is already a project; a folder's chevron opens it. "Open as a project" makes it one,
 // named after the folder, and opens a new Conversation in it. An Agent with no folder at all says where one is made
@@ -287,7 +289,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  };
  const segments=at?at.split('/'):[];
  let list:ReactNode;
- if(error) list=<li className="pk-li"><p className="pk-note" role="alert"><span>{t(error)}</span>{!made&&<> <TryAgain again={()=>setTries(n=>n+1)}/></>}</p></li>;
+ if(error) list=<li className="pk-li"><p className="pk-note" role="alert"><span>{t(made?error:unreadWords[error]??error)}</span>{!made&&<> <TryAgain again={()=>setTries(n=>n+1)}/></>}</p></li>;
  else if(!folders) list=<li className="pk-li"><p className="pk-note" role="status">{t('projectFoldersReading')}</p></li>;
  else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}{!at&&` ${t('projectFoldersMake')}`}</p></li>;
  else list=folders.map(folder=>{ const selected=chosen===folder.name; return <li key={folder.name} className="pk-li">

@@ -14,7 +14,7 @@
   "boardArchivedEmpty": "Nothing archived",
   "boardArchivedNoMatch": "No archived tasks match these filters",
   "boardArchivedMore": "Show more",
-  "boardArchivedFailed": "The archived tasks couldn’t be read. Try again.",
+  "boardArchivedFailed": "The archived tasks couldn’t be read.",
   "boardArchivedMade": "Made",
   "boardArchiveDone": "Archive everything in {0}",
   "boardArchiveAll": "Archive all",

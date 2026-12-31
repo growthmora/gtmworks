@@ -42,7 +42,6 @@ import type { MadeBoard } from './new-card';
 import { compareNames } from '@/lib/arabic-search.mjs';
 import { named } from '@/addons/plan-board/public/meant.mjs';
 import { useTabName } from '@/app/tab-name';
-import { TryAgain } from '@/app/try-again';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
 const NewCard=later(()=>import('./new-card'),file=>file.default);
@@ -395,7 +394,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {archiving.left}
   {deleting.left}
   {!showArchived&&read.state==='reading'&&!cards&&<p role="status" className="board-status">{t('boardReading')}</p>}
-  {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error"><span>{t('boardReadFailed')}</span> <TryAgain again={()=>rereadBoard(company)}/></p>)}
+  {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{admin?t('boardEmpty',main.name):writer?t('boardEmptyMember',main.name):t('boardEmptyReader')}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
   {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}

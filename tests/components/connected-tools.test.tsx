@@ -79,7 +79,7 @@ test('an Agent with no app reads the empty line with its own name, with no Manag
 });
 test('an Engine that cannot be read shows the apps\' line, with no rows and no Manage', async () => {
  const unread = await drawn({ tools: null, owner: true });
- expect(unread.container.querySelector('.panel-empty')?.textContent).toBe('The apps can’t be read right now. Try again in a minute.');
+ expect(unread.container.querySelector('.panel-empty')?.textContent).toBe('The apps can’t be read right now.');
  expect(unread.container.querySelectorAll('button, .panel-row')).toHaveLength(0);
 });
 
@@ -102,7 +102,7 @@ test('a read of the tools that fails, with no good read before it, shows the app
  const fetch = vi.spyOn(window, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
  try {
   const screen = await drawn({ tools: undefined, owner: true, agent: 'ag-never-read' });
-  await expect.element(screen.getByText('The apps can’t be read right now. Try again in a minute.')).toBeVisible();
+  await expect.element(screen.getByText('The apps can’t be read right now.')).toBeVisible();
   // No app row is drawn; the one button reads them again.
   expect([...screen.container.querySelectorAll('button, .panel-row')].map(node => node.textContent)).toEqual(['Try again']);
  } finally { fetch.mockRestore(); }

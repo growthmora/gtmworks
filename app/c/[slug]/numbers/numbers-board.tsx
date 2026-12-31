@@ -39,7 +39,7 @@ export function WaitingPanel({company,slug,writer,count,listUnread=false,childre
  const cards=unread?undefined:waiting;
  const total=cards===undefined||listUnread?undefined:count+cards.length;
  return <section className="panel panel--wait" aria-labelledby="h-wait"><div className="panel__h"><h2 id="h-wait">{t(writer?'numbersWaitingYou':'numbersWaitingTeam')}</h2><span className="muted num">{total}</span></div>
-  {unread&&<p className="wait-empty" role="status"><span><span>{t('numbersBoardUnread')}</span> <TryAgain again={every.reread}/></span></p>}
+  {unread&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {listUnread&&<p className="wait-empty" role="status"><span><span>{t('numbersWaitingUnread')}</span> <SettingsReadAgain/></span></p>}
   {cards?.length||count?<div className="panel-card">{cards?.map(card=><WaitingCard key={`${card.board?.slug??''}:${card.id}`} card={card} slug={slug}/>)}{children}</div>
    :unread||listUnread?null:cards===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
@@ -159,7 +159,7 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0
  // to them once the rest is open.
  const more=all.length-weekShown+unlisted;
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
-  {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span><span>{t('numbersBoardUnread')}</span> <TryAgain again={every.reread}/></span></p>}
+  {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span><span>{t('numbersRoutinesUnread')}</span> <TryAgain again={rereadRoutines}/></span></p>}
   {routines?.older&&<p className="wait-empty"><AgentsOlder company={company} onUpdated={()=>router.refresh()}/></p>}
   {logUnread&&<p className="wait-empty" role="status"><span><span>{t('numbersLogUnread')}</span> <SettingsReadAgain/></span></p>}

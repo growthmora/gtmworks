@@ -18,7 +18,7 @@
   "inboxDoneCountFew": "{0} closed",
   "inboxDoneCountMany": "{0} closed",
   "inboxNoDone": "Nothing done yet.",
-  "inboxDoneFailed": "What you decided couldn’t be read. Try again.",
+  "inboxDoneFailed": "What you decided couldn’t be read.",
   "inboxMentionCountOne": "1 mention",
   "inboxMentionCountTwo": "2 mentions",
   "inboxMentionCountFew": "{0} mentions",

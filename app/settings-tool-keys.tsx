@@ -66,7 +66,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
    <VideosMadeWith company={company} asked={asked+again}/>
   </section>}
   {body}
-  {read.state==='failed'&&keys&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>}
+  {read.state==='failed'&&keys&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {unknown&&unknown.length>0&&<p className="set-hint" id="tk-unknown">{t('toolKeysUnknown',names(unknown))}</p>}
  </section>;
 }

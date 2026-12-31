@@ -46,7 +46,7 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
   {!owner&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('linesOwnerOnly')}</span></p>}
   <section className="dp-sec" id="bl-lines" tabIndex={-1} aria-label={t('settingsLines')}>
    {list}
-   {read.state==='failed'&&lines&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>}
+   {read.state==='failed'&&lines&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   </section>
   {owner&&<NewLine company={company} onMade={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>}
  </>;
