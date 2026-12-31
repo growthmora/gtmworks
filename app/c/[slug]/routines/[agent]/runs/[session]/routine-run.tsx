@@ -8,12 +8,12 @@ import { TurnWork } from '@/app/turn-work';
 import { useConversationText } from '@/app/conversation/text';
 import type { MessageFile, RunSteps } from '@/lib/conversations';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
-import { RunHistory } from '@/app/routine-runs';
+import { RunHistory, useReaderZone } from '@/app/routine-runs';
 import { AgentBubble } from '@/app/agent-reply';
 import { MadeArea } from '@/app/artifact-area';
 import { ReplyFiles } from '@/app/reply-files';
 import { RoutineAsk } from '@/app/routine-ask';
-import { fullTimeOf } from '@/lib/routine-schedule.mjs';
+import { fullTimeOf, inZone } from '@/lib/routine-schedule.mjs';
 import type { ModelCause } from '@/lib/run-cause.mjs';
 import { CauseFix, routineCauseKey } from '@/app/run-cause';
 
@@ -30,7 +30,7 @@ const answerWithin=90_000;
 
 export function RoutineRun({initial,company,agent,routine,session,earlier,now,canWrite=false}:{initial:RoutineRunData,company:string,agent:string,routine:string,session:string,earlier?:{runs:RoutineRunSummary[],next:number|null}|null,now?:string,canWrite?:boolean}) {
  const {t,locale}=useI18n(); const {c,cb}=useConversationText();
- const {slug}=useParams<{slug:string}>();
+ const {slug}=useParams<{slug:string}>(); const reader=useReaderZone();
  const [run,setRun]=useState(initial);
  const [at]=useState(()=>now??new Date().toISOString());
  const [reads]=useState(readOrder);
@@ -52,6 +52,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
   timer=setTimeout(()=>void look(),5000);
   return ()=>{ left.abort(); clearTimeout(timer); };
  },[run.outcome,read]);
+ const ranAt=earlier?.runs.find(each=>each.session===session)?.at;
  const fileHref=(file:MessageFile)=>`/c/${slug}/files/routine/${agent}/${encodeURIComponent(session)}/${file.key}?routine=${encodeURIComponent(routine)}`;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',failed:'routineLastResultFailed'} as const;
  const theEnd=run.outcome==='silent'||run.outcome==='empty'||run.outcome==='failed'?t(said[run.outcome]):null;
@@ -66,7 +67,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
    <ReplyFiles files={run.files} missed={run.missed} href={fileHref}/></div></MadeArea>:theEnd&&<p className="plan-run-note">{theEnd}</p>}
   {run.cause&&<p className="plan-run-note">{t(routineCauseKey[run.cause])}<CauseFix cause={run.cause}/></p>}
   {canWrite&&run.outcome!=='running'&&run.text&&<p className="plan-run-note"><RoutineAsk slug={slug} agent={agent} routine={run.routineName} text={run.text}
-   when={fullTimeOf(locale,earlier?.runs.find(each=>each.session===session)?.at,run.routineTimezone??null)}/></p>}
+   when={inZone(t,fullTimeOf(locale,ranAt,run.routineTimezone??null),run.routineTimezone??null,reader,ranAt)}/></p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
    {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>

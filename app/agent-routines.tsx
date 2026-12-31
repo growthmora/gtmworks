@@ -13,7 +13,7 @@ import { readOrder } from '@/lib/read-order';
 import { use, useCallback, useEffect, useRef, useState, useTransition, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
-import { cronOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
+import { cronOf, inZone, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { Routine } from '@/lib/engine.mjs';
 import { browserZone } from '@/lib/time-zone.mjs';
 import { toast } from '@/app/toast';
@@ -21,6 +21,7 @@ import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { sayHref } from '@/lib/said-command.mjs';
 import { RoutineRow, SchedulePicker, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
+import { useReaderZone } from '@/app/routine-runs';
 import { readRoutinesOf } from '@/app/agent-routines-read';
 import { useKeptText } from '@/app/kept-text';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
@@ -28,7 +29,7 @@ import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-rou
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 
 export function AgentRoutines({company,person='',agent,name,canManage,canWrite}:{company:string,person?:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
- const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
+ const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>(); const reader=useReaderZone();
  // Until the read lands the section is its heading alone; a failed read says the list can't be read, with Try again, over the
  // list it was to read again (#4222). A 404 is an Agent whose Routines cannot be read here at all, one on a profile it
  // shares or one no longer shown to the reader: the line stands with no Try again, which could never work (#4296).
@@ -105,7 +106,7 @@ export function AgentRoutines({company,person='',agent,name,canManage,canWrite}:
   <input id="dp-rt-new" type="text" dir="auto" autoComplete="off" maxLength={4000} placeholder={t('agentRoutineHint')} value={text} readOnly={pending||!!asking}
    aria-invalid={empty} aria-describedby="dp-rt-err" onChange={event=>{ kept.write(event.target.value); if(empty) setEmpty(false); }} onKeyDown={keys}/>
   <span className="panel-form__err" id="dp-rt-err" hidden={!empty}>{t('agentRoutineEmpty')}</span>
-  {asking?<SchedulePicker t={t} idPrefix="dp-rt-n" initial={asking.read.draft} busy={pending} submitLabel={t('agentRoutineSave')} className="rt-asked"
+  {asking?<SchedulePicker t={t} idPrefix="dp-rt-n" initial={asking.read.draft} timeLabel={asking.read.zone?inZone(t,t('routineTime'),asking.read.zone,reader):undefined} busy={pending} submitLabel={t('agentRoutineSave')} className="rt-asked"
     onCancel={()=>{ setAsking(null); setTimeout(()=>document.getElementById('dp-rt-new')?.focus()); }} onSubmit={chosen=>create(asking.sentence,asking.read,chosen)}>
     <p className="rt-ask" role="status">{t('agentRoutineAskTime')}</p></SchedulePicker>
    :<div className="panel-form__row"><button type="button" className="btn btn--primary btn--sm" disabled={pending} onClick={save}>{t('agentRoutineSave')}</button>

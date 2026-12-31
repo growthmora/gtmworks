@@ -7,7 +7,8 @@ import { AgentFace } from '@/components/agent-face';
 import type { AfterChoices } from '@/lib/routine-after.mjs';
 import type { NewReader } from '@/lib/agent-seers.mjs';
 import type { RoutineSchedule } from '@/lib/engine.mjs';
-import { dailyClock } from '@/lib/routine-schedule.mjs';
+import { dailyClock, inZone } from '@/lib/routine-schedule.mjs';
+import { useReaderZone } from '@/app/routine-runs';
 import { whileSaving } from './while-saving';
 
 type T=(key:string,...values:unknown[])=>string;
@@ -22,7 +23,7 @@ export const heldAfter=(starts:AfterChoices|null|undefined,agent:string,after:st
  :{on:starts.held.length>0,chosen:[...new Set([...starts.held.map(one=>keyOf(one.agent,one.id)),...after.map(id=>keyOf(agent,id))])]};
 export const sameAfter=(one:AfterDraft,other:AfterDraft)=>one.on===other.on&&one.chosen.length===other.chosen.length&&one.chosen.every(key=>other.chosen.includes(key));
 
-export function AfterFields({t,idPrefix,agent,schedule,starts,base,draft,wrong,onChange}:{t:T,idPrefix:string,agent:string,schedule:RoutineSchedule,starts:AfterChoices,base:AfterDraft,draft:AfterDraft,wrong:boolean,onChange:(next:AfterDraft)=>void}) {
+export function AfterFields({t,idPrefix,agent,schedule,zone,starts,base,draft,wrong,onChange}:{t:T,idPrefix:string,agent:string,schedule:RoutineSchedule,zone:string|null,starts:AfterChoices,base:AfterDraft,draft:AfterDraft,wrong:boolean,onChange:(next:AfterDraft)=>void}) {
  const id=(part:string)=>`${idPrefix}-after-${part}`;
  const held=starts.held??[];
  type Choice={key:string,name:string,gone:boolean};
@@ -40,7 +41,7 @@ export function AfterFields({t,idPrefix,agent,schedule,starts,base,draft,wrong,o
  const pick=(key:string,on:boolean)=>onChange({on:draft.on||on&&!key.startsWith(`${agent}/`),chosen:on?[...draft.chosen,key]:draft.chosen.filter(one=>one!==key)});
  // Off, it is handed its own Agent's alone: another Agent's result comes only with a start.
  const turn=()=>onChange({on:!draft.on,chosen:draft.on?draft.chosen.filter(key=>key.startsWith(`${agent}/`)):draft.chosen});
- const clock=dailyClock(t,schedule);
+ const reader=useReaderZone(); const daily=dailyClock(t,schedule); const clock=daily&&inZone(t,daily,zone,reader);
  return <fieldset className="rt-field rt-group rt-after">
   <legend className="rt-field__l">{t('routineAfter')}</legend>
   {shown.map((group,at)=><div key={group.agent??`gone ${group.name}`} role="group" aria-labelledby={id(`g${at}`)}>
