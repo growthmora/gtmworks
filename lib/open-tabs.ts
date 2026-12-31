@@ -1,8 +1,8 @@
 import type { supabase } from './supabase';
 
-/** The tabs a person has open in a Company as the install keeps them (#5795, public.open_tabs): addresses in their order, and the
- * revision of that list, null while none were ever kept. */
-export type InstallTabs={revision:string|null,tabs:string[]};
+/** The tabs a person has open in a Company as the install keeps them (#5795, public.open_tabs): addresses in their order, the
+ * revision of that list, null while none were ever kept, and the revisions last before it. */
+export type InstallTabs={revision:string|null,tabs:string[],past:string[]};
 type Db=Awaited<ReturnType<typeof supabase>>;
 
 /** The signed-in person's; undefined when they could not be read. */

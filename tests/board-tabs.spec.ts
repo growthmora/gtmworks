@@ -98,7 +98,7 @@ test('two Kanban boards are two tabs, each its own after a reload and in two win
  await page.goBack(); await expect(page.locator('dialog.cw').getByRole('heading', { name: 'Plan the launch' })).toBeVisible();
  // Copied to another browser, signed out: it opens its board and its Task after the sign-in.
  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
- try { const theirs = await context.newPage(); await signIn(theirs, 'omar@example.com', copied); await expect(theirs.locator('dialog.cw').getByRole('heading', { name: 'Plan the launch' })).toBeVisible(); await expect(link(theirs, 'work/kanban?board=launch')).toHaveAttribute('aria-current', 'page'); } finally { await context.close(); await other.close(); }
+ try { const theirs = await context.newPage(); await signIn(theirs, 'omar@example.com', copied); await expect(theirs.locator('dialog.cw').getByRole('heading', { name: 'Plan the launch' })).toBeVisible(); await shows(theirs, ['*Launch', 'Default']); } finally { await context.close(); await other.close(); }
 });
 
 test('the strip\'s keys work in the Plan board\'s frame and on a whiteboard, on an Arabic keyboard too, and type into nothing', async ({ page }) => {

@@ -33,7 +33,7 @@ type Store={
 /** The install's list, as an answer to one who had `was`. */
 export type TabsNews=InstallTabs&{was:string|null};
 /** `sent`: the writes made since, one of which the install may have taken though its answer was lost. */
-type Agreed=InstallTabs&{sent:{revision:string,tabs:string[]}[]};
+type Agreed=Omit<InstallTabs,'past'>&{sent:{revision:string,tabs:string[]}[]};
 const nothingAgreed:Agreed={revision:null,tabs:[],sent:[]};
 // How soon a change that did not reach the install is sent again.
 const againAfter=5000;
@@ -70,13 +70,14 @@ function made(person:string,company:string,name:string):Store {
  const later=()=>{ clearTimeout(timer); if(listeners.size) timer=setTimeout(()=>void send(),againAfter); };
  const keys=()=>kept.tabs.map(tab=>tab.key);
  const unsent=()=>agreed.revision===null||!sameTabs(keys(),agreed.tabs);
- const join=({was,revision,tabs}:TabsNews)=>{
+ const join=({was,revision,tabs,past}:TabsNews)=>{
   if(!listeners.size) return;
   const before=kept.tabs; read();
   // Asked before this browser agreed on a newer list, or nothing new.
   if(agreed.revision!==was||revision===was||!Array.isArray(tabs)) return;
-  // A write of this browser's own is what both had last; none kept any more is a first time again.
-  const base=revision===null?[]:agreed.sent.find(one=>one.revision===revision)?.tabs??agreed.tabs;
+  // A write of this browser's own that the install took is what both had last, though another device has written since; none kept
+  // any more is a first time again.
+  const base=revision===null?[]:agreed.sent.find(one=>one.revision===revision||past.includes(one.revision))?.tabs??agreed.tabs;
   kept=joinTabs(base,kept,tabs); agreed={revision,tabs,sent:[]};
   if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
   store(); hold(before); tell();

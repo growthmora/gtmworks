@@ -1,9 +1,10 @@
 -- #5795: the tabs of chats and boards a person has open in a Company, kept for them on the install so they are there on the
 -- next device (ADR 0115). About people (ADR 0033): which tabs a person has open, for them alone. A row holds addresses and
--- their order (lib/chat-tabs.mjs isTab), and the check below refuses anything else, so no title, name or word can be in it.
+-- their order, and the check below holds each to the shape of one (lib/chat-tabs.mjs isTab), so no title, name or message can be in it.
 --
 -- `revision` is new with each change, and made by the device that made it: a device writes over the revision it last read,
--- and knows its own write again when the answer to it was lost.
+-- and knows its own write again when the answer to it was lost: `past` holds the last revisions before this one, so it does
+-- though another device has written since.
 --
 -- Only adds (ADR 0023): the previous release reads nothing of this table and keeps the tabs in the browser alone.
 
@@ -12,8 +13,9 @@ create table public.open_tabs (
  person_id uuid not null,
  tabs text[] not null default '{}' check (
   cardinality(tabs) <= 50 and array_position(tabs, null) is null and octet_length(array_to_string(tabs, E'\n')) <= 8192
-  and array_to_string(tabs, E'\n') ~* '^((((conversations|team|chat|plan/b|work/whiteboards)/[0-9a-f-]{36}|chat)([?](new=agent|project=[a-z0-9_-]{1,64}))?|work/kanban[?]board=[a-z0-9_-]{1,64})(\n|$))*$'),
+  and array_to_string(tabs, E'\n') ~* '^(((conversations|team|plan/b|work/whiteboards)/[0-9a-f-]{36}|chat(/[0-9a-f-]{36})?([?](new=agent|project=[a-z0-9_-]{1,64}))?|work/kanban[?]board=[a-z0-9_-]{1,64})(\n|$))*$'),
  revision uuid not null default gen_random_uuid(),
+ past uuid[] not null default '{}' check (cardinality(past) <= 20),
  changed_at timestamptz not null default now(),
  primary key (person_id, company_id),
  foreign key (company_id, person_id) references public.members(company_id, person_id) on delete cascade
@@ -28,8 +30,8 @@ revoke all on table public.open_tabs from anon, authenticated, service_role;
 -- The signed-in Member's tabs in the Company with their revision, null while none were ever kept; null for one who is no Member.
 create function public.open_tabs_kept(c uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
- select coalesce((select jsonb_build_object('revision',t.revision,'tabs',to_jsonb(t.tabs)) from public.open_tabs t where t.company_id=c and t.person_id=auth.uid()),
-  '{"revision":null,"tabs":[]}'::jsonb) where auth.uid() is not null and public.is_member(c);
+ select coalesce((select jsonb_build_object('revision',t.revision,'tabs',to_jsonb(t.tabs),'past',to_jsonb(t.past)) from public.open_tabs t where t.company_id=c and t.person_id=auth.uid()),
+  '{"revision":null,"tabs":[],"past":[]}'::jsonb) where auth.uid() is not null and public.is_member(c);
 $$;
 revoke all on function public.open_tabs_kept(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.open_tabs_kept(uuid) to authenticated;
@@ -46,7 +48,7 @@ begin
   insert into public.open_tabs(company_id, person_id, tabs, revision) values (c, auth.uid(), keep_open_tabs.tabs, made)
    on conflict (person_id, company_id) do nothing;
  else
-  update public.open_tabs t set tabs=keep_open_tabs.tabs, revision=made, changed_at=now()
+  update public.open_tabs t set tabs=keep_open_tabs.tabs, past=(t.past||t.revision)[greatest(1,cardinality(t.past)-18):], revision=made, changed_at=now()
    where t.company_id=c and t.person_id=auth.uid() and t.revision=was;
  end if;
  return public.open_tabs_kept(c);

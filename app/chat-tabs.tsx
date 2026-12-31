@@ -78,7 +78,8 @@ function Strip({slug,company,person,agents,lead,chats:drawnChats,team:drawnTeam,
   const id=tabConversation(tab.key);
   if(tabBoard(tab.key)) return boards?.[tab.key]===null?'gone':boardName(tab.key)===undefined?'unknown':'known';
   if(id) return answered?.[id]===null?'gone':chatOf(tab.key)?'known':'unknown';
-  return !agents.length?'unknown':agents.some(agent=>agent.id===agentOf(tab))?'known':'gone';
+  // An Agent the poll lists and this page was not drawn with yet is one just shown to them (#5795): another device may have its tab.
+  const agent=agentOf(tab); return !agents.length?'unknown':agents.some(one=>one.id===agent)?'known':agent&&states(agent)?'unknown':'gone';
  };
  // A Plan board's tab is kept and not drawn while the Company has the Plan board off.
  const drawable=(tab:ChatTab)=>{ const board=tabBoard(tab.key); return board?board.kind!=='plan'||planOn:!!tabConversation(tab.key)||!!agents.length; };

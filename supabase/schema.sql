@@ -7542,7 +7542,7 @@ begin
   insert into public.open_tabs(company_id, person_id, tabs, revision) values (c, auth.uid(), keep_open_tabs.tabs, made)
    on conflict (person_id, company_id) do nothing;
  else
-  update public.open_tabs t set tabs=keep_open_tabs.tabs, revision=made, changed_at=now()
+  update public.open_tabs t set tabs=keep_open_tabs.tabs, past=(t.past||t.revision)[greatest(1,cardinality(t.past)-18):], revision=made, changed_at=now()
    where t.company_id=c and t.person_id=auth.uid() and t.revision=was;
  end if;
  return public.open_tabs_kept(c);
@@ -10104,8 +10104,8 @@ CREATE FUNCTION public.open_tabs_kept(c uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select coalesce((select jsonb_build_object('revision',t.revision,'tabs',to_jsonb(t.tabs)) from public.open_tabs t where t.company_id=c and t.person_id=auth.uid()),
-  '{"revision":null,"tabs":[]}'::jsonb) where auth.uid() is not null and public.is_member(c);
+ select coalesce((select jsonb_build_object('revision',t.revision,'tabs',to_jsonb(t.tabs),'past',to_jsonb(t.past)) from public.open_tabs t where t.company_id=c and t.person_id=auth.uid()),
+  '{"revision":null,"tabs":[],"past":[]}'::jsonb) where auth.uid() is not null and public.is_member(c);
 $$;
 
 ALTER FUNCTION public.open_tabs_kept(c uuid) OWNER TO postgres;
@@ -19162,10 +19162,12 @@ CREATE TABLE public.open_tabs (
     person_id uuid NOT NULL,
     tabs text[] DEFAULT '{}'::text[] NOT NULL,
     revision uuid DEFAULT gen_random_uuid() NOT NULL,
+    past uuid[] DEFAULT '{}'::uuid[] NOT NULL,
     changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT open_tabs_past_check CHECK ((cardinality(past) <= 20)),
     CONSTRAINT open_tabs_tabs_check CHECK (((cardinality(tabs) <= 50) AND (array_position(tabs, NULL::text) IS NULL) AND (octet_length(array_to_string(tabs, '
 '::text)) <= 8192) AND (array_to_string(tabs, '
-'::text) ~* '^((((conversations|team|chat|plan/b|work/whiteboards)/[0-9a-f-]{36}|chat)([?](new=agent|project=[a-z0-9_-]{1,64}))?|work/kanban[?]board=[a-z0-9_-]{1,64})(\n|$))*$'::text)))
+'::text) ~* '^(((conversations|team|plan/b|work/whiteboards)/[0-9a-f-]{36}|chat(/[0-9a-f-]{36})?([?](new=agent|project=[a-z0-9_-]{1,64}))?|work/kanban[?]board=[a-z0-9_-]{1,64})(\n|$))*$'::text)))
 );
 
 ALTER TABLE public.open_tabs OWNER TO postgres;

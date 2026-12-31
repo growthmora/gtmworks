@@ -33,23 +33,23 @@ const chat = (n: number, more: Partial<SidebarChat> = {}): SidebarChat => ({ id:
 const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
 
 // What the server says when the side panel's poll asks: the list, and of each tab asked for.
-let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], team?: Record<string, string>, boards: Record<string, string | null> };
+let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], shown?: Record<string, string>, team?: Record<string, string>, boards: Record<string, string | null> };
 // The install's list of the person's tabs (#5795), as public.keep_open_tabs keeps it, whose answer `lose` lets be lost; `down`: no connection.
-let install: { revision: string | null, tabs: string[], writes: number, down: boolean, lose: boolean };
+let install: { revision: string | null, tabs: string[], past: string[], writes: number, down: boolean, lose: boolean };
 beforeEach(async () => {
  localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat');
  server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [], boards: {} };
- install = { revision: null, tabs: [], writes: 0, down: false, lose: false };
+ install = { revision: null, tabs: [], past: [], writes: 0, down: false, lose: false };
  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
   if (install.down) throw new TypeError('Failed to fetch');
   if (url === '/api/open-tabs') {
-   const write = JSON.parse(String(init!.body)); if (write.was === install.revision) { install.revision = write.revision; install.tabs = write.tabs; install.writes++; }
+   const write = JSON.parse(String(init!.body)); if (write.was === install.revision) { if (install.revision) install.past.push(install.revision); install.revision = write.revision; install.tabs = write.tabs; install.writes++; }
    if (install.lose) { install.lose = false; throw new TypeError('Failed to fetch'); }
-   return new Response(JSON.stringify({ revision: install.revision, tabs: install.tabs }));
+   return new Response(JSON.stringify({ revision: install.revision, tabs: install.tabs, past: install.past }));
   }
   server.asked.push(url); const { searchParams } = new URL(url, 'http://app'), tabs = searchParams.get('tabs')?.split(',') ?? [], boards = searchParams.get('boards')?.split(',') ?? [];
   const had = searchParams.get('open');
-  return new Response(JSON.stringify({ ...(had !== null && (had || null) !== install.revision ? { open: { was: had || null, revision: install.revision, tabs: install.tabs } } : {}), agents: { [lead]: 'idle', [ads]: 'idle' }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}), ...(boards.length ? { boards: Object.fromEntries(boards.flatMap(board => board in server.boards ? [[board, server.boards[board]]] : [])) } : {}) }));
+  return new Response(JSON.stringify({ ...(had !== null && (had || null) !== install.revision ? { open: { was: had || null, revision: install.revision, tabs: install.tabs, past: install.past } } : {}), agents: { [lead]: 'idle', [ads]: 'idle', ...server.shown }, chats: server.chats, team: server.team, ...(tabs.length ? { tabs: Object.fromEntries(tabs.map(tab => [tab, server.tabs[tab] ?? server.chats.find(one => one.id === tab) ?? null])) } : {}), ...(boards.length ? { boards: Object.fromEntries(boards.flatMap(board => board in server.boards ? [[board, server.boards[board]]] : [])) } : {}) }));
  }));
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setPageBeingOpened(null); });
@@ -355,7 +355,7 @@ test('a board left by a full load before the poll told of it has its tab once th
 });
 
 // #5795: the install keeps the list, so the person's other device has it; here the other device writes to the install's list itself.
-const elsewhere = (...tabs: string[]) => { install.revision = crypto.randomUUID(); install.tabs = tabs; };
+const elsewhere = (...tabs: string[]) => { if (install.revision) install.past.push(install.revision); install.revision = crypto.randomUUID(); install.tabs = tabs; };
 const chatKey = (n: number) => `conversations/${id(n)}`;
 
 test('what the browser holds becomes the install\'s list the first time, as addresses alone, and each change after it follows (#5795)', async () => {
@@ -396,4 +396,22 @@ test('a write the install took, whose answer was lost, is known for this device\
 test('a board of the install\'s list that this person may no longer open is not drawn (#5795)', async () => {
  server.boards = { [planBoard]: null, [launch]: 'Launch' }; elsewhere(planBoard, launch, `team/${id(9)}`); at.go('/c/acme/agents');
  const { tabs } = await show(); await expect.poll(tabs).toEqual(['Launch']); await expect.poll(() => install.tabs).toEqual([launch]);
+});
+
+test('a write whose answer was lost is known though another device wrote since: what that one closed goes, and what it opened again stays (#5795)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs, getByRole } = await show(); at.go(conversation(1)); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1)]);
+ // Opened here, taken, and closed on the other device before this one hears of either.
+ install.lose = true; at.go(conversation(2)); await expect.poll(() => install.tabs).toHaveLength(3); at.go(conversation(1));
+ elsewhere('chat', chatKey(1)); await poll(); await poll(); await expect.poll(tabs).toEqual(['New chat', '*Chat 1']); expect(install.tabs).toEqual(['chat', chatKey(1)]);
+ // Closed here, taken, and opened again there.
+ install.lose = true; await userEvent.click(getByRole('button', { name: 'Close New chat' })); await expect.poll(() => install.tabs).toEqual([chatKey(1)]);
+ elsewhere(chatKey(1), 'chat'); await poll(); await poll(); await expect.poll(tabs).toEqual(['*Chat 1', 'New chat']); expect(install.tabs).toEqual([chatKey(1), 'chat']);
+});
+
+test('the tab of an Agent just shown to the person, opened on another device, is not closed by a page drawn before (#5795)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { tabs } = await show(); at.go(conversation(1)); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1)]);
+ server.shown = { [id(9)]: 'idle' }; elsewhere('chat', chatKey(1), `team/${id(9)}`); await poll(); await expect.poll(tabs).toHaveLength(3); await poll();
+ expect(install.tabs).toEqual(['chat', chatKey(1), `team/${id(9)}`]);
 });
