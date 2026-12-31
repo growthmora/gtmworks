@@ -222,11 +222,8 @@ for(const width of sizes) {
    await expect(viewer.inner.getByRole('button',{name:en.aboutBoard})).toBeVisible();
    await expect(viewer.inner.getByRole('button',{name:en.renameBoard,exact:true})).toHaveCount(0);
    await viewer.page.keyboard.press('Escape');
-   if(width>600) {
-    await viewer.inner.getByRole('button',{name:en.createBtn,exact:true}).click();
-    await expect(viewer.inner.getByRole('link',{name:en.startTemplate})).toBeVisible();
-    await expect(viewer.inner.locator('#menu-create-board')).toHaveCount(0);
-   }
+   // No Create button either: a template it led to made no board for a Viewer.
+   await expect(viewer.inner.getByRole('button',{name:en.createBtn,exact:true})).toHaveCount(0);
    expect((await viewer.request.get(`${addon}/create-board`)).status()).toBe(404);
 
    // A public board's visitor reads the name as words.

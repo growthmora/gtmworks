@@ -150,6 +150,17 @@ Focus (`public/page/focus-view.js`, `public/focus.css`) is a view of the switche
 - In the Table a card's number stands after its name at `pb-fs-12` in `pb-list-fg-subtle`, as in Focus. The Filter's keyword finds that number alone, with or without `#`.
 - On a phone each control is 44 px high and a card's name has a line to itself.
 
+## What a finger presses on a phone
+
+The shared rule, 44 px for every target on a phone, holds in the dense views and on a card front; what is drawn grows only where the target cannot be had without it (`public/views.css`, `public/work-look.css`).
+
+- A view's Close and Add, a Table row's handle, box, name and cells, its headings, a Calendar day's name, box, "+" and "Show all", a Timeline bar's box and name, and a tile's menu are each 44 px. The Table's and the Dashboard's Close has a line of its own over what scrolls.
+- A Table row's handle and box are drawn without a pointer over them, as a finger's screen has none.
+- A Calendar box and a Timeline bar keep their drawn size; the box's target is around it (`.cal-hit`), and the Timeline's rows of bars stand 44 px apart so two targets never share a point.
+- A checklist's item is laid out as a card is: its name whole, its card's name under it, its box under both, all inside its day. A word longer than a day is broken rather than hidden (#4576).
+- The pencil on a card front is 24 px as drawn and takes 44 px of the card's corner; the card is at least that tall and its name ends before it.
+- A Timeline bar's two resize edges stay 8 px: wider, they would lie over its box and name. The same dates are set in the open card's Dates.
+
 ## "Manage this board" in Share (#5563)
 
 An Agent's row in the Share window has a line under it, "Manage this board" with On or Off (`public/page/managing.js`, `public/managing.css`), for the board's Admins. Pressed, it opens in place on `pb-pane`: what the Agent can do, what it can't, who gave it and when, and one button that gives it or takes it back and names the Agent. The words are there before the button is pressed; nothing opens over the window. A rule that stopped because of it says why on its own row of Automation and in the log.
