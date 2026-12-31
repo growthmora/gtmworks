@@ -7,6 +7,7 @@ import type { LogRow } from '@/lib/activity-log.mjs';
 import { entryOf } from '@/lib/activity-log-line';
 import { logColumns, logPeople } from '@/lib/activity-log-read';
 import { formerMembers } from '@/lib/former-members';
+import { mustRead } from '@/lib/read-failed';
 import { openTurnsRead, renderOf } from '@/lib/open-turns-read.mjs';
 import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { headers } from 'next/headers';
@@ -30,16 +31,16 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
  // from the owner wherever this render runs (#3532); the rows read with the reader's session name only theirs, so a
  // teammate's Turn says only that it is a teammate's.
  const {privateOpen,run:runOf}=agentTurns(await openTurnsRead(company,{render}),agent);
- const [{t},name,role,{data:logRows,count},{data:mine}]=await Promise.all([i18n(),named,roled,
+ const [{t},name,role,logged,mine]=await Promise.all([i18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
-  privateOpen.length?db.from('conversations').select('id').eq('company_id',company).eq('person_id',me).in('id',privateOpen):Promise.resolve({data:[]}),
+  privateOpen.length?db.from('conversations').select('id').eq('company_id',company).eq('person_id',me).in('id',privateOpen):Promise.resolve({data:[],error:null}),
  ]);
- const rows=(logRows||[]) as LogRow[];
+ const rows=(mustRead(logged,'the Agent\'s part of the Activity log')||[]) as LogRow[];
  // The earliest of its open Turns gives the row its start (#1606).
- const run=runOf(!!mine?.length);
+ const run=runOf(!!mustRead(mine,'whose Conversation the Agent works in')?.length);
  // The panel is drawn without the names of who left when they could not be read: a row says the name written in it.
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company,formerMembers(db,company).catch(()=>[]))]);
  const said=(row:LogRow)=>entryOf(row,people,t,{me,slug,role});
  return {status:faceOf(agent).state,tab:pickTab(tab),company,companyName,slug,agent,name,me,role,conversation:conversation??null,own,
-  run:run?{mine:run.mine,...(run.startedAt?{startedAt:run.startedAt}:{})}:null,recent:latestActivity(rows,feedSince()).map(said),log:rows.map(said),logCount:count??rows.length};
+  run:run?{mine:run.mine,...(run.startedAt?{startedAt:run.startedAt}:{})}:null,recent:latestActivity(rows,feedSince()).map(said),log:rows.map(said),logCount:logged.count??rows.length};
 }

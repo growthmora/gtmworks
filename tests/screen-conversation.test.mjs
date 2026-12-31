@@ -71,7 +71,7 @@ test('a person of another Company, one that is not there, and one of another Com
 
 test('a read that failed is 503, and never signed out or "not found"',async t=>{
  t.mock.method(console,'error',()=>{});
- for(const [who,query,names] of /** @type {const} */([['owner',at(chats.owner),['session_person','companies','members','conversations','hermes_agents']],['owner',at(chats.viewer),['is_company_owner']],['left',at(chats.owner),['removed_company']]])) for(const name of names) {
+ for(const [who,query,names] of /** @type {const} */([['owner',at(chats.owner),['session_person','companies','members','conversations','hermes_agents','company_log']],['owner',at(chats.viewer),['is_company_owner']],['left',at(chats.owner),['removed_company']]])) for(const name of names) {
   down.add(name);
   try { assert.deepEqual(await ask(who,query),{status:503,cache:'no-store',body:{error:'screenUnread'}},name); } finally { down.delete(name); }
  }

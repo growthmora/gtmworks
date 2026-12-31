@@ -3,6 +3,7 @@ import type { LogPeople } from '@/lib/activity-log-line';
 import { logCursor, logPageSize, type LogRow, type Who as Filter } from '@/lib/activity-log.mjs';
 import type { supabase } from '@/lib/supabase';
 import { formerMembers } from '@/lib/former-members';
+import { mustRead } from '@/lib/read-failed';
 import { membersToldApart } from '@/lib/same-name.mjs';
 
 // How the Company's Activity log is read, by the page (app/c/[slug]/log/page.tsx) and by the Outside assistant's tool
@@ -16,17 +17,17 @@ export const logColumns = 'id,created_at,actor_kind,actor_id,actor_name,subject,
 // legacy role agents' memberships among them), and its Agents. A row the old board wrote names its Card by number only;
 // the old board is switched off (#846) and its Cards are not read. `former` is who left, when a caller reads them its own way.
 export async function logPeople(db: Db, company: string, former = formerMembers(db, company)): Promise<LogPeople> {
- const [{ data: members }, left, { data: agents }] = await Promise.all([
+ const [members, left, agents] = await Promise.all([
   db.from('members').select('person_id,removed_at,people(name,username)').eq('company_id', company),
   // A removed membership's row is hidden from its readers; its name still reads (spec #695).
   former,
   db.from('hermes_agents').select('id,name,connection_id,is_default').eq('company_id', company),
  ]);
- const rows = [...membersToldApart((members || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[]),
+ const rows = [...membersToldApart((mustRead(members, 'the Members of the Activity log') || []) as unknown as { person_id: string, removed_at: string | null, people: { name: string } | null }[]),
   ...left.map(({ id, name }) => ({ person_id: id, removed_at: 'removed', people: { name } }))];
  return {
   members: rows,
-  agents: (agents || []) as LogPeople['agents'],
+  agents: (mustRead(agents, 'the Agents of the Activity log') || []) as LogPeople['agents'],
  };
 }
 

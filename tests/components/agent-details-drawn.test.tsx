@@ -24,8 +24,8 @@ test('what the Agent did lately and its log are drawn from the entries that arri
  await expect.poll(() => lately.container.querySelector('.panel-row__t')?.textContent).toBe('Omar set up the agent Mona');
  await lately.unmount();
  const log = await draw(arrived({ log: [entry], logCount: 7 }), 'log');
- await expect.element(log.getByText('set up the agent Mona')).toBeVisible();
- await expect.element(log.getByRole('heading', { name: 'Log 7' })).toBeVisible();
+ await expect.poll(() => log.container.querySelector('.lg-act')?.textContent).toBe('set up the agent Mona');
+ expect(log.container.querySelector('.dp-label')?.textContent).toMatch(/^Log 7/);
  await log.unmount();
  const none = await draw(arrived(), 'log');
  expect(none.container.querySelector('.panel-empty')).not.toBeNull();

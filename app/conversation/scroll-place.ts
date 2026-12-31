@@ -34,10 +34,12 @@ export const nearTop=(view:HTMLElement,ahead=80)=>view.scrollTop<ahead&&!tooShor
 const columnOf=(view:HTMLElement)=>view.querySelector<HTMLElement>('.transcript__col, .plan-run');
 export function giveRoom(view:HTMLElement,more:number) {
  const column=columnOf(view); if(!column) return;
+ // A chat shorter than its screen stands at the bottom of it: what it reads goes back up over room of that height, with nothing to scroll.
+ if(column.offsetHeight<=view.clientHeight&&getComputedStyle(column).justifyContent==='flex-end') { column.style.paddingBottom=`${Number.parseFloat(getComputedStyle(column).paddingBottom)+more}px`; return; }
  column.style.minHeight=`${column.offsetHeight+more}px`; column.dataset.room='';
 }
 /** Takes away the room held under the last message, as the reader goes to the chat's end. */
-export function dropRoom(view:HTMLElement) { const column=columnOf(view); if(column) { column.style.minHeight=''; delete column.dataset.room; } }
+export function dropRoom(view:HTMLElement) { const column=columnOf(view); if(column) { column.style.minHeight=''; column.style.paddingBottom=''; delete column.dataset.room; } }
 /** Takes away what of the room the reader has left behind, or that was filled; answers whether any is left. */
 export function trimRoom(view:HTMLElement) {
  const column=columnOf(view); const held=Number.parseFloat(column?.style.minHeight??'');
@@ -185,6 +187,6 @@ export function useReaderPlace({chat,engine,run,messages,placeholder}:{chat?:str
   if(nearTop(view)) void readOlder();
  };
  // To the newest message now, wherever they are (#5081): a notification's press, and a message of their own.
- const newest=useCallback(()=>{ stick.current=true; preserve.current=null; drop(); went(null); if(box.current) dropRoom(box.current); if(box.current) toEnd(box.current,asked,{scrollHeight:box.current.scrollHeight,clientHeight:box.current.clientHeight}); },[drop,went]);
+ const newest=useCallback(()=>{ stick.current=true; preserve.current=null; drop(); went(null); const view=box.current; if(view) { dropRoom(view); toEnd(view,asked,{scrollHeight:view.scrollHeight,clientHeight:view.clientHeight}); } },[drop,went]);
  return {box,older:readOlder,scrolled,newest,followEnd:(atEnd:boolean)=>{ stick.current=atEnd; drop(); }};
 }

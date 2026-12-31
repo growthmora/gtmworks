@@ -6,6 +6,7 @@ import { companyAsked } from './screen-asked.mjs';
 // answer is a read that failed, never "none" or "not removed".
 const {companyAgents}=await import('../lib/shown-agents.ts');
 const {formerMembers}=await import('../lib/former-members.ts');
+const {logPeople}=await import('../lib/activity-log-read.ts');
 const {companyOf}=await import('../lib/company-reader.ts');
 const {ReadFailed}=await import('../lib/read-failed.ts');
 const {GET}=await import('../app/api/screens/conversations/route.ts');
@@ -32,6 +33,12 @@ test('the people who left; nobody is nobody, and unread is a failed read',async 
  assert.deepEqual(await formerMembers(own,company),[{id:people.left,name:'Tess Moor'}]);
  assert.deepEqual(await formerMembers(own,'nowhere'),[]);
  await failing(t,'former_member_names',()=>formerMembers(own,company));
+});
+
+test('the people and the Agents the Activity log names; unread is a failed read, never a log of nobody\'s',async t=>{
+ const own=await db('owner');
+ assert.deepEqual((await logPeople(own,company)).agents.map(one=>one.id),[agent]);
+ for(const name of ['members','hermes_agents']) await failing(t,name,()=>logPeople(own,company));
 });
 
 test('whether they were removed: the Company\'s name, null for who never was, and unread is a failed read',async t=>{

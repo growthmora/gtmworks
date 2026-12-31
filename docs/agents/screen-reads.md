@@ -13,7 +13,8 @@ In this order:
    Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`.
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
-   for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page.
+   for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page, but
+   for what one line of the Activity log says: it is made on the server from names and Engine records the reader is not given (`entryOf`, `lib/activity-log-line.ts`).
    A part the page streams after it has drawn is a promise at the top of `data`; the route waits for it and answers its value.
    Example: `ConversationsScreen` in the same file; the Agent's details in `app/c/[slug]/chat/[[...agent]]/screen-read.ts`.
 3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.

@@ -106,3 +106,17 @@ test('words chosen at the end stay under the hand as the rows fold', async () =>
  await screen.rerender(landed(9)); await drawn();
  expect(from(chosen)).toBeCloseTo(place, 0);
 });
+
+test('in a chat shorter than its screen, which stands at the bottom, words chosen over the card stay under the hand as the rows fold', async () => {
+ const short = { ...record, messages: asked.slice(2) };
+ const shown = (live: boolean) => <Chat now={live ? short : { ...short, pending: false, canStop: false, messages: [...short.messages, { id: 4, author: 'agent' as const, author_name: 'Ads', body: words(1), created_at: at, steps: { list: steps(6).map(({ call: _, ...step }) => step), seconds: 9 } }] }}
+  live={live ? { view: { run: 'run_1', steps: steps(6), now: null }, reply: words(1), working: true } : { view: null, working: false }}/>;
+ const screen = await render(shown(true));
+ view().style.height = '800px'; await expect.poll(() => document.querySelectorAll('.step').length).toBe(6); await drawn();
+ expect(view().scrollHeight).toBe(view().clientHeight);
+ const chosen = document.querySelector('.bubble--user')!; getSelection()!.selectAllChildren(chosen);
+ const place = from(chosen); expect(place).toBeGreaterThan(100);
+ await screen.rerender(shown(false)); await drawn();
+ expect(line().getAttribute('aria-expanded')).toBe('false');
+ expect(from(chosen)).toBeCloseTo(place, 0);
+});
