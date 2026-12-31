@@ -289,18 +289,18 @@ def a_background_command_after_a_restart() -> None:
              f"for line in {lines}:\n"
              "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
              "os._exit(0)")
-    # It says all it saw, whatever went wrong: a command that was not found, a stop that was refused, an end that was not told.
+    # It says what it saw as it sees it, whatever goes wrong after: a command that was not found, a stop that was refused, an end that was not told.
     after = ("import json, queue, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from terminal_backends.process_registry import process_registry as r\n"
              "names, until = sys.argv[2:], time.time() + 30\n"
              "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
-             "found = [name for name in names if r.get(name)]\n"
-             "answers = [r.kill_process(names[0])] + [r.wait(name, timeout=60) for name in names[1:]]\n"
+             "print('SAID', json.dumps([name for name in names if r.get(name)]), flush=True)\n"
+             "print('SAID', json.dumps([r.kill_process(names[0])] + [r.wait(name, timeout=60) for name in names[1:]]), flush=True)\n"
              "ends = []\n"
              "try:\n"
              "    while not set(names) <= set(ends): ends.append(r.completion_queue.get(timeout=9)['session_id'])\n"
              "except queue.Empty: pass\n"
-             "print('SAID', json.dumps([found, answers, ends]))")
-    # Longer than all that `after` waits for (30 s, 60 s twice, 9 s), so that what it saw is not lost with it.
+             "print('SAID', json.dumps(ends))")
+    # Longer than all that `after` waits for (30 s, 60 s twice, 9 s for each end), so that what it saw is not lost with it.
     run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=240,
                                               env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
     question = "a background command is found again after a restart, and its end is told"
@@ -310,9 +310,9 @@ def a_background_command_after_a_restart() -> None:
         return told(question, False, f"{len(names)} of 3 started: {first.stderr[-300:]}")
     terminal("kept").execute(f"until [ -s /tmp/hermes_bg_{names[2]}.exit ]; do sleep 0.2; done")
     then = run(after, *names)
-    said = next((json.loads(line[5:]) for line in then.stdout.splitlines() if line.startswith("SAID ")), None)
-    if said is None:
-        return told(question, False, then.stderr[-1500:])
+    said = [json.loads(line[5:]) for line in then.stdout.splitlines() if line.startswith("SAID ")]
+    if len(said) != 3:
+        return told(question, False, f"{names} {json.dumps(said)} {then.stderr[-1500:]}")
     found, answers, ends = said
     good = found == names and answers[0]["status"] == "killed" and sorted(ends) == sorted(names) \
         and [[end.get("exit_code"), end.get("output", "").strip()] for end in answers[1:]] == [[3, "long"], [4, "short"]]
