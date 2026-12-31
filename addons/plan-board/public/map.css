@@ -34,6 +34,9 @@
 .map-credit { position: absolute; inset-block-end: 0; inset-inline-end: 0; margin: 0; padding: 1px var(--pb-space-xs); border-start-start-radius: var(--pb-radius-sm);
   background: var(--pb-surface); color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .map-credit a { color: inherit; }
+/* No map service: the tiles that failed are not drawn, and the map says so. */
+.map-tiles img.missing { visibility: hidden; }
+.map-note { position: absolute; inset: 50% var(--pb-space-sm) auto; margin: 0; translate: 0 -50%; text-align: center; pointer-events: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
 
 /* A location's mark: a small pin before its name. */
 .pin-mark { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--pb-space-xs); border: 2px solid currentColor;
