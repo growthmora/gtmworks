@@ -182,6 +182,8 @@ export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}
  const lines=[...(!filter||filter==='mentions'?mentions.filter(one=>!onlyUnread||!one.read):[]).map(mention=>({at:mention.at,mention,group:null})),
   ...(board&&groups||[]).map(group=>({at:group.notes[0].at,mention:null,group}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  const opens=(note:Note)=>noteHref(slug,plan!,note);
+ /** A group's heading opens what it names, its card or board, though its newest notification opens the board's Review content (#5809). */
+ const headOf=(note:Note)=>note.kind==='contentSubmitted'?{...note,kind:''}:note;
  /** A notification pressed: the Plan board on screen goes to it itself, and the link opens it from any other page (#5009). */
  const press=(event:MouseEvent<HTMLAnchorElement>,note:Note)=>{ if(opensHere(event,event.currentTarget)&&openOnBoard(opens(note))) event.preventDefault(); setOpen(false); };
  return <div className="bell-place">
@@ -213,7 +215,7 @@ export function ShellBell({slug,plan,alertsOf,mentionsOf,preferences='settings'}
       const markName=group.card?cardName:group.board.name;
       return <li key={group.key} className="bell-group" data-group={group.card?.id??group.board.id}>
        <div className="bell-group__head">
-        <Link className="bell-group__t" href={opens(group.notes[0])} onClick={event=>{ press(event,group.notes[0]); if(unread) void markAll(group,true); }}>
+        <Link className="bell-group__t" href={opens(headOf(group.notes[0]))} onClick={event=>{ press(event,headOf(group.notes[0])); if(unread) void markAll(group,true); }}>
          <bdi dir="auto">{name}</bdi>{group.card&&<span className="bell-group__b"> · <bdi dir="auto">{group.board.name}</bdi></span>}
         </Link>
         {left>0&&<button type="button" className="bell-icon-btn" aria-label={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} title={t(group.card?'bellMarkCard':'bellMarkBoard',markName)} onClick={()=>void markAll(group)}><ShellIcon name="readAll"/></button>}

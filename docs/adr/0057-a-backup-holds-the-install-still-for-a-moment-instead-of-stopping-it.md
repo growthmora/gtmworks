@@ -92,6 +92,9 @@ sent: [ADR 0116](0116-a-backup-can-go-to-a-store-outside-the-server-in-two-parts
 - The held copy copies again whole every file that changed while the live copy ran, a database relation segment of up
   to 1 GB included, so a busy database holds the install longer. The backup says how long it held, and the every-Engine
   install area measures the longest wait a Member meets.
+- The check unpacks the archive once, for three readers. Node hands them the bytes, not BusyBox `tee`, which moves 1 KB
+  at a time and made the check longer than the compression (#5816). The backup says how long the check took and how much
+  it read.
 - A socket (an Engine's `gateway.sock`) is the door of a running process, not data, and is no entry of the archive.
 - The first update onto the release that brings this decision backs up with the installer of the release before it,
   which stops the install for its copy, and its updater does not check again after the quiet hour: both come with the

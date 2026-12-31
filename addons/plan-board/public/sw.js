@@ -69,9 +69,10 @@ self.addEventListener('push', event => {
     const meant = typeof message.for === 'string' && message.for ? message.for : null;
     const person = meant ? await signedIn() : null;
     if (meant && person === meant) {
-      // Only an address under the Plan board: a card's, at a comment of it or not, or a board's. A push written before
-      // #5006 names the comment after `#`.
-      const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}(?:(?:\?comment=|#comment-)[0-9a-f-]{36})?$/i.test(message.path) ? message.path : '';
+      // Only an address a notification opens under the Plan board (page/note-path.js): a card's, at a comment of it or not; a
+      // board's, at its requests to join or not; or its Review content, at a piece or not. A push written before #5006 names
+      // the comment after `#`.
+      const path = typeof message.path === 'string' && /^(?:c\/[0-9a-f-]{36}(?:(?:\?comment=|#comment-)[0-9a-f-]{36})?|b\/[0-9a-f-]{36}(?:\?requests|\/content(?:\?piece=[0-9a-f-]{36})?)?)$/i.test(message.path) ? message.path : '';
       const tag = typeof message.tag === 'string' ? message.tag : undefined;
       return show(String(message.title ?? ''), {
         // One of a chat with an Agent takes the place of the chat's last, and is told as a new one is (#5081).
