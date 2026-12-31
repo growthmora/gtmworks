@@ -9,7 +9,7 @@ import type { BoardDefaults } from '@/lib/engine/board.mjs';
 // Beside it, in this page's memory only, the boards as the switcher last read them, for the parts that draw from them.
 
 /** A board as the switcher reads it. Its default work folder comes only to a person who may write. */
-export type BoardInfo={slug:string,name:string,total:number,description?:string,icon?:string,folder?:string,project?:{id:string,name:string}|null};
+export type BoardInfo={slug:string,name:string,total:number,running?:number,description?:string,icon?:string,folder?:string,project?:{id:string,name:string}|null};
 export type BoardList={boards:BoardInfo[],defaults?:BoardDefaults,projects?:{id:string,name:string}[]};
 
 type Kept<T>={read:(company:string)=>T,write:(company:string,value:T)=>void,listen:(listener:()=>void)=>()=>void,first:T};

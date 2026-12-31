@@ -1,0 +1,5 @@
+{
+ "issue": 5750,
+ "date": "2026-12-31",
+ "en": { "title": "Archiving a board says an Agent goes on", "body": "The archive question now says when an Agent is working on one of the board’s tasks: it is not stopped, and that task’s result is not kept." }
+}

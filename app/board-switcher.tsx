@@ -203,6 +203,8 @@ export default function BoardSwitcher({company,manage,onChanged,onSwitch,plan=nu
    </form>}
    {mode==='archive'&&target&&<div className="bsw__form" role="alertdialog" aria-labelledby={titleId}>
     <p>{t('boardArchiveWhat')}</p>
+    {/* The Engine's archive ends no Run (remove_board), and the Agent's own handing in is then refused. */}
+    {!!target.running&&<p className="bsw__note">{t(target.running===1?'boardArchiveAgentOn':'boardArchiveAgentsOn',target.running)}</p>}
     {said&&<p role="alert" className="bsw__note">{said}</p>}
     <div className="bsw__buttons"><button type="button" className="btn btn--secondary btn--sm" onClick={reset}>{t('cancel')}</button>
      <button type="button" className="btn btn--secondary btn--sm" disabled={busy} onClick={()=>void exportBoard(target)}><ShellIcon name="download"/><span>{t('boardExport')}</span></button>
