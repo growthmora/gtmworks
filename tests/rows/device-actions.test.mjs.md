@@ -3,3 +3,4 @@ promise: `POST /api/actions/<name>` answers the server actions on its list and n
 runtime: 0.7 s
 also guarded by: server-drawn.test.mjs (every other exported action is on a list that only shrinks), route-permissions.test.mjs (every action has its line), device-app.spec.ts (an action sent from the Device app)
 decision: new (#5783)
+decision, extended (#5794): that every other exported action is on a list is held by server-drawn.test.mjs

@@ -76,8 +76,8 @@ An exported server action is one the Device app can call (`POST /api/actions/<na
 
 `./ci.sh tree` holds what has not moved to `tests/server-drawn.json`, and its two lists only shrink (`scripts/server-drawn.mjs`, #5794):
 
-- `pages`: the pages that read for themselves. A page passes when it draws from `drawnFrom` and awaits no call but Next's own and
-  those of a `screen-read.ts` or `<screen>-read.ts` beside it, or when it only redirects.
+- `pages`: the pages that read for themselves. A page passes when it draws from `drawnFrom`, loads no module of the database and
+  awaits no call but Next's own and those of a `screen-read.ts` or `<screen>-read.ts`, or when it only redirects.
 - `actions`: the exported server actions the API does not answer, each with the screen that has it.
 
 A new page or action outside them is refused, and so is a line whose page or action has moved: the pull request that moves it removes

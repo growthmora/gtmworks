@@ -35,10 +35,15 @@ function awaitedCalls(expression) {
   return name === 'Promise' ? expression.arguments.flatMap(awaitedCalls) : [name];
 }
 
+// The modules whose calls a page may await: Next's own, and a screen read's, by its path from the page or from the root.
+const awaitable = /^next\/|^(?:\.{1,2}|@\/app)\/.*-read$/;
+// The modules only a read uses: the database, and who the reader is in a Company.
+const dataModules = /^@supabase\/|^@\/lib\/(?:supabase|company-reader)$/;
+
 /**
- * Whether a page's file reads for itself. It does not when it draws from a screen read (`drawnFrom`) and awaits no call but
- * Next's own (`headers()`) and those of a read's module beside it (`./screen-read`, `./home-read`), nor when it draws nothing
- * and only sends an old address on.
+ * Whether a page's file reads for itself. It does not when it draws from a screen read (`drawnFrom`), loads no module of the
+ * database and awaits no call but Next's own (`headers()`) and a screen read's (`./screen-read`, `./home-read`), nor when it
+ * draws nothing and only sends an old address on. It reads the page's own file: a read inside a component is not seen.
  * @param {string} text @returns {boolean}
  */
 export function readsForItself(text) {
@@ -47,24 +52,25 @@ export function readsForItself(text) {
   const imported = new Map();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (statement.importClause?.isTypeOnly) continue;
     const { name, namedBindings } = statement.importClause ?? {}, from = statement.moduleSpecifier.text;
     if (name) imported.set(name.text, from);
     if (namedBindings) for (const one of ts.isNamedImports(namedBindings) ? namedBindings.elements : [namedBindings]) imported.set(one.name.text, from);
   }
-  let drawn = false, draws = false, sendsOn = false, ownRead = false;
+  let fromScreenRead = false, hasJsx = false, sendsOn = false, ownRead = [...imported.values()].some(from => dataModules.test(from));
   /** @param {ts.Node} node */
   const visit = node => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
       const { text: name } = node.expression;
-      if (name === 'drawnFrom' && imported.get(name) === '@/lib/screen-read') drawn = true;
+      if (name === 'drawnFrom' && imported.get(name) === '@/lib/screen-read') fromScreenRead = true;
       if (/^(permanentR|r)edirect$/.test(name) && imported.get(name) === 'next/navigation') sendsOn = true;
     }
-    if (ts.isJsxOpeningLikeElement(node) || ts.isJsxFragment(node)) draws = true;
-    if (ts.isAwaitExpression(node) && awaitedCalls(node.expression).some(name => !/^next\/|^\.{1,2}\/(?:.*[/-])?read$/.test(imported.get(name) ?? ''))) ownRead = true;
+    if (ts.isJsxOpeningLikeElement(node) || ts.isJsxFragment(node)) hasJsx = true;
+    if (ts.isAwaitExpression(node) && awaitedCalls(node.expression).some(name => !awaitable.test(imported.get(name) ?? ''))) ownRead = true;
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return ownRead || !(drawn || (sendsOn && !draws));
+  return ownRead || !(fromScreenRead || (sendsOn && !hasJsx));
 }
 
 const sources = (/** @type {string} */ pattern) => globSync(pattern).map(file => file.replaceAll('\\', '/')).sort();
@@ -74,9 +80,9 @@ const readFile = (/** @type {string} */ file) => readFileSync(file, 'utf8');
  * @param {string[]} [files] @param {(file: string) => string} [read] @returns {Map<string, boolean>} */
 export const treePages = (files = sources('app/**/page.{ts,tsx,js,jsx}'), read = readFile) => new Map(files.map(file => [file, readsForItself(read(file))]));
 
-/** Every exported server action, with its file.
- * @param {string[]} [files] @param {(file: string) => string} [read] @returns {Map<string, string>} */
-export const treeActions = (files = sources('{app,lib,components}/**/*.{ts,tsx,js,mjs}'), read = readFile) => new Map(files.flatMap(file => serverActions(read(file)).map(name => /** @type {const} */ ([name, file]))));
+/** Every exported server action, each as its name and its file.
+ * @param {string[]} [files] @param {(file: string) => string} [read] @returns {[string, string][]} */
+export const treeActions = (files = sources('{app,lib,components}/**/*.{ts,tsx,js,mjs}'), read = readFile) => files.flatMap(file => serverActions(read(file)).map(name => /** @type {[string, string]} */ ([name, file])));
 
 /** The lists as written. @returns {ServerDrawn} */
 export const serverDrawn = () => JSON.parse(readFile(SERVER_DRAWN));
@@ -84,24 +90,26 @@ export const serverDrawn = () => JSON.parse(readFile(SERVER_DRAWN));
 /**
  * Every way the tree and the lists disagree, as sentences. `answered` names the actions the API answers (lib/device-actions.ts);
  * `wasListed` is what the base held, or null when there is none to compare with.
- * @param {{ pages: Map<string, boolean>, actions: Map<string, string>, answered: string[], listed: ServerDrawn, wasListed?: ServerDrawn | null, error?: string }} tree
+ * @param {{ pages: Map<string, boolean>, actions: [string, string][], answered: string[], listed: ServerDrawn, wasListed?: ServerDrawn | null, error?: string }} tree
  * @returns {string[]}
  */
 export function serverDrawnFaults({ pages, actions, answered, listed, wasListed = null, error }) {
   /** @type {string[]} */
   const faults = error ? [error] : [];
-  const left = Object.keys(listed.actions);
+  const left = Object.keys(listed.actions), fileOf = new Map(actions);
   for (const [file, own] of pages) {
     if (own && !listed.pages.includes(file) && !Object.hasOwn(listed.stays, file)) faults.push(`${file}: the server draws this screen from reads of its own, and no new one is added. Read it through a ScreenRead, so that the Device app can open it: ${PAGE_GUIDE}`);
   }
   for (const [name, file] of actions) {
+    // The lists know an action by its name alone, so a second one of a listed name would hide behind the first.
+    if (fileOf.get(name) !== file) faults.push(`${file}: ${fileOf.get(name)} has a server action named ${name} too, and the API answers one of a name: give it another name`);
     if (!answered.includes(name) && !left.includes(name)) faults.push(`${file}: the API does not answer the server action ${name}, so the Device app cannot call it: ${ACTION_GUIDE}`);
   }
   for (const file of listed.pages) {
     if (!pages.get(file)) faults.push(`${file}: it ${pages.has(file) ? 'no longer reads for itself' : 'is gone'} and is still in ${SERVER_DRAWN}: remove its line`);
   }
   for (const name of left) {
-    if (!actions.has(name) || answered.includes(name)) faults.push(`${name}: this server action ${actions.has(name) ? 'is answered by the API' : 'is gone'} and is still in ${SERVER_DRAWN}: remove its line`);
+    if (!fileOf.has(name) || answered.includes(name)) faults.push(`${name}: this server action ${fileOf.has(name) ? 'is answered by the API' : 'is gone'} and is still in ${SERVER_DRAWN}: remove its line`);
   }
   for (const [file, reason] of Object.entries(listed.stays)) {
     if (!pages.has(file)) faults.push(`${file}: it is gone and is still among the pages that stay in ${SERVER_DRAWN}: remove its line`);

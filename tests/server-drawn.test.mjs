@@ -15,7 +15,7 @@ const moved = "import { drawnFrom } from '@/lib/screen-read';\nimport { reportsS
 const page = 'app/c/[slug]/reports/page.tsx', actionFile = 'app/report-actions.ts';
 const none = { pages: [], actions: {}, stays: {} };
 /** The faults of a stand-in tree. @param {object} tree */
-const faults = tree => serverDrawnFaults({ pages: new Map(), actions: new Map(), answered: [], listed: none, ...tree });
+const faults = tree => serverDrawnFaults({ pages: new Map(), actions: [], answered: [], listed: none, ...tree });
 
 test('a new page that reads for itself and a new action the API does not answer are refused, each with the part of the docs that says how to build it', () => {
   const pages = treePages([page], () => ownRead);
@@ -25,11 +25,14 @@ test('a new page that reads for itself and a new action the API does not answer 
     `${actionFile}: the API does not answer the server action sendReport, so the Device app cannot call it: docs/agents/screen-reads.md, "A new server action"`,
   ]);
   assert.deepEqual(faults({ pages: treePages([page], () => moved), actions, answered: ['sendReport', 'dropReport'] }), []);
+  // A second action of an answered name does not pass for the first.
+  assert.deepEqual(faults({ actions: [['sendReport', 'app/other-actions.ts'], ['sendReport', actionFile]], answered: ['sendReport'] }),
+    [`app/other-actions.ts: ${actionFile} has a server action named sendReport too, and the API answers one of a name: give it another name`]);
 });
 
 test('a page or an action that moved, or is gone, and still stands on the list is refused', () => {
   const listed = { ...none, pages: [page, 'app/c/[slug]/old/page.tsx'], actions: { sendReport: 'Reports', oldAction: 'Reports' } };
-  assert.deepEqual(faults({ listed, pages: treePages([page], () => moved), actions: new Map([['sendReport', actionFile]]), answered: ['sendReport'] }), [
+  assert.deepEqual(faults({ listed, pages: treePages([page], () => moved), actions: [['sendReport', actionFile]], answered: ['sendReport'] }), [
     `${page}: it no longer reads for itself and is still in ${SERVER_DRAWN}: remove its line`,
     `app/c/[slug]/old/page.tsx: it is gone and is still in ${SERVER_DRAWN}: remove its line`,
     `sendReport: this server action is answered by the API and is still in ${SERVER_DRAWN}: remove its line`,
@@ -39,7 +42,7 @@ test('a page or an action that moved, or is gone, and still stands on the list i
 
 test('a line the base did not hold is refused, and so is a comparison that could not be made', () => {
   const listed = { ...none, pages: [page], actions: { sendReport: 'Reports' } };
-  const tree = { listed, pages: new Map([[page, true]]), actions: new Map([['sendReport', actionFile]]) };
+  const tree = { listed, pages: new Map([[page, true]]), actions: [['sendReport', actionFile]] };
   assert.deepEqual(faults(tree), []);
   assert.deepEqual(faults({ ...tree, wasListed: listed }), []);
   const grown = faults({ ...tree, wasListed: none });
@@ -65,6 +68,9 @@ test('a page reads for itself unless it draws from a screen read alone, or only 
   // A read of its own beside the screen read, alone, in a list, behind a choice or in a component of the same file.
   for (const own of ['await extra()', 'await Promise.all([frame(),extra()])', 'await (params?extra():null)', 'await (params&&extra())', 'await extra().catch(()=>null)', "await fetch('/x')", 'await (async()=>{ await extra(); })()'])
     assert.equal(reads(`const a=drawnFrom(await frame()); const b=${own}; return <p>{a.data}{b}</p>;`), true, own);
+  // The database reached with no await of its own, and a screen read named from the root.
+  assert.equal(readsForItself(`import { supabase } from '@/lib/supabase';\n${moved}`), true);
+  assert.equal(readsForItself(moved.replace('./screen-read', '@/app/c/[slug]/reports/screen-read')), false);
   // Reads hidden in what the page draws, a page that is another file's, and one that redirects some and draws for the rest.
   assert.equal(reads('return <Reports/>;'), true);
   assert.equal(readsForItself("export { default } from './reports';"), true);
@@ -73,7 +79,7 @@ test('a page reads for itself unless it draws from a screen read alone, or only 
 
 test('the app holds no page that reads for itself and no action the API does not answer past the lists', t => {
   const pages = treePages(), actions = treeActions(), listed = serverDrawn();
-  assert.ok(pages.size > 20 && actions.size > 30, 'the pages and the actions were found');
+  assert.ok(pages.size > 20 && actions.length > 30, 'the pages and the actions were found');
   assert.deepEqual(serverDrawnFaults({ pages, actions, answered, listed, ...pullState(undefined, undefined, SERVER_DRAWN) }), []);
   t.diagnostic(`drawn by the server from their own reads: ${listed.pages.length} pages; not answered by the API: ${Object.keys(listed.actions).length} actions`);
 });
