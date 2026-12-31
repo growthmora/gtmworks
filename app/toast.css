@@ -16,9 +16,12 @@
 .gw .toast.is-leaving { animation: toastOut 140ms var(--gw-ease-in) forwards; }
 @keyframes toastOut { to { opacity: 0; transform: translate(-50%, -4px); } }
 
-/* The product's global button look (app/globals.css) is not the reference's: the action starts bare, hover included. */
+/* The product's global button look (app/globals.css) is not the reference's: the action starts bare, hover included.
+   A short label stays on one line however long the toast's own words are: the toast breaks long words anywhere (#4107),
+   so the action keeps its own width (flex: none). That width is capped, as a label can hold a name ("Open {Agent}"): a
+   long one wraps inside the action and stays on the screen. */
 .gw .toast .toast__act, .gw .toast .toast__act:hover {
-  display: inline-block; min-height: 0; margin: 0; border: 0; background: none; font: inherit; text-align: inherit; cursor: pointer; transition: none;
+  display: inline-block; flex: none; max-width: min(16rem, 40vw); overflow-wrap: break-word; min-height: 0; margin: 0; border: 0; background: none; font: inherit; text-align: inherit; cursor: pointer; transition: none;
   font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-on-primary); text-decoration: underline; text-underline-offset: 3px;
   padding: 0 2px; border-radius: var(--gw-r-xs);
 }
