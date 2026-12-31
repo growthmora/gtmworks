@@ -606,6 +606,7 @@
 .gw :is(.sov, .ag-page) .pvs-dot--unsure { background: var(--gw-text-4); }
 .gw :is(.sov, .ag-page) .pvs-agent__name { font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 560px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { flex: 1 1 100%; } }
+@media (max-width: 767px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { min-height: 44px; } }
 
 /* The connected accounts (#617, #2705, #4040): each account inline with its state, its usage meters, the Agents on it
    and its actions; no accordion. */

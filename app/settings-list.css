@@ -18,6 +18,7 @@
 @media (max-width: 767px) {
   .gw .sl-find { flex-basis: 100%; }
   .gw .sl-menu { inset-inline: 0 auto; }
+  .gw .sl-btn { height: 44px; }
 }
 .gw .sl-count { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .sl-none { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 16px; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
