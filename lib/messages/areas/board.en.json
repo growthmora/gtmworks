@@ -213,11 +213,11 @@
   "boardAboutDone": "Finished. Tasks that waited for these can start.",
   "boardOrchestratorAuto": "The Orchestrator breaks them up by itself.",
   "boardOrchestratorAsked": "The Orchestrator waits until it is asked.",
-  "boardMovedAgentGoesOn": "Moved to “{0}”. The Agent may go on for a few minutes before it is stopped.",
-  "boardAgentGoesOn": "The Agent may go on for a few minutes before it is stopped.",
-  "boardAgentOfSomeGoesOn": "The Agent on one of them may go on for a few minutes before it is stopped.",
-  "boardAgentsGoOn": "Agents on {0} of them may go on for a few minutes before they are stopped.",
-  "boardCompleteGoesOn": "An Agent is working on it now, and may go on for a few minutes after it is completed.",
-  "boardCompleteOneGoesOn": "An Agent is working on one of them now, and may go on for a few minutes after it is completed.",
-  "boardCompleteSomeGoOn": "Agents are working on {0} of them now, and may go on for a few minutes after they are completed."
+  "boardMovedAgentGoesOn": "Moved to “{0}”. The Agent may keep working on it until it finishes.",
+  "boardAgentGoesOn": "The Agent may keep working on it until it finishes.",
+  "boardAgentOfSomeGoesOn": "The Agent on one of them may keep working on it until it finishes.",
+  "boardAgentsGoOn": "Agents on {0} of them may keep working on them until they finish.",
+  "boardCompleteGoesOn": "An Agent is working on it now, and may keep working on it after it is completed.",
+  "boardCompleteOneGoesOn": "An Agent is working on one of them now, and may keep working on it after it is completed.",
+  "boardCompleteSomeGoOn": "Agents are working on {0} of them now, and may keep working on them after they are completed."
 }

@@ -24,10 +24,10 @@ export async function changeCard(company:string,card:string,change:CardChange,bo
 // The line a refused move says (lib/messages: cardMove*), by the route's error.
 const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefused:'cardMoveRefused',cardNotFound:'cardMoveGone',cardChanged:'cardMoveStale'};
 
-// Hermes's Block, Complete and send to review leave the worker of a running Task going (kanban_db.py block_task,
-// complete_task, request_review) until its dispatcher ends it, 120 seconds and a tick later (kanban_db_dispatch.py
-// reap_terminal_workers), so what the board says after or before any of them says so; whether gtmworks should stop it at once
-// is open (ADR 0050).
+// Hermes's Block, Complete and send to review leave the Agent of a running Task going (kanban_db.py block_task,
+// complete_task, request_review), and its dispatcher's reap two minutes later mostly does not end it either
+// (lib/engine/gtmworks-plugin/owned_commands.py), so what the board says after or before any of them says so. gtmworks does
+// not stop it: the board behaves as Hermes's does (ADR 0050).
 export const agentGoesOn=(from:string,to:string)=>from==='running'&&['blocked','done','review'].includes(to);
 
 /**

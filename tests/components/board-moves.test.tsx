@@ -77,24 +77,24 @@ function Drag({ to, summary }: { to: string, summary?: string }) { const { t } =
 function Many({ to }: { to: string }) { const bulk = useBulk({ company: 'c1', cards: working, columns, manual: going.manual, columnName: names, onBoard: none, refresh: none }); return <div className="gw"><ToastHost/><button onClick={() => void bulk.move(working.map(card => card.id), to)}>Go</button></div>; }
 function Window() { const c = useWindowText(); return <div className="gw"><ToastHost/><StatusActions company="c1" card={{ id: 't_00000009', column: 'running', archived: false } as unknown as CompanyCard} c={c} columnName={names} onDone={none}/></div>; }
 
-test('blocking, completing or sending to Review a Task an Agent is working on says the Agent may go on for a few minutes', async () => {
+test('blocking, completing or sending to Review a Task an Agent is working on says the Agent may keep working on it until it finishes', async () => {
   taken();
   // A drag has no question before it: the toast says it. A completion asked with a note's field was told there.
   const drag = async (to: string, summary?: string) => { const screen = await render(<Drag to={to} summary={summary}/>); await screen.getByRole('button', { name: 'Go' }).click(); await said('Moved to'); return screen; };
-  for (const to of ['blocked', 'done', 'review']) { const screen = await drag(to); await said('The Agent may go on for a few minutes before it is stopped.'); await screen.unmount(); }
+  for (const to of ['blocked', 'done', 'review']) { const screen = await drag(to); await said('The Agent may keep working on it until it finishes.'); await screen.unmount(); }
   await (await drag('done', '')).unmount();
   const many = await render(<Many to="blocked"/>); await many.getByRole('button', { name: 'Go' }).click();
-  await said('The Agent on one of them may go on for a few minutes before it is stopped.'); await many.unmount();
+  await said('The Agent on one of them may keep working on it until it finishes.'); await many.unmount();
   const inWindow = await render(<Window/>);
-  await inWindow.getByRole('button', { name: 'Complete', exact: true }).click(); await said('may go on for a few minutes after it is completed.');
-  await inWindow.getByRole('button', { name: 'Block' }).click(); await said('The Agent may go on for a few minutes before it is stopped.'); await inWindow.unmount();
+  await inWindow.getByRole('button', { name: 'Complete', exact: true }).click(); await said('may keep working on it after it is completed.');
+  await inWindow.getByRole('button', { name: 'Block' }).click(); await said('The Agent may keep working on it until it finishes.'); await inWindow.unmount();
   const bar = await render(<BulkBar company="c1" count={2} working={1} moves={handMoves(going, ['running', 'running'])} columnName={names} busy={false} onMove={none} onComplete={none} onArchive={none} onPriority={none} onAssign={none} onAll={none} onClear={none}/>);
-  unsaid('may go on');
-  await bar.getByRole('button', { name: 'Complete', exact: true }).click(); await said('An Agent is working on one of them now, and may go on for a few minutes after it is completed.'); await bar.unmount();
+  unsaid('may keep working');
+  await bar.getByRole('button', { name: 'Complete', exact: true }).click(); await said('An Agent is working on one of them now, and may keep working on it after it is completed.'); await bar.unmount();
   const menu = await render(<div className="gw"><article className="kcard" data-card="t_00000009"><a href="#t">run</a></article><div className="board-view"><div id="board-cols"><article className="kcard" data-card="t_00000009"><a href="#t">run</a></article></div></div>
     <TaskMenu company="c1" writer cards={working} selected={new Set()} columnName={names} workflow={going} onBoard={none} reread={none} one={{ open: none, select: none, archive: none }} bar={{ busy: false, move: none, complete: async () => true, archive: none }}/></div>);
   await userEvent.click(document.querySelector('#board-cols [data-card="t_00000009"] a')!, { button: 'right' });
-  await menu.getByRole('menuitem', { name: 'Complete' }).click(); await said('An Agent is working on it now, and may go on for a few minutes after it is completed.');
+  await menu.getByRole('menuitem', { name: 'Complete' }).click(); await said('An Agent is working on it now, and may keep working on it after it is completed.');
 });
 
 test('a column\'s name says what it means and collapses it to a strip with its name and count, which opens again', async () => {
