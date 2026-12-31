@@ -40,7 +40,7 @@ test('a tab opened, moved and closed on one device is so on the person\'s other 
  test.setTimeout(150000);
  const context=await browser.newContext({viewport:{width:1440,height:900}});
  try {
-  await laptop.setViewportSize({width:1440,height:900}); await signIn(laptop,'manager@example.com',address(0)); await at(laptop,1); await shows(laptop,['Plan 0','*Plan 1']);
+  await laptop.setViewportSize({width:1440,height:900}); await signIn(laptop,'manager@example.com',address(0)); await shows(laptop,['*Plan 0']); await at(laptop,1); await shows(laptop,['Plan 0','*Plan 1']);
   // The computer has never been signed in on: on a page with no tab of its own, it has the laptop's.
   const computer=await context.newPage(); await signIn(computer,'manager@example.com',`/c/${slug}/agents`); await shows(computer,['Plan 0','Plan 1']);
   await tab(computer,1).getByRole('link').click(); await shows(computer,['Plan 0','*Plan 1']);
