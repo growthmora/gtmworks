@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(53);
 -- Update now (#443, #917): the install owner asks for an update and reads its state; an Owner of a second Company who is
 -- not the install owner, a Manager, a Viewer and anyone signed out are refused and read nothing; the button the install
 -- owner turned off refuses even them; and no role of the app reaches the row itself, so the switches and the state are
@@ -135,5 +135,19 @@ select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001'
 select ok(public.install_update() is null,'another Company''s Owner reads none of it');
 reset role;
 select throws_ok($$update public.install_updates set pages_waiting='Two words'$$,'23514',null,'only a code is kept');
+-- #5766: a disk that is short and an updater that has stopped, for the install owner alone.
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select ok(json_typeof(public.install_update()->'disk')='null' and public.install_update()->>'updaterStopped' is null,'an updater that never ran says nothing');
+update public.install_updates set updater_ran_at=now()-interval '23 hours', disk_free_mb=1400, disk_low_at='2026-12-30 03:20+00';
+set local role authenticated;
+select is(public.install_update()->'disk'->>'freeMb'||' '||(public.install_update()->'disk'->>'since')::timestamptz,'1400 '||'2026-12-30 03:20+00'::timestamptz,'the install owner reads what is left of the disk and since when');
+select ok(public.install_update()->>'updaterStopped' is null,'an updater that ran within the day has not stopped');
+select set_config('request.jwt.claim.sub','a9170000-0000-0000-0000-000000000001',true);
+select ok(public.install_update() is null,'another Company''s Owner reads none of it');
+reset role;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+update public.install_updates set updater_ran_at='2026-01-02 09:00+00';
+select is((public.install_update()->>'updaterStopped')::timestamptz,'2026-01-02 09:00+00'::timestamptz,'one that has not run for a day has stopped, with when it last ran');
+select ok(json_typeof(public.install_update()->'disk')='null','and what it last read of the disk is too old to tell');
 select * from finish();
 rollback;

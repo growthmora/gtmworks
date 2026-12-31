@@ -552,6 +552,19 @@ ${protected##*/}"
 # The bytes free on the filesystem of $1.
 backup_free_bytes() { df -Pk "$1" 2> /dev/null | awk 'NR==2 { print $4 * 1024 }'; }
 backup_space_readable() { case "$1" in ''|*[!0-9]*) return 1;; esac; }
+# The megabytes left on this folder's disk, or on the one Docker keeps the database on, with its folder, where they are few:
+# a new version takes about 2 GB as it comes in, and 1 GB always stays for gtmworks itself (backup_spare).
+disk_short() {
+  for place in "$dir" "$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"; do
+    case "$place" in /*) ;; *) continue;; esac
+    disk_free=$(backup_free_bytes "$place")
+    backup_space_readable "$disk_free" || continue
+    disk_free=$((disk_free / 1048576))
+    [ "$disk_free" -lt 3072 ] || continue
+    printf '%s %s\n' "$disk_free" "$place"
+    return
+  done
+}
 # Before a backup is written (#1115): the archive about to be made is the size of the last one, and the old one stays
 # while it is written, so twice its size must be free. When it is not, old archives are pruned first; when that is still
 # not enough the update stops here, before the backup or any change.
@@ -1814,16 +1827,11 @@ ROW
   # Docker keeps the database on, with no room left. Docker itself cannot look into a container then, so what follows
   # would read as an app that is down.
   disk_low=
-  for place in "$dir" "$(docker info --format '{{.DockerRootDir}}' 2> /dev/null || true)"; do
-    case "$place" in /*) ;; *) continue;; esac
-    disk_free=$(backup_free_bytes "$place")
-    backup_space_readable "$disk_free" || continue
-    disk_free=$((disk_free / 1048576))
-    [ "$disk_free" -lt 2048 ] || continue
-    say "The disk of $place has $disk_free MB left. Free space: with too little there is no backup, and when it is full the database stops until there is room."
-    [ "$disk_free" -ge 200 ] || disk_low=yes
-    break
-  done
+  short=$(disk_short)
+  if [ -n "$short" ]; then
+    say "The disk of ${short#* } has ${short%% *} MB left. Free space: with too little there is no backup and no update, and when it is full the database stops until there is room."
+    [ "${short%% *}" -ge 200 ] || disk_low=yes
+  fi
   [ -z "$disk_low" ] || fail "The disk is full.${unhealthy:+ Not healthy:$unhealthy.} Free space on it, and what stopped starts again by itself."
   if [ -z "$unhealthy" ]; then
     compose exec -T web node --input-type=module -e "for(const url of ['http://gateway:8080/api/health','http://gateway:8080/sign-in']) { const response=await fetch(url); console.log(url+' '+response.status); if(response.status!==200) process.exitCode=1; }" < /dev/null \
@@ -1856,7 +1864,7 @@ updates() {
   # A result names the attempt of the run that writes it (#3168): an automatic update's result can never land on an
   # install owner's request another run recorded meanwhile. A database from before #3098 has no attempt, and its
   # statements stay as they were.
-  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation= v_good= v_agents=
+  v_version= v_stage= v_recovery= v_reason= v_done= v_total= v_unit= v_attempt= v_generation= v_good= v_agents= v_disk=
   if [ "$1" = stage ]; then v_stage=${2:-} v_done=${3:-} v_total=${4:-} v_unit=${5:-}
   elif [ "$1" = updated ] || [ "$1" = current ]; then v_version=${2:-} v_attempt=${3:-}
   elif [ "$1" = failed ]; then v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-} v_attempt=${6:-}
@@ -1864,6 +1872,7 @@ updates() {
   elif [ "$1" = backup-failed ]; then v_good=${2:-}
   elif [ "$1" = agents-waiting ]; then v_agents=${2:-}
   elif [ "$1" = pages-waiting ]; then v_reason=${2:-}
+  elif [ "$1" = ran ]; then v_disk=${2:-}
   else v_version=${2:-} v_stage=${3:-} v_recovery=${4:-} v_reason=${5:-}; fi
   claimed=; [ -z "$v_attempt" ] || claimed=" where attempt=:'attempt'"
   case "$1" in
@@ -1915,6 +1924,9 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     # Why the pages of the newest version did not move while people and Agents work (#4495), a code of pages_code's, or
     # nothing. A database from before the column takes no write.
     pages-waiting) sql="update public.install_updates set pages_waiting=nullif(:'reason','') where pages_waiting is distinct from nullif(:'reason','');";;
+    # That the updater runs, and the megabytes left on the disk while they are few (#5766), for the same window: every ten
+    # minutes, or once what it says of the disk changes. A database from before the columns takes no write.
+    ran) sql="update public.install_updates set updater_ran_at=now(), disk_free_mb=nullif(:'disk','')::int, disk_low_at=case when nullif(:'disk','') is not null then coalesce(disk_low_at,now()) end where updater_ran_at is null or updater_ran_at not between now()-interval '10 minutes' and now() or disk_free_mb is distinct from nullif(:'disk','')::int;";;
     backup-good) sql="update public.install_updates set backup_failed_at=null, backup_good_at=null;";;
     *) echo "gtmworks knows no updater step $1." >&2; return 2;;
   esac
@@ -1923,7 +1935,7 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
   # one its stage, recovery and reason; a generation its number.
   printf '%s\n' "$sql" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "step=$1" -v "version=$v_version" \
     -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit" \
-    -v "attempt=$v_attempt" -v "generation=$v_generation" -v "good=$v_good" -v "agents=$v_agents"
+    -v "attempt=$v_attempt" -v "generation=$v_generation" -v "disk=$v_disk" -v "good=$v_good" -v "agents=$v_agents"
 }
 # One Company's Agents at a time (#4492, ADR 0058). An automatic update on the main channel moves the pages and leaves every
 # Engine and work sandbox running. Each Company whose Agents the release changes then takes it by itself, at the first run of
@@ -3335,6 +3347,9 @@ op_updater() {
   ( flock -n 9 || exit 0; switch_tick ) 9>> "$update_lock" || switched=$?
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
+  # What is left is told in steps of 100 MB, so a disk that is short does not write the row every minute.
+  short=$(disk_short) short=${short%% *}
+  updates ran "${short:+$((short / 100 * 100))}" > /dev/null 2>&1 || true
   # #2119's wait file, replaced by the quiet hour's (#2889).
   rm -f "$dir/.gtmworks-auto-wait"
   IFS='|' read -r button auto state used attempt generation _ <<ROW

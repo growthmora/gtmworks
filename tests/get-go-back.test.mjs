@@ -733,7 +733,7 @@ test('gtmworks status reports every service and fails when one is not healthy', 
  df(1500);
  const low=m.gtmworks(['status']);
  ok(low);
- assert.match(low.stdout,/^The disk of .* has 1500 MB left\. Free space: with too little there is no backup, and when it is full the database stops until there is room\.$/m);
+ assert.match(low.stdout,/^The disk of .* has 1500 MB left\. Free space: with too little there is no backup and no update, and when it is full the database stops until there is room\.$/m);
  df(0);
  const full=m.gtmworks(['status'],{extra:{UNHEALTHY:'web'}});
  assert.equal(full.status,1);
