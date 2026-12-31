@@ -159,7 +159,7 @@ test('a person goes back to a backup of the store in place, with the current dat
  assert.deepEqual(asked(m).filter(line=>!/^same|^company/.test(line)),[`store check ${one}`,'backup',one,`restore ${one} in-place`,'update'],m.installer().join('\n'));
  // Made on another release, it is an archive here first, which can take that release's migrations.
  const other=installed(t,{from:'v1.2.3'});
- writeFileSync(join(other.m.env.FIXTURE,'store',one),'ghcr.io/growthmora/gtmworks:v0.9.0@sha256:0\n');
+ writeFileSync(join(other.m.env.FIXTURE,'store',one),`${ref('v1.3.0')}\n`);
  ok(other.m.gtmworks(['restore',one,'--version','v1.2.3','--yes','--no-backup']));
  assert.ok(asked(other.m).some(line=>line.startsWith(`store fetch ${one} `)));
 });
