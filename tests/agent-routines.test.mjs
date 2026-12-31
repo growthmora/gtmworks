@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, setRoutineOptions, readRoutineReplies, readRoutineRun, readRoutineRuns, readRoutineWeek, readRunningRoutines, editRoutine, cancelRoutineRun } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
@@ -644,7 +644,9 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   // A result that waits to be delivered is not a run that did not finish.
   job.last_status='delivery_queued'; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'ok');
   const read=async()=>(await readRoutines(at(fake,adsProfile))).routines[0];
-  for(const status of ['blocked_config','cancelled']) { job.last_status=status; assert.equal((await read()).lastStatus,'failed',status); }
+  job.last_status='blocked_config'; assert.equal((await read()).lastStatus,'failed');
+  // A run stopped on request failed at nothing.
+  job.last_status='cancelled'; assert.equal((await read()).lastStatus,'cancelled');
   // A run that finished and whose result could not be sent did not fail, in its row or in its history.
   job.last_status='delivery_failed'; assert.equal((await read()).lastStatus,'unsent');
   for(const [id,found] of fake.settings.sessions) if(id.endsWith('_5')) fake.settings.sessions.delete(id);
@@ -1069,5 +1071,39 @@ test('a Routine\'s text, model and Skills are changed as the reader, checked aga
    assert.equal((await changeAgentRoutine(contributor.db,{company,agent:ads,routine:routine.id,access,...change})).state,'notAllowed',change.action);
   assert.ok(!fake.settings.managementRequests.slice(reads).some(request=>request.method==='PUT'||String(request.path).startsWith('/api/model')||String(request.path).startsWith('/api/skills')),'nothing of what the Agent may use was read, nothing written');
   assert.deepEqual(contributor.logged,[]); assert.equal(job().name,'Weekly ads');
+ } finally { await fake.close(); }
+});
+
+// A Routine's run holds no Turn, so the Agent page's Stop cancels it with the Engine's own cancel.
+test('a Routine\'s run that is going is cancelled in its own profile, its schedule kept, and reads cancelled', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Sum up',schedule:'0 9 * * *'});
+  const nextRun=fake.settings.cron.get(adsProfile)[0].next_run_at;
+  fake.settings.cronRunTakes=20000;
+  const going=triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:50,every:10});
+  await going;
+  assert.equal((await readRunningRoutines(at(fake,adsProfile))).running.length,1);
+  assert.deepEqual(await cancelRoutineRun(at(fake,adsProfile),{id:routine.id}),{state:'stopped'});
+  assert.deepEqual((await readRunningRoutines(at(fake,adsProfile))).running,[]);
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].outcome,'cancelled');
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].on,true);
+  assert.equal(fake.settings.cron.get(adsProfile)[0].next_run_at,nextRun);
+  assert.deepEqual(await cancelRoutineRun(at(fake,adsProfile),{id:routine.id}),{state:'none'});
+  for(const end of [...fake.settings.cronHeld]) end();
+ } finally { await fake.close(); }
+});
+
+// A Run now pressed while a run goes is refused, and the Engine books it as a newer failed row ("Fire claim was not
+// acquired"): the run before it is still going, and the Agent still works.
+test('a run still going is found behind a newer row of a refused Run now', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Sum up',schedule:'0 9 * * *'});
+  const now=Math.floor(Date.now()/1000);
+  fake.settings.sessions.set(`cron_${routine.id}_1`,{profile:adsProfile,started_at:now-60,ended_at:now-60,active:true,messages:[]});
+  fake.settings.sessions.set(`cron_${routine.id}_2`,{profile:adsProfile,started_at:now-30,ended_at:now-30,active:false,pruned:true,messages:[]});
+  fake.settings.cron.get(adsProfile)[0].last_run_at=new Date(now*1000).toISOString();
+  assert.deepEqual((await readRunningRoutines(at(fake,adsProfile))).running,[{id:routine.id,startedAt:new Date((now-60)*1000).toISOString()}]);
  } finally { await fake.close(); }
 });

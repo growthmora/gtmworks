@@ -1,0 +1,5 @@
+{
+ "issue": 5734,
+ "date": "2026-12-31",
+ "en": { "title": "Stop now stops a routine too", "body": "Stop on an Agent’s page now ends a routine it is running, and a run you stopped reads stopped instead of failed." }
+}

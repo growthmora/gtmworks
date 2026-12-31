@@ -71,14 +71,17 @@ test('a page process draws an Agent mid-Turn as working, with its start and whos
  const { agentFaceStates } = await import('../lib/agent-face-states.ts');
  const { agentTurns } = await import('../lib/agent-details.mjs');
  const { openTurnsOf } = await import('../lib/open-turns.mjs');
- const { openTurnsRead, openTurnsAnswer, ownerKey, ownerKeyHeader } = await import('../lib/open-turns-read.mjs');
+ const { openTurnsRead, openWorkRead, openTurnsAnswer, ownerKey, ownerKeyHeader } = await import('../lib/open-turns-read.mjs');
  const company = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222';
  const agent = '33333333-3333-4333-8333-333333333333', conversation = '44444444-4444-4444-8444-444444444444';
+ // Two Agents whose Team chats no page is on: one's message runs on the Engine, the other's asks a person.
+ const running = '99999999-9999-4999-8999-999999999999', asking = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  const since = Date.parse('2026-12-15T10:00:00Z');
  const service = 'service-key-of-this-install';
  const owner = spawn(process.execPath, ['--input-type=module', '-e', `
   import { createServer } from 'node:http';
-  import { held } from './lib/open-turns.mjs';
+  import { held, teamRun, teamWait } from './lib/open-turns.mjs';
+  teamRun(${JSON.stringify(running)},${JSON.stringify(company)},true); teamWait(${JSON.stringify(asking)},${JSON.stringify(company)},true);
   import { openTurnsAnswer, ownerKeyHeader } from './lib/open-turns-read.mjs';
   const hold=()=>{ held.chats.set(${JSON.stringify(conversation)},{turn:{},turnSince:${since},waiting:[],requests:new Map()}); held.of.set(${JSON.stringify(conversation)},{company:${JSON.stringify(company)},agent:${JSON.stringify(agent)}}); };
   hold();
@@ -112,6 +115,10 @@ test('a page process draws an Agent mid-Turn as working, with its start and whos
   assert.deepEqual(agentTurns(turns, agent).run(true), { startedAt: '2026-12-15T10:00:00.000Z', mine: true }, 'the reader\'s own Turn says it is theirs');
   assert.equal(agentTurns(turns, '55555555-5555-4555-8555-555555555555').run(false), undefined, 'another Agent has no open Run');
   assert.deepEqual(await openTurnsRead(other), [], 'another Company reads none');
+  // What no page holds a Turn for crosses too: the Agents whose Team chat runs a message or asks now.
+  assert.deepEqual(await openWorkRead(company), { turns, waits: [asking], works: [running] });
+  const ran = { rpc: async () => ({ error: null, data: [{ agent: running, state: 'idle', working: false, waiting: false, failed_at: null, failed_conversation: null, last_work_at: null, created_at: null, woken_at: null }] }) };
+  assert.equal((await agentFaceStates(/** @type {any} */ (ran), company, {})).of(running).state, 'working');
 
   await fetched(`http://127.0.0.1:${port}/end`, { method: 'POST' });
   assert.deepEqual(await openTurnsRead(company), [], 'the Turn that ended is open no more');

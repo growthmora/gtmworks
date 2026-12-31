@@ -337,7 +337,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  // new time, which starts it again; a repeating one only goes.
  const done=routine.state==='completed', ended=done&&routine.schedule.kind!=='once';
  const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
- const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
+ const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':routine.lastStatus==='cancelled'?'routineLastStopped':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
  const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
