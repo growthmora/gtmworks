@@ -1,0 +1,8 @@
+{
+ "issue": 5726,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Saving your note or password keeps your place",
+  "body": "In Your account, pressing Save note or Save password by keyboard no longer drops you back to the top of the page."
+ }
+}
