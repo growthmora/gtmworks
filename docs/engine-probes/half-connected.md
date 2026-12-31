@@ -7,7 +7,8 @@ it, and `app-reload/server.py` as the App.
 
 Run it again with `sh docs/engine-probes/half-connected/run.sh` (about a minute). An answer other than the recorded one exits
 non-zero. It mounts the image's own `tools/mcp/runtime.py` with one change, for the probe alone: the loop that the Apps'
-connections run on starts 0.2 s late, so a race that is rare on an install is met at every start.
+connections run on starts 0.2 s late, so a race that is rare on an install is met at every start. `PLUGIN=<folder>` before the
+command mounts another copy of the plugin: one from before #5851 gives the "without" column below, and exits non-zero.
 
 # 1. What the Engine does
 
@@ -33,6 +34,6 @@ One App on the profile, the Engine restarted, then three new private Conversatio
 At the start of a turn that no other turn of the profile overlaps, `servers.py` (`_let_go`) takes off a mark that nobody is
 working on, and connects the server with the reload it already makes for an App that was changed (`server-restart.md`). A mark is
 nobody's when the profile's own discovery lock (`_try_acquire_mcp_discovery_lock`), which a pass holds from before its marks to its
-end in either process, is free, and no pass without that lock is at work on the loop. It leans on those Engine internals, so
+end in either process, is free, and no pass without that lock is at work on the loop at a second look 0.2 s later. It leans on those Engine internals, so
 each bump of the Engine pin runs this probe again; when the pinned Engine waits for its loop and takes the mark off after any
 error, `_let_go` can go.

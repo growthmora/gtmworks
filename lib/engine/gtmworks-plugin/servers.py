@@ -37,6 +37,8 @@ import time
 SERVER = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 # How long a turn whose end was never told counts as in progress.
 TURN_LIFE = 2 * 3600
+# Between the two looks at a server marked as being connected: a pass at work is on the loop well within it.
+LOOK_AGAIN = 0.2
 # What this process could have started before: a request older than its start is already in its servers.
 STARTED = time.time()
 
@@ -125,7 +127,16 @@ def _let_go() -> set[str]:
 
     A pass over the profile's servers holds the profile's discovery lock from before its marks to its end, in whichever
     process it runs, so a mark that is there while the lock is free is nobody's. The few passes that take no lock (a
-    plugin or a connector just switched on) are seen at work on the loop."""
+    plugin or a connector just switched on) are seen at work on the loop, where they are a moment after they mark: hence
+    the two looks. A fault here never holds back the reloads that were asked."""
+    try:
+        return _let_go_marks()
+    except Exception:  # noqa: BLE001 - the turn goes on with the servers it has; the next one looks again
+        logger.warning("gtmworks: half connected MCP servers could not be looked at", exc_info=True)
+        return set()
+
+
+def _let_go_marks() -> set[str]:
     # Never imported here: a process that has not loaded the Engine's servers has marked none.
     models = sys.modules.get("tools.mcp.models")
     if models is None:
@@ -137,7 +148,8 @@ def _let_go() -> set[str]:
             return {key for key in held.connecting if key not in held.lazy_configs and key in held.scope_keys
                     and held.scope_keys[key] == scope}
 
-    if not marked():
+    seen = marked()
+    if not seen:
         return set()
     import asyncio
     from tools.mcp.runtime import _running_loop, _try_acquire_mcp_discovery_lock
@@ -145,12 +157,13 @@ def _let_go() -> set[str]:
     if lock is None or lock is models._LOCK_UNAVAILABLE:
         return set()
     try:
+        time.sleep(LOOK_AGAIN)
         loop = _running_loop()
         if loop is not None and any(getattr(task.get_coro(), "__name__", "") == "_discover_all"
                                     for task in asyncio.all_tasks(loop)):
             return set()
         # Read again under the lock: a pass that was at work until now has taken its own marks off.
-        left = marked()
+        left = seen & marked()
         with held.lock:
             held.connecting.difference_update(left)
     finally:

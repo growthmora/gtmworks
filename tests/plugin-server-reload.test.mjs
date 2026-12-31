@@ -181,6 +181,7 @@ class Lock:
 
 unavailable = object()
 def take():
+    if given['lock'] == 'fails': raise RuntimeError('the Engine renamed it')
     if given['lock'] == 'ends':  # the pass that held the lock took its mark off as it ended
         held.connecting.clear()
     return {'held': None, 'unavailable': unavailable}.get(given['lock'], Lock())
@@ -202,7 +203,7 @@ runtime._running_loop, runtime._try_acquire_mcp_discovery_lock = lambda: loop, t
 sys.modules['tools.mcp.runtime'] = runtime
 
 asked = []
-servers.pending = lambda: {}
+servers.pending = lambda: given.get('pending', {})
 servers._take_servers = lambda home, session: None
 servers._restart = lambda home, wanted: asked.append([home, sorted(wanted)])
 servers.turn_started('/mine', ('session', 'turn'))
@@ -228,6 +229,11 @@ test('one still being connected is left to the pass that connects it', () => {
 test('another profile\'s server, one that starts at its first use and an open sign-in are not touched', () => {
  assert.deepEqual(letGo({connecting:{theirs:['/theirs','theirs'],lazy:['/mine','lazy'],'sign-in':['/mine/apart','sign-in']},lazy:[['/mine','lazy']]}),
   {reloaded:[],connecting:['lazy','sign-in','theirs'],released:0,said:''});
+});
+test('a look that fails holds back none of the reloads that were asked', () => {
+ const {said,...done}=letGo({lock:'fails',pending:{miro:4e9}});
+ assert.deepEqual(done,{reloaded:[['/mine',['miro']]],connecting:['odoo'],released:0});
+ assert.match(said,/could not be looked at/);
 });
 test('a process that never loaded the Engine\'s servers looks at none', () => {
  assert.deepEqual(letGo({loaded:false}),{reloaded:[],connecting:['odoo'],released:0,said:''});
