@@ -598,19 +598,3 @@ test('a slow read of the watch\'s place never widens it back over a Stop older t
  assert.equal(fake.settings.chat.watch.watchers(there),0,'and is not opened on B');
  reader.leave();
 });
-
-// The Agent's page Stop reaches a chat no page is on (#3997): it holds a watch for the Stop alone, which is told the chat
-// runs before the running Turn's frames come.
-test('a Stop asked of a running chat as its watch attaches waits for the Turn\'s frames, and stops it',async()=>{
- fake.settings.liveHold=true;
- fake.settings.liveSteps=()=>[{tool:'skills_list'}];
- await start('Message from Mona: a slow one, nobody on it.');
- await until(()=>fake.settings.chat.watch.frames(chat).length>0,'the Turn to run');
- fake.settings.teamReplayDelay=100;
- try {
-  const reader=watchTeamChat(connection,{agent,company});
-  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
-  assert.deepEqual(fake.settings.teamCalls.map(call=>call.method),['interrupt']);
-  reader.leave();
- } finally { fake.settings.teamReplayDelay=0; }
-});

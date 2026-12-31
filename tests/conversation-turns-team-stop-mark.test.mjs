@@ -48,3 +48,23 @@ test('a lost mark whose row was read late is asked for again while no later Turn
 test('once a later Member\'s Turn began, the lost mark is not asked for again, so that Turn is never marked stopped',async()=>{
  assert.equal(await markCutWithRowLate('Message from Nour: a later one.'),0);
 });
+
+// The Agent's page Stop reaches a chat no page is on (#3997): it holds a watch for the Stop alone, which is told the chat
+// runs before the running Turn's frames come.
+test('a Stop asked of a running chat as its watch attaches waits for the Turn\'s frames, and stops it',async()=>{
+ forgetWatches(); fake.settings.botChats.clear(); fake.settings.teamCalls.length=0;
+ const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ Object.assign(fake.settings,{liveHold:true,teamReplayDelay:100});
+ let reader;
+ try {
+  await post('/v1/runs',{input:'Message from Mona: a slow one, nobody on it.',session_id:chat});
+  await until(()=>fake.settings.chat.watch.frames(chat).length>0,'the Turn to run');
+  reader=watchTeamChat(connection,{agent,company:randomUUID()});
+  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
+  assert.deepEqual(fake.settings.teamCalls.map(call=>call.method),['interrupt']);
+ } finally {
+  Object.assign(fake.settings,{liveHold:false,teamReplayDelay:0});
+  reader?.leave();
+ }
+});
