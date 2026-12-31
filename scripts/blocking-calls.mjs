@@ -114,42 +114,42 @@ export function blockingBaseline() {
  * push or a queue group, which checks the tree alone. A run that leaves it unset (a local run, or the nightly time-zones
  * run on main, whose merge base is HEAD) is compared with its merge base with `origin/main`, uncommitted edits
  * included, so a local run fails as its pull request would (#3537); only a checkout without `origin/main` checks the
- * tree alone.
- * @param {string | null | undefined} base @param {(args: string[]) => string} [run]
- * @returns {{ changed: string[], wasListed: string[] | null, error?: string }}
+ * tree alone. `baseline` is another guard's list, held to its base the same way (scripts/server-drawn.mjs).
+ * @param {string | null | undefined} [base] @param {(args: string[]) => string} [run] @param {string} [baseline]
+ * @returns {{ changed: string[], wasListed: any, error?: string }}
  */
-export function pullState(base = process.env.GTMWORKS_BASE_SHA, run = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) {
-  if (base === undefined) return localState(run);
+export function pullState(base = process.env.GTMWORKS_BASE_SHA, run = args => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), baseline = BLOCKING_BASELINE) {
+  if (base === undefined) return localState(run, baseline);
   if (!/^[a-f0-9]{40}$/.test(base ?? '')) return { changed: [], wasListed: null };
   try {
     // The checkout is the pull request's merge commit, "Merge <head> into <base>": its first parent is the base it
     // merged into when the merge ref is newer than the event.
     const merged = /^Merge [0-9a-f]{40} into [0-9a-f]{40}$/.test(String(run(['log', '-1', '--format=%s', 'HEAD'])).trim());
     const from = merged ? 'HEAD^1' : base;
-    return compared(from, `${from}...HEAD`, run);
+    return compared(from, `${from}...HEAD`, run, baseline);
   } catch (error) {
     return { changed: [], wasListed: null, error: `the guard cannot compare this pull request with ${base}: ${error.message}` };
   }
 }
 
 /** A local run's comparison: the working tree against its merge base with origin/main. */
-function localState(run) {
+function localState(run, baseline) {
   try { run(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']); } catch { return { changed: [], wasListed: null }; }
   try {
     const from = String(run(['merge-base', 'HEAD', 'refs/remotes/origin/main'])).trim();
     if (!/^[a-f0-9]{40}$/.test(from)) throw new Error(`git merge-base gave "${from}"`);
-    return compared(from, from, run);
+    return compared(from, from, run, baseline);
   } catch (error) {
     return { changed: [], wasListed: null, error: `the guard cannot compare this branch with origin/main: ${error.message}` };
   }
 }
 
 /** The specs changed since `from` (read over `range`) and the baseline `from` held. */
-function compared(from, range, run) {
+function compared(from, range, run, baseline) {
   const changed = String(run(['diff', '--no-ext-diff', '--no-renames', '--name-only', '--diff-filter=d', range, '--', 'tests/']))
     .split('\n').filter(file => file.endsWith('.spec.ts'));
   let wasListed = null;
-  try { wasListed = JSON.parse(String(run(['show', `${from}:${BLOCKING_BASELINE}`]))); } catch { /* the guard and its list are new in this pull request */ }
+  try { wasListed = JSON.parse(String(run(['show', `${from}:${baseline}`]))); } catch { /* the guard and its list are new in this pull request */ }
   return { changed, wasListed };
 }
 

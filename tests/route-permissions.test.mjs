@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
-import ts from 'typescript';
-import { exportedNames } from '../scripts/exported-names.mjs';
+import { exportedNames, serverActions } from '../scripts/exported-names.mjs';
 import { actionPermissions, besideRole, beyondRole, outsideCompany, permission, permitted, requiredFor, roleOrder, routePermissions } from '../lib/route-permissions.mjs';
 
 // Rule b of 2026-11-13: every server route and server action is in one table (lib/route-permissions.mjs), anything
@@ -12,11 +11,8 @@ const sourceFiles = directory => globSync(`${directory}/**/*.{ts,tsx,mjs}`).map(
 const routeFiles = () => globSync('app/**/route.{ts,tsx,js,mjs}').map(path => path.replaceAll('\\', '/')).sort();
 // Every file that defines server actions: its first statement is the 'use server' directive (anywhere in the code, not
 // only files named *actions.ts).
-const isServerFile = source => { const first = ts.createSourceFile('f.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements[0]; return !!first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === 'use server'; };
-const actionFiles = () => ['app', 'lib', 'components'].flatMap(sourceFiles).filter(file => isServerFile(read(file)));
+const actionFiles = () => ['app', 'lib', 'components'].flatMap(sourceFiles).filter(file => serverActions(read(file)).length);
 const exportedMethods = source => exportedNames(source).filter(name => methods.includes(name));
-// In a 'use server' file every export is an action.
-const exportedActions = source => isServerFile(source) ? exportedNames(source) : [];
 
 // What the tree has that the table lacks: route files, methods of a listed file, and actions.
 export function uncovered(files, read, table = routePermissions, actions = actionPermissions) {
@@ -26,7 +22,7 @@ export function uncovered(files, read, table = routePermissions, actions = actio
     if (/\/route\.(ts|tsx|js|mjs)$/.test(file)) {
       if (!Object.hasOwn(table, file)) { missing.push(file); continue; }
       for (const method of exportedMethods(source)) if (!Object.hasOwn(table[file], method)) missing.push(`${file} ${method}`);
-    } else for (const action of exportedActions(source)) if (!Object.hasOwn(actions, action)) missing.push(`${file} ${action}`);
+    } else for (const action of serverActions(source)) if (!Object.hasOwn(actions, action)) missing.push(`${file} ${action}`);
   }
   return missing;
 }
@@ -49,7 +45,7 @@ export function unguarded(files, read) {
       else if (file.startsWith('app/api/screens/')) { if (!/\bscreenAnswer\(/.test(source) || exportedMethods(source).some(method => method !== 'GET')) problems.push(file); }
       // A route may pass the entry's level to a gate in lib (requiredFor with the table and its own file) that reads it.
       else if (![...levels].every(level => level === 'public') && !((/\b(routeAllowed|routePermission)\(/.test(source) || /requiredFor\(routePermissions\s*,/.test(source)) && source.includes(`'${file}'`))) problems.push(file);
-    } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`) && !source.includes(`actionPermission(db,'${action}'`)) problems.push(`${file} ${action}`);
+    } else for (const action of serverActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`) && !source.includes(`actionPermission(db,'${action}'`)) problems.push(`${file} ${action}`);
   }
   return problems;
 }
@@ -98,7 +94,7 @@ test('every table entry names a known level, and no route or action in it is gon
   const known = new Set([...roleOrder, ...outsideCompany, ...beyondRole, ...besideRole]);
   for (const entry of [...Object.values(routePermissions).flatMap(Object.values), ...Object.values(actionPermissions).flatMap(value => typeof value === 'string' ? [value] : Object.values(value))]) assert.ok(known.has(entry), entry);
   assert.deepEqual(Object.keys(routePermissions).filter(file => !routeFiles().includes(file)), []);
-  const actions = actionFiles().flatMap(file => exportedActions(read(file)));
+  const actions = actionFiles().flatMap(file => serverActions(read(file)));
   assert.deepEqual(Object.keys(actionPermissions).filter(name => !actions.includes(name)), []);
 });
 

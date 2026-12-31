@@ -4,7 +4,8 @@ type Act<Name extends string>=()=>Promise<{[name in Name]:(...given:never[])=>Pr
 const named=<Name extends string>(actions:{[name in Name]:Act<name>})=>actions;
 
 /** The server actions the Device app may call, each by its own name at `POST /api/actions/<name>` (#5783, ADR 0115): the
- * function the server's pages call, loaded once it is asked for. A name that is not here is "not found". Who may run one is
+ * function the server's pages call, loaded once it is asked for. A name that is not here is "not found";
+ * those left to their screens are in tests/server-drawn.json, which only shrinks (#5794). Who may run one is
  * its own line in `actionPermissions` (lib/route-permissions.mjs), which each asks first. */
 export const deviceActions=named({
  addMemberFromCompany:()=>import('@/app/add-member-actions'),
@@ -41,16 +42,6 @@ export const deviceActions=named({
  setAgentVisible:()=>import('@/app/agent-visibility-actions'),
  updateAddon:()=>import('@/app/addons-actions'),
 });
-
-/** The actions JSON cannot carry, each left to the screen that uses it, which gives it its way when it moves; none is answered
- * yet. The first three take a form; one draws what it answers; the last is the browser's own page and stays there. */
-export const leftToTheirScreens={
- saveMemberNote:'Settings › Members',
- saveVoicePreferences:'Settings › Voice',
- writeSkill:'Skills',
- pickedAgentDetails:'a new chat',
- decideOutsideAssistant:'the consent page of an Outside assistant',
-};
 
 /** The actions on the list whose last argument is a form: its fields come as pairs. */
 export const formActions:ReadonlySet<string>=new Set<keyof typeof deviceActions>(['chooseWorkMode']);
