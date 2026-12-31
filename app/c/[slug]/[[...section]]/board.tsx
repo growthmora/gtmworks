@@ -135,7 +135,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  // could still be typed in before the page was ready, and what was typed there was lost when the script drew it again.
  // Its button is held until then too, as the board's filters are (#62): a press before the script has it does nothing.
  // The column whose "+" opened New task (null when the top button did), and the element the keyboard goes back to.
- const [making,setMaking]=useState<{column?:string}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
+ const [making,setMaking]=useState<{column?:string,opening?:number}|null>(creating&&writer?{}:null); const formFrom=useRef<HTMLElement|null>(null);
+ // Each opening is a form of its own: one asked for before the last one's `close` event is in (Chrome sends it at the next
+ // frame) would else redraw that shut dialog, and the late event take it away. Events of a part taken away reach nobody.
+ const openings=useRef(0); const openForm=(column?:string)=>setMaking({column,opening:++openings.current});
  const opener=useRef<HTMLButtonElement>(null); const [made,setMade]=useState<string|null>(null); const shownNext=useRef<string|null>(null);
  const cards=read.board?.cards??null; const main=read.board?.main??null; const lines=read.board?.lines??[];
  // The Engine's workflow, as its own read carries it: the columns, their order, their labels and the manual moves.
@@ -322,7 +325,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    link={{draggable:false,'data-more-focus':'',tabIndex:isOverlay?-1:undefined,'aria-describedby':writer?'board-drag-hint':undefined,'aria-keyshortcuts':writer?'Shift+ArrowLeft Shift+ArrowRight':undefined,onKeyDown:isOverlay?undefined:keys(card)}}/>}
  </KanbanCard>; };
  // "T" opens New task over the board (#4908, lib/new-task-key).
- useEffect(()=>{ if(!writer||!hydrated) return; return onNewTask(()=>{ formFrom.current=opener.current; setMaking({}); }); },[writer,hydrated]);
+ useEffect(()=>{ if(!writer||!hydrated) return; return onNewTask(()=>{ formFrom.current=opener.current; openForm(); }); },[writer,hydrated]);
  // New task while it is open (#836), drawn under the board and under the removal line alike, so a removal that a later read
  // takes back finds the form as it was left: its fields, and its create's request key, which a retry must carry (#3423).
  // Its key holds it as the same part in both, though it stands at another place among the board's parts.
@@ -332,7 +335,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const showMade=()=>{ const id=shownNext.current; shownNext.current=null; const column=cards?.find(card=>card.id===id)?.column;
   // In a collapsed column it is the column that comes into view.
   if(id) requestAnimationFrame(()=>intoView(document.querySelector(`.board-cols [data-card="${CSS.escape(id)}"]`)??document.querySelector(`.board-cols [data-column="${CSS.escape(column??'')}"]`))); };
- const newTask=writer&&making&&hydrated&&<NewCard key="new-task" company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
+ const newTask=writer&&making&&hydrated&&<NewCard key={`new-task-${making.opening??0}`} company={company} person={me} column={making.column} columnName={making.column&&madeIn.has(making.column)?columnName(making.column):''} line={lineSlugOfKey(filter.line)} lines={lines} removedFrom={read.state==='gone'?name:undefined}
    tasks={(cards??[]).map(card=>({id:card.id,title:card.title}))} onMade={(answer:MadeBoard)=>{ if(answer.cards) accept(answer); setMade(answer.made); shownNext.current=answer.made; }} onOpen={showCard}
    onClose={()=>{ setMaking(null); if(creating&&window.location.pathname.endsWith('/work/new')) window.history.replaceState(window.history.state,'',boardAddress(slug,board)); (formFrom.current??opener.current)?.focus({preventScroll:!!shownNext.current}); formFrom.current=null; showMade(); }}/>;
  // A person removed from the Company while the board is open (#3403): the read says they are no Member, and the board
@@ -372,7 +375,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
    {admin&&<button ref={orchOpener} type="button" className="ib bt-desk" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
    <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={pickFilter} archived={{on:archivedOn,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
     refresh={refresh} nudge={writer?()=>void nudge():undefined} orchestrate={admin?()=>setOrchestrating(true):undefined} onClear={clearAll} cleared={cleared}/>
-   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} aria-keyshortcuts="T" disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
+   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} aria-keyshortcuts="T" disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; openForm(); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   </HeadTools>
   <BoardTabs company={company} choice={board} choose={to=>{ if(to===board) return; chooseBoard(company,to); goTo(to); }}/>
@@ -403,7 +406,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
      head={<>
       {column.key==='done'&&writer&&list.length>0&&<button type="button" className="ib ib--sm col__act" disabled={archiving.busy} aria-busy={archiving.busy||undefined} aria-label={t('boardArchiveDone',columnName(column.key))} title={t('boardArchiveAll')} onClick={()=>void archiving.archive(list.map(card=>card.id))}><ShellIcon name="archive"/></button>}
       {writer&&<button type="button" className="ib ib--sm col__act col__add" aria-haspopup="dialog" aria-label={t('ncNewIn',columnName(column.key))} title={t('ncNewIn',columnName(column.key))}
-       disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({column:column.key}); }}><ShellIcon name="plus"/></button>}
+       disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; openForm(column.key); }}><ShellIcon name="plus"/></button>}
      </>}>
      {lanes&&column.key==='running'?laneViews(list).map(lane=><div key={lane.key} className="lane" data-lane={lane.key}><h3 className="lane__head">{lane.agent?<AgentFace agent={lane.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}<span className="lane__name od-truncate" dir="auto">{lane.agent?.name??t('boardNoAgent')}</span><span className="lane__n num">{lane.cards.length}</span></h3>{lane.cards.map(card=>cardView(card,false,true))}</div>)
       :atFirst(list).map(card=>cardView(card))}{cards&&!list.length&&<div className="col-empty"><b>{t(filtered?'boardNoMatch':'boardEmptyColumn')}</b></div>}
