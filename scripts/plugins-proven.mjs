@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which plugins a release is proven with, and which it names (#5815). An install's pages move alone, in seconds, only when
-// the release names the plugin its Engines run; `main` publishes a build every half hour, so the last three plugins were
-// outrun within hours (#4544). A release is proven with every plugin the builds of the last two days carried.
+// the release names the plugin its Engines run; `main` publishes a build every half hour, so an install outran the
+// last three plugins (#4544) within hours. A release is proven with every plugin the builds of the last two days carried.
 //
 //   node scripts/plugins-proven.mjs choose <base commit> < <the published main image's index>
 //        prints `plan=` and `prove=` for $GITHUB_OUTPUT: every plugin with what is to be done with it, and the ones to prove
@@ -69,7 +69,7 @@ export function groups(plan) {
 
 /** What the release names, and what the next one reads. A plugin with no answer was not proven, and is not named.
  * @param {Planned[]} plan @param {Map<string,string>} answers `proven` or `failed`, by revision */
-export function name(plan,answers) {
+export function outcome(plan,answers) {
  /** @type {Entry[]} */ const record=[]; /** @type {string[]} */ const lines=[]; /** @type {string[]} */ const warnings=[];
  for(const {state,...one} of plan) {
   const answer=answers.get(one.revision);
@@ -84,28 +84,28 @@ export function name(plan,answers) {
   summary:['| Plugin | This release | The build that carried it | Published |','| --- | --- | --- | --- |',...lines].join('\n')};
 }
 
-const before=(/** @type {string} */ commit)=>spawnSync('git',['merge-base','--is-ancestor',commit,'HEAD']).status===0;
+const isAncestor=(/** @type {string} */ commit)=>spawnSync('git',['merge-base','--is-ancestor',commit,'HEAD']).status===0;
 
 /** @param {string} base @param {string} index @param {number} now */
 async function plan(base,index,now) {
  // This commit's own plugin, then main's last three: what is proven when no record can be read.
  const [own,...history]=await builds(base);
  const read=readRecord(index);
- /** @type {Entry[]} */ let entries=[]; let whole=read!==null;
+ /** @type {Entry[]} */ let entries=[]; let complete=read!==null;
  for(const one of read??[]) {
   // A tag may be of a commit from before the published main build: what came after it is not among the builds before it.
-  if(!before(one.commit)) { whole=false; continue; }
-  if(saidBreaks(one.commit).length) { whole=true; break; }
+  if(!isAncestor(one.commit)) { complete=false; continue; }
+  if(saidBreaks(one.commit).length) { complete=true; break; }
   entries.push(one);
  }
- const usable=whole||entries.filter(one=>one.revision!==own.revision).length>=earlierPlugins;
+ const usable=complete||entries.filter(one=>one.revision!==own.revision).length>=earlierPlugins;
  if(!usable) {
   console.error(`::warning::The published main image says nothing usable of the builds before this one: this release is proven with the last ${earlierPlugins} plugins of main's history.`);
   // When main got the commit is the nearest there is to when a build of it was published.
   entries=history.map(one=>({...one,published:git('show','-s','--format=%cI',one.commit).trim(),state:'untried'}));
  }
  const last=read?.[0].commit;
- const kept=usable&&last!==undefined&&before(last)&&(last===own.commit||!pluginBefore(git('diff','--no-renames','--name-only','-z',last,'HEAD').split('\0').filter(Boolean)));
+ const kept=usable&&last!==undefined&&isAncestor(last)&&(last===own.commit||!pluginBefore(git('diff','--no-renames','--name-only','-z',last,'HEAD').split('\0').filter(Boolean)));
  return choose({own,before:entries,kept,now});
 }
 
@@ -117,7 +117,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   console.log(`plan=${JSON.stringify(chosen)}\nprove=${JSON.stringify(groups(chosen))}`);
  } else {
   const answers=new Map(existsSync(given)?readdirSync(given).flatMap(file=>readFileSync(join(given,file),'utf8').trim().split('\n')).map(line=>/** @type {[string,string]} */(line.split(' '))):[]);
-  const {revisions,record,warnings,summary}=name(JSON.parse(process.env.PLAN??''),answers);
+  const {revisions,record,warnings,summary}=outcome(JSON.parse(process.env.PLAN??''),answers);
   for(const warning of warnings) console.error(`::warning::${warning}`);
   if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,`${summary}\n`);
   console.log(`revisions=${revisions.join(' ')}\nrecord=${JSON.stringify(record)}`);

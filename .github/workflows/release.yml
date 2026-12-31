@@ -106,7 +106,7 @@ jobs:
                   exit 0
                 fi
               fi
-              # The main build an install runs until this one, whose plugin its Engines hold (#4491, plugin-proven).
+              # The main build an install runs until this one, whose plugin its Engines hold (#4491, plugin-choice).
               tag=main release= addon= before=$published
               ;;
             .github/workflows/release-tag.yml)
@@ -774,8 +774,12 @@ jobs:
           BEFORE: ${{ needs.provenance.outputs.before }}
         run: |
           set -o pipefail
-          # An index that cannot be read is an empty one: the choice then falls back, and says so.
-          index=$(docker buildx imagetools inspect --raw "$IMAGE:main") || index=
+          # An index that cannot be read, asked three times, is an empty one: the choice then falls back, and says so.
+          for wait in 10 30 0; do
+            index=$(docker buildx imagetools inspect --raw "$IMAGE:main") && break
+            index=
+            sleep "$wait"
+          done
           node scripts/plugins-proven.mjs choose "${BEFORE:-HEAD^1}" <<< "$index" | tee -a "$GITHUB_OUTPUT"
 
   plugin-proof:

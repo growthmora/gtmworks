@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { annotation, choose, groups, most, name, readRecord } from '../scripts/plugins-proven.mjs';
+import { annotation, choose, groups, most, outcome, readRecord } from '../scripts/plugins-proven.mjs';
 
 // #5815: which plugins a release is proven with, which it names, and how the workflow asks. The proof itself is
 // tests/plugin-before.test.mjs's.
@@ -43,13 +43,13 @@ test('a change that cannot break it takes over the answers of the build before, 
 
 test('only a proven plugin is named, and the summary and the warnings say what became of each',()=>{
  const plan=choose({own,before:[entry(1,1),entry(2,2,'failed'),entry(3,3,'untried'),entry(4,4,'untried'),entry(5,5,'untried')],kept:true,now});
- const said=name(plan,new Map([[id(3),'proven'],[id(4),'failed']]));
+ const said=outcome(plan,new Map([[id(3),'proven'],[id(4),'failed']]));
  assert.deepEqual(said.revisions,[own.revision,id(1),id(3)]);
  assert.deepEqual(said.record.map(one=>one.state),['own','proven','failed','proven','failed','untried']);
  for(const [at,state] of [[1,'taken over'],[2,'failed, taken over'],[3,'proven now'],[4,'failed'],[5,'failed: its proof did not run']]) assert.ok(said.summary.includes(`| \`${id(Number(at))}\` | ${state} | ${entry(Number(at),0).commit} |`),`${at}`);
  assert.equal(said.warnings.length,3);
  assert.deepEqual(readRecord(indexOf(said.record)),said.record,'the next release reads it back');
- const outside=name(choose({own,before:Array.from({length:25},(_,n)=>entry(n+1,1)),kept:true,now}),new Map());
+ const outside=outcome(choose({own,before:Array.from({length:25},(_,n)=>entry(n+1,1)),kept:true,now}),new Map());
  assert.ok(!outside.revisions.includes(id(25))); assert.match(outside.summary,/outside the limit of 24/);
 });
 
@@ -124,6 +124,14 @@ test('the release reads the record off the published main image and writes the n
  const choice=step('plugin-choice',/plugins-proven\.mjs choose/);
  assert.equal(choice.env.BEFORE,'${{ needs.provenance.outputs.before }}');
  assert.match(choice.run,/imagetools inspect --raw "\$IMAGE:main"/);
+ // One answer the registry did not give would cost the record of two days: it is asked again before the fallback.
+ const asking=mkdtempSync(join(tmpdir(),'plugin-choice-'));
+ try {
+  mkdirSync(join(asking,'bin'));
+  for(const [file,text] of [['docker','echo x >> asked; [ "$(wc -l < asked)" -ge "$GIVEN" ] && echo "the index"'],['node','cat > read'],['sleep','exit 0']]) writeFileSync(join(asking,'bin',file),`#!/bin/sh\n${text}\n`,{mode:0o755});
+  const read=(/** @type {string} */ given)=>{ rmSync(join(asking,'asked'),{force:true}); execFileSync('bash',['-e','-c',choice.run],{cwd:asking,stdio:'pipe',env:{...process.env,PATH:`${join(asking,'bin')}:${process.env.PATH}`,GITHUB_OUTPUT:join(asking,'out'),IMAGE:'image',BEFORE:'',GIVEN:given}}); return readFileSync(join(asking,'read'),'utf8').trim(); };
+  assert.deepEqual([read('3'),read('9')],['the index','']);
+ } finally { rmSync(asking,{recursive:true,force:true}); }
  const joined=step('image',/imagetools create/);
  assert.equal(joined.env.PLUGINS,'${{ needs.plugin-proven.outputs.record }}');
  assert.ok(joined.run.includes(`--annotation "index:${annotation}=$plugins"`));
@@ -131,8 +139,8 @@ test('the release reads the record off the published main image and writes the n
  const dir=mkdtempSync(join(tmpdir(),'plugin-list-'));
  try {
   mkdirSync(join(dir,'release-source'));
-  const write=/^RUN (if \[ -n "\$GTMWORKS_PLUGIN_REVISIONS" \].*)$/m.exec(readFileSync('Dockerfile','utf8'))?.[1]??'';
-  const {revisions}=name(choose({own,before:[entry(1,1),entry(2,2)],kept:true,now}),new Map());
+  const write=/^ARG GTMWORKS_PLUGIN_REVISIONS=\nRUN (if \[ -n "\$GTMWORKS_PLUGIN_REVISIONS" \].*)$/m.exec(readFileSync('Dockerfile','utf8'))?.[1]??'';
+  const {revisions}=outcome(choose({own,before:[entry(1,1),entry(2,2)],kept:true,now}),new Map());
   const run=(/** @type {string} */ list)=>execFileSync('sh',['-c',write],{cwd:dir,env:{...process.env,GTMWORKS_PLUGIN_REVISIONS:list}});
   run(''); assert.equal(existsSync(join(dir,'release-source/plugin-revisions')),false);
   run(revisions.join(' ')); assert.equal(readFileSync(join(dir,'release-source/plugin-revisions'),'utf8'),`${own.revision}\n${id(1)}\n${id(2)}\n`);
