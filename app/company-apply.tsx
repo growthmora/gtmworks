@@ -95,7 +95,7 @@ export function useCompanyApply<T>({agents,entries,valueOf,heldFor,request,readA
  const pick=(next:string|null)=>{ if(applying||(next===common&&!differ&&!missed.length&&!missing.length&&picked===undefined)) return; void apply(next,{restore:restorable}); };
  // The shown value is not on every Agent. A select fires no change when its shown value is chosen again, so a row that
  // cannot be pressed again offers it by name (ApplyAgain).
- const uneven=!applying&&(differ>0||missed.length>0);
+ const uneven=!applying&&(differ>0||missed.length>0||missing.length>0);
  return {value,values,pick,choose:apply,common,restorable,differ,uneven,read:agents.length-unread.length,unread,applying,saved,error,missed,missing};
 }
 export type CompanyApply=ReturnType<typeof useCompanyApply>;

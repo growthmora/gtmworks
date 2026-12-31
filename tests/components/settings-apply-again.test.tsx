@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { MixtureOfAgents } from '@/app/settings-moa';
-import { WebSearchUses } from '@/app/settings-tool-backends';
+import { VideosMadeWith, WebSearchUses } from '@/app/settings-tool-backends';
 import { CompanyArchive } from '@/app/settings-company-archive';
 import { ToastHost } from '@/app/toast';
 import { messages as en } from '@/lib/i18n.mjs';
@@ -84,4 +84,19 @@ test('the auto-archive choice most Agents hold can be applied to the others', as
   expect(sent[0].value).toBe('7');
   await expect.poll(() => document.querySelector('#co-archive-differ')).toBeNull();
   expect(screen.getByRole('button', { name: en.settingsApplyEveryAgent }).query()).toBeNull();
+});
+
+// The key arrives on the same page: the choice must still be one press away, though the select already shows it.
+test('a video backend no Agent could use yet can be applied once it can', async () => {
+  let keyed = false;
+  const sent = engine({ options: [{ key: 'fal', name: 'FAL' }, { key: 'xai', name: 'xAI' }], agents: [{ id: 'a', name: 'a', value: 'fal' }, { id: 'b', name: 'b', value: 'fal' }] },
+    () => [200, keyed ? written(['a', 'b']) : { savedAt: Date.now(), agents: ['a', 'b'].map(id => ({ agent: id, name: id, outcome: 'missing' })) }]);
+  const screen = await render(<VideosMadeWith company="10000000-0000-0000-0000-00000000aa05" asked={1}/>);
+  await screen.getByRole('combobox').selectOptions('xai');
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  keyed = true;
+  await screen.getByRole('button', { name: en.settingsApplyEveryAgent }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].value).toBe('xai');
+  await expect.poll(() => screen.getByRole('button', { name: en.settingsApplyEveryAgent }).query()).toBeNull();
 });
