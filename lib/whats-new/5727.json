@@ -1,0 +1,5 @@
+{
+ "issue": 5727,
+ "date": "2026-12-31",
+ "en": { "title": "A notice's button stays whole on a phone", "body": "Beside a long line on a phone, the button of a notice, such as Undo or Reload, no longer breaks in the middle of its word." }
+}
