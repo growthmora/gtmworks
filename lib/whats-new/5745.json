@@ -1,0 +1,5 @@
+{
+ "issue": 5745,
+ "date": "2026-12-31",
+ "en": { "title": "Review says the Agent may go on", "body": "Sending a running task to Review now says that its Agent may go on for a few minutes before it is stopped." }
+}
