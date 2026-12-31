@@ -329,17 +329,34 @@ test('Ctrl+Z stays with a field written in since the toast came, with an open wh
  expect(run).toHaveBeenCalledTimes(1);
 });
 
-test('on a phone, a long line wraps beside its action and the action’s word stays whole (#4107)', async () => {
+test('on a phone, a short action stays whole beside a long line, and one that holds a long name wraps inside the screen (#4107)', async () => {
  const { innerWidth: width, innerHeight: height } = window;
  await page.viewport(390, 844);
  try {
   await show(null);
-  toast('You are no longer a member of this company.', { action: { label: 'Reload', run: () => {} } });
-  await onPage();
-  const action = document.querySelector<HTMLElement>('.toast__act')!;
-  // The word is drawn on one line, beside a line long enough to wrap: the toast is taller than the word.
-  const word = document.createRange(); word.selectNodeContents(action);
-  expect(word.getClientRects()).toHaveLength(1);
-  expect(document.querySelector('.toast')!.getBoundingClientRect().height).toBeGreaterThan(action.getBoundingClientRect().height * 1.5);
+  const action = () => document.querySelector<HTMLElement>('.toast__act')!;
+  const box = () => document.querySelector('.toast')!.getBoundingClientRect();
+  const lines = () => { const words = document.createRange(); words.selectNodeContents(action()); return words.getClientRects(); };
+  // Each short label is drawn on one line, beside a line long enough to wrap: the toast is taller than the label.
+  for (const label of ['Reload', 'Open the chat']) {
+   toast('You are no longer a member of this company.', { action: { label, run: () => {} } });
+   await untilDrawn(() => document.querySelector('.toast__act')?.textContent === label, `the action ${label}`);
+   expect(lines()).toHaveLength(1);
+   expect(box().height).toBeGreaterThan(action().getBoundingClientRect().height * 1.5);
+  }
+  // "Open {Agent}" (app/agent-made.tsx) with a name that has no space to break at.
+  const name = 'Abcdefghij'.repeat(6);
+  toast(`${name} was made and shows in your agents`, { action: { label: `Open ${name}`, run: () => {} } });
+  await untilDrawn(() => document.querySelector('.toast__act')?.textContent === `Open ${name}`, 'the action with the name');
+  // Where it rests, past its rise into place.
+  await Promise.all(document.querySelector('.toast')!.getAnimations().map(animation => animation.finished));
+  const outer = box(); const inner = action().getBoundingClientRect();
+  expect(outer.left).toBeGreaterThanOrEqual(0);
+  expect(outer.right).toBeLessThanOrEqual(390);
+  expect(inner.left).toBeGreaterThanOrEqual(outer.left);
+  expect(inner.right).toBeLessThanOrEqual(outer.right);
+  // Its words too, not only its box, and it leaves the line beside it at least half of the toast.
+  for (const line of lines()) { expect(line.left).toBeGreaterThanOrEqual(inner.left - 1); expect(line.right).toBeLessThanOrEqual(inner.right + 1); }
+  expect(inner.width).toBeLessThanOrEqual(outer.width / 2);
  } finally { await page.viewport(width, height); }
 });
