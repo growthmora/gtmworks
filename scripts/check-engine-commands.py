@@ -284,26 +284,42 @@ def a_background_command_after_a_restart() -> None:
     agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
     if agent is None:
         return told("a background command is found again after a restart", False, "this Engine has no Agent")
+    lines = ("sleep 1235", "sleep 40; echo long; exit 3", "sleep 14; echo short; exit 4")
     begin = ("import json, os; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
-             "for line in ('sleep 1235', 'sleep 40; echo long; exit 3', 'sleep 14; echo short; exit 4'):\n"
+             f"for line in {lines}:\n"
              "    print('SAID', json.loads(model_tools.handle_function_call('terminal', {'command': line, 'background': True, 'notify_on_complete': True}, task_id='kept'))['session_id'], flush=True)\n"
              "os._exit(0)")
-    after = ("import json, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from terminal_backends.process_registry import process_registry as r\n"
+    # It says all it saw, whatever went wrong: a command that was not found, a stop that was refused, an end that was not told.
+    after = ("import json, queue, sys, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); from terminal_backends.process_registry import process_registry as r\n"
              "names, until = sys.argv[2:], time.time() + 30\n"
              "while time.time() < until and not all(r.get(name) for name in names): time.sleep(0.2)\n"
-             "stopped = r.kill_process(names[0])\n"
-             "ends = [r.wait(name, timeout=60) for name in names[1:]]\n"
-             "print('SAID', json.dumps([[end.get('exit_code'), end.get('output', '').strip()] for end in ends] + [stopped['status'], sorted(r.completion_queue.get(timeout=9)['session_id'] for _ in names) == sorted(names)]))")
-    run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=120,
+             "found = [name for name in names if r.get(name)]\n"
+             "answers = [r.kill_process(names[0])] + [r.wait(name, timeout=60) for name in names[1:]]\n"
+             "ends = []\n"
+             "try:\n"
+             "    while not set(names) <= set(ends): ends.append(r.completion_queue.get(timeout=9)['session_id'])\n"
+             "except queue.Empty: pass\n"
+             "print('SAID', json.dumps([found, answers, ends]))")
+    # Longer than all that `after` waits for (30 s, 60 s twice, 9 s), so that what it saw is not lost with it.
+    run = lambda code, *words: subprocess.run([sys.executable, "-c", code, "dashboard", *words], capture_output=True, text=True, timeout=240,
                                               env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    question = "a background command is found again after a restart, and its end is told"
     first = run(begin)
     names = [line[5:] for line in first.stdout.splitlines() if line.startswith("SAID ")]
-    if len(names) == 3:
-        terminal("kept").execute(f"until [ -s /tmp/hermes_bg_{names[2]}.exit ]; do sleep 0.2; done")
-    then = run(after, *names) if len(names) == 3 else first
-    said = next((line[5:] for line in then.stdout.splitlines() if line.startswith("SAID ")), "") if then is not first else ""
-    told("a background command is found again after a restart, and its end is told",
-         said == '[[3, "long"], [4, "short"], "killed", true]', said or then.stderr[-300:])
+    if len(names) != 3:
+        return told(question, False, f"{len(names)} of 3 started: {first.stderr[-300:]}")
+    terminal("kept").execute(f"until [ -s /tmp/hermes_bg_{names[2]}.exit ]; do sleep 0.2; done")
+    then = run(after, *names)
+    said = next((json.loads(line[5:]) for line in then.stdout.splitlines() if line.startswith("SAID ")), None)
+    if said is None:
+        return told(question, False, then.stderr[-1500:])
+    found, answers, ends = said
+    good = found == names and answers[0]["status"] == "killed" and sorted(ends) == sorted(names) \
+        and [[end.get("exit_code"), end.get("output", "").strip()] for end in answers[1:]] == [[3, "long"], [4, "short"]]
+    seen = [{"command": line, "found": name in found, "answer": answer, "ends told": ends.count(name)}
+            for line, name, answer in zip(lines, names, answers)]
+    others = [name for name in ends if name not in names]
+    told(question, good, json.dumps(seen) if good else f"{json.dumps(seen)}, other ends told: {others}, {then.stderr[-1500:]}")
 
 
 def a_command_whose_engine_process_ends() -> None:
