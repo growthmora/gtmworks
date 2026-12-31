@@ -230,6 +230,27 @@ test('a run still going says Running with its steps so far, reads again after fi
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 
+// #5811: a run still going shows its steps as they happen, as a chat does, and what is read under them stays where it is.
+test('the steps of a run still going are seen with no press, and fold once it ended, with what is read under them left in its place', async () => {
+ fakeClock();
+ const many=(count:number)=>({list:Array.from({length:count},(_,n)=>({tool:`tool_${n}`,preview:null,state:'done' as const})),seconds:null});
+ const answers:RoutineRunData[]=[{...running,steps:many(6)},{...ended,steps:many(12)}];
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({run:answers.shift()}),{status:200})));
+ const earlier=Array.from({length:12},(_,n)=>({at:`2026-12-0${n%7+1}T09:00:00Z`,duration:40,outcome:'finished' as const,result:`Report ${n}`,session:`cron_aa000000a1_${n}`}));
+ await render(<div className="gw"><div className="app-content" style={{height:400,overflowY:'auto',overflowAnchor:'none'}}><main className="plan-run"><RoutineRun initial={{...running,steps:many(3)}} earlier={{runs:earlier,next:null}} now="2026-12-14T12:00:00Z" company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></main></div></div>);
+ const steps=()=>[...document.querySelectorAll('.steps__list:not([hidden]) > li')].map(row=>row.textContent);
+ expect(steps()).toEqual(['tool_0','tool_1','tool_2']);
+ const view=document.querySelector('.app-content')!; const head=document.getElementById('run-earlier-h')!; const place=()=>head.getBoundingClientRect().top-view.getBoundingClientRect().top;
+ view.scrollTop+=place()-100;
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => steps().length===6, 'the steps made since');
+ expect(place()).toBeCloseTo(100,0);
+ await vi.advanceTimersByTimeAsync(5000);
+ await untilDrawn(() => document.body.textContent?.includes('Used 12 tools') ?? false, 'the end of the run');
+ expect(steps()).toEqual([]);
+ expect(place()).toBeCloseTo(100,0);
+});
+
 // A read that is out until its own signal ends it, as the browser's is.
 const neverAnswered=(init?:RequestInit)=>new Promise<Response>((_answer,refuse)=>init?.signal?.addEventListener('abort',()=>refuse(init.signal!.reason)));
 

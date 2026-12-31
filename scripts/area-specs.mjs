@@ -89,6 +89,8 @@ export const AREA_SPECS = {
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
   // The Device app (#5783): its own spec, and the screens its door opens, whose specs run through both (tests/doors.ts).
   ...Object.fromEntries(['device', 'screens', 'actions'].map(area => [area, ['device-app*.spec.ts', 'all-conversations*.spec.ts', 'sidebar-doors*.spec.ts']])),
+  // What the install keeps of a person's open tabs (#5795): the strip's specs.
+  'open-tabs': ['chat-tabs*.spec.ts'],
   // The pages of Work with a folder of their own are the whiteboards' (#5050).
   work: ['whiteboards*.spec.ts'],
 };
@@ -117,7 +119,8 @@ const SHARED_SHELL = /^(?:app\/shell(?:\/.*|\.tsx|\.css|-[\w-]+\.tsx)|app\/(?:fr
 const DEVICE = /^(?:device\/|app\/device\/|lib\/(?:device-|page-read|document-marks))/;
 
 /** Tracked source files under app/, components/, addons/<name>/ and lib/ that no browser spec drives but the journeys; a new source path must
- * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941). */
+ * map to an area, share its first word with a spec file's name (specsNamed) or be listed here (tests/area-specs.test.mjs, #3941),
+ * a folder with its `/` for every file in it. */
 export const NO_BROWSER_SPECS = [
   'lib/addable-people.mjs',
   'lib/approval-asked.mjs',
@@ -128,6 +131,7 @@ export const NO_BROWSER_SPECS = [
   'lib/attachment-preview.mjs',
   'lib/attachments.mjs',
   'lib/authored-title.tsx',
+  'lib/backup-store.mjs',
   'lib/backup.mjs',
   'lib/bidi.tsx',
   'lib/box-place.mjs',
@@ -310,6 +314,7 @@ export const NO_BROWSER_SPECS = [
   'lib/queued-rows.mjs',
   'lib/run-cause.mjs',
   'lib/same-name.mjs',
+  'lib/shown-agents.ts',
   'lib/sent-ask.mjs',
   'lib/graceful-close.mjs',
   'lib/held-sockets.mjs',
@@ -354,6 +359,7 @@ export const NO_BROWSER_SPECS = [
   'lib/rendered-search.mjs',
   'lib/repository.mjs',
   'lib/route-permissions.mjs',
+  'lib/route-permissions/',
   'lib/run-outcome.mjs',
   'lib/run-parts.mjs',
   'lib/running-routines.mjs',

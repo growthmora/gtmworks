@@ -2,7 +2,7 @@
    app/thinking-block.tsx). */
 /* One quiet line between the sender line and the bubble, and the card it opens to (#5660). The line is grey text at the reply's size with a
    small chevron, which points to the side while the card is closed; while the Agent works, a dot that breathes stands before it
-   and the seconds after it. */
+   and the seconds after it, and each new row of the card comes in under it (#5811). */
 .gw .steps { display: flex; flex-direction: column; align-items: flex-start; width: 100%; min-width: 0; }
 .gw .steps__toggle {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: var(--gw-r-xs);
@@ -23,6 +23,7 @@
 }
 .gw .steps__list:not([hidden]) { animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
 .gw .steps__list[hidden] { display: none; }
+.gw .steps.is-going .steps__list > li { animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
 .gw .steps__list > li + li { border-block-start: 1px solid var(--gw-border-2); }
 .gw .steps__note { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; color: var(--gw-text-3); }
 .gw .steps__note > .gw-icon { flex: none; width: 14px; height: 14px; }
@@ -62,7 +63,7 @@
   .gw .think.is-open > .step__open { min-width: 44px; padding-block: 15px; }
   .gw .think__body { padding-block: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .gw :is(.steps__toggle .dot, .steps__list:not([hidden])) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.steps__toggle .dot, .steps__list:not([hidden]), .steps.is-going .steps__list > li) { animation: none; } }
 /* A Step opened (#1475; design-reference-conversation 5-reading-a-reply.html, "Steps, each one a row that opens", "a Step
    opened", "Copy"): beneath its line, in order, a running Step's note or a failed one's error, the parts that matter for
    its kind each with Copy, the links it found, "Arguments and raw answer" one more press away, then its raw line and how

@@ -139,7 +139,7 @@ test('ten tabs open ask the server for no more than one does: the same open stre
  for(const n of [10,11,12]) await strip(page).locator(`[data-tab="conversations/${chats[n].id}"]`).click({button:'middle'});
  for(const key of boards) { await page.goto(`/c/${slug}/${key}`); await expect(strip(page).locator(`[data-tab="${key}"] > a[aria-current="page"]`)).toBeVisible({timeout:20000}); }
  await page.goto(address(19)); await drawn(page,19); await expect.poll(async()=>(await tabs(page)).length).toBe(10);
- const all=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('gtmworks.chat-tabs.')));
+ const all=await page.evaluate(()=>Object.entries(localStorage).filter(([key])=>key.startsWith('gtmworks.chat-tabs.')&&!key.endsWith('.agreed')));
 
  // From a reload of the same chat, over three of the side panel's polls: what is asked again and again, and what stays open.
  const watched=async()=>{

@@ -72,7 +72,7 @@ function seed(info: TestInfo, { worker, again = false }: { worker: boolean, agai
 // runs once for each group of its tests a worker takes (#3771).
 export function freshSeed(info: TestInfo, again = false) { seed(info, { worker: true, again }); }
 
-export const test = base.extend<{ seededFile: void }, { laneDb: void }>({
+export const test = base.extend<{ seededFile: void, noTabsKept: void }, { laneDb: void }>({
   // The worker's pool of the lane's database ends with the worker (#3655).
   laneDb: [async ({}, use) => {
     await use();
@@ -80,6 +80,13 @@ export const test = base.extend<{ seededFile: void }, { laneDb: void }>({
   }, { scope: 'worker', auto: true }],
   seededFile: [async ({}, use, testInfo) => {
     if (['functional', 'device', 'alone', 'measured'].includes(testInfo.project.name)) seed(testInfo, { worker: false });
+    await use();
+  }, { auto: true }],
+  // Each test's browser is new, and so is what the install keeps of a person's open tabs (#5795): the tabs an earlier test of
+  // the file opened are not on this one's screen.
+  noTabsKept: [async ({ seededFile }, use) => {
+    void seededFile;
+    await laneRun('delete from public.open_tabs');
     await use();
   }, { auto: true }],
 });

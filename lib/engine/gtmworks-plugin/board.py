@@ -47,6 +47,9 @@ UNREACHABLE = plan.UNREACHABLE
 NOT_A_MEMBER = ("You are not a member of that Plan board, or it is not there. An Admin of the board adds you as a Member "
                 "or an Observer; until then, ask in a comment where you were mentioned, or answer here.")
 # What a refusal the Add-on gives means, said so the Agent can say it.
+# The platforms a channel of a card's content may name (#5837), as addons/plan-board/public/platforms.mjs lists them.
+PLATFORMS = ("facebook", "instagram", "tiktok", "youtube", "linkedin", "x", "threads", "whatsapp", "telegram", "snapchat",
+             "email", "website", "other")
 REASONS = {
     "notAMember": NOT_A_MEMBER,
     "notAnAgent": "gtmworks does not know this profile as an Agent of a Company whose Plan board is on.",
@@ -65,6 +68,7 @@ REASONS = {
     "contentTooManyChannels": "A submission holds at most 10 channels.",
     "contentChannelName": "Each channel has a name of 1 to 60 characters.",
     "contentChannelTwice": "Two channels have one name. Give each channel once.",
+    "contentPlatformUnknown": f"This platform is not one gtmworks knows. Give one of {', '.join(PLATFORMS)}, or none.",
     "contentNoText": "This channel has no text.",
     "contentTextTooLong": "This channel's text is longer than 16384 characters.",
     "contentTooManyAttachments": "A channel holds at most 20 pictures and videos.",
@@ -388,7 +392,8 @@ def submit_content(args: dict, **kwargs) -> str:
     channels = args.get("channels")
     if not card or not isinstance(channels, list) or not all(isinstance(one, dict) for one in channels):
         return _answer(False, error="Give the card's id and its channels, each with its name and text.")
-    body = {"channels": [{"name": one.get("name"), "text": one.get("text"), "attachments": one.get("attachments") or []}
+    body = {"channels": [{"name": one.get("name"), "text": one.get("text"), "attachments": one.get("attachments") or [],
+                          **({"platform": one["platform"]} if one.get("platform") not in (None, "") else {})}
                          for one in channels], "checkedBy": args.get("checkedBy")}
     status, read = _ask("POST", f"cards/{card}/content", _session(kwargs), body)
     if status not in (200, 201) or not isinstance(read, dict):
@@ -434,7 +439,10 @@ SCHEMAS = {
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
                        {"boardId": ID_FIELD}, ["boardId"]),
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
-                      "checklists and comments, and its content submitted for review with the reviewer's answers (content).",
+                      "checklists and comments, and its content submitted for review (content): each channel with its platform, "
+                      "and the reviewer's answers with their reasons, their note and their numbered comments. A comment is about its "
+                      "channel's words in quote, letter for letter, or about an attachment: a point of a picture (x and y, "
+                      "shares of its width and height from its left and top, so 0.5 is the middle) or a second of a video.",
                       {"cardId": ID_FIELD}, ["cardId"]),
     "plan_add_card_to_list": ("Make a card in a list of a board you are a Member of, with its description if you give one: "
                               "as text, or from a file of the work folder (descriptionFile), which keeps the file's text exactly (line ends as \\n).",
@@ -476,13 +484,15 @@ SCHEMAS = {
     "plan_add_comment": ("Comment on a card under your own name. Markdown is kept.",
                          {"cardId": ID_FIELD, "text": {"type": "string"}}, ["cardId", "text"]),
     "plan_submit_content": ("Submit a card's finished content to the board's content reviewer, who accepts it, asks for "
-                            "changes or rejects the idea, with a reason or without one. Submit only what was checked and is ready to be published as it "
+                            "changes or rejects the idea, with reasons, a note or comments on its parts, or without any. Submit only what was checked and is ready to be published as it "
                             "is. Read the answer later with plan_get_card. If the card's description or a submitted "
                             "attachment changes afterwards, submit it again.",
                             {"cardId": ID_FIELD,
                              "channels": {"type": "array", "description": "One entry for each channel the piece is for.",
                                           "items": {"type": "object", "required": ["name", "text"], "properties": {
                                               "name": {"type": "string", "description": "The channel, such as Instagram."},
+                                              "platform": {"type": "string", "enum": list(PLATFORMS), "description": (
+                                                  "The platform the channel is on, whose logo is shown beside its name. Leave it out when none fits.")},
                                               "text": {"type": "string", "description": "The exact text its audience will read."},
                                               "attachments": {"type": "array", "items": {"type": "string"}, "description": (
                                                   "Ids of the card's own pictures and MP4 videos, in the order they are shown.")}}}},

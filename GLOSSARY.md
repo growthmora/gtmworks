@@ -168,6 +168,10 @@ _Avoid_: admin, super admin, agency, instance admin
 The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself, finishes an update that did not finish (#3411), has each Company's Agents take the version the pages run once they have finished (#4492), and, where it is turned on, moves the pages while people and Agents work (#4495, ADR 0088). The app only asks it; it chooses the version (ADR 0058).
 _Avoid_: auto-updater service, update daemon
 
+**Backup store**:
+The place outside its server an install names for its full backups: an S3-compatible bucket, or a folder on another disk (`gtmworks backup-store`, ADR 0116). It belongs to one install, keeps every backup encrypted with a password of its own, and takes only what it does not hold. Without one, a full backup is an archive on the server.
+_Avoid_: repository, remote backup, backup target
+
 **Device app** (ADR 0115; All conversations and the frame around it so far, #5783):
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
@@ -237,11 +241,11 @@ One item on a Plan board, made, moved and worked by its board's members: people,
 _Avoid_: Task, Card, ticket
 
 **Content submission**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted. Only a card's newest one waits, until it is answered or taken back, or its description or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer**:
-What the one person a Plan board's Admin named for it said of a Content submission: Accepted, Changes requested or Idea rejected, with ready-made reasons, a note, both or neither, and their name and the time. That person is an Admin or a Member of the board, never an Agent, an Observer or a Guest, and being named is no Role: it lets them answer that board's content, one piece at a time in "Review content", and nothing more. An answer is about the content alone: it moves, schedules and publishes nothing. A card whose idea was rejected is submitted again only once that person allows it.
+What the one person a Plan board's Admin named for it said of a Content submission: Accepted, Changes requested or Idea rejected, with any of the board's own reasons, a note and comments on exact parts of it (some words, a point on a picture, a second of a video), or none of them, and their name and the time. The reasons are the board's list, which its Admin and that person change (#5838); an answer keeps their words as they were. That person is an Admin or a Member of the board, never an Agent, an Observer or a Guest, and being named is no Role: it lets them answer that board's content, one piece at a time in "Review content", and nothing more. An answer is about the content alone: it moves, schedules and publishes nothing. A card whose idea was rejected is submitted again only once that person allows it.
 _Avoid_: Approval (a Permission request's), Agreement (a Whiteboard's), Review (a Task's), verdict, sign-off
 
 **On hold**:

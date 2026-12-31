@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { globSync } from 'node:fs';
 import { NextRequest } from 'next/server.js';
 import { companyAsked } from './screen-asked.mjs';
 import { serverDrawn } from '../scripts/server-drawn.mjs';
@@ -19,23 +20,19 @@ const call=(who,name,given,headers={})=>place.as(who,async()=>{
  return {status:answer.status,cache:answer.headers.get('cache-control'),unknown:answer.headers.get('x-nextjs-action-not-found'),body:await answer.json()};
 });
 
-// What each action takes after the Company, in the shape its screen gives it, so a caller who may run it gets past its gate.
-const chat=randomUUID(), link=randomUUID(), person=people.contributor;
-const rest=/** @type {Record<string,unknown[]>} */({
- addMemberFromCompany:[person,'viewer',[]],archiveConversations:['archive',[chat],[]],cancelInviteLink:[link],changeAgentLook:[agent,'colour','blue'],
- changeMember:[person,{op:'remove'}],conversationListPage:['current',{},null],conversationSessionId:[chat],countBusinessLineCards:['retail'],
- deleteAddonData:['plan-board','Saltmarsh'],deleteConversation:[chat],editBusinessLine:['retail',{name:'Retail',description:''},'Shops',''],installAddon:['plan-board'],
- leaveCompany:[],makeBusinessLine:['Retail','Shops'],makeInviteLink:['Ada','viewer',[]],makePasswordLink:[person],markConversations:['pin',[chat],true],
- readAgentSeers:[agent],readAgentSeersPage:[agent],removeAddon:['plan-board'],removeBusinessLine:['retail'],renameConversation:[chat,'Spring'],resetAgentLook:[agent],
- revokeCompanyOutsideAssistant:[person,randomUUID(),'2026-01-02T10:00:00.000Z'],saveCompanyKnowledge:['about','','Boats'],searchBoxConversations:[],searchBoxMessages:['spring'],
- searchBoxPeople:[],setAgentVisible:[person,agent,true],updateAddon:['plan-board'],
-});
-const given=(/** @type {string} */ name)=>name==='chooseWorkMode'?[{},[['company',company],['slug','saltmarsh'],['choice','alone']]]:[company,...rest[name]??[]];
+// What each action takes, in the shape its screen gives it, so a caller who may run it gets past its gate: in the file of its area
+// in tests/fixtures/device-actions/ (#5848).
+const known={company,agent,person:people.contributor,chat:randomUUID(),link:randomUUID(),id:randomUUID()};
+const files=globSync('tests/fixtures/device-actions/*.mjs').sort();
+const taken=/** @type {[string,unknown[]][]} */((await Promise.all(files.map(file=>import(`../${file}`)))).flatMap(({given})=>Object.entries(given(known))));
+const given=(/** @type {string} */ name)=>structuredClone(taken.find(([one])=>one===name)?.[1]??assert.fail(`${name} has no arguments in tests/fixtures/device-actions/`));
 const roles=['viewer','contributor','manager','owner'];
 const levels=/** @type {Record<string,string>} */(/** @type {unknown} */(actionPermissions));
 const ofACompany=Object.keys(deviceActions).filter(name=>roles.includes(levels[name]));
 /** What the database was asked beyond who the caller is and their Role. */
 const past=()=>{ const asked=place.asked().filter(name=>!['session_person','is_company_guest'].includes(name)), role=asked.indexOf('members'); return asked.filter((_,at)=>at!==role); };
+
+test('each action on the list has its arguments in one area\'s file, and nothing else has',()=>assert.deepEqual(taken.map(([name])=>name).sort(),Object.keys(deviceActions).sort()));
 
 test('each name on the list opens the action of that name',async()=>{
  for(const [name,load] of Object.entries(deviceActions)) assert.equal(typeof (/** @type {any} */(await load()))[name],'function',name);
@@ -80,6 +77,11 @@ test('an action asked by the files of another build is "not found", as Next\'s o
  assert.equal((await call('viewer','searchBoxPeople',[company],{'x-deployment-id':'gbefore'})).unknown,'1');
  assert.deepEqual(place.asked(),[]);
  assert.equal((await call('viewer','searchBoxPeople',[company],{'x-deployment-id':'gserving'})).status,200);
+});
+
+test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{
+ const {status,body}=await call('viewer','pickedAgentDetails',[company,agent,'saltmarsh']);
+ assert.deepEqual([status,body.tab,body.of.agent,body.of.name,body.of.role,body.unread,body.log],[200,'activity',agent,'Mira','viewer',false,{entries:[],count:0}]);
 });
 
 test('what the action returns is the answer, and what is no list of arguments is refused',async()=>{

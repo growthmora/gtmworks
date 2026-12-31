@@ -1,12 +1,19 @@
 'use client';
 import { tabsCookie } from '@/lib/panel-cookies';
 import { sideHost, type NewChat } from '@/lib/side-frame';
-import { becomeTab, loseTabs, noTabs, openTab, readTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
+import { becomeTab, joinTabs, loseTabs, noTabs, openTab, readTabs, sameTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
+import { newId } from '@/lib/new-id';
+import type { InstallTabs } from '@/lib/open-tabs';
 
 // A person's tabs, of chats and of boards (#5171), in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
 // own key, so another person signed in here finds none of them; what is kept is addresses, never a chat's title or words, nor a board's name. The
 // windows of one browser share the list: each change is made over what is stored at that moment, and the others hear of it, so none
 // wipes another's. A chat on screen here whose tab another window closed keeps it here until the person leaves it.
+//
+// The install keeps the list too (#5795, app/api/open-tabs), so the person's next device has it. This browser's copy is drawn at once.
+// A change goes to the install by itself, over the list the two last agreed on, and what another device did comes with the side
+// panel's poll (app/sidebar-live.tsx) or as the answer to such a write; the two are joined (joinTabs). With no connection the
+// changes stay here and are sent when it is back. What may be opened again stays this browser's own.
 
 /** `here`: the tab of the page on screen, once a chat just started has its address too; null on a page that is no chat. */
 /** `waiting`: chats and boards opened whose tab waits until this page is told they are the person's to open. `read`: whether this browser's list was read. */
@@ -20,13 +27,23 @@ type Store={
  becomes:(key:string,into:ChatTab,left:boolean)=>void,
  /** The page beside the one on screen (#5172): its tab waits as that one's does. `became`: the new chat on it is a Conversation. */
  beside:(key:string)=>void,became:(key:string,into:ChatTab)=>void,
+ /** The revision of the install's list this browser last agreed on, null before the first; and a newer list than that one. */
+ revision:()=>string|null,take:(news:TabsNews)=>void,
 };
+/** The install's list, as an answer to one who had `was`. */
+export type TabsNews=InstallTabs&{was:string|null};
+/** `sent`: the writes made since, one of which the install may have taken though its answer was lost. */
+type Agreed=Omit<InstallTabs,'past'>&{sent:{revision:string,tabs:string[]}[]};
+const nothingAgreed:Agreed={revision:null,tabs:[],sent:[]};
+// How soon a change that did not reach the install is sent again.
+const againAfter=5000;
 
 export const nothingShown:ShownTabs={...noTabs,here:null,waiting:[],read:false};
 const stores=new Map<string,Store>();
 let onScreen:Store|null=null;
 
-function made(name:string):Store {
+function made(person:string,company:string,name:string):Store {
+ const agreedName=`${name}.agreed`; let agreed=nothingAgreed;
  let kept:ChatTabs=noTabs; let shown=nothingShown; let here:string|null=null;
  // The tab on screen that another window closed, and its place; and the new chat on screen that is a Conversation already.
  let held:{tab:ChatTab,at:number}|null=null; let became:{from:string,to:string}|null=null;
@@ -38,25 +55,66 @@ function made(name:string):Store {
  const listeners=new Set<()=>void>();
  // Storage is the browser's to refuse, a read or a write: this visit's list stands then, and what is stored, older, is not read over it.
  let refused=false;
- const read=()=>{ if(!refused) try { const raw=localStorage.getItem(name); kept=raw?readTabs(JSON.parse(raw)):noTabs; } catch { /* as above */ }
+ const read=()=>{ if(!refused) try { const raw=localStorage.getItem(name), last=localStorage.getItem(agreedName); kept=raw?readTabs(JSON.parse(raw)):noTabs; agreed=last?JSON.parse(last) as Agreed:nothingAgreed; } catch { /* as above */ }
   // Opened again by the other window: it is the list's own once more.
   if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null; };
+ const store=()=>{ try { localStorage.setItem(name,JSON.stringify(kept)); localStorage.setItem(agreedName,JSON.stringify(agreed)); refused=false; } catch { refused=true; } };
+ // The tab on screen, closed since `was` by another window or device, stays until the person leaves it.
+ const hold=(was:ChatTab[])=>{ const place=was.findIndex(tab=>tab.key===at()); if(place>=0&&!kept.tabs.some(tab=>tab.key===was[place].key)) held={tab:was[place],at:place}; };
  const holds=(state:ChatTabs)=>held&&!state.tabs.some(tab=>tab.key===held!.tab.key)?{...state,tabs:state.tabs.toSpliced(held.at,0,held.tab)}:state;
  const at=()=>became&&became.from===here?became.to:here;
  const draw=()=>{ shown={...holds(kept),here:at(),waiting,read:true}; };
  const tell=()=>{ draw(); listeners.forEach(listener=>listener()); };
- const self:Store={get:()=>shown,
+ // ---- the install's list ----
+ let sending=false; let timer:ReturnType<typeof setTimeout>|undefined;
+ const later=()=>{ clearTimeout(timer); if(listeners.size) timer=setTimeout(()=>void send(),againAfter); };
+ const keys=()=>kept.tabs.map(tab=>tab.key);
+ const unsent=()=>agreed.revision===null||!sameTabs(keys(),agreed.tabs);
+ const join=({was,revision,tabs,past}:TabsNews)=>{
+  if(!listeners.size) return;
+  const before=kept.tabs; read();
+  // Asked before this browser agreed on a newer list, or nothing new.
+  if(agreed.revision!==was||revision===was||!Array.isArray(tabs)) return;
+  // A write of this browser's own that the install took is what both had last, though another device has written since; none kept
+  // any more is a first time again.
+  const base=revision===null?[]:agreed.sent.find(one=>one.revision===revision||past.includes(one.revision))?.tabs??agreed.tabs;
+  kept=joinTabs(base,kept,tabs); agreed={revision,tabs,sent:[]};
+  if(held&&kept.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
+  store(); hold(before); tell();
+ };
+ const send=async()=>{
+  if(sending||!listeners.size) return;
+  clearTimeout(timer); read(); if(!unsent()) return;
+  if(!navigator.onLine) { later(); return; }
+  sending=true; const was=agreed.revision, tabs=keys(); let failed=false;
+  // The same list sent again has the revision it had, so a write whose answer was lost is known for this browser's own.
+  let write=agreed.sent.find(one=>sameTabs(one.tabs,tabs));
+  if(!write) { write={revision:newId(),tabs}; agreed={...agreed,sent:[...agreed.sent,write].slice(-20)}; store(); }
+  try {
+   const answer=await fetch('/api/open-tabs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,person,was,...write}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(20000)});
+   if(answer.ok) join({was,...await answer.json() as InstallTabs});
+   // Refused, for one signed out or no Member any more: the next change or page asks again.
+   else if(answer.status<500) { sending=false; return; }
+   else failed=true;
+  } catch { failed=true; }
+  sending=false;
+  if(!unsent()) return;
+  if(failed||agreed.revision===was) later(); else void send();
+ };
+ const self:Store={get:()=>shown,revision:()=>{ read(); return agreed.revision; },
+  take(news) { join(news); if(unsent()) void send(); },
   subscribe(listener) {
    if(!listeners.size) { window.addEventListener('storage',heard); read(); draw(); }
    listeners.add(listener);
-   return ()=>{ listeners.delete(listener); if(!listeners.size) window.removeEventListener('storage',heard); };
+   // Once the page stands: a phone's first draw has the strip for a moment, and a phone keeps no tab.
+   if(listeners.size===1) timer=setTimeout(()=>void send());
+   return ()=>{ listeners.delete(listener); if(!listeners.size) { window.removeEventListener('storage',heard); clearTimeout(timer); } };
   },
   change(make) {
    read(); const was=holds(kept); const next=make(was); if(next===was) return;
    if(held&&!next.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
    kept=held?{...next,tabs:next.tabs.filter(tab=>tab.key!==held!.tab.key)}:next;
-   try { localStorage.setItem(name,JSON.stringify(kept)); refused=false; } catch { refused=true; }
-   tell();
+   store(); tell(); void send();
   },
   show(tab) {
    onScreen=tab?self:onScreen===self?null:onScreen;
@@ -83,17 +141,16 @@ function made(name:string):Store {
  };
  const heard=(event:StorageEvent)=>{
   if(event.key!==name) return;
-  const was=kept.tabs; read();
-  const place=was.findIndex(tab=>tab.key===at());
-  if(place>=0&&!kept.tabs.some(tab=>tab.key===was[place].key)) held={tab:was[place],at:place};
-  tell();
+  const was=kept.tabs; read(); hold(was); tell();
+  // The window that made the change sends it; should it be gone before it could, this one does.
+  if(unsent()) later();
  };
  return self;
 }
 
 export function chatTabs(person:string,company:string):Store {
  const name=`gtmworks.chat-tabs.${person}.${company}`;
- const store=stores.get(name)??made(name); stores.set(name,store); return store;
+ const store=stores.get(name)??made(person,company,name); stores.set(name,store); return store;
 }
 
 /**

@@ -2,7 +2,7 @@
 import { Suspense, memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AgentDetails, type DetailsAgent } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder } from '@/app/conversation/placeholder';

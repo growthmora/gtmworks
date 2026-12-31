@@ -99,8 +99,9 @@ test('without "Manage this board" a member Agent reaches exactly what it reached
  assert.deepEqual(db.written,[]);
 });
 
-test('the migrations of "Manage this board" and of Focus only add what is empty until someone uses it: no board, list, card, rule or member is written (#5563, #5556)',()=>{
- for(const [file,empty] of [['0047_agent_manages.sql',['manages_since','manages_by','maker']],['0048_focus.sql',['schedule_list','held_at','held_by','held_reason','piece']]]) {
+test('the migrations of "Manage this board", of Focus and of the reviewer\'s reasons and comments only add what is empty until someone uses it: no board, list, card, rule, member or answer is written (#5563, #5556, #5838, #5839)',()=>{
+ for(const [file,empty] of [['0047_agent_manages.sql',['manages_since','manages_by','maker']],['0048_focus.sql',['schedule_list','held_at','held_by','held_reason','piece']],
+  ['0050_content_answers.sql',['content_reasons','reason_words','comments']]]) {
   const said=readFileSync(new URL(`../addons/plan-board/migrations/${file}`,import.meta.url),'utf8').replace(/--.*$/gm,'');
   const statements=said.replace(/'[^']*'/g,"''").split(';').map(one=>one.trim()).filter(Boolean);
   for(const one of statements) assert.match(one,/^(alter table|create index|comment on column) /,`${file}: ${one.slice(0,80)}`);

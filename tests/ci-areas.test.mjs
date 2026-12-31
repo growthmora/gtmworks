@@ -115,7 +115,7 @@ test('a changed browser spec is still repeated beside the whole suite, unless it
 
 test('what only sounds like sign-in, a session or a Role does not run the whole suite', () => {
   for (const path of [
-    'lib/route-permissions.mjs', // a new route's row, held by its own node tests
+    'lib/route-permissions.mjs', 'lib/route-permissions/members.mjs', // a new route's row, held by its own node tests
     'lib/engine/sessions.mjs', 'lib/company-sign-in.mjs', // the Engine's sessions, and a provider's account
     'lib/ready-roles.ts', 'lib/web-role.mjs', // an Agent's role, and a process's
     'tests/sign-in.spec.ts', 'docs/adr/0051-an-outside-assistant-acts-as-the-person-through-gtmworkss-gate.md',

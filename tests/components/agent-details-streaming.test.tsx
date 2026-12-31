@@ -5,13 +5,15 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { AgentDetails } from '@/app/agent-details';
 import { useDetailsPanel } from '@/app/details-panel';
-import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { useHydrated } from '@/lib/hydrated';
 import { boundaryOf } from './streaming-boundary';
 import '@/app/shell.css';
+import { givenTabs } from './given-tabs';
 
 // #4171: a chat draws itself again as its page hydrates (the Team chat does, for what this tab kept of the reader's sends),
 // while a tab of the details beside it still streams in. The tab is left to its streamed copy, never drawn a second time.
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/team/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'pq' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const roots: Root[] = [];
@@ -40,7 +42,7 @@ for (const width of [1440, 390]) test(`a chat drawn again while a tab of its Age
  const watching = new MutationObserver(() => { twice ||= !!box.querySelector('[data-activity]'); });
  watching.observe(box, { childList: true, subtree: true });
  draws = 0;
- const read = Object.assign(Promise.resolve<AgentDetailsView>({ status: 'idle', tab: 'activity', tabs }), { status: 'fulfilled', value: { status: 'idle', tab: 'activity', tabs } });
+ const read = Object.assign(Promise.resolve(givenTabs(tabs)), { status: 'fulfilled', value: givenTabs(tabs) });
  roots.push(hydrateRoot(box, <Chat details={read}/>, { onRecoverableError: () => {} }));
  await expect.poll(() => draws).toBeGreaterThan(1);
  await new Promise(done => setTimeout(done, 300));

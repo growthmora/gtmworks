@@ -11,10 +11,12 @@ import { useDetailsPanel } from '@/app/details-panel';
 import { AgentDetails, HeadPill } from '@/app/agent-details';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { givenTabs } from './given-tabs';
 
 // #4548: the button that ends the top bar and the face of the Agent whose chat is open show and hide one panel beside the
 // chat, which the page draws; the top bar and the strip stand in the Shell around it.
 const at = vi.hoisted(() => ({ path: '/c/acme/chat/nadia' }));
+vi.mock('@/app/agent-details-drawn', () => import('./given-tabs'));
 vi.mock('next/navigation', () => ({ usePathname: () => at.path, useSelectedLayoutSegments: () => at.path.split('/').slice(3), useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {}, replace: () => {}, prefetch: () => {} }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
@@ -26,7 +28,7 @@ const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>N
 function Chat({ agent }: { agent: { id: string, name: string } | null }) {
  const panel = useDetailsPanel(agent?.id ?? null);
  return <div className="convo"><div className="chat"><HeadPill panel={panel} agent={agent?.name} face={null} title="A chat"/></div>
-  {agent && <AgentDetails panel={panel} agent={{ ...agent, connection_id: 'c-1', main: false }} details={{ status: 'idle', tab: 'activity', tabs }} slug="acme" pen/>}</div>;
+  {agent && <AgentDetails panel={panel} agent={{ ...agent, connection_id: 'c-1', main: false }} details={givenTabs(tabs)} slug="acme" pen/>}</div>;
 }
 // The Shell stays while the page under it changes, as the Company's layout keeps it.
 const shell = (path: string, agent: { id: string, name: string } | null | undefined) => { at.path = path; return <SidebarLive company="co-1" person="p-1" agents={agents.map(one => one.id)} states={{}}><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'nadia' }}>

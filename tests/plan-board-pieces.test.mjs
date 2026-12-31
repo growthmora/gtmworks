@@ -23,7 +23,7 @@ test('one moment written in two zones is one entry, and either side of midnight 
 });
 
 test('a card of a piece is named by the channels it was submitted for, or by its number and name (#5556)',()=>{
- assert.equal(channelOf({...card('a','',{piece}),channel:'Instagram'}),'Instagram');
- assert.equal(channelOf({...card('a','',{piece}),channel:null,number:12}),'#12 Launch');
+ assert.equal(channelOf({...card('a','',{piece}),channels:[{name:'Instagram',platform:'instagram'},{name:'Our page',platform:null}]}),'Instagram, Our page');
+ assert.equal(channelOf({...card('a','',{piece}),channels:null,number:12}),'#12 Launch');
  assert.equal(channelOf({...card('a','',{piece}),number:null}),'Launch');
 });

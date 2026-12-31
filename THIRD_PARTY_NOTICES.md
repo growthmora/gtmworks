@@ -138,6 +138,10 @@ are copied with each brand's colour from the set's data set as their fill; a mar
 white tile (Intercom, Mailchimp, Robinhood) is drawn in black on a rounded plate of that colour, as the brand's own app
 icon is. CC0 1.0, `public/logos/simple/LICENSE.md`. The logos remain their owners' trademarks.
 
+The Plan board's logos of the platforms a channel may name, `addons/plan-board/public/platforms/`, come from the same set
+(npm `simple-icons` 13.21.0), each on a square plate of its brand's colour: Facebook, Instagram, TikTok, YouTube, LinkedIn,
+X, Threads, WhatsApp, Telegram and Snapchat. Email, Website and Other there are drawn for gtmworks.
+
 ## Company logos
 
 The apps' logos in `public/logos/brand/` are each company's own logo file, taken from its brand, press or official site

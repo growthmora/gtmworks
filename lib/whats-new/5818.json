@@ -1,0 +1,5 @@
+{
+ "issue": 5818,
+ "date": "2026-12-31",
+ "en": { "title": "Backups can go to a store outside your server", "body": "Run gtmworks backup-store on the server to name a bucket or a folder on another disk: the nightly backup then goes there, encrypted, and sends only what changed." }
+}
