@@ -14,16 +14,18 @@ In this order:
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
    for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page.
-   Example: `ConversationsScreen` in the same file.
+   A part the page streams after it has drawn is a promise at the top of `data`; the route waits for it and answers its value.
+   Example: `ConversationsScreen` in the same file; the Agent's details in `app/c/[slug]/chat/[[...agent]]/screen-read.ts`.
 3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.
    A part the screen itself says it could not read stays in `data` as `null`.
    Example: `first` in the same file, which the list says in its own place, with Try again.
 4. **Draw the page from it.** `drawnFrom` (`lib/screen-read.ts`) turns `go` and `missing` into Next's own redirect and "not
    found", and gives the page the rest. The page keeps no read of its own; server actions are passed to the component there.
    Example: `app/c/[slug]/conversations/page.tsx`.
-5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
+5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce` (or all of them as Next gives them to
+   a page, with `pageParams`), to the same function through `screenAnswer`
    (`lib/screen-read.ts`), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
-   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
+   nothing of its own but what opening the page writes (Lead's opening, `lib/lead-opening.mjs`); `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
    does, and the table's test fails a screen's route that does not answer through `screenAnswer`.

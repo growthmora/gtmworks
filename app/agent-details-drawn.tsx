@@ -20,7 +20,7 @@ import { AgentActivity, type OpenRun } from '@/app/agent-activity';
 import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 import { AgentConversations } from '@/app/agent-conversations';
 
-/** An Agent's details as they were read (app/agent-details-server.tsx): plain data, which the panel beside a chat, the Agent's
+/** An Agent's details as they were read (app/agent-details-server.ts): plain data, which the panel beside a chat, the Agent's
  * page and a screen's route (docs/agents/screen-reads.md) all take (#5784). `conversation` and `own`: the Conversation they are
  * opened from, and whether it is the reader's. `run`: the Agent's open Turn. `recent`: what it did this week; `log`: its newest entries
  * of the Activity log, of `logCount`. */
