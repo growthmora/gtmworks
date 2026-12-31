@@ -107,7 +107,7 @@ function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,canc
  // one before it, or else the button that makes a link.
  const cancel=(button:HTMLButtonElement)=>startTransition(async()=>{
   setError('');
-  const all=[...document.querySelectorAll<HTMLElement>('.ta-link-act button')], at=all.indexOf(button), next=all[at+1]??all[at-1]??document.getElementById('lnk-toggle');
+  const all=[...document.querySelectorAll<HTMLElement>('[data-cancel-link]')], at=all.indexOf(button), next=all[at+1]??all[at-1]??document.getElementById('lnk-toggle');
   const row=button.closest('tr, li');
   const answer:CancelAnswer=await cancelLink(link).catch(()=>({error:'inviteLinkCancelFailed'}));
   if('error' in answer) { setError(answer.error); return; }
@@ -117,7 +117,7 @@ function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,canc
   else toast(t('inviteLinkCancelled',label),{icon:'x'});
  });
  return <span className="ta-link-act">{error&&<span className="set-err" role="alert">{t(error)}</span>}
-  <button type="button" className="link-btn" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={event=>cancel(event.currentTarget)}>{t('inviteLinkCancel')}</button></span>;
+  <button type="button" className="link-btn" data-cancel-link="" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={event=>cancel(event.currentTarget)}>{t('inviteLinkCancel')}</button></span>;
 }
 
 // Who made every one of these links, when one Person did: said once above the list, and on each row only when they differ.
