@@ -63,7 +63,7 @@ test('archiving says what becomes of the board and offers its export first', asy
  await page.getByRole('button',{name:'Pin “Launch” as a tab'}).click();
  await page.getByRole('button',{name:'Archive “Launch”'}).click();
  const question=page.getByRole('alertdialog');
- await expect.element(question.getByText('It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
+ await expect.element(question.getByText('It leaves gtmworks with its tasks, and an Agent working on one of them is stopped. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
  await question.getByRole('button',{name:'Export board'}).click();
  await expect.poll(()=>sent.map(one=>one.method)).toEqual(['POST']);
  await question.getByRole('button',{name:'Archive',exact:true}).click();
