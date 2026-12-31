@@ -3,8 +3,13 @@
 Hermes gives a command on its own machine that: the command's group goes to a supervisor, which ends it once Hermes is
 gone (terminal_backends/local.py ``_run_bash``, hermes_cli/process_supervisor.sh). A command in the sandbox is reached by
 an ``ssh`` client, which has no such owner: it lived on after the process that waited for it, the sandbox saw nothing, and
-the command ran to its end. A Task's worker is ended in just that way, with no word to its command: Archive, Ready, Triage,
-its time limit, and two minutes after Block or Complete (gateway/session_kanban.py ``_watch_submitter``, ``os._exit``).
+the command ran to its end. A Task's worker is ended in just that way, with no word to its command: Archive, Ready, Triage
+and its time limit (gateway/session_kanban.py ``_watch_submitter``, ``os._exit``).
+
+Block, Complete and sending to Review mostly do not end it. Two minutes later the dispatcher ends only the process it
+started for the Task and, within a second, takes that process's pid off the Run (kanban_db_dispatch.py
+``reap_terminal_workers``). The watch looks once a second and acts only while the Run names the pid, so it mostly looks
+too late, and the Agent and its command go on until they finish.
 
 So the client is owned as a local command is; ending it is how a command in the sandbox is stopped (sandbox/work-shell).
 Only while it is waited for: what a command that returned left running on purpose (in the background, in ``tmux``, with
