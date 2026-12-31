@@ -7,6 +7,7 @@ import { CallableAgentsProvider } from '@/app/composer-place';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
+import { AgentLogUnread } from '@/app/agent-activity';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
@@ -308,6 +309,19 @@ test('a picked Agent\'s panel is drawn at once, its details as they arrive; one 
  arrive(detailsOf('Meta Ads'));
  await expect.element(screen.getByText('Activity of Meta Ads')).toBeVisible();
  await expect.element(title).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('Try again in a picked Agent\'s details reads that Agent again, and a read that fails leaves what is drawn', async () => {
+ readPicked.mockReset().mockResolvedValueOnce({ ...detailsOf('Meta Ads'), tabs: { ...detailsOf('Meta Ads').tabs, activity: <AgentLogUnread/> } }).mockRejectedValueOnce(new Error('no connection')).mockResolvedValueOnce(detailsOf('Meta Ads'));
+ const screen = await chat({ agent: seo, empty: knownMeta, agents: seen.map(choice => ({ ...choice, details: null })), details: detailsOf('SEO') });
+ await screen.getByRole('button', { name: 'Meta Ads', exact: true }).click();
+ const again = screen.getByRole('button', { name: 'Try again' });
+ await again.click();
+ await vi.waitFor(() => expect(readPicked).toHaveBeenCalledTimes(2));
+ await expect.element(again).not.toHaveAttribute('aria-disabled');
+ await again.click();
+ await expect.element(screen.getByText('Activity of Meta Ads')).toBeVisible();
+ expect(readPicked.mock.calls.map(call => call[1])).toEqual(['ag-2', 'ag-2', 'ag-2']);
 });
 
 test('picking the main Agent shows its own empty chat, and picking an Agent not written to yet shows the new Agent\'s', async () => {

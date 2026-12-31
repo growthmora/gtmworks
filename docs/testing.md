@@ -141,7 +141,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   beside its other steps. Its failing tests are kept as the `node-tests-<n>` artifact, which names them in `Full suite after
   merge`'s tickets.
 - `fast` runs on every change, as one job (#258): lint, types, the unused-code check (`knip`,
-  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the `stale-words` check
+  `knip.json`, as T3 Code runs it, #81), the catalogue and OpenAPI checks, the Device app's build and
+  the budget of its first load (`device-size`, #5783), the `stale-words` check
   (a browser spec that still asserts words the change took out of the catalogues, #4675), the `temporary` check (a line of `ci.sh` or
   `ci.yml` marked `TEMPORARY` fails it, so a proof hack never reaches `main`, #2566), a `node --check` of every `.mjs` under
   `docs/engine-probes/` (#2209), and the screens as components in headless
@@ -237,7 +238,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
   and its tests spread over a shard's lanes instead of holding one worker for a serial group of 30 to 55 minutes.
-  The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
+  The order is functional, then `device` (the specs of the screens that moved to the Device app, once more through its door:
+  `tests/doors.ts` names them and is the one way a spec chooses its door, #5783), then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts`, `settings-engine-fanout.spec.ts` and `takeover.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
@@ -734,7 +736,7 @@ the parts are timed from run 43642299138.
 | Suite | Layer | What it guards | Before | After | Decision |
 |---|---|---|---|---|---|
 | changes | classification | which suites a change needs | 0.1 min, every run (decided only docs-only and install) | 0.1 min, every run; decides database, browser and install | keep; one area script replaces `docs-only.mjs` and `install-related.mjs` |
-| components: Vitest in headless Chromium (tests/components/) | screen components | the composer's sending, retry and stop rules; an Agent's face | none | `app/`, `components/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
+| components: Vitest in headless Chromium (tests/components/) | screen components | the composer's sending, retry and stop rules; an Agent's face | none | `app/`, `components/`, `device/`, `lib/` or its tests; every `main` push | new (#81); with them, screens alone run only the compared screens from the browser suite (#213) |
 | static: lint, types, knip, catalogues, OpenAPI, node --test | fast, unit | rules in `lib/`, routes and permissions tables, wording, workflow and release files; no unused file, export or dependency (knip, #81) | 1.6 min, every run | 1.6 min, every run | keep |
 | database: *.verify.sql, check-rls.sql, tests/db.sh (pgTAP, migration replays) | database | row-level security, grants, company isolation, migrations on legacy data | 1.5 min inside `integration` (plus the stack start), every non-document PR | own `database` job, when `supabase/` or a database test changes; every `main` push | moved to its own job; never removed (isolation and permissions) |
 | proxy suite (tests/proxy/) | whole-app browser | sign-in, settings and invitations behind an https proxy | 0.7 min inside `integration`, every non-document PR | inside `integration`: the journeys' area, `main`, or `e2e` input; not for screens alone (#213) | gated |

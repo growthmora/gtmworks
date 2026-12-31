@@ -28,6 +28,7 @@ promise: Create new board offers library photos only while the install's photo k
 promise: A board's socket says in its hello the board's newest change once it watched it (#3081).
 promise: Both of a person's socket hellos, the board's and /live's, say the Add-on's version (#3074).
 promise: A new board asked with a visibility other than the form's three, from a template, a built-in one or none, is refused 400 and said, never answered 503 (#3213).
+promise: Create is offered to whoever makes boards alone, and the Create board address opened as a page leads to the boards with the form open, the page that draws the form over itself still getting it.
 runtime: 0.5 s
 also guarded by: plan-board.spec.ts (through gtmworks's gate)
 decision: new (#1366)

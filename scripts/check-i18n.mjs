@@ -96,7 +96,7 @@ export function checkI18n() {
  const problems=areaProblems('lib/messages/areas',areas,JSON.parse(readFileSync('scripts/i18n-common-keys.json','utf8')));
  // Strings used only by one component live in their own pair so the browser bundle does not carry them.
  problems.push(...splitCatalogueProblems());
- for(const file of [...files('app'),...files('lib'),...files('components')].filter(file=>/\.(tsx?|mjs)$/.test(file)&&!file.endsWith('.d.mts'))) problems.push(...literalProblems(file,readFileSync(file,'utf8')));
+ for(const file of [...files('app'),...files('lib'),...files('components'),...files('device')].filter(file=>/\.(tsx?|mjs)$/.test(file)&&!file.endsWith('.d.mts'))) problems.push(...literalProblems(file,readFileSync(file,'utf8')));
  return problems;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {

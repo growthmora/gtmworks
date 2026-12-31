@@ -48,7 +48,7 @@ export async function laneRunAsync(sql: string): Promise<string> {
 // The lane's seed is restored for this run's file and repeat, and, for a beforeAll (`worker`), in this worker. `again`
 // restores even when it already was.
 function seed(info: TestInfo, { worker, again = false }: { worker: boolean, again?: boolean }) {
-  const owner = `${process.env.GTMWORKS_TEST_RUN} ${info.file} repeat ${info.repeatEachIndex}`;
+  const owner = `${process.env.GTMWORKS_TEST_RUN} ${info.project.name} ${info.file} repeat ${info.repeatEachIndex}`;
   let seeded: string[] = [];
   try { seeded = readFileSync(marker, 'utf8').split('\n'); } catch { /* no file has used this lane yet */ }
   if (!again && seeded[0] === owner && (!worker || seeded[1] === String(info.workerIndex))) return;
@@ -79,7 +79,7 @@ export const test = base.extend<{ seededFile: void }, { laneDb: void }>({
     await closeLaneDb();
   }, { scope: 'worker', auto: true }],
   seededFile: [async ({}, use, testInfo) => {
-    if (['functional', 'alone', 'measured'].includes(testInfo.project.name)) seed(testInfo, { worker: false });
+    if (['functional', 'device', 'alone', 'measured'].includes(testInfo.project.name)) seed(testInfo, { worker: false });
     await use();
   }, { auto: true }],
 });

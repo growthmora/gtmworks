@@ -30,11 +30,13 @@ In this order:
    A part the screen itself says it could not read stays in `data` as `null`.
    Example: `first` in the same file, which the list says in its own place, with Try again.
 4. **Draw the page from it.** `drawnFrom` (`lib/screen-read.ts`) turns `go` and `missing` into Next's own redirect and "not
-   found", and gives the page the rest. The page keeps no read of its own; server actions are passed to the component there.
-   Example: `app/c/[slug]/conversations/page.tsx`.
+   found", and gives the page the rest. The page keeps no read of its own. The server actions are given to the component in a client
+   module beside the page, which both doors draw.
+   Example: `app/c/[slug]/conversations/page.tsx`, and `ConversationsView` in `screen.tsx` beside it.
 5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
    (`lib/screen-answer.ts`, which no page loads), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
-   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
+   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
+   being opened: an Agent's Team chat, on the Engine, the first time either door reads it (`teamChatScreen`, #5785).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
    does, and the table's test fails a screen's route that does not answer through `screenAnswer`.
@@ -47,3 +49,17 @@ In this order:
    Example: `tests/screen-numbers-log.test.mjs`.
 8. **Run the browser specs that cover the screen, unchanged.** The screen looks and behaves as it did.
    Example: `tests/all-conversations.spec.ts`.
+
+## Opening it in the Device app
+
+A screen whose read is there opens from the device with four additions (#5783), and no component of it changes:
+
+1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/` and the values of the address its read asks for. This one
+   list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
+2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A part only this screen needs is
+   loaded with `lazy`, so the first load keeps to its budget (`scripts/device-size.mjs`).
+3. **Its server actions**, in `lib/device-actions.ts`, if one is on the list of those left to their screens.
+4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors.
+
+What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
+`device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.

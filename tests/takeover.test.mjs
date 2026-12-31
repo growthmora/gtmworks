@@ -606,6 +606,8 @@ test('a new version checked in private passes on what is the holder\'s, and each
  assert.equal(await takeOver(b,a),'took');
  assert.deepEqual([await who(a,key),await who(b,key)],['holder','holder'],'one that gave answers nothing of the holder\'s, whoever asks');
  assert.deepEqual([await board(a),await board(a,'assets/0123456789abcdef/page/x.js')],[{by:'holder',addon:'http://board-2:8080'},{by:'follower',addon:'http://board-1:8080'}]);
+ // A screen's read and an action of the Device app stay with the process whose files asked, as its pages do (#5783).
+ for(const path of ['screens/conversations','actions/archiveConversations']) assert.deepEqual(await (await fetch(`${a.at}/api/${path}`)).json(),{by:'follower'},path);
  // The old one gone for good, the new one forgets it and calls the Plan board by the install's own name again.
  await ask(b,{ask:'settled'});
  assert.deepEqual([at.place('b'),await board(b)],['role=owner\n',{by:'holder',addon:'http://plan-board:8080'}]);

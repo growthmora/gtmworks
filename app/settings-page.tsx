@@ -12,6 +12,7 @@ import { SettingsBack } from './settings-page-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
 import { CompanyName } from './settings-company-name';
+import { CompanyMode } from './settings-company-mode';
 import { CompanyProfile } from './settings-company-profile';
 import { SettingsReadAgain } from './settings-read-again';
 import { CompanyArchive } from './settings-company-archive';
@@ -32,10 +33,9 @@ import { BusinessLines } from './settings-business-lines';
 import { BackupSection } from './settings-backup';
 import { AddonsSection } from './settings-addons';
 import { AboutSection } from './settings-about';
-import { counted } from '@/lib/i18n.mjs';
 import { AssistantsWithAccess, CompanyAssistants } from './settings-assistants';
 import { YourProfile } from './settings-profile';
-import { DensityChoice, DeviceNotifications, PlanBoardChoices, LeaveAccount, BehaviourChoices } from './settings-account-parts';
+import { DensityChoice, DeviceAppSwitch, DeviceNotifications, PlanBoardChoices, LeaveAccount, BehaviourChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
 
 type T=import('@/lib/i18n.mjs').I18n['t'];
@@ -116,9 +116,6 @@ function CompanySection({t,company,person,owner,ro,data:{solo,count,details,read
    {/* Only the Owner renames the Company (#26); the server checks it again. Other Roles read the name. */}
    <CompanyName key={company.id} company={company.id} name={company.name}/></div>
    :<p className="ro-text"><bdi>{company.name}</bdi></p>}</div></section>;
- const mode=<section className="dp-sec" aria-labelledby="co-h-mode"><Label id="co-h-mode">{t('settingsMode')}</Label>
-  <div className="panel-card"><div className="panel-row"><span className="panel-row__icon"><SettingsIcon name={solo?'user':'team'}/></span><span className="panel-row__text">
-   <span className="panel-row__t">{solo?t('settingsModeAlone'):t(...counted('settingsModeTeam',count))}</span></span></div></div></section>;
  // Every Agent gets one fixed set of tools (ADR 0018): what they are, and that publishing and spending still wait for a
  // person, is the section's read-only value, not help (#614).
  const tools=<section className="dp-sec" aria-labelledby="co-h-tools"><Label id="co-h-tools">{t('agentToolsTitle')}</Label>
@@ -128,7 +125,7 @@ function CompanySection({t,company,person,owner,ro,data:{solo,count,details,read
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
  const detailed=details?<CompanyProfile key={company.id} company={company.id} person={person} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')} <SettingsReadAgain/></p></div></section>;
- return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
+ return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/><CompanyMode t={t} solo={solo} count={count}/>{tools}</>;
 }
 
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
@@ -166,6 +163,7 @@ function AccountSection({t,slug,userId,company,role,data:{personName,note,choice
    ?canWrite&&<section className="dp-sec" aria-labelledby="sov-assistants"><h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4><div className="panel-card"><p className="panel-empty" role="alert">{t('settingsAssistantsUnread')} <SettingsReadAgain/></p></div></section>
    :<AssistantsWithAccess assistants={assistants} usesUnread={usesUnread} canSetUp={canWrite}/>}
   <DensityChoice/>
+  <DeviceAppSwitch slug={slug}/>
   <BehaviourChoices person={userId} initial={choices}/>
   {/* This browser's notifications (#4439): the Plan board's, an Administrator's alerts, and an Agent's answers (#5081) to anyone. */}
   {(planBoard||push)&&<DeviceNotifications slug={slug} alerts={administrator} person={userId} answers={push?choices?.answersTold??null:undefined}/>}

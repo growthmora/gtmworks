@@ -16,7 +16,7 @@ registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return played('export {};');
  // The cookie's own helpers stay the package's, which this module names by its file.
  if(specifier==='@supabase/ssr') return played(`export * from ${JSON.stringify(ssr)}; export const createServerClient=()=>globalThis.__screen.client();`);
- if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],set() {}}); export const headers=async()=>new Headers();');
+ if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],get() {},set() {}}); export const headers=async()=>new Headers();');
  if(/^next\/(server|navigation)$/.test(specifier)) return next(`${specifier}.js`,context);
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
  if(base) for(const extension of ['','.ts','.tsx']) { const url=new URL(base.href+extension); if(isFile(url)) return {url:url.href,shortCircuit:true}; }
@@ -52,12 +52,12 @@ export async function companyAsked() {
   members:[...['owner','manager','contributor','viewer'].map(role=>member(role,company,role)),member('stranger',elsewhere,'owner')],
   people:Object.entries(people).map(([who,id])=>({id,name:names[who],photo:null,username:null,reduce_motion:false,show_suggestions:true})),
   hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
-  conversations:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
+   conversations:[],agent_looks:[],company_log:[],company_knowledge_edits:[],numbers_layouts:[],waiting_items:[],
  });
  /** The Agents the reader is shown, by their Engine profile. */ const shown=[{agent,name:'Mira',connection:null,profile,main:true,own:false}];
  /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
  /** The Company's Add-ons that are on. @type {string[]} */ const addons=[];
- /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
+ /** The tables and functions that do not answer; `count <table>` is a table's count alone. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
  /** Who made the install, and each person's grants to Outside assistants. */ const install={owner:/** @type {string|null} */(null)}, grants=/** @type {Record<string,Row[]>} */({});
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
@@ -93,7 +93,7 @@ export async function companyAsked() {
      limit:(/** @type {number} */ count)=>{ most=count; return query; },maybeSingle:()=>query.single(),is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>keep(row=>values.includes(row[column])),
      range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
-     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:head?null:one?found[0]?chosen(found[0],columns):null:found.slice(0,most).map(row=>chosen(row,columns)),count:found.length,error:null,status:200}).then(done)});
+     then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)||head&&down.has(`count ${table}`)?failed:{data:head?null:one?found[0]?chosen(found[0],columns):null:found.slice(0,most).map(row=>chosen(row,columns)),count:found.length,error:null,status:200}).then(done)});
     return query;
    },
   };

@@ -69,7 +69,7 @@ test('the browser is given no `AbortSignal.any` while the app is built for a bro
   assert.ok(calls(uncommented('<input accept="image/*"/>; AbortSignal.any([a,b]) /* joined */')));
   const built = lacking(JSON.parse(readFileSync(`${root}package.json`, 'utf8')).browserslist);
   if (!built.length) return;
-  const code = browserCode(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app/**.ts', 'app/**.tsx', 'components/**.ts', 'components/**.tsx', 'lib/**.ts', 'lib/**.tsx', 'lib/**.mjs', 'addons/*/public/**.js', 'addons/*/public/**.mjs'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => isFile(join(root, file))));
+  const code = browserCode(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app/**.ts', 'app/**.tsx', 'components/**.ts', 'components/**.tsx', 'device/**.ts', 'device/**.tsx', 'lib/**.ts', 'lib/**.tsx', 'lib/**.mjs', 'addons/*/public/**.js', 'addons/*/public/**.mjs'], { cwd: root, encoding: 'utf8' }).trim().split('\n').filter(file => isFile(join(root, file))));
   for (const file of ['app/settings-part-read.tsx', 'app/screen-notes-layer.ts', 'lib/within-limit.ts', 'lib/together.mjs', 'addons/plan-board/public/sw.js']) assert.ok(code.includes(file), `${file} is read`);
   assert.deepEqual(code.filter(file => calls(codeOf(file))), [], `${built.join(', ')} has no AbortSignal.any: join the two ends with one AbortController, as lib/within-limit.ts does`);
 });

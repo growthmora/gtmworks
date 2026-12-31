@@ -18,7 +18,7 @@ import { SidebarViewProvider } from '@/app/sidebar-view';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { boundaryOf } from './streaming-boundary';
 import shell from '@/app/shell.tsx?raw';
-import layout from '@/app/c/[slug]/layout.tsx?raw';
+import layout from '@/app/company-frame.tsx?raw';
 import { readsApart } from './reads-apart';
 
 // #4182: what a Company's layout and its Shell draw around every page hands contexts down to it. A context that changes
