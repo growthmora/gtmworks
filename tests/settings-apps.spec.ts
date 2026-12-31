@@ -5,6 +5,8 @@ import { laneHermes } from './lane-hermes';
 import { openApps, openMore, signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { dropKept } from './drop-kept';
+import { messages } from '../lib/i18n.mjs';
+import appsEn from '../lib/messages/apps.en.json';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -175,7 +177,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.managementStatus=503;
  await page.reload();
  await openApps(page);
- await expect(sheetOf(page).locator('.panel-empty')).toHaveText('The apps can’t be read right now. Try again'); await expect(sheetOf(page).locator('.panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect(sheetOf(page).locator('.panel-empty')).toHaveText(`${appsEn.unreadable} ${messages.tryAgain}`); await expect(sheetOf(page).locator('.panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
  await page.keyboard.press('Escape');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps'); await page.keyboard.press('Escape');
  fake.settings.managementStatus=200;

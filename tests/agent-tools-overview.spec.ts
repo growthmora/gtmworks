@@ -7,6 +7,7 @@ import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 import { appOrigin } from './lane.mjs';
 import appsEn from '../lib/messages/apps.en.json';
 import { readsAlone } from './reads-in';
+import { messages } from '../lib/i18n.mjs';
 
 // #2514, #4130: one place on an Agent's own page says everything it can use. Its Tools tab holds its Apps with their
 // states (the ones Connect apps computes), the Engine's own toolsets for its profile On then Off, and its standing
@@ -107,7 +108,7 @@ test('a toolsets read the Engine fails says so in its own group, and the Apps an
  fake.settings.toolsetsFail.add(editorProfile);
  await signIn(page,'omar@example.com',agentPage(editor));
  const view=panel(page);
- await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty')).toHaveText('The Engine’s tools can’t be read right now. Try again'); await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty')).toHaveText(`${messages.settingsAgentToolsUnread} ${messages.tryAgain}`); await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(toolRows(page)).toHaveCount(0);
  await expect.poll(()=>appRows(page).locator('.panel-row__t').allTextContents()).toEqual([]);
  await expect(view.locator('.dp-tools .panel-empty')).toHaveText('No connected tools.');
@@ -118,7 +119,7 @@ test('a toolsets read the Engine fails says so in its own group, and the Apps an
  await readsAlone(page);
  await page.route('**/api/company-apps?*agent=*',route=>route.request().url().includes('&test=')?route.continue():route.fulfill({status:500,json:{error:'appsFailed'}}));
  await page.goto(agentPage(writer));
- await expect(panel(page).locator('.dp-tools .panel-empty')).toHaveText('The apps can’t be read right now. Try again'); await expect(panel(page).locator('.dp-tools .panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect(panel(page).locator('.dp-tools .panel-empty')).toHaveText(`${messages.agentToolsUnreadable} ${messages.tryAgain}`); await expect(panel(page).locator('.dp-tools .panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(toolRows(page)).toHaveCount(on.length+off.length);
  await page.goto(agentPage(writer,'learning'));
  await expect(page.locator('#agp').locator('#set-h-skills')).toBeVisible();
