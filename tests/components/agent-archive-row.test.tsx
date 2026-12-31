@@ -18,6 +18,9 @@ test('on a phone the days\u2019 label stands on one line, over its controls, all
   await expect.poll(() => !!label()).toBe(true);
   const words = document.createRange(); words.selectNodeContents(label());
   expect(words.getClientRects()).toHaveLength(1);
+  // The unit reads on one line too, under the field and its button, not three words high beside them.
+  words.selectNodeContents(document.querySelector('#set-archive-unit')!);
+  expect(words.getClientRects()).toHaveLength(1);
   const controls = document.querySelector('#set-archive-days')!.parentElement!.getBoundingClientRect();
   expect(controls.top).toBeGreaterThanOrEqual(label().getBoundingClientRect().bottom);
   expect(controls.right).toBeLessThanOrEqual(label().closest('.panel-card')!.getBoundingClientRect().right);
