@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(11);
 -- #5335: a webhook an Administrator adds, switches or deletes on an Agent's page is one Activity log row with that Administrator
--- as its actor. RS Learning: 1 Owner, 2 Manager. The Agents are this test's own.
+-- as its actor. PQ Learning: 1 Owner, 2 Manager. The Agents are this test's own.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b5335000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Sales Desk',false,'ag-b5335000000000000000000000000001'),
  ('b5335000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',gen_random_uuid(),'Other Desk',false,'ag-b5335000000000000000000000000002');

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
--- #140. Writer in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
+-- #140. Writer in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Writer each, the message of one run in it, and in each but the Viewer's a step
 -- Writer handed over in that run.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('fb000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','fb000000-0000-0000-0000-000000000001','Writer','hand-turn-test');
@@ -12,7 +12,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name)
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
  select '10000000-0000-0000-0000-000000000001',('fc000000-0000-0000-0000-00000000000'||n)::uuid,'person',('20000000-0000-0000-0000-00000000000'||n)::uuid,'Someone','Get the article out',gen_random_uuid(),'turn-run-'||n from generate_series(1,5) n;
 set local role service_role;
-select results_eq($$select n,public.agent_show_card(('fc000000-0000-0000-0000-00000000000'||n)::uuid,'turn-run-'||n,'call-0','hand','Publish @مدير''s article',
+select results_eq($$select n,public.agent_show_card(('fc000000-0000-0000-0000-00000000000'||n)::uuid,'turn-run-'||n,'call-0','hand','Publish @Marta''s article',
   '{"app":"WordPress","line":"The draft is ready","rows":[]}')->>'state' from generate_series(1,5) n order by n$$,
  $$values (1,'shown'),(2,'shown'),(3,'shown'),(4,'refused'),(5,'shown')$$,'Writer hands a step to the Owner, the Manager and both Contributors, and none to the Viewer');
 reset role;
@@ -39,7 +39,7 @@ select results_eq($$select n,hands from seen where step='handed' order by n$$,
 
 -- A message written in the Conversation leaves the item where it is.
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- values ('10000000-0000-0000-0000-000000000001','fc000000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000003','مراجع','I will do it after lunch',gen_random_uuid(),'turn-run-3b');
+ values ('10000000-0000-0000-0000-000000000001','fc000000-0000-0000-0000-000000000003','person','20000000-0000-0000-0000-000000000003','Rita','I will do it after lunch',gen_random_uuid(),'turn-run-3b');
 set local role authenticated;
 select pg_temp.look('written');
 reset role;
@@ -58,7 +58,7 @@ select results_eq($$select n,hands from seen where step='done' order by n$$,$$se
  'Done it takes that item out of its person''s list and leaves every other');
 select results_eq($$select conversation_id,company_id,person_id,agent_id,message,hand_card,started_at,failed_at from public.conversation_queued_turns$$,
  $$select 'fc000000-0000-0000-0000-000000000003'::uuid,'10000000-0000-0000-0000-000000000001'::uuid,'20000000-0000-0000-0000-000000000003'::uuid,'fb000000-0000-0000-0000-000000000002'::uuid,
-  format('مراجع did the step you handed over, "Publish @مدير''s article" in WordPress, and pressed "Done it" at %s UTC. Pick up from there.',to_char(done_at at time zone 'UTC','YYYY-MM-DD HH24:MI')),
+  format('Rita did the step you handed over, "Publish @Marta''s article" in WordPress, and pressed "Done it" at %s UTC. Pick up from there.',to_char(done_at at time zone 'UTC','YYYY-MM-DD HH24:MI')),
   id,null::timestamptz,null::timestamptz from public.reply_cards where id=current_setting('test.card')::bigint$$,
  'one turn waits, the person''s own, naming the card and telling the Agent who did the step, which one and when; the second press queued nothing');
 select is((select count(*)::int from public.conversation_notes where conversation_id='fc000000-0000-0000-0000-000000000003'),0,'a title naming a Member makes no note');

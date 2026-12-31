@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 
 // #5149: a branch of a whiteboard becomes Tasks that wait for each other, read back from the test Engine. Which Tasks and which order
 // is tests/whiteboard-branch-tasks.test.mjs's, the window alone tests/components/whiteboard-tasks.test.tsx's.
-const company = '10000000-0000-0000-0000-000000000001'; const slug = 'rs-learning'; const list = `/c/${slug}/work/whiteboards`; const omar = '20000000-0000-0000-0000-000000000001';
+const company = '10000000-0000-0000-0000-000000000001'; const slug = 'pq-learning'; const list = `/c/${slug}/work/whiteboards`; const omar = '20000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`; const ads = randomUUID(); const adsProfile = `ag-${ads.replaceAll('-', '')}`;
 const longEnglish = 'Print the flyers for the opening week and hand them out at the gate of the university every morning'; const longArabic = 'تصميم منشورات افتتاح المحل وتوزيعها على طلبة الجامعة وسكان وسط البلد كل صباح طول الأسبوع الأول';
 let fake: Awaited<ReturnType<typeof fakeHermes>>;

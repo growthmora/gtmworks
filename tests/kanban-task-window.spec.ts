@@ -15,13 +15,13 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // Runs -- and a Member who may write changes the fields Hermes changes, links a parent or a child, and acts with
 // -> triage, -> ready, Block, Unblock, Complete and Archive. A Viewer reads all of it and writes none, and the server
 // refuses each write. The Engine's own model options feed the model choice.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const viewer='20000000-0000-0000-0000-000000000004', contributor='20000000-0000-0000-0000-000000000003';
-const board='/c/rs-learning/work/kanban';
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}];
+const board='/c/pq-learning/work/kanban';
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}];
 let fake:Awaited<ReturnType<typeof laneTaskWindowHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -30,14 +30,14 @@ test.beforeAll(async({},testInfo)=>{
  await mkdir('test-results/screenshots',{recursive:true});
  fake=await laneTaskWindowHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${contributor}','${ads}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}'),('${pq}','${contributor}','${ads}');
   end $$;`);
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rs,{key:null});
+ fake.settings.profiles.set(pqProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });
@@ -53,12 +53,12 @@ test('a Member reads every field and section Hermes\'s drawer shows, from the En
  const tasks=kanban();
  const parent=tasks.task({title:'The course brief',status:'done',assignee:adsProfile}).id;
  const child=tasks.task({title:'Write the launch email',status:'done',assignee:adsProfile,result:'Three emails, ready.'}).id;
- const id=tasks.task({title:'Launch the online course',status:'done',assignee:adsProfile,created_by:adsProfile,priority:3,tenant:'rs-learning',
+ const id=tasks.task({title:'Launch the online course',status:'done',assignee:adsProfile,created_by:adsProfile,priority:3,tenant:'pq-learning',
   workspace_kind:'worktree',workspace_path:'/work/ads/launch',skills:['copywriting','seo'],goal_mode:true,goal_max_turns:4,
   model_override:'fake-model',provider_override:'openrouter',body:'Launch the course on 12 December.',result:'The launch is out.'}).id;
  tasks.link(parent,id); tasks.link(id,child);
  tasks.run(id,{profile:adsProfile,status:'done',outcome:'completed',summary:'Sent the launch email.',started_at:10,ended_at:20});
- tasks.comment(id,'Omar Abdo','Looks good.');
+ tasks.comment(id,'Omar Hale','Looks good.');
  tasks.event(id,'claimed',{assignee:adsProfile},1);
  tasks.attach(id,{filename:'launch-brief.pdf',body:'the brief'});
  tasks.setLog(id,'worker: read the brief\nworker: sent the email');
@@ -69,7 +69,7 @@ test('a Member reads every field and section Hermes\'s drawer shows, from the En
  await expect(details(page)).toContainText('Ads');
  await expect(details(page).getByRole('button',{name:'Priority: 3'})).toBeVisible();
  await expect(details(page).getByRole('button',{name:'Model: openrouter: fake-model'})).toBeVisible();
- await expect(details(page)).toContainText('RS Learning');
+ await expect(details(page)).toContainText('PQ Learning');
  await expect(details(page)).toContainText('worktree: /work/ads/launch');
  await expect(details(page)).toContainText('copywriting, seo');
  await expect(details(page)).toContainText('On, 4 turns at most');
@@ -85,7 +85,7 @@ test('a Member reads every field and section Hermes\'s drawer shows, from the En
  // Its files, comments, events and Runs.
  await expect(details(page).locator('.cw-fls')).toContainText('launch-brief.pdf');
  await sheet.getByRole('tab',{name:/^Comments/}).click();
- await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('Omar Abdo');
+ await expect(sheet.getByRole('tabpanel').locator('.lg-name')).toHaveText('Omar Hale');
  await expect(sheet.getByRole('tabpanel').locator('.lg-note')).toHaveText('Looks good.');
  await sheet.getByRole('tab',{name:/^Activity/}).click();
  await expect(sheet.getByRole('tabpanel').locator('.lg-row[data-event="claimed"]')).toBeVisible();
@@ -215,7 +215,7 @@ test('a child is made to wait for the Task and taken off again from the window',
 
 test('a Viewer reads every part of the window and is refused each write on the server', async ({page})=>{
  const id=kanban().task({title:'Webinar invite',status:'done',assignee:adsProfile,body:'The invite.',result:'Sent.'}).id;
- kanban().comment(id,'Omar Abdo','Ready.');
+ kanban().comment(id,'Omar Hale','Ready.');
  kanban().setLog(id,'worker: done');
  await signIn(page,'viewer@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
@@ -225,18 +225,18 @@ test('a Viewer reads every part of the window and is refused each write on the s
  await expect(details(page).getByRole('button',{name:/^Model/})).toHaveCount(0);
  await expect(sheet.locator('input, textarea, select')).toHaveCount(0);
  // The Engine's own model options are a read a Viewer may make.
- const models=await page.request.get(`/api/board/card/models?company=${rs}`);
+ const models=await page.request.get(`/api/board/card/models?company=${pq}`);
  expect(models.status()).toBe(200);
  expect((await models.json()).providers.length).toBeGreaterThan(0);
  const asked=writes().length;
  for(const change of [{priority:3},{model:{provider:'openrouter',model:'fake-model'}},{child:id},{column:'done',summary:'Mine.'}]) {
-  const answer=await page.request.patch('/api/board/card/edit',{data:{company:rs,card:id,change}});
+  const answer=await page.request.patch('/api/board/card/edit',{data:{company:pq,card:id,change}});
   expect(answer.status()).toBe(403);
  }
- const removed=await page.request.delete('/api/board/card/files',{data:{company:rs,card:id,file:'a1'}});
+ const removed=await page.request.delete('/api/board/card/files',{data:{company:pq,card:id,file:'a1'}});
  expect(removed.status()).toBe(403);
- expect((await page.request.post('/api/board/archive',{data:{company:rs,cards:[id]}})).status()).toBe(403);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${ads}`}})).status()).toBe(403);
+ expect((await page.request.post('/api/board/archive',{data:{company:pq,cards:[id]}})).status()).toBe(403);
+ expect((await page.request.patch('/api/board/cards',{data:{company:pq,card:id,assignee:`agent:${ads}`}})).status()).toBe(403);
  expect(writes().length).toBe(asked);
  expect([task(id).status,task(id).priority,task(id).result]).toEqual(['done',0,'Sent.']);
 });
@@ -285,7 +285,7 @@ test('a Task the model account stopped says why with the way to Providers and go
 test('a Task printed holds its description, every comment and its result, without the board under it', async ({page})=>{
  const tasks=kanban();
  const id=tasks.task({title:'Spring catalogue',status:'done',assignee:adsProfile,body:'Write the spring catalogue.',result:'The catalogue is out.'}).id;
- for(let n=1;n<=15;n++) tasks.comment(id,'Omar Abdo',`Note ${n} on the catalogue.`);
+ for(let n=1;n<=15;n++) tasks.comment(id,'Omar Hale',`Note ${n} on the catalogue.`);
  await signIn(page,'omar@example.com',`${board}?card=${id}`);
  const sheet=windowOf(page);
  await sheet.getByRole('tab',{name:/^Comments/}).click();

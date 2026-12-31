@@ -23,7 +23,7 @@ let port;
 const company='10000000-0000-0000-0000-000000000001', agent='30000000-0000-4000-8000-000000000001';
 const board='70000000-0000-4000-8000-000000000001', card='71000000-0000-4000-8000-000000000001';
 const asAgent=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':agent,'x-gtmworks-company':company,'x-gtmworks-role':agentRole,
- 'x-gtmworks-agent':agent,'x-gtmworks-session':'s1','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over})
+ 'x-gtmworks-agent':agent,'x-gtmworks-session':'s1','x-forwarded-prefix':'/c/pq-learning/plan/addon',...over})
  .filter(([,value])=>value!==undefined));
 
 const asked=[];
@@ -119,7 +119,7 @@ test('gtmworks\'s route maps a tool\'s path to the Add-on\'s, and nothing else',
 
 /** A database whose one function says which Agent a profile is. */
 const dbWith=rows=>({rpc:async(name,{asked:profile})=>name==='plan_board_agent_member'?{data:rows.filter(row=>row.profile===profile),error:null}:{data:null,error:{message:'no'}}});
-const lead={profile:'ag-'+'a'.repeat(32),agent_id:agent,company_id:company,slug:'rs-learning',turned_on:'2026-12-01T00:00:00Z'};
+const lead={profile:'ag-'+'a'.repeat(32),agent_id:agent,company_id:company,slug:'pq-learning',turned_on:'2026-12-01T00:00:00Z'};
 const engines={[company]:{key:'the-company-key'}};
 const engine=async company=>engines[company]??null;
 const headers=(over={})=>new Headers({authorization:'Bearer the-company-key','x-gtmworks-profile':lead.profile,...over});

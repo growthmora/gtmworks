@@ -15,7 +15,7 @@ import '@/app/settings.css';
 // #1824: the add form asks where the result arrives, as Hermes Desktop's job form does. The one checkbox is the per-Routine
 // switch's own setting, shown to whoever may turn that switch and checked by default; a chat that cannot be made leaves the
 // result on the routine, and the toast says so. #1782: the row just added is found at once, marked and focused.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('@/app/toast', () => ({ toast }));

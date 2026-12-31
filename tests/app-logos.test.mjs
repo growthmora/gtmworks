@@ -61,7 +61,7 @@ test('public/logos/brand/SOURCES.md names the official page of every brand file'
 test('a letter mark is the first letter of the name, uppercase', () => {
   assert.equal(markOf('Better Stack'), 'B');
   assert.equal(markOf(' n8n'), 'N');
-  assert.equal(markOf('كانفا'), 'ك');
+  assert.equal(markOf('łódź'), 'Ł');
   assert.equal(markOf(''), '·');
   // Each catalogue app's letter, written out: the first letter of its name, uppercase.
   const expected = {

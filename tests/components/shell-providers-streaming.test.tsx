@@ -30,7 +30,7 @@ import { readsApart } from './reads-apart';
 vi.mock('next/navigation', () => {
  const router = { push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
  const search = new URLSearchParams();
- return { usePathname: () => '/c/rs/log', useSearchParams: () => search, useSelectedLayoutSegments: () => ['log'], useRouter: () => router, useParams: () => ({ slug: 'rs' }) };
+ return { usePathname: () => '/c/pq/log', useSearchParams: () => search, useSelectedLayoutSegments: () => ['log'], useRouter: () => router, useParams: () => ({ slug: 'pq' }) };
 });
 const roots: Root[] = [];
 afterEach(() => { vi.unstubAllGlobals(); roots.splice(0).forEach(root => root.unmount()); document.querySelectorAll('[data-streaming]').forEach(box => box.remove()); });
@@ -49,9 +49,9 @@ const around: Record<string, (page: ReactNode) => ReactNode> = {
  AgentSeersProvider: page => <AgentSeersProvider place={null}>{page}</AgentSeersProvider>,
  SidebarLive: page => <SidebarLive company={company} person={person} agents={ids} states={states}>{page}</SidebarLive>,
  FirstRunGate: page => <FirstRunGate question={null}>{page}</FirstRunGate>,
- AppsSheetProvider: page => <AppsSheetProvider company={company} slug="rs" person={person} owner>{page}</AppsSheetProvider>,
+ AppsSheetProvider: page => <AppsSheetProvider company={company} slug="pq" person={person} owner>{page}</AppsSheetProvider>,
  ConversationLabelsProvider: page => <ConversationLabelsProvider company={company} person={person}>{page}</ConversationLabelsProvider>,
- ProjectsProvider: page => <ProjectsProvider company={company} slug="rs" person={person}>{page}</ProjectsProvider>,
+ ProjectsProvider: page => <ProjectsProvider company={company} slug="pq" person={person}>{page}</ProjectsProvider>,
  SidebarViewProvider: page => <SidebarViewProvider company={company} person={person} initial={{ known: true, view: null, revision: 0 }} agents={agents} drawn={['agents', 'conversations']} admin>{page}</SidebarViewProvider>,
  PhoneTopContext: page => <PhoneTopContext value={null}>{page}</PhoneTopContext>,
  Frame: page => <Frame sidebar={<nav aria-label="Navigation"/>}>{page}</Frame>,

@@ -45,19 +45,19 @@ const notice=(page:Page)=>page.locator('.composer-area [data-no-model]');
 async function sendFromEmptyChat(page:Page,text:string) {
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  return page.url().split('/').at(-1)!;
 }
 
 test('the Owner sees the notice before writing, and the failed reply links to Subscription and models',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await expect(notice(page)).toContainText(line);
- await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/pq-learning/settings?section=models');
  await expect(notice(page)).not.toContainText(askOwner);
  await sendFromEmptyChat(page,'Plan the launch week');
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
- await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/pq-learning/settings?section=models');
  await expect(page.getByText('Send the message again.')).toHaveCount(0);
 });
 
@@ -67,12 +67,12 @@ test('the empty Conversation first run opens says so too, and is not called all 
  const first='e4220000-0000-0000-0000-0000000000f1';
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${first}','${company}','20000000-0000-0000-0000-000000000001','e4220000-0000-0000-0000-000000000001','Lead')`);
  // Signed in first: sign-in's way back keeps the address without its flag.
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
- await page.goto(`/c/rs-learning/conversations/${first}?first=alone`);
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
+ await page.goto(`/c/pq-learning/conversations/${first}?first=alone`);
  await expect(notice(page)).toContainText(line);
- await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(notice(page).getByRole('link',{name:connect})).toHaveAttribute('href','/c/pq-learning/settings?section=models');
  // Its flag leaves the address, so nothing says it on a later visit either.
- await expect(page).toHaveURL(`/c/rs-learning/conversations/${first}`);
+ await expect(page).toHaveURL(`/c/pq-learning/conversations/${first}`);
  await expect(page.getByText(/All set\./)).toHaveCount(0);
  await page.getByLabel('Message',{exact:true}).fill('Plan the first week');
  await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -81,7 +81,7 @@ test('the empty Conversation first run opens says so too, and is not called all 
 });
 
 test('a Member sees the same notice and line, telling them to ask the Owner, with no link',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/chat');
+ await signIn(page,'manager@example.com','/c/pq-learning/chat');
  await expect(notice(page)).toContainText(`${line} ${askOwner}`);
  await expect(notice(page).getByRole('link')).toHaveCount(0);
  await sendFromEmptyChat(page,'Draft the welcome post');
@@ -95,7 +95,7 @@ test('a Member sees the same notice and line, telling them to ask the Owner, wit
 // keeps the person's row of a failed Turn, with the failed-turn boundary after it, so the reload reads it from the session.
 test('a failed Turn\'s message stays in the chat, a later send is drawn beside it, and both survive a reload',async({page})=>{
  failWith(noProvider);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
  // The Engine kept the person's row and the failed-turn boundary, and no reply.
  // Read without blocking: the fake Engine answers from this process while the page is told the failed Turn's end, and
@@ -105,7 +105,7 @@ test('a failed Turn\'s message stays in the chat, a later send is drawn beside i
   .toEqual([['user',null],['assistant','failed_turn']]);
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
- await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+ await expect(failed.getByRole('link',{name:connect})).toHaveAttribute('href','/c/pq-learning/settings?section=models');
  await expect(page.locator('[data-live]')).toHaveCount(0);
  const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
  await expect(kept).toBeVisible();
@@ -135,7 +135,7 @@ test('a failed Turn\'s message stays in the chat, a later send is drawn beside i
 // draws both from the session (#1511).
 test('a kept message with the same words as an older stored one stays after a reload',async({page})=>{
  failWith(null);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await sendFromEmptyChat(page,'Yes');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Yes/,{timeout:30000});
  failWith(noProvider);
@@ -152,7 +152,7 @@ test('a kept message with the same words as an older stored one stays after a re
 // the session as the thread draws any person's image.
 test('a first message with an image keeps its words and its image after the failed Turn',async({page})=>{
  failWith(noProvider);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await page.locator('.composer input[type=file]').setInputFiles({name:'plan.png',mimeType:'image/png',buffer:png});
  await page.getByLabel('Message',{exact:true}).fill('Look at this plan');
  await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -168,7 +168,7 @@ test('a first message with an image keeps its words and its image after the fail
 // Agent's model in Providers.
 const refusedFix='Check the agent’s model in Providers';
 test('a reply the Engine fails for no credit, a refused key or sign-in, or a missing model says why',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  for(const [failure,outcome,line] of [
   [creditExhaustedError,'no_credit','Lead could not reply: the company’s model key has no credit left.'],
   [apiKeyRefusedError,'key_refused','Lead could not reply: the model provider refused the company’s key or sign-in.'],
@@ -176,18 +176,18 @@ test('a reply the Engine fails for no credit, a refused key or sign-in, or a mis
   [modelMissingError,'model_missing','Lead could not reply: its model is not available from the provider.'],
  ] as const) {
   failWith(failure);
-  await page.goto('/c/rs-learning/chat');
+  await page.goto('/c/pq-learning/chat');
   await sendFromEmptyChat(page,`Plan the ${outcome} week`);
   const failed=page.locator(`[data-outcome="${outcome.replace('_','-')}"]`);
   await expect(failed).toContainText(line);
-  await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/rs-learning/settings?section=models');
+  await expect(failed.getByRole('link',{name:refusedFix})).toHaveAttribute('href','/c/pq-learning/settings?section=models');
   await expect(page.getByText('Send the message again.')).toHaveCount(0);
  }
 });
 
 test('once the Company holds a key, the empty chat shows no notice',async({page})=>{
  fake.settings.profiles.get(space)!.env={OPENROUTER_API_KEY:'sk-or-v1-playwright-0123456789abcdef'};
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
  await expect(notice(page)).toHaveCount(0);
 });

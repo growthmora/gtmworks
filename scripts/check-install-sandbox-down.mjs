@@ -42,7 +42,7 @@ const until=async(what,read,seconds)=>{
  for(let left=seconds;left>0;left--) { const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); }
  throw new Error(`${what} within ${seconds}s`);
 };
-const reply='أهلاً، هذا رد من النموذج التجريبي.';
+const reply='Hello from Łódź, a reply from the test model.';
 // The fake model stands in for the Company's subscription: it asks for one command on the trigger message and answers
 // with text otherwise, as the profile's model would.
 const asked=[];

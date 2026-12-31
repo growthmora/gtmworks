@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #5171: a Plan board, a Kanban board and a whiteboard are tabs in the strip of the open chats, which stands above every page, over the
 // real app: each door a board opens from, the Plan board's own page in its frame, the keys in it and on a whiteboard, two windows,
 // what a whiteboard was left at, and a board that is renamed, closed or not the person's any more.
-const company = '10000000-0000-0000-0000-000000000001', slug = 'rs-learning', at = `/c/${slug}`, profile = `co-${company.replaceAll('-', '')}`;
+const company = '10000000-0000-0000-0000-000000000001', slug = 'pq-learning', at = `/c/${slug}`, profile = `co-${company.replaceAll('-', '')}`;
 const omar = '20000000-0000-0000-0000-000000000001', reviewer = '20000000-0000-0000-0000-000000000003';
 const lead = randomUUID(), chat = randomUUID(); const longArabic = 'خطة محتوى الحملة الجديدة لشهر رمضان والعيد وكل ما بعدهما من مواسم التخفيضات والعروض الكبيرة';
 let fake: Awaited<ReturnType<typeof laneHermes>>;

@@ -1,7 +1,7 @@
 import { test, expect, laneRunAsync, type Locator } from './fresh-seed';
 import { signIn } from './sign-in';
 
-const writer='30000000-0000-0000-0000-000000000001', name='وكيل المحتوى';
+const writer='30000000-0000-0000-0000-000000000001', name='Cora';
 // Spec #695: a person shows its name's first letter (#697), named for assistive technology where its name is not written
 // beside it; in a message the name beside it says who, and the letter is silent.
 async function faceMarkup(face:Locator,label:string|null) {
@@ -17,12 +17,12 @@ test('a log row keeps its writer\'s name and letter after the writer\'s membersh
  const stamp=Date.now();
  try {
   await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,body,source,source_id,created_at)
-   values ('10000000-0000-0000-0000-000000000001','${writer}','person','${name}','company','company_changed','{"field":"name","old":"RS","new":"RS Learning"}','Face history ${stamp}','company_audit',${stamp},now())`);
-  await signIn(page,'manager@example.com',`/c/rs-learning/log?who=p:${writer}`);
+   values ('10000000-0000-0000-0000-000000000001','${writer}','person','${name}','company','company_changed','{"field":"name","old":"PQ","new":"PQ Learning"}','Face history ${stamp}','company_audit',${stamp},now())`);
+  await signIn(page,'manager@example.com',`/c/pq-learning/log?who=p:${writer}`);
   const row=page.locator('.lgp-body .lg-row').filter({hasText:`Face history ${stamp}`});
   await expect(row.locator('.lg-name')).toHaveText(name);
   const before=await faceMarkup(row.locator('.lg-av'),null);
-  await expect.poll(()=>row.locator('.lg-av').textContent()).toBe('و');
+  await expect.poll(()=>row.locator('.lg-av').textContent()).toBe('C');
   await laneRunAsync(`update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='${writer}'`);
   await page.reload();
   await expect(row.locator('.lg-name')).toHaveText(name);

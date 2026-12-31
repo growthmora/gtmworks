@@ -12,7 +12,7 @@ import '@/app/shell.css';
 import '@/app/globals.css';
 
 // #4171: a Team chat draws the Agent's details beside its messages, hidden and shown by its head (#4548: on a phone by its own button too).
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 afterEach(() => { document.cookie = 'gw-details=; max-age=0; path=/'; });
@@ -22,7 +22,7 @@ const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>N
 const details: AgentDetailsView = { status: 'idle', tab: 'activity', tabs };
 const chat = (width = 1440) => page.viewport(width, 900).then(() => render(<div className="gw"><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
  <ComposerPlaceProvider place={{ company: 'co-1', owner: false }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: false }} personName="Laila" record={record} writer writing={false} more={false} nextOffset={0} details={details}/>
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: false }} personName="Laila" record={record} writer writing={false} more={false} nextOffset={0} details={details}/>
  </ComposerPlaceProvider>
 </AgentAboutsValue></div>));
 

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(16);
--- #203. Writer in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
+-- #203. Writer in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Writer each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f7100000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7100000-0000-0000-0000-000000000001','Writer','connect-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -26,7 +26,7 @@ select results_eq($$select public.pin_run(('f9100000-0000-0000-0000-00000000000'
 reset role;
 
 -- The card: the app's key and the Agent's reason, kept open, once per run and call.
-select set_config('test.connect','{"app":"amplitude","reason":"مش متوصل، فمقدرتش أعرف مين من الليدز اشترى فعلاً. لو وصّلته هقدر أحسب العائد بدقة."}',true);
+select set_config('test.connect','{"app":"amplitude","reason":"It is not connected, so I could not tell which leads bought. Once it is, I can count the return exactly."}',true);
 set local role service_role;
 select results_eq($$select n,public.agent_show_card(('f9100000-0000-0000-0000-00000000000'||n)::uuid,'connect-run-'||n,'call-0','connect','Amplitude',current_setting('test.connect')::jsonb)->>'state' from generate_series(1,4) n order by n$$,
  $$values (1,'shown'),(2,'shown'),(3,'shown'),(4,'refused')$$,'the Owner''s, the Manager''s and the Contributor''s connect cards are shown, and a Viewer''s is refused');

@@ -5,7 +5,7 @@ select plan(14);
 -- database checks the save before the Engine is written (check_agent_owner_setting), and its one log row keeps the old and
 -- new level (log_engine_setting). A Manager, a Contributor and a Viewer are refused, and an Agent of another Company is
 -- never reached.
--- RS Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Aleem (…0003) is another Company.
+-- PQ Learning: 1 Owner, 2 Manager, 3 Contributor, 4 Viewer; Alder (…0003) is another Company.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e1100000-0000-0000-0000-0000000000b1','10000000-0000-0000-0000-000000000001','e1100000-0000-0000-0000-0000000000c1','Probe',false,'ab-probe-effort'),
  ('e1100000-0000-0000-0000-0000000000b3','10000000-0000-0000-0000-000000000003','e1100000-0000-0000-0000-0000000000c3','Elsewhere',false,'ab-elsewhere-effort');

@@ -8,7 +8,7 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // More (named Advanced until #1211); a Manager and up also have Conversations after Voice (#1470), closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
 // Agent's page has no row of it. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
 // Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
-// Pause or Delete; a Viewer on a phone opens More with a tap and reads every group with no control. RS Learning: Lead, the main Agent, and Ads. The Engine is
+// Pause or Delete; a Viewer on a phone opens More with a tap and reads every group with no control. PQ Learning: Lead, the main Agent, and Ads. The Engine is
 // the fake.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -34,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -52,7 +52,7 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const overlay=(page:Page)=>page.getByRole('main');
-const agentPage=(agent:string)=>`/c/rs-learning/agents/${agent}/settings`;
+const agentPage=(agent:string)=>`/c/pq-learning/agents/${agent}/settings`;
 // A Manager and up also have Conversations, archiving the Agent's idle Conversations (#1470); everyone else does not.
 const groups=['Identity','How it works','Thinking','Personality and context','Voice','Conversations','Quick commands','More'];
 const readerGroups=groups.filter(group=>group!=='Conversations');

@@ -24,7 +24,7 @@ test.beforeAll(async({browser},testInfo)=>{
   fake.settings.profiles.set(name,{soul,provider:'auto',model:'',key:fake.settings.key,config:profileConfig(name),credentials:{},
    display_name:name===profile?'Lead':'Writer',description:name===profile?'Runs the team.':'Writes the launch posts.',description_auto:false});
  await query(`update public.people set language='en' where id='${owner}'`);
- // RS Learning: Lead keeps the Company profile, Writer has its own; the fake Engine holds both until the test loses the
+ // PQ Learning: Lead keeps the Company profile, Writer has its own; the fake Engine holds both until the test loses the
  // Writer's. A Company with no Agent profile is not a Company gtmworks lists (#1057).
  await query(`do $$ begin
   set local session_replication_role=replica;
@@ -40,7 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 async function agentsList(page:Page) {
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=agents');
 }
 
 test('the Agents list and its page name the missing Agent, and no profile is made for it',async({page})=>{
@@ -52,7 +52,7 @@ test('the Agents list and its page name the missing Agent, and no profile is mad
  await expect(overlay.locator(`#sov-ag-${lead}`)).not.toContainText('Missing');
  expect(fake.settings.profiles.has(own(writer)),'the lost profile is not made again').toBe(false);
  await overlay.locator(`#sov-ag-${writer}`).click();
- await expect(page).toHaveURL(`/c/rs-learning/agents/${writer}/settings`);
+ await expect(page).toHaveURL(`/c/pq-learning/agents/${writer}/settings`);
  await expect(page.getByRole('main').locator('#agent-profile-missing')).toHaveText('This agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.');
  expect(fake.settings.profiles.has(own(writer)),'opening its page makes no profile either').toBe(false);
 });
@@ -60,7 +60,7 @@ test('the Agents list and its page name the missing Agent, and no profile is mad
 test('the Agents page in the sidebar names the missing Agent too',async({page})=>{
  fake.settings.profiles.delete(own(writer));
  await agentsList(page);
- await page.goto('/c/rs-learning/agents');
+ await page.goto('/c/pq-learning/agents');
  const list=page.getByRole('main').getByRole('list',{name:'Agents'});
  await expect(list).toContainText('Writer');
  await expect(list.locator('[data-missing]')).toHaveText('Missing',{timeout:30000});
@@ -72,7 +72,7 @@ test('a Conversation with the missing Agent says so and sends nothing',async({pa
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
   ('6f000000-0000-0000-0000-000000000001','${company}','${owner}','${writer}','Writer','gtmworks-missing-writer')`);
  await agentsList(page);
- await page.goto('/c/rs-learning/conversations/6f000000-0000-0000-0000-000000000001');
+ await page.goto('/c/pq-learning/conversations/6f000000-0000-0000-0000-000000000001');
  await expect(page.locator('[data-outcome="agent-missing"]')).toHaveText('Not sent: this agent’s profile is gone from the agent engine. Restore the engine’s backup, or remove the agent.',{timeout:30000});
  const runs=fake.settings.runs.length;
  const answer=await page.request.post('/api/conversations',{data:{company,conversation:'6f000000-0000-0000-0000-000000000001',agent:writer,sendKey:randomUUID(),message:'Write the launch post.'}});

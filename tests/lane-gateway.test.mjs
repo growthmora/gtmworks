@@ -141,7 +141,7 @@ test('a lane\'s Supabase is reached through its gateway: a sign-in through /auth
  assert.equal(read.status, 200);
  assert.equal(read.headers.get('x-frame-options'), 'SAMEORIGIN', 'through the gateway\'s /rest/v1 location');
  const companies = await read.json();
- assert.ok(Array.isArray(companies) && companies.some(company => company.slug === 'rs-learning'), 'the signed-in Administrator reads the Companies');
+ assert.ok(Array.isArray(companies) && companies.some(company => company.slug === 'pq-learning'), 'the signed-in Administrator reads the Companies');
  const storage = await fetch(`http://127.0.0.1:${gatewayPort}/storage/v1/bucket`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
  assert.notEqual(storage.status, 502, 'Storage answered, not the gateway');
 });

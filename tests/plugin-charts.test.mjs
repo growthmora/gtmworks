@@ -115,7 +115,7 @@ def named(channels):
 out = {}
 
 # A second before the Company's midnight and at it: two days, for a sale and for a lead, on either Odoo.
-edge = lambda **more: Odoo([order('2026-12-18 21:59:59', 'Facebook'), order('2026-12-18 22:00:00', 'مجموعة'), order('2026-12-19 08:00:00'), order('2026-12-15 21:59:59'), order('2026-12-22 22:00:00')],
+edge = lambda **more: Odoo([order('2026-12-18 21:59:59', 'Facebook'), order('2026-12-18 22:00:00', 'Group'), order('2026-12-19 08:00:00'), order('2026-12-15 21:59:59'), order('2026-12-22 22:00:00')],
                            [lead('2026-12-18 21:59:59'), lead('2026-12-18 22:00:00', 'Facebook'), lead('2026-12-18 22:00:01', 'Facebook')], **more)
 out['whole'] = company(sales.Company, edge()).charts(7)
 out['midnight'] = []
@@ -298,7 +298,7 @@ const egp=(...days)=>({unit:'EGP',days});
 
 test('a sale and a lead just before the Company\'s midnight are of the day it ends, and at it of the next',()=>{
  const out=said();
- const read=[[[0,0,1,2,0,0,0],[{name:'Facebook',value:1},{name:'مجموعة',value:1},{name:null,value:1}]],[[0,0,1,2,0,0,0],[{name:'Facebook',value:2},{name:null,value:1}]]];
+ const read=[[[0,0,1,2,0,0,0],[{name:'Facebook',value:1},{name:'Group',value:1},{name:null,value:1}]],[[0,0,1,2,0,0,0],[{name:'Facebook',value:2},{name:null,value:1}]]];
  assert.deepEqual(out.midnight,[read,read,read],'an Odoo 19, one before it, and one that gives a group a page');
  assert.deepEqual({...out.whole,sales:0,leads:0},{state:'read',app:'odoo',since:'2026-12-16',until:'2026-12-22',sales:0,leads:0});
  assert.deepEqual(out.unknown,[read[0][0],read[1][0],read[0][0],16],'an Odoo that would cut the days elsewhere is asked for each day by itself');

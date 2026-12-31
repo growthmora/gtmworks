@@ -11,7 +11,7 @@ import { replyFileTags } from '../lib/media-tags.mjs';
 const profile=`co-${'a'.repeat(32)}`; const space=`cs-${'a'.repeat(32)}`;
 const base=mkdtempSync(join(tmpdir(),'handed-')); const work=join(base,'work'); const home=join(base,'profiles',profile);
 for(const folder of [join(work,profile,'out'),join(work,space),join(work,`ag-${'b'.repeat(32)}`),join(home,'cache/generated/images')]) mkdirSync(folder,{recursive:true});
-for(const file of [join(work,profile,'report.pdf'),join(work,profile,'out','تقرير المبيعات.pdf'),join(work,space,'plan.md'),join(work,`ag-${'b'.repeat(32)}`,'theirs.pdf'),join(home,'cache/generated/images/x.png'),join(work,profile,'big.zip')]) writeFileSync(file,'x');
+for(const file of [join(work,profile,'report.pdf'),join(work,profile,'out','Łódź sales report.pdf'),join(work,space,'plan.md'),join(work,`ag-${'b'.repeat(32)}`,'theirs.pdf'),join(home,'cache/generated/images/x.png'),join(work,profile,'big.zip')]) writeFileSync(file,'x');
 truncateSync(join(work,profile,'big.zip'),26*1024*1024);
 test.after(()=>rmSync(base,{recursive:true,force:true}));
 const code="import json, sys\nsys.path.insert(0, 'lib/engine/gtmworks-plugin')\nimport handed\nhome, work, asks = json.loads(sys.stdin.read())\nprint(json.dumps([handed.note(history, platform, home, work) for history, platform in asks]))";
@@ -20,7 +20,7 @@ const said=(reply,platform='cli')=>[[{role:'user',content:'the report please'},{
 const at=name=>`/work/${profile}/${name}`;
 
 test('a file that arrived is not mentioned, however it was written', () => {
- const there=[`MEDIA:${at('report.pdf')}`,`MEDIA:${at('out/تقرير المبيعات.pdf')}`,`[Report](${at('report.pdf')})`,`Here: ${at('report.pdf')}.`,'MEDIA:report.pdf',`**MEDIA:${at('report.pdf')}**`,
+ const there=[`MEDIA:${at('report.pdf')}`,`MEDIA:${at('out/Łódź sales report.pdf')}`,`[Report](${at('report.pdf')})`,`Here: ${at('report.pdf')}.`,'MEDIA:report.pdf',`**MEDIA:${at('report.pdf')}**`,
   `/work/${space}/plan.md`,`MEDIA:/opt/data/work/${profile}/report.pdf`,`MEDIA:${home}/cache/generated/images/x.png`,'All done, no file.','Social MEDIA: tips',`\`\`\`sh\ncat ${at('gone.pdf')}\n\`\`\``];
  assert.deepEqual(notes(there.map(reply=>said(reply))),there.map(()=>''));
 });
@@ -60,7 +60,7 @@ test('the plugin and the pages read the same files from one reply', () => {
 });
 function forms() {
  return [`MEDIA:${at('a.png')}`,`MEDIA: ${at('a b.png')}`,`**MEDIA:${at('a.png')}**`,`MEDIA:<${at('a b.png')}>`,`MEDIA:\`${at('a.png')}\``,`![Chart](${at('a.png')})`,`[r](${at('my report.pdf')})`,
-  `[r](sandbox:${at('r.pdf')})`,`file://${at('r.pdf')}`,`/opt/data/work/${profile}/r.pdf`,`Saved: ${at('r.pdf')}, and ${at('s.pdf')}.`,`(${at('a.png')})`,`- ${at('التقرير.pdf')}`];
+  `[r](sandbox:${at('r.pdf')})`,`file://${at('r.pdf')}`,`/opt/data/work/${profile}/r.pdf`,`Saved: ${at('r.pdf')}, and ${at('s.pdf')}.`,`(${at('a.png')})`,`- ${at('Dvořák.pdf')}`];
 }
 
 test('a file of the attachments folder is told in a Team chat, which never hands one over, and not in a private one', () => {

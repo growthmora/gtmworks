@@ -7,7 +7,7 @@ import { SidebarViewProvider } from '@/app/sidebar-view';
 import { ConversationLabelsProvider } from '@/app/conversation-labels';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -48,7 +48,7 @@ test('a person makes, marks, groups, filters, renames and deletes their own colo
   { id: 'three', title: 'Third plan', at: now },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'label' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <ConversationLabelsProvider company="co-1" person="p-1"><RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/></ConversationLabelsProvider>
+  <ConversationLabelsProvider company="co-1" person="p-1"><RecentChats person="p-1" slug="pq" company="co-1" chats={chats}/></ConversationLabelsProvider>
  </SidebarViewProvider></div>);
  const sidebar = () => screen.container.querySelector('.sidebar') ?? screen.container;
  const rowOf = (title: string) => [...screen.container.querySelectorAll('.thread-row')].find(row => row.textContent?.includes(title)) as HTMLElement;

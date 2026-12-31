@@ -11,7 +11,7 @@ const en = appMessages;
 // one account from that Engine and leaves the other; a member sees the state only, with no button,
 // and the server refuses them too. Claude is the install's command, and the page says one account serves one Company.
 const query=(sql:string)=>laneRunAsync(sql);
-const aleem='10000000-0000-0000-0000-000000000003';
+const alder='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
 const member='20000000-0000-0000-0000-000000000005';
 const profile='co-10000000000000000000000000000003';
@@ -24,27 +24,27 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
  const agent=randomUUID();
  try {
   await query(`update public.people set language='en' where id in ('${omar}','${member}')`);
-  await signIn(page,'omar@example.com','/c/aleem/settings?section=models');
+  await signIn(page,'omar@example.com','/c/alder/settings?section=models');
   // Lead on the company's own profile of the bundled Hermes, with the profile recorded, as the worker leaves it.
-  await query(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${aleem}','Lead','${profile}')`);
-  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${aleem}','${profile}',true)`);
+  await query(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${alder}','Lead','${profile}')`);
+  await query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${alder}','${profile}',true)`);
 
   // A member: the state, no button, and the server refuses a start.
   const context=await browser.newContext(); const other=await context.newPage();
-  await signIn(other,'multi@example.com','/c/aleem/settings?section=models');
+  await signIn(other,'multi@example.com','/c/alder/settings?section=models');
   // No subscription is connected yet, and a member has no row to connect one (#617). This Company has no space in the
   // Engine for keys, so they read as unread rather than as nothing connected.
   await expect(other.locator('#pv-keys-unread')).toHaveText(en.settingsModelsKeyUnread);
   await expect(other.locator('#md-providers .pv-row')).toHaveCount(0);
   await expect(other.locator('#md-providers').getByRole('button')).toHaveCount(0);
-  const refused=await other.request.post('/api/company-sign-in',{data:{company:aleem,provider:'openai-codex',intent:'start'}});
+  const refused=await other.request.post('/api/company-sign-in',{data:{company:alder,provider:'openai-codex',intent:'start'}});
   expect(refused.status()).toBe(403);
   expect(fake.settings.signInSessions.size).toBe(0);
   await context.close();
 
   // The Owner: the code and the link, then Connected on the Company's own Engine's root profile.
   // ChatGPT is connected from the list's last row, Add an account: a dialog with a search and a grid of logos (#2705).
-  await page.goto('/c/aleem/settings?section=models');
+  await page.goto('/c/alder/settings?section=models');
   const chatgpt=page.locator('#add-sub-openai-codex');
   const addAccount=async(provider:string)=>{
    await page.locator('#pv-row-add').click(); await expect(page.locator('.pv-add')).toBeVisible();
@@ -88,7 +88,7 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   expect(fake.settings.defaultCredentials['openai-codex']).toBe(credential);
   // Claude signs in from the install's command line, for this Company.
   await addAccount('anthropic');
-  await expect(page.locator('#add-sub-anthropic code')).toContainText('gtmworks sign-in claude --company "Aleem"');
+  await expect(page.locator('#add-sub-anthropic code')).toContainText('gtmworks sign-in claude --company "Alder"');
   await page.keyboard.press('Escape');
   await expect(page.locator('.pv-add')).toHaveCount(0);
 
@@ -109,7 +109,7 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   await addAccount('openai-codex');
   await expect(chatgpt.getByText('Not connected')).toBeVisible();
  } finally {
-  await query(`delete from public.company_profiles where company_id='${aleem}'`);
+  await query(`delete from public.company_profiles where company_id='${alder}'`);
   await query(`delete from public.hermes_agents where id='${agent}'`);
   for(const person of languages) await query(`update public.people set language='${person.language}' where id='${person.id}'`);
   await fake.close();

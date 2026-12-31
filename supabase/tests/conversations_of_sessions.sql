@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(5);
 -- #4650: as a web process starts, it finds the Conversations whose Turns still run on a Company's Engine, by the stored
 -- sessions the Engine names (lib/conversation-turns-resume.mjs), with the service role, which the table itself refuses.
--- RS Learning and a second Company each have a Conversation on a session of one name.
+-- PQ Learning and a second Company each have a Conversation on a session of one name.
 insert into public.companies(id,name,slug) values ('10000000-0000-0000-0000-000000004650','Second','second-4650');
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a4650000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f4650000-0000-0000-0000-000000000001','Ads',false,'ag-ads'),

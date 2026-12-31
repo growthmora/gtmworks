@@ -59,7 +59,7 @@ select is(public.lead_create_agent(conversation=>'e1000000-0000-0000-0000-000000
   template=>'writer',instructions=>repeat('x',8001))->>'state','invalid','instructions over 8000 characters make nothing');
 reset role;
 select results_eq($$select template,instructions from public.hermes_agents where name='Writer'$$,
- $$values ('writer','You write for RS Learning. Keep to RS Learning''s voice.')$$,'the Agent keeps its role and the role''s instructions, fitted with the Company''s name');
+ $$values ('writer','You write for PQ Learning. Keep to PQ Learning''s voice.')$$,'the Agent keeps its role and the role''s instructions, fitted with the Company''s name');
 select is((select action from public.company_log where agent_id=(select id from public.hermes_agents where name='Writer')),'agent_requested','its log row names the Agent''s making');
 select ok((select template is null and instructions is null from public.hermes_agents where name='Meta Ads'),'an Agent made without a role has neither');
 select * from finish();

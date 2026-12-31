@@ -16,7 +16,7 @@ const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 
 test.describe.configure({mode:'serial'});
@@ -261,25 +261,25 @@ test('through the gate, a person\'s calendar link serves that board\'s dated car
 });
 
 test('through the gate, a board an Administrator asked to delete is neither copied nor made a board from as a template',async({browser})=>{
- const aleemId='10000000-0000-0000-0000-000000000003', aleem='/c/aleem/plan/addon';
+ const alderId='10000000-0000-0000-0000-000000000003', alder='/c/alder/plan/addon';
  const there=async(request:APIRequestContext,method:string,path:string,body?:unknown)=>{
-  const answer=await request.fetch(`${aleem}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+  const answer=await request.fetch(`${alder}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
   return {status:answer.status(),body:readText(await answer.text())};
  };
- await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
- const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${alderId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ const {context,request}=await signedIn(browser,'multi@example.com','/c/alder/home');
  // Held pending, so the eraser passes it by while the store still reads it as pending (#1807).
  let hold: Awaited<ReturnType<typeof holdErasure>>|undefined;
  try {
   const going=(await there(request,'POST','boards',{name:'Going'})).body.id;
   await there(request,'POST',`boards/${going}/lists`,{name:'Its list'});
   expect((await there(request,'PUT',`boards/${going}/template`,{template:true})).status).toBe(200);
-  hold=await holdErasure(aleemId,`(select made_at+interval '1 microsecond' from plan_board.boards where id='${going}')`);
-  const boards=(await query(`select count(*) from plan_board.boards where company_id='${aleemId}'`)).trim();
+  hold=await holdErasure(alderId,`(select made_at+interval '1 microsecond' from plan_board.boards where id='${going}')`);
+  const boards=(await query(`select count(*) from plan_board.boards where company_id='${alderId}'`)).trim();
   expect(await there(request,'POST',`boards/${going}/from-template`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   expect(await there(request,'POST',`boards/${going}/copy`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   // Refused whole: no board is left behind outside the erasure's reach.
-  expect((await query(`select count(*) from plan_board.boards where company_id='${aleemId}'`)).trim()).toBe(boards);
+  expect((await query(`select count(*) from plan_board.boards where company_id='${alderId}'`)).trim()).toBe(boards);
  } finally {
   await hold?.dispose();
   await context.close();
@@ -365,7 +365,7 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   const link=mine.getByRole('dialog',{name:en.calendarLink});
   await link.getByRole('button',{name:en.makeCalendarLink,exact:true}).click();
   const url=link.getByLabel(en.yourCalendarLink,{exact:true}).first();
-  await expect(url).toHaveValue(/\/c\/rs-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
+  await expect(url).toHaveValue(/\/c\/pq-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
   await expect(url).toHaveAttribute('dir','ltr');
   const first=await url.inputValue();
   const served=await calendar.request.get(first);

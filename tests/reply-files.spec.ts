@@ -17,7 +17,7 @@ test.use({actionTimeout:15000});
 
 async function ownerSignIn(page:Page) {
  await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
 }
 
 test('an Agent\'s reply hands over a PDF and an image from its work folder, and names a file it could not attach',async({page})=>{
@@ -38,10 +38,10 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
      on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    end $$;`);
   await ownerSignIn(page);
-  await page.goto('/c/rs-learning/chat');
+  await page.goto('/c/pq-learning/chat');
   await page.getByLabel('Message',{exact:true}).fill('Send me the report as a file');
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const conversation=page.url().split('/').pop()!;
   // The reply as the Conversation's Engine session holds it (#883), not its live turn.
   const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
@@ -57,7 +57,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
 
   // The chip downloads the very bytes the Agent made; the image opens inline.
   const pdfHref=await chip.getAttribute('href');
-  expect(pdfHref).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+  expect(pdfHref).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/f\\d+-0$`));
   const download=await page.request.get(pdfHref!);
   expect(download.status()).toBe(200);
   expect(Buffer.from(await download.body()).equals(pdf)).toBe(true);
@@ -69,7 +69,7 @@ test('an Agent\'s reply hands over a PDF and an image from its work folder, and 
 
   // The Agent's details list the folder that holds the delivered files, read from its work folder: gtmworks keeps no
   // copy of a Conversation's files since #883, so they are not among the files its chats left.
-  await page.goto(`/c/rs-learning/chat/${id}`);
+  await page.goto(`/c/pq-learning/chat/${id}`);
   const details=page.getByRole('complementary',{name:'Details: Trainer',exact:true});
   await details.getByRole('tab',{name:'Files',exact:true}).click();
   await expect(details.getByRole('tabpanel')).toContainText(/report\s*2 files/);
@@ -84,10 +84,10 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
  try {
   const id=randomUUID(); const profile=companyProfile; const work=`/opt/data/work/${profile}`; const at=`/work/${profile}`;
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  fake.settings.files.set(work,[{name:'chart 1.png',size:png.length},{name:'تقرير المبيعات.pdf',size:250000},{name:'raw.zip',size:26*1024*1024}]);
+  fake.settings.files.set(work,[{name:'chart 1.png',size:png.length},{name:'Łódź sales report.pdf',size:250000},{name:'raw.zip',size:26*1024*1024}]);
   fake.settings.fileBytes.set(`${work}/chart 1.png`,{body:png,type:'image/png'});
-  fake.settings.fileBytes.set(`${work}/تقرير المبيعات.pdf`,{body:pdf,type:'application/pdf'});
-  fake.settings.reply=()=>`الشغل خلص.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nافتح [التقرير](${at}/تقرير المبيعات.pdf) الأول.`;
+  fake.settings.fileBytes.set(`${work}/Łódź sales report.pdf`,{body:pdf,type:'application/pdf'});
+  fake.settings.reply=()=>`The work is done.\n![Chart](${at}/chart%201.png)\n**MEDIA:/opt/data${at}/raw.zip**\n- [notes](file://${at}/notes.txt)\nOpen [the report](${at}/Łódź sales report.pdf) first.`;
   await laneRunAsync(`do $$ begin
     update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${id}','${company}','${randomUUID()}','Trainer',true,'${profile}');
@@ -96,18 +96,18 @@ test('files written as a picture, a link and the Engine\'s own path arrive in bo
    end $$;`);
   await page.setViewportSize({width:390,height:844});
   await ownerSignIn(page);
-  for(const chat of ['/c/rs-learning/chat',`/c/rs-learning/team/${id}`]) {
+  for(const chat of ['/c/pq-learning/chat',`/c/pq-learning/team/${id}`]) {
    await page.goto(chat);
-   await page.locator('textarea').first().fill('ابعت الشغل');
+   await page.locator('textarea').first().fill('Send me the work');
    await page.getByRole('button',{name:'Send',exact:true}).click();
    const reply=page.locator('.msg[data-author=agent]:not([data-live])').last();
    await expect(reply.locator('img.reply-media__image'),chat).toBeVisible({timeout:30000});
-   await expect(reply.locator('a.file-chip'),chat).toHaveText(['تقرير المبيعات.pdf244 KB']);
+   await expect(reply.locator('a.file-chip'),chat).toHaveText(['Łódź sales report.pdf244 KB']);
    await expect(reply.locator('[data-outcome=file-gone]')).toHaveText(/^notes\.txt was moved, or never saved/);
    await expect(reply.locator('[data-outcome=file-too-large]')).toHaveText(/^raw\.zip is over 25 MB/);
    // The link in the words opens the same file.
-   await expect(reply.locator('.bubble')).toContainText('افتح التقرير الأول.');
-   await expect(reply.locator('.bubble .flink',{hasText:'التقرير'})).toBeVisible();
+   await expect(reply.locator('.bubble')).toContainText('Open the report first.');
+   await expect(reply.locator('.bubble .flink',{hasText:'the report'})).toBeVisible();
    expect(await page.locator('main .turns').innerHTML()).not.toMatch(/\/work\/|\/opt\/data|MEDIA:|!\[/);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }

@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 // Person and their Company, a Role that is never Administrator and the Agents they will see; no link is made.
 const add = vi.fn<AddMember>();
 afterEach(() => { add.mockReset(); });
-const people = [{ person_id: 'p-1', name: 'Nour Salah', company: 'Aleem' }, { person_id: 'p-2', name: 'Mona', company: 'R&S Consultations' }];
+const people = [{ person_id: 'p-1', name: 'Nour Salah', company: 'Alder' }, { person_id: 'p-2', name: 'Mona', company: 'P&Q Consultations' }];
 const agents = [{ id: 'a-2', name: 'Meta Ads' }, { id: 'a-3', name: 'SEO' }];
 const show = () => render(<>
  <div className="gw"><div className="sov"><AddMemberSection people={people} agents={agents} add={add}/></div></div><ToastHost/>
@@ -26,7 +26,7 @@ test('the form offers the People with their Company, a Role without Administrato
  await screen.getByRole('button', { name: 'Add someone from another company' }).click();
  await expect.poll(() => document.activeElement?.id).toBe('addm-person');
  const person = document.getElementById('addm-person') as HTMLSelectElement;
- expect([...person.options].map(option => option.text)).toEqual(['Nour Salah · Aleem', 'Mona · R&S Consultations']);
+ expect([...person.options].map(option => option.text)).toEqual(['Nour Salah · Alder', 'Mona · P&Q Consultations']);
  const role = document.getElementById('addm-role') as HTMLSelectElement;
  expect([...role.options].map(option => option.value)).toEqual(['manager', 'contributor', 'viewer']);
  expect(role.value).toBe('contributor');
@@ -51,7 +51,7 @@ test('a refused add shows why and keeps the form', async () => {
 
 // #5463: the list says the Company each comes from, so the form's heading says the one they join.
 test('the open form names the Company the Person joins, one written in Arabic or with & too, and the closed button does not', async () => {
- for (const company of ['R&S Consultations', 'شركة الأمل']) {
+ for (const company of ['P&Q Consultations', 'شركة الأمل']) {
   const screen = await render(<CompanyHere name={company}><div className="gw"><div className="sov"><AddMemberSection people={people} agents={agents} add={add}/></div></div></CompanyHere>);
   await screen.getByRole('button', { name: 'Add someone from another company', exact: true }).click();
   const heading = screen.getByRole('heading').element();
@@ -63,9 +63,9 @@ test('the open form names the Company the Person joins, one written in Arabic or
 
 // The list's arrow is drawn on the right, so a name written in Arabic is not turned to start under it (#5463).
 test('a Person whose name is written in Arabic is read clear of the list’s arrow', async () => {
- const screen = await render(<div className="gw"><div className="sov"><AddMemberSection people={[{ person_id: 'p-3', name: 'منى', company: 'RS Learning' }]} agents={agents} add={add}/></div></div>);
+ const screen = await render(<div className="gw"><div className="sov"><AddMemberSection people={[{ person_id: 'p-3', name: 'منى', company: 'PQ Learning' }]} agents={agents} add={add}/></div></div>);
  await screen.getByRole('button', { name: 'Add someone from another company' }).click();
  const person = document.getElementById('addm-person') as HTMLSelectElement;
- expect(person.options[0].text).toBe('منى · RS Learning');
+ expect(person.options[0].text).toBe('منى · PQ Learning');
  expect(getComputedStyle(person).direction).toBe('ltr');
 });

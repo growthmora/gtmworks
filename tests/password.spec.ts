@@ -33,8 +33,8 @@ test('the right email and password reach the Company home; a wrong password and 
  expect(unknown.status()).toBe(wrong.status());
  expect(await sessionCookies(context)).toEqual([]);
  await expect(page).toHaveURL(/\/sign-in/);
- await signIn(page,'manager@example.com','/c/rs-learning/home');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
  await expect(page.locator('.home-dashboard')).toBeVisible();
  expect((await sessionCookies(context)).length).toBeGreaterThan(0);
 });
@@ -71,7 +71,7 @@ test('with a verified authenticator the password changes only after the second s
  // after the right one.
  await laneRunAsync(`insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','${user!.id}','viewer')`);
  await context.clearCookies();
- await signIn(page,email,'/c/rs-learning/settings?section=account','old-password-41');
+ await signIn(page,email,'/c/pq-learning/settings?section=account','old-password-41');
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Change password'})});
  await panel.getByLabel('New password').fill('new-password-aal2');
  await panel.getByLabel('Confirm password').fill('new-password-aal2');
@@ -100,17 +100,17 @@ test('a Person who joins with an Invite link signs in with the password they cho
  await page.getByLabel('Password',{exact:true}).fill('link-password-41');
  await page.getByLabel('Confirm password').fill('link-password-41');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  await context.clearCookies();
- await signIn(page,email,'/c/rs-learning/home','link-password-41');
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await signIn(page,email,'/c/pq-learning/home','link-password-41');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
 });
 
 test('a signed-in person changes their own password in settings and signs in with the new one',async({page,context})=>{
  try {
   // The password is changed in the settings overlay's Your account (#26).
-  await signIn(page,'viewer@example.com','/c/rs-learning/home');
-  await page.goto('/c/rs-learning/settings?section=account');
+  await signIn(page,'viewer@example.com','/c/pq-learning/home');
+  await page.goto('/c/pq-learning/settings?section=account');
   const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Change password'})});
   await panel.getByLabel('New password').fill('viewer-new-password');
   await panel.getByLabel('Confirm password').fill('viewer-other-password');
@@ -120,8 +120,8 @@ test('a signed-in person changes their own password in settings and signs in wit
   await panel.getByRole('button',{name:'Save password'}).click();
   await expect(panel.getByRole('status')).toHaveText('Password saved.');
   await context.clearCookies();
-  await signIn(page,'viewer@example.com','/c/rs-learning/home','viewer-new-password');
-  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+  await signIn(page,'viewer@example.com','/c/pq-learning/home','viewer-new-password');
+  await expect(page).toHaveURL(/\/c\/pq-learning\/home$/);
  } finally {
   // Later tests sign in with the seeded password.
   await laneRunAsync(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where email='viewer@example.com'`);

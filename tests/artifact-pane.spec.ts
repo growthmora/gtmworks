@@ -52,7 +52,7 @@ for(const chat of ['private','team'] as const) test(`in a ${chat} chat a page op
  test.setTimeout(150000);
  landing('First headline');
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',chat==='team'?`/c/rs-learning/team/${lead}`:`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',chat==='team'?`/c/pq-learning/team/${lead}`:`/c/pq-learning/chat/${lead}`);
  await send(page,'Plan the week');
  await expect(last(page).locator('.bubble--agent')).toHaveText('Here it is.',{timeout:30000});
  const pane=page.getByRole('complementary',{name:'Week 2 plan'});
@@ -102,7 +102,7 @@ for(const chat of ['private','team'] as const) test(`in a ${chat} chat a page op
 test('on a phone what an Agent made fills the screen, and closing it gives the chat back where it was',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  const open=page.getByRole('region',{name:'Artifact: Week 2 plan'}).last().getByRole('button',{name:'Open',exact:true});
  await open.click({timeout:30000});
  const pane=page.getByRole('dialog',{name:'Week 2 plan'});
@@ -119,7 +119,7 @@ test('on a phone what an Agent made fills the screen, and closing it gives the c
 for(const chat of ['private','team'] as const) test(`in a ${chat} chat a press held on a card's Open while its reply is stored still opens it`,async({page})=>{
  test.setTimeout(90000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',chat==='team'?`/c/rs-learning/team/${lead}`:`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',chat==='team'?`/c/pq-learning/team/${lead}`:`/c/pq-learning/chat/${lead}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
  // The reply stays the one being written until the button is down: a private Turn is held before its end. A Team chat's is
  // held at its first word until the page follows it, and then the page waits on its read of the session.

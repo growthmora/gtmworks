@@ -11,7 +11,7 @@ import { ToastHost } from '@/app/toast';
 import { TabTitle, useStandingCount } from '@/app/unread-count';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-const at_ = vi.hoisted(() => ({ path: '/c/rs-learning/home', segments: [] as string[] }));
+const at_ = vi.hoisted(() => ({ path: '/c/pq-learning/home', segments: [] as string[] }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => at_.path, useSelectedLayoutSegments: () => at_.segments }));
 vi.mock('@/app/conversation-archive-actions', () => ({
  archiveConversations: vi.fn(),
@@ -28,11 +28,11 @@ const chats = [
 ];
 // By day, where the head counts what is unread; by status the groups carry their own counts (#4434).
 const list = (listed: typeof chats | { id: string, title: string, at: string, unread: boolean }[], current?: string) => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
- <ChatCounts person="p-1" company={company} chats={listed} current={current}/><RecentChats person="p-1" slug="rs-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
+ <ChatCounts person="p-1" company={company} chats={listed} current={current}/><RecentChats person="p-1" slug="pq-learning" company={company} chats={listed} current={current}/><TabTitle/><ToastHost/>
 </SidebarViewProvider>;
 const draw = (current?: string) => render(list(chats, current));
 const mark = vi.mocked(markConversations);
-beforeEach(() => { at_.path = '/c/rs-learning/home'; at_.segments = []; mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
+beforeEach(() => { at_.path = '/c/pq-learning/home'; at_.segments = []; mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
 test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
  const screen = await draw();
@@ -63,7 +63,7 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
  await screen.getByRole('menuitem', { name: /^Pin/ }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true, {});
- await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
+ await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/pq-learning/conversations/cv-mid', '/c/pq-learning/conversations/cv-old']));
  await expect.element(screen.getByText('Pinned', { exact: true }).last()).toBeInTheDocument();
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false, {});
@@ -92,7 +92,7 @@ test('a row pinned by the keyboard goes to Pinned at once with the focus on it',
  await userEvent.keyboard('{Shift>}{F10}{/Shift}');
  await expect.element(screen.getByRole('menuitem', { name: /^Pin/ })).toHaveFocus();
  await userEvent.keyboard('{Enter}');
- await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-new', '/c/rs-learning/conversations/cv-old']));
+ await vi.waitFor(() => expect([...document.querySelectorAll('[data-group="pinned"] a')].map(link => link.getAttribute('href'))).toEqual(['/c/pq-learning/conversations/cv-new', '/c/pq-learning/conversations/cv-old']));
  await expect.element(screen.getByRole('link', { name: /^Ad copy/ })).toHaveFocus();
 });
 
@@ -133,14 +133,14 @@ test('a part the action changed only some of says how many changed, not that all
 test('the counts stay on Inbox, where the list is not drawn, and another Company starts from its own', async () => {
  const Menu = () => { const { waiting, finished } = useStandingCount(); return <output>{waiting} waiting, {finished} finished</output>; };
  const page = (of: string, listed: typeof chats) => <SidebarViewProvider company={of} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <ChatCounts person="p-1" company={of} chats={listed}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="rs-learning" company={of} chats={listed}/></PlacePanel><TabTitle/><Menu/><ToastHost/>
+  <ChatCounts person="p-1" company={of} chats={listed}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="pq-learning" company={of} chats={listed}/></PlacePanel><TabTitle/><Menu/><ToastHost/>
  </SidebarViewProvider>;
  const screen = await render(page(company, chats));
  await vi.waitFor(() => expect(document.title).toBe('(2) gtmworks'));
  await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
  await screen.getByRole('menuitem', { name: /Mark as read/ }).click();
  await vi.waitFor(() => expect(document.title).toBe('(1) gtmworks'));
- at_.path = '/c/rs-learning/approvals';
+ at_.path = '/c/pq-learning/approvals';
  await screen.rerender(page(company, chats));
  await expect.element(screen.getByText('Inbox panel')).toBeVisible();
  expect(document.querySelector('.thread-item')).toBeNull();
@@ -166,9 +166,9 @@ test('a chat left for Inbox is read as it is left, and one left for another page
   return Response.json({ done: chats });
  });
  const page = () => <SidebarViewProvider company={company} person="p-1" initial={{ known: true, view: { conversations: { group: 'day' } }, revision: 1 }} agents={[]} drawn={['conversations']}><ShellPlace lead={undefined} chatAgents={{}}>
-  <ChatCounts person="p-1" company={company} chats={chats}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats}/></PlacePanel><TabTitle/>
+  <ChatCounts person="p-1" company={company} chats={chats}/><PlacePanel inbox={<p>Inbox panel</p>}><RecentChats person="p-1" slug="pq-learning" company={company} chats={chats}/></PlacePanel><TabTitle/>
  </ShellPlace></SidebarViewProvider>;
- const go = (path: string, segments: string[]) => { at_.path = `/c/rs-learning/${path}`; at_.segments = segments; };
+ const go = (path: string, segments: string[]) => { at_.path = `/c/pq-learning/${path}`; at_.segments = segments; };
  try {
   go('conversations/cv-old', ['conversations', 'cv-old']);
   const screen = await render(page());

@@ -6,7 +6,7 @@ import { ShellTop } from '@/app/shell-top';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/home', useRouter: () => ({ back: () => {}, forward: () => {} }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/home', useRouter: () => ({ back: () => {}, forward: () => {} }) }));
 
 // The top bar (#3701) in the frame that gives it the side panel and the dock: the bar is there for every Company, and
 // Lead's button only while the Company has a main Agent to ask.

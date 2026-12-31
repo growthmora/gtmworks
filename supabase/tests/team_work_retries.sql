@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(16);
--- RS Learning: Omar (1) is Owner, 2 is the Manager (مدير).
+-- PQ Learning: Omar (1) is Owner, 2 is the Manager (Marta).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e1000000-0000-0000-0000-000000000311','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000311','Mona',false,'retries');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
@@ -12,12 +12,12 @@ select throws_ok($$select public.save_member_note('10000000-0000-0000-0000-00000
 select throws_ok($$select public.save_member_note('10000000-0000-0000-0000-000000000001','DB_PASSWORD=hunter22')$$,'22023','memberNoteSecret','an .env password is refused');
 
 -- A retried @person message keeps its first answer, even after its recipient is renamed.
-select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000301','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000311','e3000000-0000-0000-0000-000000000301','@مدير check the budget')->>'state','note','a message to a Member is a note');
+select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000301','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000311','e3000000-0000-0000-0000-000000000301','@Marta check the budget')->>'state','note','a message to a Member is a note');
 reset role;
-update public.people set name='المدير المالي' where id='20000000-0000-0000-0000-000000000002';
+update public.people set name='Finance lead' where id='20000000-0000-0000-0000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000301','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000311','e3000000-0000-0000-0000-000000000301','@مدير check the budget')->>'state','note','its retry is still that note after the recipient was renamed');
+select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000301','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000311','e3000000-0000-0000-0000-000000000301','@Marta check the budget')->>'state','note','its retry is still that note after the recipient was renamed');
 reset role;
 select is((select count(*)::int from public.conversation_run_reservations where send_key='e3000000-0000-0000-0000-000000000301'),0,'and no run was reserved for it');
 select is((select count(*)::int from public.conversation_notes where send_key='e3000000-0000-0000-0000-000000000301'),1,'one note');

@@ -25,7 +25,7 @@ insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 
--- The Owner of RS Learning chooses the Writer's model, and can take the choice away again.
+-- The Owner of PQ Learning chooses the Writer's model, and can take the choice away again.
 select lives_ok($$select public.set_agent_model('e9000000-0000-0000-0000-000000000002','openrouter/anthropic/claude-opus-4.6')$$,'the Owner chooses an Agent''s model');
 reset role;
 select is((select model_choice from public.agent_profiles where agent_id='e9000000-0000-0000-0000-000000000002'),'openrouter/anthropic/claude-opus-4.6','the choice is kept with the Agent''s own profile');

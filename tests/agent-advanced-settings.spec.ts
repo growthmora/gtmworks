@@ -59,15 +59,15 @@ test.beforeAll(async({},testInfo)=>{
 test.afterEach(async()=>{ fake.settings.managedDelay=null; fake.settings.staleConfig=false; });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const advanced=`/c/rs-learning/agents/${writer}/settings?view=advanced`;
+const advanced=`/c/pq-learning/agents/${writer}/settings?view=advanced`;
 const rows=(page:Page)=>page.locator('.adv-row');
 // Sign-in returns to the first parameter of an address only, so the tab's address is opened once signed in.
-const openAdvanced=async(page:Page,email:string)=>{ await signIn(page,email,'/c/rs-learning/settings?section=account'); await page.goto(advanced); };
+const openAdvanced=async(page:Page,email:string)=>{ await signIn(page,email,'/c/pq-learning/settings?section=account'); await page.goto(advanced); };
 const row=(page:Page,key:string)=>page.locator(`.adv-row[data-key="${key}"]`);
 
 test('an Administrator reads every setting the Engine publishes, the frame first, in the Engine\'s order and words', async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  // Every read of the Engine is held until the frame is on the page (ADR 0030).
  const engine=holdManaged(fake,method=>method==='GET');
  try {
@@ -126,7 +126,7 @@ test('a setting\'s name and description stay as Hermes writes them, left to righ
 });
 
 test('the Settings tab\'s last group is More, and Advanced settings is a view of that tab', async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${writer}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${writer}/settings`);
  await expect(page.locator('#set-g-advanced')).toHaveText(en('settingsGroupMore'));
  await expect(page.locator('#agp').getByText(en('settingsAdvanced'),{exact:true})).toHaveCount(0);
  await page.getByRole('link',{name:en('agentsPlaceAdvancedOpen','Writer')}).click();
@@ -236,7 +236,7 @@ test('a refused family and a held key asked for directly are refused by the rout
  const manager=await page.context().browser()!.newContext();
  const other=await manager.newPage();
  try {
-  await signIn(other,'manager@example.com','/c/rs-learning/settings?section=account');
+  await signIn(other,'manager@example.com','/c/pq-learning/settings?section=account');
   const refused=await other.request.post('/api/agent-settings',{data:{company,agent:writer,setting:'display.personality',value:'pirate'}});
   expect(refused.status()).toBe(403);
  } finally { await manager.close(); }
@@ -249,7 +249,7 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  // Agent learned by itself (#1483), and its two write approvals now read as held on the tab.
  startWith({delegation:{max_concurrent_children:3}});
  fake.settings.configSchema={...editable,fields:{...editable.fields,'delegation.max_concurrent_children':{type:'number',description:'Delegation → Max Concurrent Children',category:'delegation'}}};
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
  await expect(limit).toHaveValue('3',{timeout:30000});
  // It waits in Each agent's closed row (#2705), under the Agent's sub-agent Advanced, closed until opened (#614).
@@ -287,7 +287,7 @@ test('an Administrator applies a setting just changed to every Agent, each Agent
  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','pirate']);
  expect((await leadRows('display.personality')).slice(before)).toEqual([{old:'warm',new:'pirate',actor:owner}]);
  // The main Agent's own tab reads its value from the Engine.
- await page.goto(`/c/rs-learning/agents/${lead}/settings?view=advanced`);
+ await page.goto(`/c/pq-learning/agents/${lead}/settings?view=advanced`);
  await expect(row(page,'display.personality').locator('input')).toHaveValue('pirate',{timeout:30000});
  // One Agent's write is not kept: it is named, applying again is still offered, and the other Agent holds the new value.
  fake.settings.configWriteFail.add(co);
@@ -320,7 +320,7 @@ test('a refused family, a held key and a Member who is not an Administrator are 
  const manager=await page.context().browser()!.newContext();
  const other=await manager.newPage();
  try {
-  await signIn(other,'manager@example.com','/c/rs-learning/settings?section=account');
+  await signIn(other,'manager@example.com','/c/pq-learning/settings?section=account');
   const refused=await other.request.post('/api/agent-settings',{data:{company,setting:'display.personality',value:'pirate',every:true}});
   expect(refused.status()).toBe(403);
  } finally { await manager.close(); }

@@ -3,7 +3,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #166: an Agent's "Standing permissions" through the whole app. RS Learning: Lead, the main Agent, on the Company's
+// #166: an Agent's "Standing permissions" through the whole app. PQ Learning: Lead, the main Agent, on the Company's
 // profile; Ads and SEO each on a profile of their own in the lane's fake Engine, whose app tool on an untrusted server
 // asks before it runs, keeps an Always allow in that profile's command_allowlist and asks no more while it is there, as
 // the pinned release does; the chat's message is a Turn on the Engine's socket (#1511). The Owner allows Ads's tool always in its chat; the row shows in Ads's settings and at the end
@@ -37,7 +37,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id::text like '20000000-%'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -57,19 +57,19 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const details=async(page:Page,agent:string,name:string)=>{
- await page.goto(`/c/rs-learning/chat/${agent}`);
+ await page.goto(`/c/pq-learning/chat/${agent}`);
  const panel=page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
  await expect(panel).toBeVisible();
  return panel;
 };
-const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/agents/${agent}/tools`); return page.locator('#agp'); };
+const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/pq-learning/agents/${agent}/tools`); return page.locator('#agp'); };
 // Asks Ads to launch: its Turn calls the app's tool (the message's own lines are what the fake model does,
 // tests/fake-hermes-socket.mjs), stops to ask before it, and the card shows under the message; `reply` is its reply.
 async function launch(page:Page,reply:string) {
- await page.goto(`/c/rs-learning/chat/${ads}`);
+ await page.goto(`/c/pq-learning/chat/${ads}`);
  await page.getByLabel('Message',{exact:true}).fill(`${asking}\nCALL mcp_meta_ads_create_campaign {"name":"June"}\nREPLY ${reply}`);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
 }
 const shot=async(page:Page,name:string)=>{ if(process.env.STANDING_SHOTS) await page.screenshot({path:`${process.env.STANDING_SHOTS}/${name}.png`}); };
 const revokes=()=>laneRowsAsync<{actor_id:string,agent_id:string,details:unknown}>(`select actor_id,agent_id,details from public.company_log where company_id='${company}' and action='agent_permission_revoked' order by id`);
@@ -77,7 +77,7 @@ const revokes=()=>laneRowsAsync<{actor_id:string,agent_id:string,details:unknown
 test('after Always allow, the Agent\'s settings and its Activity tab show one row for the tool with who allowed it and when; another Agent shows none',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await launch(page,'Launched for good.');
  const card=page.locator('.reply-card--permission');
  await expect(card).toBeVisible({timeout:20000});
@@ -90,7 +90,7 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  const section=panel.getByRole('region',{name:'Standing permissions',exact:true});
  await expect(section.locator('.sp-row')).toHaveCount(1);
  await expect(section.locator('.panel-row__t')).toHaveText('Meta Ads · create_campaign');
- await expect(section.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · Today · /);
+ await expect(section.locator('.panel-row__d')).toHaveText(/^Allowed by Omar · Today · /);
  await expect(section.getByRole('button',{name:'Revoke: Meta Ads · create_campaign',exact:true})).toBeVisible();
  await section.scrollIntoViewIfNeeded(); await shot(page,'1-activity-tab');
  await expect.poll(()=>panel.locator('.dp-sec').last().getAttribute('class'),'it closes the Activity tab').toContain('sp');
@@ -98,7 +98,7 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  const page2=await settings(page,ads);
  const inSettings=page2.getByRole('region',{name:'Standing permissions',exact:true});
  await expect(inSettings.locator('.panel-row__t')).toHaveText('Meta Ads · create_campaign');
- await expect(inSettings.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · Today · /);
+ await expect(inSettings.locator('.panel-row__d')).toHaveText(/^Allowed by Omar · Today · /);
  await inSettings.scrollIntoViewIfNeeded(); await shot(page,'2-settings');
  await expect(page2.locator('.dp-sections + section.sp'),'it sits after Tools').toHaveCount(1);
 
@@ -113,10 +113,10 @@ test('a Contributor and a Viewer read the row with no Revoke and the route refus
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
   await page.setViewportSize({width:1440,height:900});
-  await signIn(page,email,'/c/rs-learning/home');
+  await signIn(page,email,'/c/pq-learning/home');
   const section=(await settings(page,ads)).getByRole('region',{name:'Standing permissions',exact:true});
   await expect(section.locator('.panel-row__t')).toHaveText('Meta Ads · create_campaign');
-  await expect(section.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · /);
+  await expect(section.locator('.panel-row__d')).toHaveText(/^Allowed by Omar · /);
   await expect(section.getByRole('button')).toHaveCount(0);
   await section.scrollIntoViewIfNeeded(); await shot(page,`3-read-only-${email.split('@')[0]}`);
   const panel=await details(page,ads,'Ads');
@@ -127,7 +127,7 @@ test('a Contributor and a Viewer read the row with no Revoke and the route refus
  expect(allowlist(ads)).toEqual([entry]);
 
  await page.context().clearCookies();
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await expect((await settings(page,ads)).getByRole('button',{name:'Revoke: Meta Ads · create_campaign',exact:true})).toBeVisible();
  const hidden=await page.request.post('/api/agent-permissions',{data:{company,agent:seo,entry:'recursive delete'}});
  expect(hidden.status(),'an Agent the Manager does not see is not found').toBe(404);
@@ -138,7 +138,7 @@ test('a Contributor and a Viewer read the row with no Revoke and the route refus
 test('Revoke removes the row in both places, says the Agent will ask again, writes one log row, and the same tool\'s next call asks again',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const panel=await details(page,ads,'Ads');
  await panel.getByRole('button',{name:'Revoke: Meta Ads · create_campaign',exact:true}).click();
  await expect(page.locator('.toast').filter({hasText:'Permission revoked. The agent will ask you again'})).toBeVisible();
@@ -151,7 +151,7 @@ test('Revoke removes the row in both places, says the Agent will ask again, writ
  await expect((await details(page,ads,'Ads')).getByText('Standing permissions')).toHaveCount(0);
 
  // The Company log reads the reference's line.
- await page.goto(`/c/rs-learning/log?who=t:${ads}`);
+ await page.goto(`/c/pq-learning/log?who=t:${ads}`);
  const line=page.getByRole('listitem').filter({hasText:'revoked a permission of Ads “Meta Ads · create_campaign”'});
  await expect(line).toHaveCount(1);
  await expect(line).toHaveText(/from\s*Standing\s*to\s*Will ask again/);

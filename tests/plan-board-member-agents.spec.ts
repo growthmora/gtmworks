@@ -16,7 +16,7 @@ const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000
 const company='10000000-0000-0000-0000-000000000001';
 const agentOf=(n:number,name:string)=>{ const id=`a3421000-0000-4000-8000-00000000000${n}`; return {id,name,profile:`ag-${id.replaceAll('-','')}`}; };
 const nour=agentOf(1,'Nour'), sami=agentOf(2,'Sami'), tala=agentOf(3,'Tala');
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};

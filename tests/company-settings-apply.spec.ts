@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { frequentLoops, workerPasses } from './server-time';
 
-// #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. RS
+// #938 (spec #935), on the app: the default model is applied to every Agent, and no Agent follows the Company. PQ
 // Learning was updated from a release that stored each Agent's choice: the database still says the Critic chose Claude
 // Opus and "Asks first", while its profile runs on ChatGPT, as Lead's does. The update writes nothing to the Engine, and
 // every Agent's page shows the model its profile holds. An Administrator then picks Claude Sonnet as the default model,
@@ -68,7 +68,7 @@ const settingWrites=(from:number)=>fake.settings.managementRequests.slice(from).
 const stored=async()=>(await laneRowsAsync<{model:string|null,learning:string|null}>(`select model_choice as model,learning_mode_choice as learning from public.agent_profiles where agent_id='${critic}'`))[0];
 // An Agent's page shows its profile's model as its own control, and no learning mode (#1483).
 async function agentPage(page:Page,agent:string) {
- await page.goto(`/c/rs-learning/agents/${agent}/settings`);
+ await page.goto(`/c/pq-learning/agents/${agent}/settings`);
  const model=page.locator('#set-model');
  await expect(model.getByRole('radio').first()).toBeVisible({timeout:30000});
  await expect(page.locator('#set-learning-val')).toHaveCount(0);
@@ -94,7 +94,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  // The worker keeps running its passes meanwhile; none of them writes a stored choice back. What it reads was set before
  // the file began, so each pass that ends from here ran over it whole: one of each is enough.
  await workerPasses(frequentLoops,1);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await expect(page.locator('#md-default-value')).toHaveText(gptName,{timeout:30000});
  await expect(page.locator('#md-default-held')).toHaveCount(0);
  for(const agent of [lead,critic]) {
@@ -106,7 +106,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  expect([modelAt(criticProfile),approvalsAt(criticProfile)]).toEqual([gpt,[false,false]]);
  // No screen says an Agent follows the Company.
  {
-  for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/agents/${critic}/settings`]) {
+  for(const at of ['/c/pq-learning/settings?section=models','/c/pq-learning/settings?section=learning',`/c/pq-learning/agents/${critic}/settings`]) {
    await page.goto(at);
    await expect(page.locator('.dp-sec').first()).toBeVisible({timeout:30000});
    const closed=page.locator('.md-row__head[aria-expanded="false"]');
@@ -119,7 +119,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
 });
 
 test('an Administrator applies a default model, and each Agent\'s page shows it; nothing is stored', async({page},testInfo)=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await apply(page,{row:'md-default',choice:'mdl-def-anthropic-claude-sonnet-4-6'});
  await expect(page.getByText('Default model applied to every agent.')).toBeVisible();
  await expect(page.locator('#md-default-saved')).toBeVisible();
@@ -142,7 +142,7 @@ test('an Administrator applies a default model, and each Agent\'s page shows it;
 });
 
 test('an Agent set alone to another model is counted as differing and keeps it until the next pick', async({page},testInfo)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${critic}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${critic}/settings`);
  const models=page.locator('#set-model');
  await expect(models.getByRole('radio',{name:/^gpt-5\.5/})).toBeVisible({timeout:30000});
  await models.getByRole('radio',{name:/^gpt-5\.5/}).click();
@@ -151,7 +151,7 @@ test('an Agent set alone to another model is counted as differing and keeps it u
  await workerPasses();
  expect(modelAt(criticProfile)).toBe(gpt);
  expect(modelAt(co)).toBe(sonnet);
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect(page.locator('#md-default-held')).toHaveText(`A different model from ${sonnetName} on 1 of the two agents.`,{timeout:30000});
  await testInfo.attach('default-model-one-differs',{body:await page.locator('#md-default').screenshot(),contentType:'image/png'});
  // Opening the row writes nothing; picking the model most of them run on writes over the one that differs.
@@ -171,7 +171,7 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
  // The Administrator applied Sonnet as the default model in the test before this one; set it here too, so this test
  // holds alone.
  main.provider='anthropic'; main.model='claude-sonnet-4-6';
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const field=page.locator('.composer__input');
  // The main Agent's Turn calls the plugin's tool to make it (#1511: a Turn on the Engine's socket, its call scripted).
  await field.fill(`Make me an agent for the newsletter\nCALL gtmworks_make_agent ${JSON.stringify({name:'Writer',speciality:'Writes the newsletter.',instructions:'You write the newsletter.'})}`);
@@ -187,7 +187,7 @@ test('a new Agent the main Agent makes starts with the main Agent\'s model and l
 });
 
 test('a Manager reads the default model with no control, and cannot apply it', async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  const section=page.locator('#md-default');
  await expect(page.locator('#md-default-value')).toHaveText(sonnetName,{timeout:30000});
  await page.locator('#md-default-head').click();

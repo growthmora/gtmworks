@@ -42,7 +42,7 @@ const ask=async(page:Page,name:string)=>{
 test('an Administrator copies a new webhook\'s secret from the reply once, and no chat, log line or second press has it',async({page})=>{
  test.setTimeout(120000);
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await ask(page,long);
  const card=box(page);
  await expect(card).toContainText(long); await expect(card).toContainText('A new webhook of Lead.');
@@ -69,12 +69,12 @@ test('an Administrator copies a new webhook\'s secret from the reply once, and n
  await expect.poll(async()=>(await laneRowsAsync(`select action,actor_name,details->>'webhook' as webhook,details->>'detail' as detail from public.company_log where company_id='${company}' and action like 'agent_webhook_%' order by id`)),{timeout:20000})
   .toEqual([{action:'agent_webhook_made',actor_name:'Omar',webhook:long,detail:'full'},{action:'agent_webhook_secret_copied',actor_name:'Omar',webhook:long,detail:null}]);
  expect(JSON.stringify(await laneRowsAsync(`select l::text as row from public.company_log l where company_id='${company}'`))).not.toContain(secret);
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText(`copied for Lead the secret of the webhook`).first()).toBeVisible();
 });
 
 test('a Manager is refused the secret, by the route too',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/chat');
+ await signIn(page,'manager@example.com','/c/pq-learning/chat');
  const copy='a'.repeat(32); fake.settings.webhookSecrets.set(copy,{profile,name:long,secret:'never-given',until:Date.now()+60000});
  expect((await page.request.post('/api/webhook-secret',{data:{company,copy}})).status()).toBe(403);
  expect(await (await page.request.get(`/api/webhook-secret?company=${company}&copy=${copy}`)).json()).toEqual({waits:true});
@@ -85,7 +85,7 @@ test('the Agent\'s page says each webhook\'s power, its Routine and its filters,
  giveWebhook(fake.settings,profile,'stranger',{filters:[{field:'city',equals:'القاهرة الجديدة'},{any:[{field:'amount',exists:true},{not:{field:'state',in:['draft','ملغي']}}]}]});
  giveWebhook(fake.settings,profile,'sales',{power:'full',prompt:'سجّل الدفعة في الشيت',skills:['invoices'],routine:{id:'r1',name:'تسجيل المبيعات',own:false,to_team_chat:false}});
  giveWebhook(fake.settings,profile,'told',{power:'full',routine:{id:'r2',name:'told',own:true,to_team_chat:true}});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${lead}/tools`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${lead}/tools`);
  const row=(name:string)=>page.getByRole('list',{name:'Webhooks that wake it'}).getByRole('listitem').filter({hasText:name});
  const fact=(name:string,of:string)=>row(name).locator(`[data-fact="${of}"]`);
  await expect(fact(long,'power')).toHaveText('Full power: a run has all a routine of this Agent has, its Apps included.');

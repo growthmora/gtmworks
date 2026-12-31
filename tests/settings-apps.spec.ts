@@ -10,7 +10,7 @@ import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
 import { readPath } from '../lib/engine/read-paths.mjs';
 
-// #30, Settings, Apps. RS Learning runs on its own profile in a fake Engine whose MCP servers and sign-ins answer as the
+// #30, Settings, Apps. PQ Learning runs on its own profile in a fake Engine whose MCP servers and sign-ins answer as the
 // pinned release's do; Lead, its main Agent, keeps that profile. The list and each app's state come from that Engine; the
 // Owner connects an app for Lead through the vendor's window, which returns through gtmworks, and disconnects it; both
 // are in the Activity log with Lead's name. A Manager reads the
@@ -37,7 +37,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const connection=randomUUID();
   await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
@@ -60,7 +60,7 @@ const catalogueOf=(root:Locator)=>root.locator('.apps-sec').evaluateAll(sections
  section.querySelector('.apps-sec__h')!.textContent,[...section.querySelectorAll('.app-card')].map(card=>[card.querySelector('.app__name')!.textContent,card.querySelector('.app__state')?.textContent??null,card.querySelector('.app__foot .btn')?.textContent??null])]));
 // The sidebar's count is the connected apps', with the apps that wait or need attention told after it in a few words (#1362).
 async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>,sidebar:string) {
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
  await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
@@ -77,7 +77,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.appTokens.add(`${profile}:klaviyo`);
  fake.settings.appTokens.add(`${profile}:airtable`);
  fake.settings.appErrors.airtable='HTTP 401 Unauthorized: invalid_token';
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // What the web process kept of an earlier file's Engine is dropped by a save.
  await dropKept(page,company,lead);
  // The apps' requests of this page, each with when it was asked and answered, so a card that stays "Checking…" says which
@@ -87,7 +87,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  page.on('request',request=>mark('asked',request.url()));
  page.on('response',response=>mark(`answered ${response.status()}`,response.url()));
  page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
- await page.goto('/c/rs-learning/settings?section=apps');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await expect(page.locator('#sov-h')).toHaveText('Apps');
  await expect(page.locator('#apps-h-on'),'Connected counts only the apps connected').toHaveText('Connected 1').catch(async error=>{
   const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
@@ -146,23 +146,23 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await noEngineText(page,'.apps-sheet');
  await sheet.locator('#apps-back').click();
  await expect(sheet.getByRole('button',{name:'Manage Notion'})).toBeFocused();
- await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/pq-learning\/home$/);
 
  // With only the App nobody signed in to, nothing is connected: no app is under Connected and the App still waits (#1362).
  fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
- await page.goto('/c/rs-learning/settings?section=apps');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await expect(page.locator('#apps-h-wait')).toHaveText('Waiting for you 1');
  await expect(page.locator('#apps-h-on')).toHaveCount(0);
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
  await noEngineText(page);
  // Connect apps, in the rail's More behind Settings (#3701), says the same once Settings is closed.
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('0 connected · 1 waiting'); await page.keyboard.press('Escape');
 
  fake.settings.profiles.get(profile)!.config.mcp_servers={};
  fake.settings.appTokens.delete(`${profile}:airtable`);
  delete fake.settings.appErrors.airtable;
- await page.goto('/c/rs-learning/settings?section=apps');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await expect(page.locator('#apps-h-off')).toHaveText(`Available to connect ${apps.length}`);
  await expect(page.locator('.sov .apps-sec'),'every app is off, and no card repeats it').toHaveCount(1);
  await expect(page.locator('.app__state')).toHaveCount(0);
@@ -190,8 +190,8 @@ for (const [language,width,height] of [['en',390,844],['en',1440,900]] as const)
   await query(`update public.people set language='${language}' where id='${omar}'`);
   try {
    await page.setViewportSize({width,height});
-   await signIn(page,'omar@example.com','/c/rs-learning/home');
-   await page.goto('/c/rs-learning/settings?section=apps');
+   await signIn(page,'omar@example.com','/c/pq-learning/home');
+   await page.goto('/c/pq-learning/settings?section=apps');
    const notion=card(page,'Notion');
    await expect(notion.locator('.app__state'),'the card still says it waits').toHaveText(words.waits);
    await expect(notion.getByRole('link',{name:words.manage})).toHaveText(words.manageText);
@@ -217,13 +217,13 @@ test('the Owner connects an app through the vendor\'s window and disconnects it;
   const asked=new URL(route.request().url());
   return route.fulfill({status:302,headers:{location:`${asked.searchParams.get('redirect_uri')}?code=vendor-code&state=${asked.searchParams.get('state')}&scope=all`}});
  });
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await card(page,'Canva').getByRole('link',{name:'Connect Canva'}).click();
  await expect(page.locator('#sov-h')).toHaveText('Connect Canva');
  await expect(page.locator('.app-kv')).toContainText('In Canva’s own window. gtmworks never sees the password.');
  const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
- await expect(vendor).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=apps&app=canva$`));
+ await expect(vendor).toHaveURL(new RegExp(`/c/pq-learning/settings\\?section=apps&app=canva$`));
  await expect(vendor.locator('.sheet__meta .badge')).toHaveText('Connected');
  await expect(page.locator('.sheet__meta .badge')).toHaveText('Connected',{timeout:20000});
  expect('tools' in servers().canva).toBe(false);
@@ -235,16 +235,16 @@ test('the Owner connects an app through the vendor\'s window and disconnects it;
  await page.locator('#app-off').click();
  await expect(page.locator('#app-off-t')).toHaveText('Disconnect Canva? Lead can’t use it until you connect it again.');
  await page.locator('#app-off-go').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=apps$/);
  await expect(card(page,'Canva').getByRole('link',{name:'Connect Canva'}),'it is off again').toBeVisible();
  expect(servers().canva).toBeUndefined();
 
  expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`)))
   .toEqual([{actor_id:omar,action:'app_connected',app:'canva'},{actor_id:omar,action:'app_disconnected',app:'canva'}]);
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  for(const act of ['let Lead use','stopped Lead using']) {
   const row=page.locator('.lgp-body .lg-row').filter({has:page.locator('.lg-act',{hasText:new RegExp(`^${act}$`)})}).filter({has:page.locator('.lg-obj',{hasText:'Canva'})}).first();
-  await expect(row.locator('.lg-name')).toHaveText('عمر');
+  await expect(row.locator('.lg-name')).toHaveText('Omar');
  }
 });
 
@@ -255,8 +255,8 @@ test('Meta Ads signs in with the install\'s own Meta app: the window goes to Met
  fake.settings.dcrRefused.add('meta-ads');
  fake.settings.appAuthPages['meta-ads']='https://www.facebook.example/v27.0/dialog/oauth';
  await context.route(/^https:\/\/www\.facebook\.example\//,route=>route.fulfill({status:200,contentType:'text/html',body:'<title>Meta</title>'}));
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=apps&app=meta-ads');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=apps&app=meta-ads');
  await expect(page.locator('#sov-h')).toHaveText('Connect Meta Ads');
  await expect(page.locator('#app-client-needed')).toHaveCount(0);
  // The connect's own answer and the apps list, each read whole: an answer that cannot be read fails the check.
@@ -280,8 +280,8 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  // sandbox" mode with its name, command and arguments filled in, and a guide. Add writes the command server the agents
  // area proves for any command (ADR 0024): ssh into the work sandbox, the command as typed, and no design profile.
  const preset=apps.find(app=>app.key==='open-design')!.preset!;
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- await page.goto('/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.goto('/c/pq-learning/settings?section=apps');
  await page.locator('#apps-q').fill('open design');
  await expect(page.locator('.app__name')).toHaveText(['Open Design']);
  await expect(card(page,'Open Design').locator('.app__use')).toHaveText('Makes designs, with the model you set up inside it.');
@@ -297,10 +297,10 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await drawnWithoutReload(page,async()=>{
   await page.locator('#own-add').click();
   // #2696: an Add that every picked Agent answered opens the new App's own page.
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=open-design$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=apps&app=open-design$/);
   await expect(page.locator('#sov-h')).toHaveText('Open Design');
  });
- await page.goto('/c/rs-learning/settings?section=apps');
+ await page.goto('/c/pq-learning/settings?section=apps');
  const entry=servers()['open-design'] as {command:string,args:string[],enabled:boolean};
  expect(entry.command).toBe('ssh');
  expect(entry.args).toContain('pn@sandbox');
@@ -318,7 +318,7 @@ test('picking Open Design opens the command card filled in, in English and Arabi
  await page.locator('#app-off').click();
  await drawnWithoutReload(page,async()=>{
   await page.locator('#app-off-go').click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=apps$/);
  });
  expect(servers()['open-design'],'Remove takes the server out').toBeUndefined();
  expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='open-design' order by id`)))
@@ -330,13 +330,13 @@ test('the Owner connects and disconnects an app from the sheet over a page, thro
   const asked=new URL(route.request().url());
   return route.fulfill({status:302,headers:{location:`${asked.searchParams.get('redirect_uri')}?code=vendor-code&state=${asked.searchParams.get('state')}&scope=all`}});
  });
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const sheet=sheetOf(page);
  await openApps(page);
  await sheet.getByRole('button',{name:'Connect Airtable'}).click();
  await expect(sheet.locator('#apps-title')).toHaveText('Connect Airtable');
  const [vendor]=await Promise.all([page.waitForEvent('popup'),sheet.getByRole('button',{name:'Connect',exact:true}).click()]);
- await expect(vendor).toHaveURL(/\/c\/rs-learning\/settings\?section=apps&app=airtable$/);
+ await expect(vendor).toHaveURL(/\/c\/pq-learning\/settings\?section=apps&app=airtable$/);
  await vendor.close();
  await expect(sheet.locator('.sheet__meta .badge')).toHaveText('Connected',{timeout:20000});
  expect('tools' in servers().airtable).toBe(false);
@@ -345,7 +345,7 @@ test('the Owner connects and disconnects an app from the sheet over a page, thro
  await expect(sheet.getByRole('button',{name:'Connect Airtable'})).toBeFocused();
  await expect(card(page,'Airtable').locator('.app__state')).toHaveCount(0);
  expect(servers().airtable).toBeUndefined();
- await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/pq-learning\/home$/);
  expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='airtable' order by id`)))
   .toEqual([{actor_id:omar,action:'app_connected',app:'airtable'},{actor_id:omar,action:'app_disconnected',app:'airtable'}]);
 });
@@ -354,7 +354,7 @@ test('a Viewer opens the sheet and reads the states with no button',async({brows
  const context=await browser.newContext(); const viewer=await context.newPage();
  try {
   await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`);
-  await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
+  await signIn(viewer,'viewer@example.com','/c/pq-learning/home');
   await openApps(viewer);
   const sheet=sheetOf(viewer);
   await expect(sheet.locator('.apps-sub')).toHaveText('Only an Administrator connects apps and chooses who uses them.');
@@ -368,8 +368,8 @@ test('a Manager reads the states with no button, and the server refuses their co
  const context=await browser.newContext(); const manager=await context.newPage();
  try {
   const flows=fake.settings.appFlows.size, callbacks=fake.settings.appCallbacks.length;
-  await signIn(manager,'manager@example.com','/c/rs-learning/home');
-  await manager.goto('/c/rs-learning/settings?section=apps');
+  await signIn(manager,'manager@example.com','/c/pq-learning/home');
+  await manager.goto('/c/pq-learning/settings?section=apps');
   // Who may connect is a limit, not help (#4458): it is read with nothing to press.
   await expect(manager.locator('.apps-sub')).toHaveText('Only an Administrator connects apps and chooses who uses them.');
   await expect(manager.locator('.apps-sec').filter({has:manager.getByRole('heading',{name:/^Available to connect/})}).getByRole('heading',{name:'Canva'})).toBeVisible();
@@ -388,7 +388,7 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
  const reads=/\/api\/company-apps\?company=/;
  await page.route(reads,async route=>{ await held; await route.continue().catch(()=>{}); });
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // An earlier test's kept reads are dropped, so the count can come from the Engine's own read alone.
  await dropKept(page,company,lead);
  // Reads of a profile's saved settings, alone or in a batch call. The lane's worker asks for them too, once a minute for the
@@ -398,7 +398,7 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  const workersAlerts=(paths:string[])=>paths.includes(readPath.accountStates(profile));
  const settingsReads=()=>fake.settings.managed.filter(request=>readsConfig(request.path)).length+fake.settings.batches.filter(paths=>paths.some(readsConfig)&&!workersAlerts(paths)).length;
  const before=settingsReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
- const drawn=await page.goto('/c/rs-learning/home');
+ const drawn=await page.goto('/c/pq-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
  expect(await drawn!.text(),'the page carries no count').not.toContain('sb-apps__n');
  // A failure names what the Engine was asked meanwhile, and what of it came through gtmworks's batch route (#3784).
@@ -418,7 +418,7 @@ test('every app in Connect apps shows its company\'s logo from the install, in b
  const origin=new URL(testInfo.project.use.baseURL!).origin;
  const outside:string[]=[];
  page.on('request',request=>{ if(request.resourceType()==='image'&&new URL(request.url()).origin!==origin) outside.push(request.url()); });
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const sheet=sheetOf(page);
  for(const theme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:theme});
@@ -451,8 +451,8 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
    windows++; const asked=new URL(route.request().url());
    return route.fulfill({status:302,headers:{location:`${asked.searchParams.get('redirect_uri')}?code=vendor-code&state=${asked.searchParams.get('state')}&scope=all`}});
   });
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto('/c/rs-learning/settings?section=apps&app=gamma');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto('/c/pq-learning/settings?section=apps&app=gamma');
   for(const name of ['Writer','Analyst']) await page.getByRole('checkbox',{name}).click();
   const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
   const uses=(name:string)=>page.getByRole('switch',{name,exact:true});
@@ -491,9 +491,9 @@ for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose 
   // What a browser shows when nothing answers at an address of the person's own computer: the test reads the address alone.
   await context.route(/^http:\/\/127\.0\.0\.1:47613\//,route=>route.abort('connectionrefused'));
   const asked:string[]=[]; page.on('request',request=>asked.push(request.url()));
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await dropKept(page,company,lead);
-  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  await page.goto('/c/pq-learning/settings?section=apps&app=vercel');
   const [vendor]=await Promise.all([page.waitForEvent('popup'),page.getByRole('button',{name:'Connect',exact:true}).click()]);
   const last=await vendor.waitForEvent('requestfailed',{predicate:request=>request.url().startsWith('http://127.0.0.1:47613/callback?'),timeout:15000}).then(request=>request.url());
   await page.bringToFront();
@@ -521,9 +521,9 @@ for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose 
 test('Cancel says the sign-in was cancelled and names its window, and the page is ready for a new sign-in',async({page,context})=>{
  try {
   await context.route(/^https:\/\/auth\.vercel\.example\//,route=>route.fulfill({status:200,contentType:'text/html',body:'<title>Vercel</title>'}));
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await dropKept(page,company,lead);
-  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  await page.goto('/c/pq-learning/settings?section=apps&app=vercel');
   const press=async()=>{ const [vendor]=await Promise.all([page.waitForEvent('popup'),page.locator('#app-connect').click()]); await expect(vendor).toHaveTitle('Vercel'); return vendor; };
   const first=await press();
   await page.bringToFront();
@@ -544,9 +544,9 @@ test('Cancel says the sign-in was cancelled and names its window, and the page i
 test('a sign-in that fails to start closes the window it opened, still blank',async({page,context})=>{
  fake.settings.appAuthError.vercel='The server responded, but no OAuth token was obtained — this provider may require a manually-registered OAuth client.';
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await dropKept(page,company,lead);
-  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  await page.goto('/c/pq-learning/settings?section=apps&app=vercel');
   const [blank]=await Promise.all([page.waitForEvent('popup'),page.locator('#app-connect').click()]);
   await expect(page.locator('.sov').getByRole('alert').filter({hasText:'Vercel'})).toHaveText('Vercel refused the sign-in: it lets no new app register on its own, so it can’t be connected yet.');
   await expect.poll(()=>blank.isClosed()).toBe(true);
@@ -559,9 +559,9 @@ test('an app whose vendor refused its first sign-in still waits for one, and sho
  // What the Engine's own test of it answers after that.
  fake.settings.appErrors.vercel='Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}';
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await dropKept(page,company,lead);
-  await page.goto('/c/rs-learning/settings?section=apps&app=vercel');
+  await page.goto('/c/pq-learning/settings?section=apps&app=vercel');
   await page.getByRole('button',{name:'Connect',exact:true}).click();
   await expect(page.locator('.sov').getByRole('alert').filter({hasText:'Vercel'})).toHaveText('Vercel refused the sign-in: it accepts sign-ins only from apps it has approved.');
   await page.reload();

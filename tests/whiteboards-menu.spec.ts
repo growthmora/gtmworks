@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 
 // #5148 (ADR 0053): the right-click menu of a whiteboard with the browser's own right-click, clipboard and touch, and the database.
 // What it holds for each kind of thing is components/whiteboard-menu.test.tsx's; beside a chat, whiteboards-agent.spec.ts's.
-const list = '/c/rs-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
+const list = '/c/pq-learning/work/whiteboards'; const company = '10000000-0000-0000-0000-000000000001';
 test.beforeAll(({}, testInfo) => { freshSeed(testInfo); });
 
 type Item = { id: string, kind: string, x: number, y: number, data: Record<string, string> };

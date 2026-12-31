@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
--- R&S Consultations (2) runs on its own profile; Aleem (3) is on the shared profile with a Contributor (5).
+-- P&Q Consultations (2) runs on its own profile; Alder (3) is on the shared profile with a Contributor (5).
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select public.record_company_profile('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002');
@@ -12,8 +12,8 @@ select public.attach_company_profile('10000000-0000-0000-0000-000000000002');
 
 -- 2. The previous release marks changing tools first; since #1057 a made profile takes runs whatever it marked.
 reset role;
-create temporary table rs as select id as agent from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000002';
-grant select on rs to authenticated;
+create temporary table pq as select id as agent from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000002';
+grant select on pq to authenticated;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select public.record_company_profile('10000000-0000-0000-0000-000000000002','co-10000000000000000000000000000002');
@@ -23,7 +23,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from pq),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
  'a made profile marked as changing still starts runs (#1057)');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -32,7 +32,7 @@ select public.record_company_profile('10000000-0000-0000-0000-000000000002','co-
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
-select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,'once the read-back is recorded, runs start');
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from pq),'c5000000-0000-0000-0000-000000000002','Hi') is not null,'once the read-back is recorded, runs start');
 
 -- 3. A retry passes the same checks as a new reservation, which wait for no tools (#1057).
 reset role;
@@ -43,7 +43,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',(select agent from pq),'c5000000-0000-0000-0000-000000000002','Hi') is not null,
  'a retry of an existing reservation is not refused while the tools are marked pending');
 reset role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -60,18 +60,18 @@ insert into public.hermes_agents(company_id,name,is_default,profile) select c.id
  where not exists(select 1 from public.hermes_agents a where a.company_id=c.id) and exists(select 1 from public.members m where m.company_id=c.id and m.role='owner' and m.removed_at is null);
 set local session_replication_role=origin;
 set local role service_role;
-select cmp_ok((select count(*)::int from public.hermes_agents where profile='default'),'>=',1,'Aleem is on the shared profile');
+select cmp_ok((select count(*)::int from public.hermes_agents where profile='default'),'>=',1,'Alder is on the shared profile');
 select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003');
 reset role;
 update public.company_profiles set skills_shared=true where company_id='10000000-0000-0000-0000-000000000003';
-create temporary table aleem as select id as agent,connection_id from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
-grant select on aleem to authenticated,service_role;
+create temporary table alder as select id as agent,connection_id from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
+grant select on alder to authenticated,service_role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c5000000-0000-0000-0000-000000000003','Hello'),(select connection_id from aleem),'the run is reserved on the shared Connection');
+select is(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from alder),'c5000000-0000-0000-0000-000000000003','Hello'),(select connection_id from alder),'the run is reserved on the shared Connection');
 reset role;
-select ok(not public.agent_move_blocked((select agent from aleem)),'an active reservation holds no move now');
+select ok(not public.agent_move_blocked((select agent from alder)),'an active reservation holds no move now');
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 select is(public.abandon_conversation_reservations(),0,'a young reservation is not abandoned');
@@ -80,18 +80,18 @@ update public.conversation_run_reservations set created_at=now()-interval '11 mi
 set local role service_role;
 select is(public.abandon_conversation_reservations(),1,'after ten minutes it is abandoned');
 reset role;
-select is((select profile||':'||(connection_id=(select connection_id from aleem))::text||':'||(abandoned_at is not null)::text from public.conversation_run_reservations where company_id='10000000-0000-0000-0000-000000000003'),
+select is((select profile||':'||(connection_id=(select connection_id from alder))::text||':'||(abandoned_at is not null)::text from public.conversation_run_reservations where company_id='10000000-0000-0000-0000-000000000003'),
  'default:true:true','it is kept with its pinned Connection and profile');
 
 -- 5. The quiet window still holds a move after a message; an abandoned reservation does not hold the move.
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c5000000-0000-0000-0000-000000000005','Hi again');
-select ok(public.send_conversation_message('c4000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000003',(select agent from aleem),'Hi again','c5000000-0000-0000-0000-000000000005','run_quiet',(select connection_id from aleem)),'a run is recorded');
+select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000003',(select agent from alder),'c5000000-0000-0000-0000-000000000005','Hi again');
+select ok(public.send_conversation_message('c4000000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000003',(select agent from alder),'Hi again','c5000000-0000-0000-0000-000000000005','run_quiet',(select connection_id from alder)),'a run is recorded');
 reset role;
 insert into public.conversation_messages(company_id,conversation_id,author,agent_id,author_name,body,run_id)
- values ('10000000-0000-0000-0000-000000000003','c4000000-0000-0000-0000-000000000005','agent',(select agent from aleem),'Lead','Hi','run_quiet');
+ values ('10000000-0000-0000-0000-000000000003','c4000000-0000-0000-0000-000000000005','agent',(select agent from alder),'Lead','Hi','run_quiet');
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'no move right after a message, though no run is open');
 reset role;
@@ -106,24 +106,24 @@ select ok(exists(select 1 from public.conversation_run_reservations where compan
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'Hello','c5000000-0000-0000-0000-000000000003','run_late',(select connection_id from aleem))$$,'55000','conversationSendAgain',
+select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from alder),'Hello','c5000000-0000-0000-0000-000000000003','run_late',(select connection_id from alder))$$,'55000','conversationSendAgain',
  'a late record of an abandoned reservation is refused after the move');
 reset role;
--- The person sends again with the same send key: the abandoned reservation is replaced on Aleem's own Connection. The old
+-- The person sends again with the same send key: the abandoned reservation is replaced on Alder's own Connection. The old
 -- request, whose run started on the shared Connection, still arrives late: it is refused; the new one is recorded.
-create temporary table moved as select connection_id from public.hermes_agents where id=(select agent from aleem);
+create temporary table moved as select connection_id from public.hermes_agents where id=(select agent from alder);
 grant select on moved to authenticated;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
-select is(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c5000000-0000-0000-0000-000000000003','Hello'),(select connection_id from moved),
+select is(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from alder),'c5000000-0000-0000-0000-000000000003','Hello'),(select connection_id from moved),
  'sending again reserves on the company''s own Connection');
-select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'Hello','c5000000-0000-0000-0000-000000000003','run_old',(select connection_id from aleem))$$,'55000','conversationSendAgain',
+select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from alder),'Hello','c5000000-0000-0000-0000-000000000003','run_old',(select connection_id from alder))$$,'55000','conversationSendAgain',
  'the old request, started on the shared Connection, is refused after the re-reservation');
-select ok(public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from aleem),'Hello','c5000000-0000-0000-0000-000000000003','run_new',(select connection_id from moved)),
+select ok(public.send_conversation_message('c4000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003',(select agent from alder),'Hello','c5000000-0000-0000-0000-000000000003','run_new',(select connection_id from moved)),
  'the new request, started on the pinned Connection, is recorded');
-select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000003',(select agent from aleem),'c5000000-0000-0000-0000-000000000008','Hi') is not null,'another run is reserved');
-select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000003',(select agent from aleem),'Hi','c5000000-0000-0000-0000-000000000008','run_unpinned')$$,'55000','conversationSendAgain',
+select ok(public.reserve_conversation_run('c4000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000003',(select agent from alder),'c5000000-0000-0000-0000-000000000008','Hi') is not null,'another run is reserved');
+select throws_ok($$select public.send_conversation_message('c4000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000003',(select agent from alder),'Hi','c5000000-0000-0000-0000-000000000008','run_unpinned')$$,'55000','conversationSendAgain',
  'a reserved run recorded without the Connection it started on is refused');
 reset role;
 
@@ -131,9 +131,9 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000002',(select agent from rs),'c5000000-0000-0000-0000-000000000006','Bye');
+select public.reserve_conversation_run('c4000000-0000-0000-0000-000000000006','10000000-0000-0000-0000-000000000002',(select agent from pq),'c5000000-0000-0000-0000-000000000006','Bye');
 reset role;
-delete from public.hermes_agents where id=(select agent from rs);
+delete from public.hermes_agents where id=(select agent from pq);
 set local role service_role;
 select is(public.abandon_conversation_reservations(),2,'the reservations of a removed Agent are abandoned at once');
 reset role;

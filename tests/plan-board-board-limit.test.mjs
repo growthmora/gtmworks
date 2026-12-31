@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // read was asked again. It has the page's limit on a read (`readLimit`, shared.js): one not answered whole by then failed,
 // so the page says the board is behind and reads it again by itself. The page's clock is the test's (`clock`).
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
 const board = await page.module('board');
 const { canvas, later, readLimit } = await page.module('shared');

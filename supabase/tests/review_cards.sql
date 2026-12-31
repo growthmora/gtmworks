@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- The old board's part of this test left with its tables (#1296).
--- #137. Critic in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
+-- #137. Critic in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees
 -- every Agent. One Conversation with Critic each, and in it the message of one run.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('f4000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f4000000-0000-0000-0000-000000000001','Critic','review-test');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -25,9 +25,9 @@ select results_eq($$select public.pin_run(('f5000000-0000-0000-0000-00000000000'
  'the Owner''s, the Manager''s and the Contributor''s runs are offered show_review after show_draft, and the Viewer''s nothing');
 reset role;
 
-select set_config('test.review','{"line":"3 نصوص · Meta Ads · قبل ما تطلع","items":[{"text":"من خريج تجارة لمحاسب شغال في 3 شهور","fine":true,"note":"الوعد واضح."},{"text":"أضمن طريق لأول وظيفة محاسبة","fine":false,"note":"«أضمن» وعد مقدرش نثبته."},{"text":"Excel وOdoo والضرايب في كورس واحد","fine":true,"note":"السعر مطابق."}],"decision":"2 جاهزين، و1 رجع لـ Ads بالبديل"}',true);
+select set_config('test.review','{"line":"3 texts · Meta Ads · before they go out","items":[{"text":"From graduate to working accountant in 3 months","fine":true,"note":"The promise is clear."},{"text":"The surest way to a first accounting job","fine":false,"note":"«Surest» is a promise we cannot prove."},{"text":"Excel, Odoo and tax in one course","fine":true,"note":"The price matches."}],"decision":"2 ready, and 1 went back to Ads with another"}',true);
 set local role service_role;
-select is(public.agent_show_card('f5000000-0000-0000-0000-000000000003','review-run-3','call-0','review','مراجعة نصوص إعلانات ديسمبر',current_setting('test.review')::jsonb)->>'state','shown','the Contributor''s review is shown');
+select is(public.agent_show_card('f5000000-0000-0000-0000-000000000003','review-run-3','call-0','review','Review of the December ad texts',current_setting('test.review')::jsonb)->>'state','shown','the Contributor''s review is shown');
 select is(public.agent_show_card('f5000000-0000-0000-0000-000000000001','review-run-1','call-0','review',repeat('t',100),
   jsonb_build_object('line',repeat('l',160),'decision',repeat('d',160),'items',(select jsonb_agg(jsonb_build_object('text',repeat('q',240),'fine',n%2=0,'note',repeat('n',240))) from generate_series(1,8) n)))->>'state','shown',
  'the Owner''s review at every limit is shown');
@@ -55,12 +55,12 @@ select results_eq($$select x.n,public.agent_show_card('f5000000-0000-0000-0000-0
  'a review with no texts or more than eight, a text, note, line or decision over its limit or untrimmed, a verdict that is not true or false, no decision, or a key out of its shape is not shown');
 reset role;
 select results_eq($$select run_id,kind,title,jsonb_array_length(content->'items') from public.reply_cards where kind='review' order by run_id$$,
- $$values ('review-run-1','review',repeat('t',100),8),('review-run-2','review','Hooks review',1),('review-run-3','review','مراجعة نصوص إعلانات ديسمبر',3)$$,
+ $$values ('review-run-1','review',repeat('t',100),8),('review-run-2','review','Hooks review',1),('review-run-3','review','Review of the December ad texts',3)$$,
  'one card for each review that was shown');
 select results_eq($$select actor_id,actor_kind,action,details->'card',details->>'private',details->>'teller' from public.company_log where agent_id='f4000000-0000-0000-0000-000000000002' and source='reply_cards' order by details->>'teller'$$,
  $$values ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown',jsonb_build_object('kind','review','title',repeat('t',100),'fine',4,'edits',4),'true','20000000-0000-0000-0000-000000000001'),
   ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown','{"kind":"review","title":"Hooks review","fine":0,"edits":1}'::jsonb,'true','20000000-0000-0000-0000-000000000002'),
-  ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown','{"kind":"review","title":"مراجعة نصوص إعلانات ديسمبر","fine":2,"edits":1}'::jsonb,'true','20000000-0000-0000-0000-000000000003')$$,
+  ('f4000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown','{"kind":"review","title":"Review of the December ad texts","fine":2,"edits":1}'::jsonb,'true','20000000-0000-0000-0000-000000000003')$$,
  'each review shown is logged once, privately, as the Agent reviewing, with its title and how many texts are fine and how many need an edit');
 set local role service_role;
 select is(public.agent_show_card('f5000000-0000-0000-0000-000000000001','review-run-1','call-1','draft','Campaign plan','{"line":"Draft · Meta Ads","rows":[]}')->>'state','shown','a draft is still shown');

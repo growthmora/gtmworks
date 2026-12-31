@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(63);
--- #149. Ads in RS Learning's general channel, shown to the Manager (2) and the Contributors (3, 5); the Owner (1) sees
+-- #149. Ads in PQ Learning's general channel, shown to the Manager (2) and the Contributors (3, 5); the Owner (1) sees
 -- every Agent and Viewer 4 none. Lead is the main Agent. A team channel "scripts" holds Contributor 3 and Viewer 4 and
--- the hidden Ads; the Manager and another Contributor are outside it, and Karim is a Manager of Aleem only.
+-- the hidden Ads; the Manager and another Contributor are outside it, and Karim is a Manager of Alder only.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e9150000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e9158000-0000-0000-0000-000000000001','Ads',false,'channel-question-ads'),
  ('e9150000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'e9158000-0000-0000-0000-000000000002', 'Lead', true, 'co-10000000000000000000000000000001');
 insert into public.member_agent_access(company_id,person_id,agent_id)
@@ -21,12 +21,12 @@ insert into public.members(company_id,person_id,role) values ('10000000-0000-000
 
 -- The messages whose Runs ask a question or hand a step over, and their Runs.
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Ads which angle?','e9151000-0000-0000-0000-000000000001'),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000002','مدير','@Lead which angle?','e9151000-0000-0000-0000-000000000002'),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','@Ads hand me the publish','e9151000-0000-0000-0000-000000000003'),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000005','عضو','@Ads pick one','e9151000-0000-0000-0000-000000000004'),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000005','عضو','@Ads pick the other','e9151000-0000-0000-0000-000000000005'),
- ('10000000-0000-0000-0000-000000000001','e9150000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000003','مراجع','@Ads in the team','e9151000-0000-0000-0000-000000000006');
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Ads which angle?','e9151000-0000-0000-0000-000000000001'),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000002','Marta','@Lead which angle?','e9151000-0000-0000-0000-000000000002'),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','Rita','@Ads hand me the publish','e9151000-0000-0000-0000-000000000003'),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000005','Milo','@Ads pick one','e9151000-0000-0000-0000-000000000004'),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000005','Milo','@Ads pick the other','e9151000-0000-0000-0000-000000000005'),
+ ('10000000-0000-0000-0000-000000000001','e9150000-0000-0000-0000-000000000011','person','20000000-0000-0000-0000-000000000003','Rita','@Ads in the team','e9151000-0000-0000-0000-000000000006');
 select set_config('test.ads',(select id::text from public.channel_messages where send_key='e9151000-0000-0000-0000-000000000001'),true);
 select set_config('test.lead',(select id::text from public.channel_messages where send_key='e9151000-0000-0000-0000-000000000002'),true);
 select set_config('test.hand',(select id::text from public.channel_messages where send_key='e9151000-0000-0000-0000-000000000003'),true);

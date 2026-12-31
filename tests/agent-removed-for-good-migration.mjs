@@ -11,7 +11,7 @@ const named = cutover.match(/ select string_agg\([\s\S]*?where not exists\(selec
 const sql = `begin;
 create extension if not exists pgtap with schema extensions;
 select plan(8);
--- As the previous release left it: the trigger that kept a removed Agent's profile, and two kept profiles in RS Learning,
+-- As the previous release left it: the trigger that kept a removed Agent's profile, and two kept profiles in PQ Learning,
 -- one of an Agent removed earlier and one whose Agent exists (a row the record never forgot).
 create trigger agent_profile_leftover before delete on public.hermes_agents for each row execute function public.keep_agent_profile_leftover();
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values

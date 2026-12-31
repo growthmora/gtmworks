@@ -53,7 +53,7 @@ const queued=(page:Page)=>panel(page).locator('.qrow__text');
 const replies=(page:Page)=>page.locator('.msg[data-author=agent]');
 // A Turn that holds until the test lets it go, with the messages sent meanwhile queued behind it.
 const holding=async(page:Page,conversation:string)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'DELAY 60\nREPLY first answer');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -217,7 +217,7 @@ test('a message sent while a reply waits for its rate limit\'s reset is held, th
  // fake Engine keeps the lane's time, so the reset it names is still 12 s ahead of the server's now and the retry waits
  // for it (#3153), not read as already past.
  await moveServerClockOn(16000);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'LIMIT 12\nREPLY after the reset');
  const retry=page.locator('[data-outcome="retry-at"]');
@@ -257,7 +257,7 @@ test('a message with a file goes to the Engine\'s own queue, and after a reload 
 test('"Steer with this" takes a queued message out of the line and sends it into the running Turn; the rest stay queued',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
@@ -540,7 +540,7 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
 test('a right-click on a queued message offers Steer with this only while the Agent works, and Steer from it sends it into the Turn',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
  await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);

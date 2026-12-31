@@ -16,7 +16,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const replace = vi.fn(), refresh = vi.fn(), push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push, prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push, prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/home' }));
 vi.mock('@/lib/link', () => ({
  default: ({ onClick, ...props }: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/>,
  pageBeingOpened: () => null,
@@ -570,7 +570,7 @@ test('the sheet can open at one app\'s page from outside it', async () => {
 // #3997: a page the sheet was opened from is where closing it goes back to, the ready-made gallery after an App tile.
 function OpenerAfter() {
  const open = useAppsSheet();
- return <button type="button" onClick={() => open?.(null, 'klaviyo', undefined, '/c/rs-learning/chat?new=ready&q=meta&cat=ads')}>Open Klaviyo after</button>;
+ return <button type="button" onClick={() => open?.(null, 'klaviyo', undefined, '/c/pq-learning/chat?new=ready&q=meta&cat=ads')}>Open Klaviyo after</button>;
 }
 test('the sheet opened from a page goes back to that page when it closes', async () => {
  engine(items);
@@ -582,7 +582,7 @@ test('the sheet opened from a page goes back to that page when it closes', async
  replace.mockClear();
  await screen.getByRole('button', { name: 'Close', exact: true }).click();
  await expect.poll(() => document.querySelector('dialog.apps-sheet'), busyBrowser).toBeNull();
- expect(replace).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&q=meta&cat=ads');
+ expect(replace).toHaveBeenCalledWith('/c/pq-learning/chat?new=ready&q=meta&cat=ads');
 });
 
 // The Agent that asked (a connect card or Connected tools of a non-main Agent) is the one picked on the app's page.
@@ -606,10 +606,16 @@ test('the sheet opened for an Agent picks that Agent on the app\'s page, not the
 test('a list the web process kept is shown at once while the Engine\'s read is held, and the read replaces it', async () => {
  const read: AppItem[] = items.map(entry => entry.key === 'canva' ? { ...entry, state: 'connected' as const, agents: entry.agents.map(agent => ({ ...agent, state: 'connected' as const })) } : entry);
  const seen = engine('hang', undefined, items);
- await render(shell(true, 'c-kept-web'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ // The read behind a kept list waits behind Settings' reads (#3228), so it is not yet sent when the list is shown: the
+ // test makes it late on purpose, and waits for it to be sent.
+ const part = settingsReads.hold();
+ try {
+  await render(shell(true, 'c-kept-web'));
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ } finally { part(); }
  // Each part of the page that shows the apps asks on its own (#2634).
- expect([seen.keptAsked > 0, seen.reads > 0], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([true, true]);
+ await expect.poll(() => seen.reads, { message: 'the Engine\'s read, which never answers, is sent behind the kept list' }).toBeGreaterThan(0);
+ expect(seen.keptAsked, 'what was kept was asked for').toBeGreaterThan(0);
  // The Engine answers: the new read replaces what was kept.
  seen.read = read;
  await appsChanged({ company: 'c-kept-web', person: 'p-owner' });
@@ -646,8 +652,14 @@ test('a list the web process kept is dropped when the read behind it refuses the
  stubApps((url: string) => url.endsWith('&kept=1')
   ? Promise.resolve(new Response(JSON.stringify({ apps: items, readAt: 1, kept: true }), { status: 200 }))
   : new Promise<Response>(resolve => { refuse.push(resolve); }));
- await render(shell(true, 'c-kept-refused'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ // The read behind the kept list is not yet sent when the list is shown (#3228), here made late on purpose: only a read
+ // that was sent can be refused.
+ const part = settingsReads.hold();
+ try {
+  await render(shell(true, 'c-kept-refused'));
+  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ } finally { part(); }
+ await expect.poll(() => refuse.length, { message: 'the read behind the kept list is sent' }).toBeGreaterThan(0);
  refuse.forEach(resolve => resolve(new Response('{"error":"appsNotAllowed"}', { status: 403 })));
  await expect.poll(() => appsButton().textContent?.trim()).toBe('Connect apps');
 });

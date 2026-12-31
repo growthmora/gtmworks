@@ -285,14 +285,14 @@ test('saving a page that came back clears the kept page', async () => {
 test('a draft belongs to its Company: the same part in another Company opens with nothing of it', async () => {
  const screen = await render(editor('Decision 1', 1));
  await screen.getByRole('button', { name: 'Edit' }).click();
- await screen.getByRole('textbox', { name: 'Edit “Decisions”' }).fill('Only RS Academy decides this.');
- expect(draftOf('decisions')?.text).toBe('Only RS Academy decides this.');
+ await screen.getByRole('textbox', { name: 'Edit “Decisions”' }).fill('Only PQ Academy decides this.');
+ expect(draftOf('decisions')?.text).toBe('Only PQ Academy decides this.');
  await screen.unmount();
  const other = await render(editor('Other company decision', 2, true, 1, '10000000-0000-0000-0000-000000000002'));
  await expect.element(other.getByRole('button', { name: 'Edit' })).toBeVisible();
  expect(other.getByRole('textbox', { name: 'Edit “Decisions”' }).query()).toBeNull();
  // The first Company's draft is still there for it.
- expect(draftOf('decisions')?.text).toBe('Only RS Academy decides this.');
+ expect(draftOf('decisions')?.text).toBe('Only PQ Academy decides this.');
 });
 
 test('a page cleared in the editor is kept as an empty draft and comes back open and empty; cancelling it lets it go', async () => {

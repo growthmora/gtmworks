@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(79);
 -- Spec #695: an old role agent's membership was marked removed by 20270418000000; 30000…001 stands in for one.
 update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='30000000-0000-0000-0000-000000000001';
--- RS Learning's seeded Members: the Owner (عمر), the Manager (مدير), a Contributor (مراجع), the Viewer (مشاهد) and a
--- second Contributor (عضو). Lead is the main Agent, Faye is shown to the Manager and the Contributor, Secret to nobody
+-- PQ Learning's seeded Members: the Owner (Omar), the Manager (Marta), a Contributor (Rita), the Viewer (Vera) and a
+-- second Contributor (Milo). Lead is the main Agent, Faye is shown to the Manager and the Contributor, Secret to nobody
 -- but the Owner.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a2400000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2400000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
  ('a2400000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2400000-0000-0000-0000-000000000002','Faye',false,'default'),

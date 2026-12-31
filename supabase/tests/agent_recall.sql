@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(10);
 -- #3902, ADR 0072: the sessions an Agent may recall in a chat are the ones that chat's person may read.
--- Seed (supabase/seed.sql): in RS Learning (...0001) Omar ...01 is the Administrator, ...02 a Manager, ...03 a Contributor.
+-- Seed (supabase/seed.sql): in PQ Learning (...0001) Omar ...01 is the Administrator, ...02 a Manager, ...03 a Contributor.
 insert into public.hermes_agents(id,company_id,name,profile,is_default) select v.id::uuid,'10000000-0000-0000-0000-000000000001',v.name,v.profile,false
  from (values('a3902000-0000-0000-0000-0000000000a1','Recall One','ag-a39020000000000000000000000000a1'),('a3902000-0000-0000-0000-0000000000a2','Recall Two','ag-a39020000000000000000000000000a2')) v(id,name,profile);
 insert into public.member_agent_access(company_id,person_id,agent_id) values

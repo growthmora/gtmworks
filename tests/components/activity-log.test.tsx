@@ -23,18 +23,18 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 afterEach(() => { push.mockClear(); });
 
 const gone = 'a:ffffffff-ffff-ffff-ffff-ffffffffffff';
-const people = [{ value: 'p:20000000-0000-0000-0000-000000000002', label: 'مدير' }];
-const agents = [{ value: 'a:30000000-0000-0000-0000-000000000001', label: 'وكيل المحتوى' }];
+const people = [{ value: 'p:20000000-0000-0000-0000-000000000002', label: 'Marta' }];
+const agents = [{ value: 'a:30000000-0000-0000-0000-000000000001', label: 'Cora' }];
 const log = (who: string, total: number) => <>
- <LogFilters slug="rs-learning" filters={{who,kind:'all',period:'all'}} people={people} agents={agents} count={0}/>
- <div className="lgp-body"><LogEmpty t={i18n().t} slug="rs-learning" note={logEmptyNote({ companyRows: total })}/></div>
+ <LogFilters slug="pq-learning" filters={{who,kind:'all',period:'all'}} people={people} agents={agents} count={0}/>
+ <div className="lgp-body"><LogEmpty t={i18n().t} slug="pq-learning" note={logEmptyNote({ companyRows: total })}/></div>
 </>;
 
 test('a filter that matches nothing says so, still holds once the page has loaded, and offers everything back', async () => {
  const screen = await render(log(gone, 12));
  await expect.element(screen.getByText('Nothing matches these filters.')).toBeVisible();
  // The filters draw their own Show everything link; the note's is the one inside the note.
- await expect.element(page.elementLocator(document.querySelector('.lgp-empty')!).getByRole('link', { name: 'Show everything' })).toHaveAttribute('href', '/c/rs-learning/log');
+ await expect.element(page.elementLocator(document.querySelector('.lgp-empty')!).getByRole('link', { name: 'Show everything' })).toHaveAttribute('href', '/c/pq-learning/log');
  await twoFrames();
  expect(push).not.toHaveBeenCalled();
  await expect.element(screen.getByLabelText('Who')).toHaveValue(gone);
@@ -54,7 +54,7 @@ test('a filter whose person or Agent is no longer listed shows as such, and Ever
  await twoFrames();
  expect(push).not.toHaveBeenCalled();
  await who.selectOptions('all');
- expect(push.mock.calls).toEqual([['/c/rs-learning/log']]);
+ expect(push.mock.calls).toEqual([['/c/pq-learning/log']]);
  await screen.rerender(log('all', 12));
  await expect.element(screen.getByLabelText('Who')).toHaveValue('all');
  // The old board's Card filter left with it (#846).
@@ -107,13 +107,13 @@ test('an Agent\'s own Skill and memory saves read under the Agent', async () => 
  ];
  const lines = async () => {
   const screen = await render(<>{rows.map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>);
+   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Lead').first()).toBeVisible();
   const read = [...document.querySelectorAll('.lg-line')].map(line => line.textContent);
   expect(document.querySelectorAll('.lg-face').length, 'each line wears the Agent\'s face').toBe(rows.length);
   // #2066: the learned and improved rows open their Skill's page; the removed row and the memory saves stay plain.
   const quote = (text: string) => `“${text}”`;
-  const skillHref = (skill: string) => `/c/rs-learning/settings?section=learning&agent=${agent}&skill=${skill}`;
+  const skillHref = (skill: string) => `/c/pq-learning/settings?section=learning&agent=${agent}&skill=${skill}`;
   expect([...document.querySelectorAll('.lg-obj a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
    [quote('faq-tuesday'), skillHref('faq-tuesday')],
    [quote('gtmworks-agents-and-routines'), skillHref('gtmworks-agents-and-routines')],
@@ -140,14 +140,14 @@ test('a learned Skill links for the Roles that read Learning, and stays plain fo
   details: { agent_name: 'Lead', skill }, body: null, source: 'hermes_agent_audit', source_id: 1 });
  const shown = async (role: string, skill = 'weekly-recap') => {
   const screen = await render(<><div className="lg-row">
-   <LogEntry row={row(skill) as never} people={people} me="" t={i18n().t} slug="rs-learning" role={role}/>
+   <LogEntry row={row(skill) as never} people={people} me="" t={i18n().t} slug="pq-learning" role={role}/>
   </div></>);
   const link = document.querySelector<HTMLAnchorElement>('.lg-obj a');
   const read = { href: link?.getAttribute('href'), text: link?.textContent, line: document.querySelector('.lg-line')?.textContent };
   await screen.unmount();
   return read;
  };
- const href = `/c/rs-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
+ const href = `/c/pq-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
  for (const role of ['owner', 'manager', 'contributor'])
   expect(await shown(role), role).toEqual({ href, text: '“weekly-recap”', line: 'Lead improved the skill “weekly-recap”' });
  expect(await shown('viewer')).toEqual({ href: undefined, text: undefined, line: 'Lead improved the skill “weekly-recap”' });
@@ -160,11 +160,11 @@ test('the details log and the Latest activity feed link a learned Skill to its p
  const people = { members: [], agents: [{ id: agent, name: 'Lead', connection_id: 'c', is_default: true }] };
  const row = { id: 1, created_at: '2026-12-09T09:00:00Z', actor_kind: 'agent', actor_id: agent, actor_name: 'Lead', subject: 'agent',
   agent_id: agent, action: 'agent_skill_learned', details: { agent_name: 'Lead', skill: 'weekly-recap' }, body: null, source: 'hermes_agent_audit', source_id: 1 };
- const href = `/c/rs-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
+ const href = `/c/pq-learning/settings?section=learning&agent=${agent}&skill=weekly-recap`;
  {
   const screen = await render(<>
-   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="manager"/></div>
-   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n().t} slug="rs-learning" role="manager"/></span>
+   <div className="lg-row"><LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="manager"/></div>
+   <span className="feed__t"><FeedText row={row as never} people={people} t={i18n().t} slug="pq-learning" role="manager"/></span>
   </>);
   const quotes = '“weekly-recap”';
   const text = `Lead learned the skill ${quotes}`;
@@ -186,7 +186,7 @@ test('a row an Outside assistant made says it came from that assistant, and a br
   agent_id: lead, action: 'conversation_message', details: { agent_name: 'Lead', private: true, teller: omar }, body: null, source: 'outside_assistant', source_id: id, via });
  const lines = async () => {
   const screen = await render(<>{[sent(1, 'Claude'), sent(2, null)].map(row => <div className="lg-row" key={row.id}>
-   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>);
+   <LogEntry row={row as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>);
   await expect.element(screen.getByText('Omar').first()).toBeVisible();
   const marks = [...document.querySelectorAll('.lg-row')].map(row => row.querySelector('.lg-via')?.textContent ?? null);
   expect([...document.querySelectorAll('.lg-via')].map(mark => mark.getAttribute('data-via'))).toEqual(['Claude']);
@@ -202,14 +202,14 @@ test('the kind and period filters load the log with every filter in its address 
  const who = people[0].value;
  const filters = (next: Record<string, string | undefined> = {}) => ({ who, kind: 'all', period: 'all', ...next });
  const view = (state: ReturnType<typeof filters>) => <>
-  <LogFilters slug="rs-learning" filters={state} people={people} agents={agents} count={3}/>
+  <LogFilters slug="pq-learning" filters={state} people={people} agents={agents} count={3}/>
  </>;
  const screen = await render(view(filters()));
  await screen.getByLabelText('Kind').selectOptions('apps');
- expect(push.mock.calls.at(-1)).toEqual([`/c/rs-learning/log?who=${encodeURIComponent(who)}&kind=apps`]);
+ expect(push.mock.calls.at(-1)).toEqual([`/c/pq-learning/log?who=${encodeURIComponent(who)}&kind=apps`]);
  // A second choice before the first address arrives keeps the first, never the props the page was drawn with.
  await screen.getByLabelText('Period').selectOptions('7');
- expect(push.mock.calls.at(-1)![0]).toMatch(new RegExp(`^/c/rs-learning/log\\?who=${encodeURIComponent(who)}&kind=apps&period=7&tz=`));
+ expect(push.mock.calls.at(-1)![0]).toMatch(new RegExp(`^/c/pq-learning/log\\?who=${encodeURIComponent(who)}&kind=apps&period=7&tz=`));
  push.mockClear();
  // A chosen range starts as seven days, today included, whatever the reader's zone.
  await screen.rerender(view(filters({ kind: 'apps' })));
@@ -224,7 +224,7 @@ test('the kind and period filters load the log with every filter in its address 
  expect(push.mock.calls.at(-1)![0]).toContain('to=2026-12-14');
  expect(push.mock.calls.at(-1)![0]).toContain('tz=UTC');
  // Everything clears every filter, not only the one in view.
- expect(screen.getByRole('link', { name: 'Show everything' }).element().getAttribute('href')).toBe('/c/rs-learning/log');
+ expect(screen.getByRole('link', { name: 'Show everything' }).element().getAttribute('href')).toBe('/c/pq-learning/log');
 });
 
 // #3370: a line opens its App, Routine, Agent setting or Member, and a thing that is gone stays plain text. A Viewer
@@ -246,20 +246,20 @@ test('an App, Routine, Agent setting and Member line open it, and a gone thing h
   row(7, 'app_connected', { app: 'gone-app' }, { subject: 'company', agent_id: null }),
  ];
  const view = (role: string) => <>{rows.map(each => <div className="lg-row" key={each.id}>
-  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="rs-learning" role={role}/></div>)}</>;
+  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="pq-learning" role={role}/></div>)}</>;
  const screen = await render(view('owner'));
  const links = [...document.querySelectorAll<HTMLAnchorElement>('.lg-row .lg-obj a')].map(link => [link.textContent, link.getAttribute('href')]);
  expect(links).toEqual([
-  ['“Airtable”', '/c/rs-learning/settings?section=apps&app=airtable'],
-  ['“Weekly report”', `/c/rs-learning/settings?section=routines&agent=${agent}&routine=aa00000000b1`],
-  ['“Nour”', `/c/rs-learning/settings?section=members#member-${member}`],
+  ['“Airtable”', '/c/pq-learning/settings?section=apps&app=airtable'],
+  ['“Weekly report”', `/c/pq-learning/settings?section=routines&agent=${agent}&routine=aa00000000b1`],
+  ['“Nour”', `/c/pq-learning/settings?section=members#member-${member}`],
  ]);
  expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => [link.textContent, link.getAttribute('href')]))
-  .toEqual([['Lead', `/c/rs-learning/agents/${agent}/settings?view=advanced`]]);
+  .toEqual([['Lead', `/c/pq-learning/agents/${agent}/settings?view=advanced`]]);
  await screen.unmount();
  await render(view('viewer'));
- expect([...document.querySelectorAll('.lg-obj a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/settings?section=members#member-${member}`]);
- expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/rs-learning/agents/${agent}/settings`]);
+ expect([...document.querySelectorAll('.lg-obj a')].map(link => link.getAttribute('href'))).toEqual([`/c/pq-learning/settings?section=members#member-${member}`]);
+ expect([...document.querySelectorAll<HTMLAnchorElement>('.lg-act a')].map(link => link.getAttribute('href'))).toEqual([`/c/pq-learning/agents/${agent}/settings`]);
 });
 
 // #3370, #4463: an automatic line says more than what happened only where the reader has something to do; one that needs
@@ -274,7 +274,7 @@ test('an automatic line says more only where the reader may act (#3370, #4463)',
  const fallback = { action: 'fallback_model_used', details: { agent_name: 'Lead', from_model: 'vendor/one', to_model: 'vendor/two' } };
  for (const [actor, act, words] of [['system', fallback, 'Its usual model’s accounts ran out. To keep using that model, add another.'], ['system', renamed, undefined], ['agent', renamed, undefined]] as const) {
   const screen = await render(<><div className="lg-row">
-   <LogEntry row={row(actor, act) as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
+   <LogEntry row={row(actor, act) as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div></>);
   expect(document.querySelector('.lg-auto')?.textContent).toBe(words);
   await screen.unmount();
  }
@@ -290,7 +290,7 @@ test('a Company knowledge edit shows the text before and after, or says an older
   actor_name: 'Nour', subject: 'company', action: 'company_knowledge_changed', details: { part: 'audience', cleared: false }, body: null,
   source: 'company_audit', source_id: id, ...(knowledge ? { knowledge } : {}) });
  const view = (rows: ReturnType<typeof row>[]) => <>{rows.map(each => <div className="lg-row" key={each.id}>
-  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>;
+  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="pq-learning" role="owner"/></div>)}</>;
  const screen = await render(view([row(1, { old: 'Old words', new: 'New words' }), row(2, { old: 'New words', new: '' }), row(3, 'older'), row(4)]));
  await expect.element(screen.getByText('Old words')).toBeVisible();
  await expect.element(screen.getByText('New words').first()).toBeVisible();
@@ -319,9 +319,9 @@ test('the Activity log loading frame is busy, labelled and decorative', async ()
 
 test('those who left are offered apart from the Members, and picking one filters the log by them', async () => {
  const former = [{ value: 'p:20000000-0000-0000-0000-000000000009', label: 'Mona' }];
- const screen = await render(<LogFilters slug="rs-learning" filters={{ who: 'all', kind: 'all', period: 'all' }} people={people} former={former} agents={agents} count={3}/>);
+ const screen = await render(<LogFilters slug="pq-learning" filters={{ who: 'all', kind: 'all', period: 'all' }} people={people} former={former} agents={agents} count={3}/>);
  const who = screen.getByLabelText('Who');
  expect([...(who.element() as HTMLSelectElement).querySelectorAll('optgroup')].map(group => group.label)).toEqual(['People', 'Left the Company', 'Agents']);
  await who.selectOptions('Mona');
- expect(push).toHaveBeenLastCalledWith(`/c/rs-learning/log?who=${encodeURIComponent(former[0].value)}`);
+ expect(push).toHaveBeenLastCalledWith(`/c/pq-learning/log?who=${encodeURIComponent(former[0].value)}`);
 });

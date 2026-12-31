@@ -10,7 +10,7 @@ import { signIn } from './sign-in';
 // Contributor, a Viewer, an Owner of another Company only and a signed-out person each get the missing page there, on a
 // page, on a code file and on an API route, and no socket. The Engine's key never reaches the browser, and gtmworks's own
 // cookie never reaches the Engine.
-const aleem='10000000-0000-0000-0000-000000000003';
+const alder='10000000-0000-0000-0000-000000000003';
 const multi='20000000-0000-0000-0000-000000000005';
 const owner='20000000-0000-0000-0000-000000000001';
 const key='test-only-key';
@@ -23,8 +23,8 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // multi@example.com is a Contributor of RS Learning and, here, the Owner of Aleem only.
- await query(`update public.members set role='owner' where company_id='${aleem}' and person_id='${multi}'`);
+ // multi@example.com is a Contributor of PQ Learning and, here, the Owner of Alder only.
+ await query(`update public.members set role='owner' where company_id='${alder}' and person_id='${multi}'`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -48,7 +48,7 @@ async function socketOpens(page:Page,path:string) {
 test('an Owner opens Hermes from Settings, its inner page and its live socket load, and the way back returns to gtmworks',async({page})=>{
  const answers:{url:string,headers:Record<string,string>,body:string}[]=[];
  page.on('response',async response=>{ try { answers.push({url:response.url(),headers:response.headers(),body:(await response.body()).toString('latin1')}); } catch { /* a redirect or a socket has no body */ } });
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
  const link=page.locator('#sov-nav').getByRole('link',{name:row,exact:true});
  await expect(link).toBeVisible();
  // In the existing row style, in the Engine group.
@@ -57,12 +57,12 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  const pages=page.context().pages().length;
  await link.click();
  // The same tab: Settings' own Engine logs and system page (#3707), with the raw dashboard linked from it.
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=hermes$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=hermes$/);
  await expect(page.getByRole('heading',{name:row})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Logs',exact:true})).toBeVisible();
- await expect(page.getByRole('link',{name:'Open the Engine dashboard'})).toHaveAttribute('href','/c/rs-learning/hermes');
+ await expect(page.getByRole('link',{name:'Open the Engine dashboard'})).toHaveAttribute('href','/c/pq-learning/hermes');
  await page.getByRole('link',{name:'Open the Engine dashboard'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/hermes\/?$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/hermes\/?$/);
  expect(page.context().pages().length).toBe(pages);
  await expect(page).toHaveTitle('Hermes Agent - Dashboard');
  await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
@@ -72,7 +72,7 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  // The inner page's code is asked for at the root, as the dashboard's lazily loaded pages ask.
  await page.locator('#to-sessions').click();
  await expect(page.locator('#sessions-page')).toHaveText('Every session of every Agent');
- await expect(page).toHaveURL(/\/c\/rs-learning\/hermes\/sessions$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/hermes\/sessions$/);
  expect(answers.some(answer=>new URL(answer.url).pathname==='/assets/sessions.js')).toBe(true);
  // Opened afresh at the inner page's own address, it loads too.
  await page.reload();
@@ -84,7 +84,7 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  for(const request of asked) {
   expect(request.authorization).toBe(`Bearer ${key}`);
   expect(request.cookie??'').toBe('');
-  if(!request.path.startsWith('/assets/')) expect(request.prefix).toBe('/c/rs-learning/hermes');
+  if(!request.path.startsWith('/assets/')) expect(request.prefix).toBe('/c/pq-learning/hermes');
  }
  // The browser holds no Engine key: not in an answer's head or body, a cookie, or the page's storage.
  for(const answer of answers) expect(`${JSON.stringify(answer.headers)}${answer.body}`).not.toContain(key);
@@ -95,7 +95,7 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  const back=page.getByRole('link',{name:'Back to gtmworks',exact:true});
  await expect(back).toBeVisible();
  await back.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings/);
 });
 
 // #872, ADR 0070: the dashboard is in gtmworks's colours with no choice made by the person (the fake Engine's dashboard
@@ -105,9 +105,9 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
 const canvas='oklch(0.185 0 0)';
 const backgroundOf=(page:Page)=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
 test('the dashboard is in gtmworks\'s colours, dark and English whatever the device or an old locale asks, on every load',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
  await page.emulateMedia({colorScheme:'light'});
- await page.goto('/c/rs-learning/hermes/');
+ await page.goto('/c/pq-learning/hermes/');
  await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
  await expect.poll(()=>backgroundOf(page)).toBe(canvas);
  await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -124,9 +124,9 @@ test('the dashboard is in gtmworks\'s colours, dark and English whatever the dev
 });
 
 test('a theme the Owner picks in the dashboard is kept for them',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
  try {
-  await page.goto('/c/rs-learning/hermes/');
+  await page.goto('/c/pq-learning/hermes/');
   await expect(page.locator('#engine-theme')).toHaveText('gtmworks');
   await page.locator('#pick-theme').selectOption('default');
   await expect(page.locator('#engine-theme')).toHaveText('default');
@@ -140,18 +140,18 @@ test('a theme the Owner picks in the dashboard is kept for them',async({page})=>
 for(const [who,email] of [['a Manager','manager@example.com'],['a Contributor','reviewer@example.com'],['a Viewer','viewer@example.com'],['an Owner of another Company only','multi@example.com'],['a signed-out person','']] as const) {
  test(`${who} gets the missing page on the dashboard's page, code and API, opens no socket, and has no Hermes row`,async({page})=>{
   if(email) {
-   await signIn(page,email,'/c/rs-learning/settings');
+   await signIn(page,email,'/c/pq-learning/settings');
    await expect(page.locator('#sov-nav')).toBeVisible();
    await expect(page.locator('#sov-nav').getByRole('link',{name:row,exact:true})).toHaveCount(0);
   } else await page.goto('/sign-in');
   const missing=await missingAnswer(page.request,'/c/no-such-company/hermes');
   expect(missing.status).toBe(404);
   const before=fake.settings.dashboardRequests.length;
-  for(const path of ['/c/rs-learning/hermes','/c/rs-learning/hermes/sessions','/c/rs-learning/hermes/assets/index.js','/c/rs-learning/hermes/api/status'])
+  for(const path of ['/c/pq-learning/hermes','/c/pq-learning/hermes/sessions','/c/pq-learning/hermes/assets/index.js','/c/pq-learning/hermes/api/status'])
    expect(await missingAnswer(page.request,path),path).toEqual(missing);
-  expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/rs-learning/hermes/sessions',page.url()).href})).toEqual(missing);
-  expect((await page.request.post('/c/rs-learning/hermes/api/auth/ws-ticket',{maxRedirects:0})).status()).toBe(404);
-  expect(await socketOpens(page,'/c/rs-learning/hermes/api/ws?ticket=any')).toBe(false);
+  expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/pq-learning/hermes/sessions',page.url()).href})).toEqual(missing);
+  expect((await page.request.post('/c/pq-learning/hermes/api/auth/ws-ticket',{maxRedirects:0})).status()).toBe(404);
+  expect(await socketOpens(page,'/c/pq-learning/hermes/api/ws?ticket=any')).toBe(false);
   // Nothing of theirs reached the Engine.
   expect(fake.settings.dashboardRequests.length).toBe(before);
  });
@@ -161,14 +161,14 @@ test('an Owner\'s own Company only: a code file asked for from another Company\'
  // multi is made the install owner here, so the one thing refused is the Company they are no Administrator of.
  await query(`update public.install_owner set person_id='${multi}'`);
  try {
-  await signIn(page,'multi@example.com','/c/aleem/settings');
-  // multi owns Aleem: its dashboard opens for them.
-  await page.goto('/c/aleem/hermes/');
+  await signIn(page,'multi@example.com','/c/alder/settings');
+  // multi owns Alder: its dashboard opens for them.
+  await page.goto('/c/alder/hermes/');
   await expect(page.getByRole('heading',{name:'Hermes dashboard'})).toBeVisible();
   const missing=await missingAnswer(page.request,'/c/no-such-company/hermes');
-  expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/rs-learning/hermes/',page.url()).href})).toEqual(missing);
+  expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/pq-learning/hermes/',page.url()).href})).toEqual(missing);
   expect(await missingAnswer(page.request,'/assets/sessions.js')).toEqual(missing);
-  expect(await socketOpens(page,'/c/rs-learning/hermes/api/ws?ticket=any')).toBe(false);
+  expect(await socketOpens(page,'/c/pq-learning/hermes/api/ws?ticket=any')).toBe(false);
  } finally { await query(`update public.install_owner set person_id='${owner}'`); }
 });
 
@@ -177,7 +177,7 @@ test('an Owner\'s own Company only: a code file asked for from another Company\'
 // and no Backup, and their own Company's dashboard is the missing page to them, on its page, its code, its API and its
 // socket.
 test('an Administrator who is not the install owner has no row and no Backup, and gets the missing page on their own Company\'s dashboard',async({page})=>{
- await signIn(page,'multi@example.com','/c/aleem/settings');
+ await signIn(page,'multi@example.com','/c/alder/settings');
  await expect(page.locator('#sov-nav')).toBeVisible();
  await expect(page.locator('#sov-nav').getByRole('link',{name:'Backup'})).toHaveCount(0);
  await expect(page.locator('#sov-nav').getByRole('link',{name:row,exact:true})).toHaveCount(0);
@@ -186,9 +186,9 @@ test('an Administrator who is not the install owner has no row and no Backup, an
  const missing=await missingAnswer(page.request,'/c/no-such-company/hermes');
  expect(missing.status).toBe(404);
  const before=fake.settings.dashboardRequests.length;
- for(const path of ['/c/aleem/hermes','/c/aleem/hermes/sessions','/c/aleem/hermes/api/status'])
+ for(const path of ['/c/alder/hermes','/c/alder/hermes/sessions','/c/alder/hermes/api/status'])
   expect(await missingAnswer(page.request,path),path).toEqual(missing);
- expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/aleem/hermes/sessions',page.url()).href})).toEqual(missing);
- expect(await socketOpens(page,'/c/aleem/hermes/api/ws?ticket=any')).toBe(false);
+ expect(await missingAnswer(page.request,'/assets/sessions.js',{referer:new URL('/c/alder/hermes/sessions',page.url()).href})).toEqual(missing);
+ expect(await socketOpens(page,'/c/alder/hermes/api/ws?ticket=any')).toBe(false);
  expect(fake.settings.dashboardRequests.length).toBe(before);
 });

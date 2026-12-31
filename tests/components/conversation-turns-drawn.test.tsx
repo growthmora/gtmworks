@@ -25,7 +25,7 @@ const all: ConversationRecord['messages'] = Array.from({ length: 550 }, (_, at) 
  created_at: new Date(Date.UTC(2026, 5, 10, 0, 0, at)).toISOString(),
 }));
 const show = (messages: ConversationRecord['messages']) => <div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer={false} asked={() => {}}
+ <ConversationTurns slug="pq-learning" company="co-1" record={record(messages)} writer={false} asked={() => {}}
   live={{ view: null, reply: '', working: false }}/>
 </div>;
 
@@ -42,7 +42,7 @@ test('a message whose send is lost is offered Send again as it is drawn not sent
  const sent: number[] = [];
  const message = { ...all[0], kind: 'sending' as const };
  const lost = (unsent: boolean, busy = false) => <div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record([unsent ? { ...message, ended: true as const, unsent: true as const } : message])} writer asked={() => {}}
+  <ConversationTurns slug="pq-learning" company="co-1" record={record([unsent ? { ...message, ended: true as const, unsent: true as const } : message])} writer asked={() => {}}
    live={{ view: null, reply: '', working: false, sendAgain: { of: id => unsent ? () => { sent.push(id); } : undefined, busy } }}/>
  </div>;
  const screen = await render(lost(false));
@@ -61,7 +61,7 @@ test('an editor opened just after Regenerate keeps the words typed in it as the 
  const edits: [number | undefined, string][] = [];
  const rerun = { regenerate: () => {}, edit: async (message: ConversationRecord['messages'][number], words: string) => { edits.push([message.row, words]); return true; } };
  const thread = (messages: ConversationRecord['messages'], rerunning: boolean) => <div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun} rerunning={rerunning}
+  <ConversationTurns slug="pq-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun} rerunning={rerunning}
    live={{ view: null, reply: '', working: false }}/>
  </div>;
  const screen = await render(thread([asked], true));
@@ -89,7 +89,7 @@ test('a Turn the Engine began by itself is one line, and its reply offers no Reg
  const reply = (id: number) => ({ ...at(id), author: 'agent' as const, body: `Reply ${id}` });
  const rerun = { regenerate: () => {}, edit: async () => true };
  const thread = (messages: ConversationRecord['messages']) => <div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun}
+  <ConversationTurns slug="pq-learning" company="co-1" record={record(messages)} writer asked={() => {}} rerun={rerun}
    live={{ view: null, reply: '', working: false }}/>
  </div>;
  const screen = await render(thread([asked, reply(2)]));

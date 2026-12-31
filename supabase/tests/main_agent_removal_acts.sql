@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(14);
 -- #1136: the main Agent removed an Agent for an Administrator; the plugin deleted its profile and kept the act. gtmworks
 -- reads it and this one call removes the Agent's row and its Conversations, as Settings' removal does, and writes the
--- Activity log row with the Administrator as the actor, once by the plugin's own id. RS Learning's Owner (…01) and
+-- Activity log row with the Administrator as the actor, once by the plugin's own id. PQ Learning's Owner (…01) and
 -- Manager (…02).
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('b1360000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Analyst',false,'ag-b1360000000000000000000000000001'),

@@ -12,7 +12,7 @@ import '@/app/shell.css';
 
 // #158, the "+" menu's Connect apps line (design-reference: plusMenuHTML). Its Model line left with #1095, a Conversation
 // runs on its Agent's model, and its New channel line with Channels (#922): no Role has one.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/c1', useSearchParams: () => null }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/c1', useSearchParams: () => null }));
 vi.mock('@/lib/link', () => ({
  default: ({ onClick, ...props }: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))} onClick={(event: MouseEvent<HTMLAnchorElement>) => { onClick?.(event); event.preventDefault(); }}/>,
  pageBeingOpened: () => null,
@@ -99,7 +99,7 @@ test('a Member who is not an Administrator has no "Commands" and no /agent in th
 test('the "+" menu orders Attach a file, Add a link, Connect apps, Call an agent, Commands, Read replies aloud', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000aa' }; engine(place.company);
  const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
-  <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'rs-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
+  <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'pq-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
    <CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" anyFile agent="Lead" send={async () => null}/><ToastHost/></CallableAgentsProvider>
   </ComposerPlaceProvider></ReadAloudPlace></AppsSheetProvider></>
  </div></div>);

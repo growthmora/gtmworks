@@ -19,7 +19,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(5);
 -- The Connections and the Agent audit this replay's rows were written in, dropped since (#342).
 ${connectionsAsTheyStood}
--- RS Learning (1) set an OpenRouter key and removed it in one transaction, and set an Anthropic key. R&S Consultations
+-- PQ Learning (1) set an OpenRouter key and removed it in one transaction, and set an Anthropic key. P&Q Consultations
 -- (2) removed a DeepSeek key after its set, as dated, though the set was written later. The third Company changed none.
 insert into public.company_audit(company_id,actor_id,action,provider,created_at) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','provider_key_set','openrouter',now()),
@@ -32,10 +32,10 @@ ${seed};
 select results_eq($$select company_id,provider,held,changing,uncertain,changed_at from public.company_key_holds order by company_id,provider$$,
  $$values ('10000000-0000-0000-0000-000000000001'::uuid,'anthropic'::text,true,false,false,null::timestamptz),('10000000-0000-0000-0000-000000000001','openrouter',false,false,false,null),
   ('10000000-0000-0000-0000-000000000002','deepseek',false,false,false,null)$$,'each Company and provider holds what its log last says, by date and then by order, with no change under way and none unanswered');
-select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000001'),true,'RS Learning holds a key');
-select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000002'),false,'R&S Consultations, whose log last says removed, holds none');
+select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000001'),true,'PQ Learning holds a key');
+select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000002'),false,'P&Q Consultations, whose log last says removed, holds none');
 select is(public.company_holds_provider_key('10000000-0000-0000-0000-000000000003'),false,'nor does a Company that never gave one');
--- RS Learning removed an Agent Lead made as Old writer and one added by hand, and Lead, which is back; the third Company,
+-- PQ Learning removed an Agent Lead made as Old writer and one added by hand, and Lead, which is back; the third Company,
 -- which never set a key, removed one too.
 insert into public.hermes_connections(id,company_id,owner_id,address,profile,key_encrypted,state,version,features) values
  ('e2990000-0000-0000-0000-0000000000c1','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','http://127.0.0.1:9','co-10000000000000000000000000000001','ciphertext','connected','0.23.0','{run_submission}');

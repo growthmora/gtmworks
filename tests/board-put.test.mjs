@@ -35,8 +35,8 @@ test('a board’s name is one line of words, whoever named it', () => {
 });
 
 test('the person’s own line stands outside the quote, and nothing stands for it when there is none', () => {
- const text = put({ own: '  Under «التسعير»، not the offers.\n' });
- assert.ok(text.split('\n\n').includes('Under «التسعير»، not the offers.')); assert.equal(put({ own: ' \n ' }), put({}));
+ const text = put({ own: '  Under «Pricing», not the offers.\n' });
+ assert.ok(text.split('\n\n').includes('Under «Pricing», not the offers.')); assert.equal(put({ own: ' \n ' }), put({}));
 });
 
 test('with no board of theirs it asks for a new one', () => {
@@ -44,8 +44,8 @@ test('with no board of theirs it asks for a new one', () => {
 });
 
 test('a reply longer than a message holds is cut with a line that says where the rest is, and whatever is in it the message fits', () => {
- for (const words of ['السعر ٩٠٠ جنيه. '.repeat(3000), '\n'.repeat(9000) + 'x\n'.repeat(15000), '@file:a '.repeat(5000), '😀'.repeat(20000)]) for (const team of [false, true]) {
-  const text = put({ words, team, own: 'أضف المصدر '.repeat(180) }); assert.equal(messageTooLong(text), false); assert.ok(text.isWellFormed());
+ for (const words of ['The price is 900. '.repeat(3000), '\n'.repeat(9000) + 'x\n'.repeat(15000), '@file:a '.repeat(5000), '😀'.repeat(20000)]) for (const team of [false, true]) {
+  const text = put({ words, team, own: 'Add its source '.repeat(180) }); assert.equal(messageTooLong(text), false); assert.ok(text.isWellFormed());
   assert.match(text.split('\n').at(-1), team ? /cut here.*Team chat/ : /cut here.*this chat/); assert.ok(quoteIn(text).length > 10000); assert.deepEqual(referencesIn(text), []);
  }
  assert.doesNotMatch(put({}), /cut here/);

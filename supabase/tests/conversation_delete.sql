@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(21);
--- #1261. A Member deletes a Conversation of their own once the Engine deleted its session. RS Learning's Dina is shown to
+-- #1261. A Member deletes a Conversation of their own once the Engine deleted its session. PQ Learning's Dina is shown to
 -- the Manager (…02) and a Contributor (…03). The Manager has "Fresh" (an Engine session only, with a line in Waiting on
 -- you and an archive in its history), "Old" (made before #883: the switched-off record still holds a message of it) and
 -- "Later"; the Contributor has "Theirs".
@@ -17,7 +17,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name,her
  ('e1261000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a1261000-0000-0000-0000-000000000001','Dina',null),
  ('e1261000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','a1261000-0000-0000-0000-000000000001','Dina','session-theirs');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,agent_id,body,send_key,run_id) values
- ('10000000-0000-0000-0000-000000000001','e1261000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000002','مدير',null,'Old','e1261100-0000-0000-0000-000000000001','old-run');
+ ('10000000-0000-0000-0000-000000000001','e1261000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000002','Marta',null,'Old','e1261100-0000-0000-0000-000000000001','old-run');
 insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','question','Which offer?','e1261000-0000-0000-0000-000000000001'),
  ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','question','Which colour?','e1261000-0000-0000-0000-000000000004');

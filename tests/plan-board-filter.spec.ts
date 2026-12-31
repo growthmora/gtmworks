@@ -11,7 +11,7 @@ import { settled } from './settled';
 // operator, Arabic however its marks were written, and the operators' help. First at the Add-on's HTTP interface through
 // gtmworks's gate, then as a person sees it, in English.
 const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004',multi:'20000000-0000-0000-0000-000000000005'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -89,7 +89,7 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect(await cardsFound(viewer.request,'reel')).toEqual(['Reel script']);
   // Every operator, and `-` before one.
   for(const [q,names] of [
-   ['@me',['Reel script']],['@مدير',['خطةُ إعلانِ الأسبوع']],['-@me',['Done teaser','خطةُ إعلانِ الأسبوع']],
+   ['@me',['Reel script']],['@Marta',['خطةُ إعلانِ الأسبوع']],['-@me',['Done teaser','خطةُ إعلانِ الأسبوع']],
    ['#video',['Reel script']],['#sky',['Reel script']],['#sky_bold',['Reel script']],['-#video',['Done teaser','خطةُ إعلانِ الأسبوع']],
    ['board:ramadan',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],['list:review',['Done teaser','خطةُ إعلانِ الأسبوع']],
    ['name:hook',[]],['description:hook',['Reel script']],['checklist:caption',['Reel script']],['comment:looks',['Reel script']],

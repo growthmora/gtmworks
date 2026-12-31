@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { InboxHead, InboxNotes } from '@/app/inbox';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/c/rs/approvals', useSearchParams: () => new URLSearchParams('view=mentions') }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/c/pq/approvals', useSearchParams: () => new URLSearchParams('view=mentions') }));
 vi.mock('next/link', () => ({ __esModule: true, default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/approvals-count-pill', () => ({ useWaitingCount: () => 0 }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -21,7 +21,7 @@ const back = () => document.dispatchEvent(new Event('visibilitychange'));
 
 test('an Inbox left open takes in what came meanwhile, as the bell\'s count does', async () => {
  held = 0; down = false; serve();
- const screen = await render(<><InboxHead slug="rs" company="co" plan drawn={0}/><InboxNotes slug="rs" plan="plan" view="mentions"/></>);
+ const screen = await render(<><InboxHead slug="pq" company="co" plan drawn={0}/><InboxNotes slug="pq" plan="plan" view="mentions"/></>);
  await expect.element(screen.getByText('Nobody has mentioned you yet.')).toBeVisible();
  held = 2; back();
  await expect.poll(cards).toBe(2);
@@ -33,7 +33,7 @@ test('an Inbox left open takes in what came meanwhile, as the bell\'s count does
 
 test('pages already read stay under what came since', async () => {
  held = 120; down = false; serve();
- const screen = await render(<InboxNotes slug="rs" plan="plan" view="mentions"/>);
+ const screen = await render(<InboxNotes slug="pq" plan="plan" view="mentions"/>);
  await expect.poll(cards).toBe(50);
  await screen.getByRole('button', { name: 'Show more' }).click(); await expect.poll(cards).toBe(100);
  held = 122; back();

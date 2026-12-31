@@ -44,12 +44,12 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
   await expect(page.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
   // The Role is said once, over its Companies, each on a line of its own.
-  await expect(page.getByRole('listitem').filter({ hasText: /^Administrator/ }).getByRole('listitem').filter({ hasText: /^RS Learning$/ })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: /^Administrator/ }).getByRole('listitem').filter({ hasText: /^PQ Learning$/ })).toBeVisible();
   await expect(page.getByText(new RegExp(`sends you back to ${new URL(outsideAssistantRedirect).host.replaceAll('.', '\\.')}`))).toBeVisible();
   await page.getByRole('button', { name: 'Deny' }).click();
   await page.waitForURL(new RegExp(`^${outsideAssistantRedirect.replaceAll('.', '\\.')}\\?`));
   expect(new URL(page.url()).searchParams.get('error')).toBe('access_denied');
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   await expect(page.getByText('Assistants with access')).toBeVisible();
   await expect(page.getByText('No assistant has access.')).toBeVisible();
 
@@ -64,7 +64,7 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   const tokens = await exchangeOutsideAssistant(context.request, clientId, second.verifier, code);
 
   // The account page names it, when it was granted, and that it has not acted yet.
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   await expect(page.getByText('Claude', { exact: true })).toBeVisible();
   await expect(page.getByText(/^Granted /)).toBeVisible();
   await expect(page.getByText('Not used yet')).toBeVisible();
@@ -112,14 +112,14 @@ test('an assistant\'s sign-in is held to /mcp: the account, storage, the databas
    const name = own.map(cookie => cookie.name.replace(/\.\d+$/, '')).find(found => found.endsWith('-auth-token'))!;
    await asBrowser.addCookies([{ name, value: `base64-${session}`, url: outsideAssistantOrigin }]);
    const page = await asBrowser.newPage();
-   await page.goto('/c/rs-learning/home');
+   await page.goto('/c/pq-learning/home');
    await expect(page).toHaveURL(/\/sign-in/);
   } finally { await asBrowser.close(); }
   // Its own tools go on, and the person's own sign-in reads what it did.
   const client = await connectOutsideAssistant(flow.tokens.access_token);
-  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-learning' } })).isError).toBeFalsy();
+  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'pq-learning' } })).isError).toBeFalsy();
   await client.close();
-  await flow.page.goto('/c/rs-learning/settings?section=account');
+  await flow.page.goto('/c/pq-learning/settings?section=account');
   await expect(flow.page.getByText('Claude', { exact: true })).toBeVisible();
  } finally { await flow.context.close(); }
 });
@@ -128,7 +128,7 @@ test('a person with no Company keeps Revoke on the no-company page', async ({ br
  test.setTimeout(120000);
  const flow = await outsideAssistantTokens(browser, 'multi@example.com', 'Claude');
  try {
-  // multi is a Contributor in RS Learning and Aleem; with neither, the account page has no Company, but the grant stands.
+  // multi is a Contributor in PQ Learning and Alder; with neither, the account page has no Company, but the grant stands.
   await laneRunAsync(`update public.members set removed_at=now() where person_id='20000000-0000-0000-0000-000000000005'`);
   const client = await connectOutsideAssistant(flow.tokens.access_token);
   await client.callTool({ name: 'list_companies', arguments: {} });

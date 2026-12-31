@@ -20,7 +20,7 @@ const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:a
 const omar='20000000-0000-0000-0000-000000000001', mona='20000000-0000-0000-0000-000000000002';
 // The signed-in person's own session: the Engine's target, the Agents they see, their own name and the Card's row.
 // `role` is the writer's Role and `rows` the Cards gtmworks keeps a row beside, which show a Card with no Agent (#912).
-const reader=({name='Omar Abdo',seen=agents,role='owner',rows=[]}={})=>({rpc:async name=>{
+const reader=({name='Omar Hale',seen=agents,role='owner',rows=[]}={})=>({rpc:async name=>{
  if(name==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(name==='company_app_agents') return {data:seen,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
@@ -42,7 +42,7 @@ test('a comment shows under the writer\'s name for every reader, and a Card that
   const ticks=kanban.ticks;
   assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'  Keep the price in every ad.  '}),{state:'commented'});
   const read=await readCompanyCard(reader({name:'Someone else'}),{company,card:id});
-  assert.deepEqual(read.card.comments.map(comment=>[comment.author,comment.body]),[[{person:'Omar Abdo'},'Keep the price in every ad.']]);
+  assert.deepEqual(read.card.comments.map(comment=>[comment.author,comment.body]),[[{person:'Omar Hale'},'Keep the price in every ad.']]);
   // A comment starts nothing: the Card keeps its status and no tick was asked for.
   assert.equal(kanban.tasks.find(task=>task.id===id).status,'running');
   assert.equal(kanban.ticks,ticks);
@@ -73,7 +73,7 @@ test('an answer to a Card stopped on a question is the comment, a move to ready 
   const next=kanban.prompts.at(-1);
   assert.equal(next.task,id);
   assert.equal(next.profile,profileOf(ads));
-  assert.match(next.prompt,/comment from worker `Omar Abdo`:\nThe accountant who works from home\./);
+  assert.match(next.prompt,/comment from worker `Omar Hale`:\nThe accountant who works from home\./);
  } finally { await fake.close(); }
 });
 
@@ -112,7 +112,7 @@ test('a Card whose Agent asks a second time waits on you as a question, and an a
   assert.equal(kanban.ticks,ticks+1);
   assert.deepEqual(kanban.patches.filter(patch=>patch.id===id).at(-1).body,{status:'ready'});
   assert.equal(kanban.tasks.find(task=>task.id===id).status,'running');
-  assert.match(kanban.prompts.at(-1).prompt,/comment from worker `Omar Abdo`:\nApproved\./);
+  assert.match(kanban.prompts.at(-1).prompt,/comment from worker `Omar Hale`:\nApproved\./);
   // A person's own move into Ideas after the hand-over makes it an idea, though the Engine keeps its count of blocks.
   const moved=kanban.task({title:'Friday hooks',status:'ready',assignee:profileOf(ads)}).id;
   kanban.dispatch(); kanban.block(moved,{reason:'OK?'}); kanban.status(moved,'ready'); kanban.dispatch(); kanban.block(moved,{reason:'OK now?'});
@@ -296,7 +296,7 @@ test('a Card its Agent made already waiting shows its Agent\'s latest comment as
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'Instagram post: 20% off',status:'blocked',assignee:companyProfile,created_by:companyProfile}).id;
   kanban.event(id,'blocked',{reason:'initial_status'});
-  kanban.comment(id,'Omar Abdo','Make it short.');
+  kanban.comment(id,'Omar Hale','Make it short.');
   const bare=await readCompanyCard(reader(),{company,card:id});
   assert.deepEqual(bare.card.symbol,{kind:'question'},'it waits on a person');
   assert.equal(bare.card.question,null,'a person\'s comment is not what it waits on');
@@ -308,7 +308,7 @@ test('a Card its Agent made already waiting shows its Agent\'s latest comment as
   assert.deepEqual(await commentOnCard(reader(),{company,person:omar,card:id,body:'Approved.',answer:true}),{state:'answered'});
   const after=await readCompanyCard(reader(),{company,card:id});
   assert.deepEqual(after.card.symbol,{kind:'working'});
-  assert.deepEqual(after.card.comments.at(-1),{...after.card.comments.at(-1),author:{person:'Omar Abdo'},body:'Approved.'});
+  assert.deepEqual(after.card.comments.at(-1),{...after.card.comments.at(-1),author:{person:'Omar Hale'},body:'Approved.'});
  } finally { await fake.close(); }
 });
 

@@ -45,7 +45,7 @@ install sets to the Engine key). With no `?board=` every route is the Engine's d
 | The worker's tools | its profile's toolsets plus every `kanban_*` lifecycle tool (`kanban_block`, `kanban_comment`, `kanban_complete`, `kanban_create`, `kanban_request_review`, `kanban_show`, attachments, links); the orchestrator tools (`kanban_list`, `kanban_unblock`) are not a worker's |
 | A worker that answers in plain text only | the Engine tells it twice that a plain reply is not a board state; then the Card counts a failure |
 | `kanban_block(reason)` | `status: blocked`, the Run's outcome `blocked` with the reason as its summary |
-| `POST /comments {author: "Omar Abdo"}`, then `PATCH status: ready`, then `POST /dispatch` | `commented`, `unblocked`, a new Run; its prompt holds the comment under the author's name |
+| `POST /comments {author: "Omar Hale"}`, then `PATCH status: ready`, then `POST /dispatch` | `commented`, `unblocked`, a new Run; its prompt holds the comment under the author's name |
 | `kanban_request_review(summary)` | `status: review`, Run outcome `review_requested` with the summary |
 | `POST /dispatch` on a Card in `review` | a reviewer Run on the same profile, its prompt preloaded with the Engine's bundled `sdlc-review` skill; it passes with `kanban_complete` or returns with `kanban_request_changes(reason)` |
 | The reviewer's `kanban_request_changes(reason)` | `status: ready`, outcome `changes_requested` with the reason; the next dispatch reruns the implementer, whose prompt holds the reason |

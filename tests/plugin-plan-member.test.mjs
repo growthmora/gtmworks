@@ -176,7 +176,7 @@ said['comment'] = call(board.add_comment, {'cardId': CARD, 'text': 'Done.'})
 said['comment_body'] = asked[-1]['body']
 # #5555: a card's content submitted for its board's reviewer.
 said['submitted'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [
-    {'name': 'Instagram', 'text': 'هلا\nSee you', 'attachments': [ITEM]}, {'name': 'X', 'text': 'Short'}]})
+    {'name': 'Instagram', 'text': 'Cześć\nSee you', 'attachments': [ITEM]}, {'name': 'X', 'text': 'Short'}]})
 said['submitted_ask'] = {key: asked[-1][key] for key in ('method', 'path', 'body')}
 said['no_text'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [{'name': 'X', 'text': ''}]})
 before = len(asked)
@@ -358,7 +358,7 @@ test('a description file out of the work folder, not UTF-8 text, too long, sent 
 test('a card\'s content is submitted with each channel\'s text and attachments as the Agent gave them, and a refusal says why and of which channel (#5555)',()=>{
  const said=run(), item='73000000-0000-4000-8000-000000000001';
  assert.deepEqual(said.submitted_ask,{method:'POST',path:'/api/plan-board/member/cards/71000000-0000-4000-8000-000000000001/content',
-  body:{channels:[{name:'Instagram',text:'هلا\nSee you',attachments:[item]},{name:'X',text:'Short',attachments:[]}],checkedBy:'Sami'}});
+  body:{channels:[{name:'Instagram',text:'Cześć\nSee you',attachments:[item]},{name:'X',text:'Short',attachments:[]}],checkedBy:'Sami'}});
  assert.deepEqual(said.submitted,{success:true,submission:item,version:2,state:'waiting',reviewer:'Rana',repeated:false});
  assert.deepEqual(said.no_text,{success:false,error:'This channel has no text.',reason:'contentNoText',channel:'X'});
  assert.deepEqual([said.no_channels.success,said.no_channels_asked],[false,0]);
