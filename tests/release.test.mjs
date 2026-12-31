@@ -559,7 +559,7 @@ test('a vX.Y.Z tag only requests a release; the publishing workflow runs from ma
   assert.ok(upstream(name).includes('provenance'),name);
   for(const step of job.steps.filter(step=>step.uses?.startsWith('actions/checkout@'))) assert.equal(step.with?.ref,'${{ needs.provenance.outputs.sha }}',name);
  }
- assert.equal(workflow.jobs.image.if,"${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.app-build.result == 'success' && needs.provenance.outputs.tag != '' }}");
+ assert.equal(workflow.jobs.image.if,"${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-index.result == 'success' && needs.plan-board-pin.result == 'success' && needs.plugin-proven.result == 'success' && needs.app-build.result == 'success' && needs.provenance.outputs.tag != '' }}");
  assert.equal(workflow.jobs['install-test'].if,"${{ !cancelled() && needs.provenance.result == 'success' && needs.image.result == 'success' && needs.provenance.outputs.release != '' }}");
  const build=workflow.jobs['app-build'].steps.find(step=>step.id==='build');
  assert.equal(build.with.outputs,'type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true');
@@ -850,7 +850,7 @@ test('a release published after its run started, or a releases list that cannot 
 // as on GitHub: a job skipped far above skips it, even when the job between them ran (#4343).
 const above=name=>[...new Set([workflow.jobs[name].needs??[]].flat().flatMap(need=>[need,...above(need)]))];
 const statusFunction=/\b(always|cancelled|success|failure)\(\)/;
-const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-proven','app-build','image','image-skipped','install-test','release','promote'];
+const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-choice','plugin-proof','plugin-proven','app-build','image','image-skipped','install-test','release','promote'];
 function schedule({outputs,addonBuild=false,sandboxBuild=true,fail=[],cancelled=false}) {
  const results={provenance:fail.includes('provenance')?'failure':'success'};
  const jobOutputs={provenance:results.provenance==='success'?outputs:{}};
@@ -887,7 +887,7 @@ test('a published release builds and tags nothing on a re-run, and still promote
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'}}),all('skipped',{'plan-board-build':'success','plan-board':'success','main-again':'success'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:'0.1.0'},fail:['plan-board']}),all('skipped',{'plan-board-build':'success','plan-board':'failure'}));
  assert.deepEqual(schedule({outputs:{sha,tag:'',release:'',addon:''}}),all('skipped'));
- assert.deepEqual(schedule({outputs:main}),all('skipped',{'plan-board-main':'success','plan-board-pin':'success','sandbox-source':'success','sandbox-build':'success','sandbox-index':'success','plugin-proven':'success','app-build':'success',image:'success'}));
+ assert.deepEqual(schedule({outputs:main}),all('skipped',{'plan-board-main':'success','plan-board-pin':'success','sandbox-source':'success','sandbox-build':'success','sandbox-index':'success','plugin-choice':'success','plugin-proof':'success','plugin-proven':'success','app-build':'success',image:'success'}));
  // Every failure, cancellation or empty answer stops promotion.
  assert.deepEqual(schedule({outputs:tag,fail:['image']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped','image-skipped':'skipped',image:'failure','install-test':'skipped','release':'skipped',promote:'skipped'}));
  assert.deepEqual(schedule({outputs:tag,fail:['install-test']}),all('success',{'plan-board-build':'skipped','plan-board':'skipped','main-again':'skipped','plan-board-main-build':'skipped','image-skipped':'skipped','install-test':'failure','release':'skipped',promote:'skipped'}));
@@ -904,10 +904,11 @@ test('a skipped job above a job that ran never skips the jobs below, and every o
  // A job is exposed when a job with a condition of its own can be skipped above one that runs all the same.
  const exposed=laterJobs.filter(name=>above(name).some(middle=>statusFunction.test(condition(middle))&&above(middle).some(top=>condition(top))));
  for(const name of ['app-build','image','install-test','release']) assert.ok(exposed.includes(name),name);
- // promote also runs for a published release that is run again, and image-skipped is about a skipped need: both read
- // the results of their needs in their own way, which the schedules here and below prove.
+ // promote also runs for a published release that is run again, image-skipped is about a skipped need, and plugin-proven
+ // leaves out by name a plugin whose proof did not run (#5815): each reads the results of its needs in its own way, which
+ // the schedules here and below prove.
  for(const name of exposed) assert.match(condition(name),statusFunction,name);
- for(const name of exposed.filter(name=>!['promote','image-skipped'].includes(name))) {
+ for(const name of exposed.filter(name=>!['promote','image-skipped','plugin-proven'].includes(name))) {
   assert.match(condition(name),/^\$\{\{ !cancelled\(\) && /,name);
   assert.doesNotMatch(condition(name),/\|\|/,name);
   for(const need of [workflow.jobs[name].needs].flat()) assert.ok(condition(name).includes(` && needs.${need}.result == 'success'`),`${name} does not require ${need}`);
@@ -930,13 +931,15 @@ test('a main run publishes its image whether or not the Add-on is built, and one
   assert.equal(run['image-skipped'],'skipped');
  }
  // A failed job above still stops the image and all after it, and the run says no image was published.
- for(const outputs of [main,tag]) for(const failed of ['plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-proven','app-build']) {
+ for(const outputs of [main,tag]) for(const failed of ['plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-choice','plugin-proven','app-build']) {
   if(outputs===tag&&failed==='plan-board-main-build') continue; // Runs for main alone.
   const run=schedule({outputs,addonBuild:outputs===main,fail:[failed]});
   assert.equal(run[failed],'failure');
   for(const name of ['image','install-test','release','promote']) assert.equal(run[name],'skipped',`${name} after ${failed}`);
   assert.equal(run['image-skipped'],'failure',failed);
  }
+ // No proof of an earlier plugin holds a release back, whatever became of it (#5815).
+ for(const outputs of [main,tag]) assert.equal(schedule({outputs,fail:['plugin-proof']}).image,'success');
  // Cancelled, it publishes nothing and adds no failure of its own.
  for(const name of ['app-build','image','image-skipped']) assert.equal(schedule({outputs:main,cancelled:true})[name],'skipped',name);
  const guard=workflow.jobs['image-skipped'];
