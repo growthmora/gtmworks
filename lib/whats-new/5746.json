@@ -2,7 +2,7 @@
  "issue": 5746,
  "date": "2026-12-31",
  "en": {
-  "title": "The join page keeps your password hidden",
-  "body": "Switching between a new account and the one you already have no longer moves what you typed into another field, where a password could show as your name."
+  "title": "A typed password or token stays in its own field",
+  "body": "Switching between a new account and the one you already have on the join page no longer moves what you typed into another field, where a password could show as your name. A token typed on one app's page no longer stays for the next app."
  }
 }
