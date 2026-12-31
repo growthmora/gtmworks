@@ -78,21 +78,40 @@ case "$op" in
   [ -z "\${GTMWORKS_BACKUP_NEVER_STOPS:-}" ] || echo 'never stops' >> "$INSTALLER_LOG"
   [ -z "\${BACKUP_FAILS:-}" ] || { echo 'The backup could not compress the archive (is the disk full?), so nothing was archived.' >&2; exit 1; }
   # A backup into the store (#5818): the real one is proved in backup-store.test.mjs and its neighbours.
-  [ -n "\${2:-}" ] || { printf '%s %s\n' "\${BACKUP_NAME%.tgz}" "$(date +%s)" > .gtmworks-store-backup; echo "Backup: \${BACKUP_NAME%.tgz}"; exit 0; }
+  # It is made on the release that runs it, and STORE_DOWN is a store that does not answer (#5819), as a file \`down\` in the
+  # fixture is, for one that goes away in the middle of a run.
+  [ -n "\${2:-}" ] || {
+   [ -z "\${GTMWORKS_BACKUP_NEEDED:-}" ] || echo "needs $GTMWORKS_BACKUP_NEEDED" >> "$INSTALLER_LOG"
+   [ -z "\${STORE_DOWN:-}" ] && [ ! -f "$FIXTURE/down" ] || { echo "The backup store at https://s3.example.com/backups does not answer." >&2; exit 1; }
+   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
+   name=\${BACKUP_NAME:-gtmworks-20261222T030000Z-7.tgz}; name=\${name%.tgz}
+   mkdir -p "$FIXTURE/store"; echo "$release_image" > "$FIXTURE/store/$name"
+   printf '%s %s\\n' "$name" "$(date +%s)" > .gtmworks-store-backup; echo 'The backup passed its check.'; echo "Backup: $name"; exit 0; }
   # AT_BACKUP is what happens on the install while the backup copies: a Member comes back, an Agent begins working (#3079).
   [ -z "\${AT_BACKUP:-}" ] || sh -c "$AT_BACKUP"
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
  store) case "$2" in
    name) read -r address; echo "GTMWORKS_BACKUP_STORE=$address" >> .env.install;;
-   off) sed -i '/^GTMWORKS_BACKUP_STORE/d' .env.install; rm -f .gtmworks-store-backup;;
+   off) sed -i '/^GTMWORKS_BACKUP_STORE/d' .env.install; rm -f .gtmworks-store-backup .gtmworks-store-nights;;
+   # What a restore asks of a backup before anything changes (#5819), and the release it was made on.
+   check) [ -z "\${STORE_DOWN:-}" ] && [ ! -f "$FIXTURE/down" ] || { echo "The backup store at https://s3.example.com/backups does not answer." >&2; exit 1; }
+     [ -z "\${STORE_FAILS:-}" ] || { echo "The backup store holds no backup named $3" >&2; exit 1; }
+     echo "Release: $(cat "$FIXTURE/store/$3" 2> /dev/null)";;
    list) echo "\${STORE_LISTS:-The store holds no backup yet.}";;
    fetch) [ -z "\${STORE_FAILS:-}" ] || { echo "The backup store holds no backup named $3" >&2; exit 1; }; mkdir -p "\${4%/*}"; : > "$4";;
   esac; exit 0;;
- restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
+ # restore <name> in-place puts a backup of the store over the data that is there: the real one is proved in backup-store-in-place.test.mjs.
+ restore) if [ "\${3:-}" = in-place ]; then
+    [ ! -f .install-restoring ] || echo 'goes on' >> "$INSTALLER_LOG"
+    rm -f .install-release; echo "$2" > .install-restoring
+    [ -z "\${RESTORE_FAILS:-}" ] || { echo 'The backup store at https://s3.example.com/backups does not answer.' >&2; exit 1; }
+    rm -f .install-restoring; printf '%s\\n' "$release_image" > .install-release; exit 0; fi
+   [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
  # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install-backup.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
   echo "files written since $2" > "$3"
+  [ -z "\${SAVE_THEN_AWAY:-}" ] || : > "$FIXTURE/down"
   # A folder where a restore writes its record, so that write fails after everything was stopped.
   [ -z "\${RECORD_UNWRITABLE:-}" ] || mkdir "$RECORD_UNWRITABLE"
   exit 0;;

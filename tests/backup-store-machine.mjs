@@ -37,12 +37,14 @@ paused() { grep -qxF "$1" "$D/paused" 2> /dev/null; }
 case "$1" in
   run)
     shift
+    # A Company's work disk is there already: its volume is the folder of that name.
+    case "$*" in *"/usr/local/bin/work-disk "*) exit 0;; esac
     printf '%q ' run "$@" >> "$D/commands"; echo >> "$D/commands"
     args=(run) named= pass= all="$*"
     while [ $# -gt 0 ]; do
       case " $IMAGES " in *" $1 "*) break;; esac
       case "$1" in
-        -v) shift; case "$1" in /*) args+=(-v "$1");; *) mkdir -p "$D/volumes/\${1%%:*}"; args+=(-v "$D/volumes/$1");; esac;;
+        -v) shift; set -- "\${1/#gtmworks-folder-/gtmworks-work-}" "\${@:2}"; case "$1" in /*) args+=(-v "$1");; *) mkdir -p "$D/volumes/\${1%%:*}"; args+=(-v "$D/volumes/$1");; esac;;
         --name) shift; named=$1; args+=(--name "$1-$id");;
         --volumes-from) shift; case "$1" in
           db) args+=(-v "$D/volumes/database:/var/lib/postgresql/data" -v "$D/volumes/database-config:/etc/postgresql-custom");;
@@ -53,6 +55,11 @@ case "$1" in
       esac
       shift
     done
+    # What happens on the server or to the store as a step begins: the step's words on the first line, then the script.
+    if [ -f "$D/at-step" ] && { read -r wanted < "$D/at-step"; case "$all" in *"$wanted"*) true;; *) false;; esac; }; then
+      sed 1d "$D/at-step" > "$D/step-hook"; rm -f "$D/at-step"
+      "$REAL" run --rm -v "$D:/machine" -v "$BUCKET:/bucket" -w /machine/volumes ${nodeImage} sh -e /machine/step-hook || exit 1
+    fi
     if [ -f "$D/inspect" ]; then seen=$("$REAL" create "\${args[@]:1}" "$@") && "$REAL" inspect "$seen" >> "$D/inspected" && "$REAL" rm -f "$seen" > /dev/null; fi
     [ -n "$named" ] || args+=(--name "helper-$id-$$")
     case "$all" in *BACKUP_PASS=*) pass=\${all#*BACKUP_PASS=}; pass=\${pass%% *};; esac
@@ -77,7 +84,7 @@ case "$1" in
     "$REAL" "\${args[@]}" "$@"; exit $?;;
   rm) case "$3" in gtmworks-install-backup-*) "$REAL" rm -f "$3-$id" > /dev/null 2>&1; exit 0;; esac;;
   volume)
-    name=\${!#}
+    name=\${!#}; name=\${name/#gtmworks-folder-/gtmworks-work-}
     case "$2" in
       create) mkdir -p "$D/volumes/$name"; exit 0;;
       inspect) [ -d "$D/volumes/$name" ]; exit $?;;
@@ -97,7 +104,9 @@ case "$1" in
   ps)
     case "$*" in *status=restarting*|*id=*|*label=*) exit 0;; esac
     printf '%s\\n' "$*" | sed -n 's/.*name=^\\([^$]*\\)\\$.*/\\1/p'; exit 0;;
+  stop) shift; printf '%s\\n' "$@" >> "$D/stopped"; exit 0;;
   inspect)
+    if grep -qxF "\${!#}" "$D/stopped" 2> /dev/null; then echo false; exit 0; fi
     held=false; ! paused "\${!#}" || held=true
     case "$3" in *Running*Paused*) echo "true $held healthy";; *Paused*) echo "$held";; *) echo healthy;; esac
     exit 0;;
@@ -107,7 +116,9 @@ case "$1" in
       *" ps "*) echo "\${!#}"; exit 0;;
       *"company_engines"*) for engine in $(cat "$D/engines"); do echo "http://gtmworks-engine-$engine:8642"; done; exit 0;;
       *"moved main agents"*|*"new profile agents"*|*"empty install"*) echo 0; exit 0;;
+      *"agents shape"*) echo none; exit 0;;
       *"moved main companies"*) exit 0;;
+      *"--single-transaction"*) cat >> "$D/migrated"; exit 0;;
       *psql*) cat > /dev/null; echo t; exit 0;;
     esac;;
 esac
@@ -160,7 +171,10 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
  writeFileSync(join(at,'bin/docker'),standIn,{mode:0o755});
  if(!empty) { await within(machine,data); await engineDatabase(machine,"pragma journal_mode=wal; create table notes(text); insert into notes values('before')"); }
  const env={...process.env,PATH:`${at}/bin:${process.env.PATH}`,MACHINE:at,REAL:real,IMAGES:images.join(' '),GTMWORKS_BACKUP_SPARE:'64',BUCKET:bucket?.folder ?? at};
- machine.run=(args,options={})=>run('sh',['scripts/install.sh',...args],{cwd:install,detached:true,...options,env:{...env,...options.env}});
+ const started=(args,options={})=>run('sh',args,{cwd:install,detached:true,...options,env:{...env,...options.env}});
+ machine.run=(args,options)=>started(['scripts/install.sh',...args],options);
+ machine.shell=(script,options)=>started(['-c',script],options);
+ machine.within=script=>within(machine,script);
  machine.file=name=>existsSync(join(at,name))?readFileSync(join(at,name),'utf8'):'';
  machine.write=(name,text)=>writeFileSync(join(at,name),text);
  machine.clear=(...names)=>names.forEach(name=>existsSync(join(at,name))&&renameSync(join(at,name),join(at,`${name}.old`)));
@@ -171,6 +185,7 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
  return machine;
 }
 
+const bytes=noted=>readFileSync(noted,'utf8').split('\n').filter(Boolean).reduce((sum,line)=>sum+Number(line.split(' ')[1]),0);
 /** The bucket of tests/s3-store.mjs, in a process of its own; `mode` tells it how to behave from now on. */
 export async function bucketFor(t) {
  const folder=mkdtempSync(join(tmpdir(),'gtmworks-bucket-'));
@@ -181,7 +196,7 @@ export async function bucketFor(t) {
  t.after(()=>child.kill());
  await until(()=>existsSync(join(folder,'s3-port')) && readFileSync(join(folder,'s3-port'),'utf8'),'the bucket to listen');
  return {folder,address:`http://127.0.0.1:${readFileSync(join(folder,'s3-port'),'utf8')}/backups`,mode:mode=>writeFileSync(join(folder,'s3-mode'),mode),
-  sent:()=>readFileSync(join(folder,'s3-puts'),'utf8').split('\n').filter(Boolean).reduce((sum,line)=>sum+Number(line.split(' ')[1]),0)};
+  sent:()=>bytes(join(folder,'s3-puts')),read:()=>bytes(join(folder,'s3-gets'))};
 }
 
 /** The store of `machine` on a disk of its own, of `size` (40m), which a program can fill. */

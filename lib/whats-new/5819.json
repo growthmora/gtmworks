@@ -1,0 +1,5 @@
+{
+ "issue": 5819,
+ "date": "2026-12-31",
+ "en": { "title": "Updates use your backup store", "body": "When your server names a backup store, an update takes its full backup there, and a new version that does not start is put back from it by fetching only what changed. After seven good nights, the old archives on the server are removed." }
+}

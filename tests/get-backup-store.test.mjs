@@ -68,7 +68,9 @@ test('gtmworks restore takes a name of the store, for an empty install or with a
  assert.equal(existsSync(fetched),false);
  m.clear();
  ok(m.gtmworks(['restore',one,'--version','v1.2.3','--yes'],{extra:{BACKUP_NAME:'gtmworks-20261224T030000Z-9.tgz'}}));
- assert.equal(asked(m)[0],`store fetch ${one} ${fetched}`,'an install that holds data may be replaced with a version');
+ // One made on another release than the one it goes to is an archive here first; one of that very release goes back in
+ // place (tests/get-store-update.test.mjs).
+ assert.deepEqual(asked(m).slice(0,2),[`store check ${one}`,`store fetch ${one} ${fetched}`],'an install that holds data may be replaced with a version');
  assert.ok(asked(m).includes(`restore ${fetched}`));
  assert.equal(existsSync(fetched),false);
  // One that stops in the middle keeps the archive, which is what finishes it.
