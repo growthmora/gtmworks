@@ -1,5 +1,5 @@
 {
  "issue": 5706,
- XX,
+ "date": "2026-12-31",
  "en": { "title": "Large Usage figures stay in one piece", "body": "A token count or cost with many digits is shown whole on the Usage tiles, on a phone too, instead of breaking in the middle of the number." }
 }
