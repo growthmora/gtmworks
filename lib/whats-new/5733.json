@@ -1,0 +1,5 @@
+{
+ "issue": 5733,
+ "date": "2026-12-31",
+ "en": { "title": "A waiting message with a file is not lost with the chat closed", "body": "If the server restarts while your message with a file or a link is waiting and the chat is closed, the chat now shows it as not sent when you open it again in the same browser." }
+}
