@@ -297,3 +297,49 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
  expect((await page.request.post('/api/agent-files',{data:{company,agent,name:'x'}})).status()).toBe(403);
  expect(fake.settings.libraryWrites.length).toBe(writes+5);
 });
+
+// ADR 0072: a private Conversation is read by its owner and Administrators. A copy of each file it carries is kept in the
+// Agent's `attachments/` folder of the work folder (#3558), which the Library shows to an Administrator alone.
+test('a file a Contributor sends in a private Conversation is in no Manager\'s Library, and an Administrator keeps it',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=randomUUID(); const contributor='20000000-0000-0000-0000-000000000005';
+ await query(`do $$ begin
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${agent}') on conflict do nothing;
+   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${agent}','Librarian',null);
+  end $$;`);
+ const salaries='name,pay\nAda,9000\n';
+ await signIn(page,'multi@example.com',`/c/pq-learning/conversations/${conversation}`);
+ await page.locator('.composer input[type=file]').setInputFiles({name:'salaries.csv',mimeType:'text/csv',buffer:Buffer.from(salaries)});
+ const box=page.getByLabel('Message',{exact:true}); await box.fill('Keep this to us.'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toBeVisible({timeout:60000});
+ await expect.poll(()=>fake.settings.fileBytes.get(`${work}/attachments/salaries.csv`)?.body.toString()).toBe(salaries);
+ const api=`/api/agent-files?company=${company}&agent=${agent}`;
+ const download=`/c/pq-learning/agent-files/${agent}?folder=attachments&name=salaries.csv`;
+ const preview=`/api/agent-files/preview?company=${company}&agent=${agent}&folder=attachments&name=salaries.csv`;
+
+ await page.context().clearCookies();
+ const {panel}=await openFiles(page,'manager@example.com');
+ await expect(panel.locator('.dp-library').getByRole('button',{name:/^reports/})).toBeVisible();
+ await expect(panel.locator('.dp-library')).not.toContainText('attachments');
+ const listed=await page.request.get(api);
+ expect(listed.status()).toBe(200);
+ expect(await listed.text()).not.toContain('attachments');
+ expect((await page.request.get(`${api}&folder=attachments`)).status()).toBe(404);
+ expect((await page.request.get(download)).status()).toBe(404);
+ expect((await page.request.get(preview)).status()).toBe(404);
+ for(const folder of ['./attachments','attachments/','reports/../attachments']) expect((await page.request.get(`${api}&folder=${encodeURIComponent(folder)}`)).status(),folder).toBe(400);
+ const writes=fake.settings.libraryWrites.length;
+ expect((await page.request.delete('/api/agent-files',{data:{company,agent,root:'work',folder:'attachments',name:'salaries.csv'}})).status()).toBe(404);
+ expect((await page.request.delete('/api/agent-files',{data:{company,agent,root:'work',name:'attachments'}})).status()).toBe(404);
+ expect((await page.request.put(`${api}&folder=attachments&name=x.txt`,{headers:{'content-type':'application/octet-stream'},data:Buffer.from('x')})).status()).toBe(404);
+ expect((await page.request.post('/api/agent-files',{data:{company,agent,folder:'attachments',name:'x'}})).status()).toBe(404);
+ expect(fake.settings.libraryWrites.length).toBe(writes);
+ const folders=`/api/projects?company=${company}&agent=${agent}&intent=folders`;
+ expect(await (await page.request.get(folders)).text()).not.toContain('attachments');
+ expect((await page.request.get(`${folders}&folder=attachments`)).status()).toBe(404);
+
+ await page.context().clearCookies();
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${agent}`);
+ expect(await (await page.request.get(api)).text()).toContain('attachments');
+ expect(await (await page.request.get(download)).text()).toBe(salaries);
+});

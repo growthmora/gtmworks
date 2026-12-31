@@ -722,3 +722,26 @@ test('a read of the whole work folder refuses every profile\'s and every space\'
   assert.deepEqual(await downloadAgentFile(at,{folder:'t_f1c88fed',name:'headlines.txt',whole:true,space}),{state:'invalid'});
  } finally { await fake.close(); }
 });
+
+test('the work folder\'s attachments, the copies of what was sent in private Conversations, are in the Library of an Administrator alone',async()=>{
+ const {fake}=await engine();
+ try {
+  fake.settings.files.set(work,[{name:'attachments',isFolder:true},{name:'brief.md',size:4,mtime}]);
+  fake.settings.files.set(`${work}/attachments`,[{name:'salaries.csv',size:4,mtime}]);
+  fake.settings.fileBytes.set(`${sandbox}/attachments/salaries.csv`,{body:'a,b\n',type:'text/csv'});
+  const reader=(/** @type {boolean} */ owner)=>{ const {db}=database(); const rpc=db.rpc;
+   db.rpc=async(name,given)=>name==='is_company_owner'?{data:owner,error:null}:name==='check_library_change'?{data:null,error:null}:rpc(name,given);
+   return db; };
+  const file={company,agent,folder:'attachments',name:'salaries.csv'};
+  const names=async(/** @type {any} */ db)=>(await service.agentLibrary(db,{company,agent})).entries?.map(entry=>entry.name).sort();
+  process.env.BUNDLED_HERMES_URL=fake.address; process.env.HERMES_API_KEY='test-only-key';
+   const manager=reader(false);
+   assert.deepEqual(await names(manager),['brief.md']);
+   for(const read of [service.agentLibrary(manager,file),service.agentFileDownload(manager,file),service.agentFilePreview(manager,file),
+    service.agentFileDelete(manager,{...file,root:'work'}),service.agentFileDelete(manager,{company,agent,name:'attachments',root:'work'}),
+    service.agentFileUpload(manager,{...file,body:new Uint8Array(1)}),service.agentFolderMake(manager,file)]) assert.equal((await read).state,'missing');
+   assert.equal(fake.settings.libraryWrites.length,0);
+   assert.deepEqual(await names(reader(true)),['attachments','brief.md']);
+   assert.equal((await service.agentFileDownload(reader(true),file)).state,'found');
+ } finally { await fake.close(); }
+});
