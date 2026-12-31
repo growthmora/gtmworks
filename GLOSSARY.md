@@ -168,6 +168,10 @@ _Avoid_: admin, super admin, agency, instance admin
 The small timer the install puts on its server, run as the install owner, that carries out Update now and automatic updates by running `gtmworks update` itself, finishes an update that did not finish (#3411), has each Company's Agents take the version the pages run once they have finished (#4492), and, where it is turned on, moves the pages while people and Agents work (#4495, ADR 0088). The app only asks it; it chooses the version (ADR 0058).
 _Avoid_: auto-updater service, update daemon
 
+**Backup store**:
+The place outside its server an install names for its full backups: an S3-compatible bucket, or a folder on another disk (`gtmworks backup-store`, ADR 0116). It belongs to one install, keeps every backup encrypted with a password of its own, and takes only what it does not hold. Without one, a full backup is an archive on the server.
+_Avoid_: repository, remote backup, backup target
+
 **Device app** (ADR 0115; so far All conversations and the frame around it, #5783, and the Agents, the Skills, the Library and Settings, #5793):
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
