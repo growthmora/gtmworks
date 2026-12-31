@@ -58,13 +58,18 @@ case "$1" in
     case "$all" in *BACKUP_PASS=*) pass=\${all#*BACKUP_PASS=}; pass=\${pass%% *};; esac
     case "$all" in *"--network host"*) note "store \${pass:-step}";; *) note "helper \${pass:-step}";; esac
     # A run cut off in this step, as a server that loses its power is: once the step has begun, or once the bucket took as
-    # many more objects as the file says, its helper and the installer end at once.
+    # many more objects as the file's second line says, its helper and the installer end at once. A quick step may be over
+    # before a busy machine looks at it, which ends the wait too: the installer goes no further either way. One that must not
+    # finish names on the third line how the bucket behaves from here.
     if [ -f "$D/cut" ] && { read -r wanted < "$D/cut"; case "$all" in *"$wanted"*) true;; *) false;; esac; }; then
-      more=$(sed -n 2p "$D/cut"); had=$(cat "$BUCKET/s3-puts" 2> /dev/null | wc -l)
+      more=$(sed -n 2p "$D/cut"); behaves=$(sed -n 3p "$D/cut"); had=$(cat "$BUCKET/s3-puts" 2> /dev/null | wc -l)
       rm -f "$D/cut"
+      [ -z "$behaves" ] || printf %s "$behaves" > "$BUCKET/s3-mode"
       "$REAL" "\${args[@]}" "$@" > /dev/null 2>&1 < /dev/null &
-      if [ -n "$more" ]; then until [ "$(cat "$BUCKET/s3-puts" 2> /dev/null | wc -l)" -ge $((had + more)) ]; do sleep 0.05; done
-      else until [ -n "$("$REAL" ps -q --filter "name=$id")" ]; do sleep 0.05; done; fi
+      helper=$!
+      over() { ! kill -0 "$helper" 2> /dev/null; }
+      if [ -n "$more" ]; then until over || [ "$(cat "$BUCKET/s3-puts" 2> /dev/null | wc -l)" -ge $((had + more)) ]; do sleep 0.05; done
+      else until over || [ -n "$("$REAL" ps -q --filter "name=$id")" ]; do sleep 0.05; done; fi
       note cut
       "$REAL" ps -q --filter "name=$id" | xargs -r "$REAL" kill > /dev/null 2>&1
       kill -KILL 0

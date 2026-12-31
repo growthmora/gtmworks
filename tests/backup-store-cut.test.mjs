@@ -9,12 +9,13 @@ const listed=async machine=>(await machine.run(['store','list'])).stdout.trim().
 test('a run ended by force in any stage holds nothing, is not listed, and what it sent is not sent again', {skip}, async t=>{
  const bucket=await bucketFor(t), machine=await machineFor(t,{bucket});
  assert.equal((await machine.name()).status,0);
- // Each stage by what its helper runs; the first is cut while the bucket takes the data, two objects of it in.
+ // Each stage by what its helper runs; the first is cut while the bucket takes the data, two objects of it in, and the
+ // last while the bucket no longer answers, so it is never done before it is cut.
  const stages=[['the live part','BACKUP_PASS=store',2],['the hold','BACKUP_PASS=held'],['the held part','--host "held-$STORE_ID"'],
-  ['its lists','restic ls --json --no-lock --tag "held:'],['the check','restic check'],['its mark','restic tag']];
+  ['its lists','restic ls --json --no-lock --tag "held:'],['the check','restic check'],['its mark','restic tag','','down']];
  bucket.mode('slow');
- for(const [stage,runs,objects=''] of stages) {
-  machine.write('cut',`${runs}\n${objects}`);
+ for(const [stage,runs,objects='',behaves=''] of stages) {
+  machine.write('cut',`${runs}\n${objects}\n${behaves}\n`);
   const cut=await machine.run(['backup']);
   assert.equal(cut.signal,'SIGKILL',`${stage}: ${cut.said}`);
   assert.equal(machine.file('paused')!=='',stage==='the hold','only the hold holds anything');
@@ -29,7 +30,7 @@ test('a run ended by force in any stage holds nothing, is not listed, and what i
  const [,name]=/^Backup: (\S+)$/m.exec(whole.stdout);
  assert.deepEqual(await listed(machine),[name],'and nothing of the runs that were cut is listed');
  // Cut while the store itself is cleaned, with its own lock on it: that backup is whole already, and the next is not stopped.
- machine.write('cut','restic forget $STORE_GONE\n2');
+ machine.write('cut','restic forget $STORE_GONE\n2\n');
  const cleaning=await machine.run(['backup']);
  assert.equal(cleaning.signal,'SIGKILL',cleaning.said);
  const after=await listed(machine);
