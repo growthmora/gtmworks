@@ -1,0 +1,5 @@
+{
+ "issue": 5816,
+ "date": "2026-12-31",
+ "en": { "title": "A backup is checked in minutes", "body": "Reading a large backup back to check it no longer takes longer than writing it, so an update that waits for one starts sooner, and the backup's log says how long the check took and how much it read." }
+}
