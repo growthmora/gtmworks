@@ -2,7 +2,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
-import { openPageHeader, planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
+import { openPage, planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
 import { planRunRead } from '@/lib/plan-board-agent.mjs';
 import { requiredFor, routePermissions } from '@/lib/route-permissions.mjs';
 import { runMessages, runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
@@ -11,7 +11,7 @@ import type { ScreenRead } from '@/lib/screen-read';
 
 export type PlanRunScreen={
  agent:{id:string,name:string},
- /** The Member who mentioned the Agent, their name null when it is not to be read; null when a rule another Agent made asked (#5563). */
+ /** The Member who mentioned the Agent, their name null when the reader may not see it; null when a rule another Agent made asked (#5563). */
  asked:{name:string|null}|null,
  state:'waiting'|'working'|'completed'|'failed'|'refused',
  /** The Agent's comment, which the way back leads to. */
@@ -35,7 +35,7 @@ export async function planRunScreen({slug,mention}:{slug:string,mention:string})
  // that could not tell answers 5xx and is a read that failed.
  const reads=async(path:string)=>{
   const asked=`${planBoardPrefix(slug)}/api/${path}`;
-  const answer=await planBoardAnswer(new Request(new URL(asked,'http://gtmworks.invalid'),{headers:{[openPageHeader]:'1'}}),{db,person:reader.user.id,slug,pathname:asked,search:'',
+  const answer=await planBoardAnswer(new Request(new URL(asked,'http://gtmworks.invalid'),{headers:{[openPage]:'1'}}),{db,person:reader.user.id,slug,pathname:asked,search:'',
    required:requiredFor(routePermissions,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET')});
   await answer.body?.cancel();
   if(answer.status>=500) throw new ReadFailed('who reads the Run\'s boards');
@@ -43,11 +43,12 @@ export async function planRunScreen({slug,mention}:{slug:string,mention:string})
  };
  const readable=await Promise.all([reads(`boards/${run.board_id}/members`),reads(`cards/${run.card_id}/history`)]);
  if(!readable.every(Boolean)) return {kind:'missing'};
- const [agentRead,{data:person}]=await Promise.all([
+ const [agentRead,personRead]=await Promise.all([
   db.from('hermes_agents').select('id,name,profile').eq('company_id',company.id).eq('id',run.agent_id).maybeSingle(),
-  run.person_id?db.from('people').select('name').eq('id',run.person_id).maybeSingle():{data:null},
+  run.person_id?db.from('people').select('name').eq('id',run.person_id).maybeSingle():{data:null,error:null},
  ]);
  const agent=mustRead(agentRead,'the Run\'s Agent');
+ const person=mustRead(personRead,'who mentioned the Agent');
  if(!agent) return {kind:'missing'};
  let steps:RunStep[]|null=[];
  if(run.session&&run.started_at) {

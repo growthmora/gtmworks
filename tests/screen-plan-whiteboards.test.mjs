@@ -124,7 +124,10 @@ test('plan: a read that failed is 503, and never signed out or "not found"',asyn
  await unreadWhile(t,['guest_companies','addons_on'],()=>planAsked('guest'));
  await unreadWhile(t,['plan_board_turned_on','is_company_guest'],()=>planAsked('guest',board(plan.theirs)));
  addonSays.status=500;
- try { assert.deepEqual(await planAsked('guest',board(plan.theirs)),unread); } finally { addonSays.status=0; }
+ try {
+  for(const [who,at] of [['guest',plan.theirs],['stranger',plan.public]]) assert.deepEqual(await planAsked(who,board(at)),unread,who);
+  assert.deepEqual(await planAsked(null,board(plan.public)),signIn(`/c/saltmarsh/plan/b/${plan.public}`));
+ } finally { addonSays.status=0; }
 });
 
 test('plan: every value of the read is one JSON carries unchanged',async()=>{
@@ -203,9 +206,9 @@ test('whiteboards and whiteboard: signed out, removed, and of another Company',a
 
 test('whiteboard: an address of no board, one of another Company and one not shared with the reader are "not found"',async t=>{
  for(const board of ['not-one','',elsewhere]) assert.deepEqual(await boardAsked('owner',{board}),missing,board);
- const db=/** @type {any} */(globalThis);
+ const world=/** @type {any} */(globalThis);
  // The database's own refusal, as public.whiteboard_of raises it, and any other error of it.
- const refusing=async()=>place.as('owner',async()=>{ const client=db.__screen.client; db.__screen={client:()=>{ const real=client(); return {...real,rpc:(/** @type {string} */ name,/** @type {any} */ given)=>name==='whiteboard_changes'?Promise.resolve({data:null,error:boardError}):real.rpc(name,given)}; }}; return whiteboardScreen({slug:'saltmarsh',board:whiteboard}); });
+ const refusing=async()=>place.as('owner',async()=>{ const client=world.__screen.client; world.__screen={client:()=>{ const real=client(); return {...real,rpc:(/** @type {string} */ name,/** @type {any} */ given)=>name==='whiteboard_changes'?Promise.resolve({data:null,error:boardError}):real.rpc(name,given)}; }}; return whiteboardScreen({slug:'saltmarsh',board:whiteboard}); });
  boardError={code:'P0002',message:'whiteboardNotFound'}; assert.deepEqual(await refusing(),{kind:'missing'});
  t.mock.method(console,'error',()=>{});
  boardError={code:'57014',message:'timeout'}; await assert.rejects(refusing(),{name:'ReadFailed'});

@@ -46,12 +46,14 @@ export async function planScreen({slug,path,query}:{slug:string,path:string[],qu
  // or to gtmworks's Settings, so an old link never shows an error (addons/plan-board/contract.mjs goneAddresses).
  const goneTo=path.length===1?goneAddressTo(slug,path[0]):null;
  if(goneTo&&reader?.company) return {kind:'go',to:goneTo};
- if(!reader?.company&&opened!==null&&await planBoardPublic(await supabase(),slug,opened)) return {kind:'screen',person:reader?.user.id??'',data:{page,reader:'visitor',choices:null}};
+ const visited=!reader?.company&&opened!==null&&await planBoardPublic(await supabase(),slug,opened);
+ if(visited) return {kind:'screen',person:reader?.user.id??'',data:{page,reader:'visitor',choices:null}};
+ // Signed out, a board the Add-on could not tell of leads to sign-in as a private one does, which comes back to ask again.
  if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`};
  // A removed Member opening the Plan board's root is told so; a board or card address that is not public stays the
  // missing page for a non-member, as it is for any visitor (#1370).
  if(reader.removed&&path.length===0) return {kind:'go',to:removedHref(reader.removed)};
- if(unread) throw new ReadFailed('the Companies the person is a Guest of');
+ if(unread||visited===null) throw new ReadFailed('whether the page is open to one who is no Member');
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) return {kind:'missing'};
  return {kind:'screen',person:reader.user.id,data:{page,reader:'member',choices:{reduceMotion:reader.person?.reduceMotion===true,suggestions:reader.person?.showSuggestions!==false}}};
 }
