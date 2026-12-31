@@ -89,7 +89,7 @@ function QuestionCard({question,company,slug,me,writer,now,cards}:{question:Ques
  return <article className="qcard" data-question={id} tabIndex={chat?undefined:-1} aria-label={t('questionLabel',asker,question.question)}>
   <span className="qcard__face" aria-hidden="true">{agent?<AgentFace agent={agent.id} size={28}/>:<PersonFace name={asker} photo={null} size={28}/>}</span>
   <div className="qcard__body">
-   <p className="qcard__top"><span className="od-fill"><b dir="auto">{asker}</b> {t(assistant?'questionAssistantAsks':'questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'})}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
+   <p className="qcard__top"><span className="od-fill"><b dir="auto">{asker}</b> {t(assistant?'questionAssistantAsks':'questionAsks')}</span><span className="qcard__time num">{workDate(question.asked_at,{month:'short'},now)}{days>0&&` · ${t(...counted('questionDays',days) as [string,number])}`}</span></p>
    {question.changed&&<p className="qcard__changed" role={unsent?'alert':undefined} dir="auto">{t(unsent?'questionRewordedUnsent':'questionReworded')} <bdi>{question.changed}</bdi></p>}
    <div className="qcard__words" dir={dir}>
     <h2 className="qcard__q" dir="auto">{question.question}</h2>
