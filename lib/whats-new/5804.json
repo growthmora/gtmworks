@@ -1,0 +1,5 @@
+{
+ "issue": 5804,
+ "date": "2026-12-31",
+ "en": { "title": "A running task says its Agent may keep working", "body": "Block, Complete and Review on a running task now say its Agent may keep working on it until it finishes, not that it is stopped after a few minutes." }
+}
