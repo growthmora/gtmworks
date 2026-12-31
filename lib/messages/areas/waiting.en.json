@@ -8,7 +8,7 @@
   "waitingAgentKeyReason": "No AI subscription or model key to run on",
   "waitingAgentKeyWayOut": "Connect one in Providers",
   "waitingOnYou": "Waiting on you",
-  "waitingUnread": "Some of what waits on you couldn’t be read. Reload the page.",
+  "waitingUnread": "Some of what waits on you couldn’t be read.",
   "waitingRefreshFailed": "Couldn’t refresh what waits on you. This is the last read.",
   "inboxMentions": "Mentions",
   "inboxBoardUpdates": "Board updates",

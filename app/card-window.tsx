@@ -44,6 +44,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { yearSaid } from '@/lib/work-date.mjs';
 import { walkMenu } from '@/lib/menu-keys';
 import { OVER, useTabName } from '@/app/tab-name';
+import { TryAgain } from './try-again';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
@@ -415,7 +416,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> → {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} c={c}/></div>}
    {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} board={cardOn} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
- const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
+ const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?<><span>{c('cwReadFailed')}</span> <TryAgain again={read.reread}/></>:read.state==='missing'?'':c('cwReading')}</p>
   :tab==='comments'?comments([...card.comments,...going.drawn]):tab==='activity'?<>{card.steps.length>0&&<label className="cw-steps"><input type="checkbox" checked={steps} onChange={event=>setSteps(event.target.checked)}/><span>{c('cwSteps')}</span></label>}{activity(drawn(card.activity,card.steps))}</>:tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} board={cardOn} card={card.id} live={card.column==='running'} c={c}/>;
  // The window's own acts in its More menu (#4908): copies for everyone, an estimate for a Member who may write.
  const copy=(key:string,label:string,words:string):MoreItem=>({key,icon:'copy',label,run:()=>void writeClipboard(words).then(ok=>toast(c(ok?'cwCopied':'cwNotCopied'),ok?undefined:{icon:'x'}))});

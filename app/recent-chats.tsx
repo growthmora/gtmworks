@@ -27,6 +27,7 @@ import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
 import { leftAtWork } from './conversation/left-at';
 import { shownName, useAgentRenames } from './agent-renames';
+import { TryAgain } from './try-again';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
 // `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list. `owner` with
@@ -258,7 +259,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[],labels:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
- if(!chats) return <>{head}{savedDialogs}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
+ if(!chats) return <>{head}{savedDialogs}<p className="sb-empty"><span>{t('sidebarNotRead')}</span>{refresh&&<> <TryAgain again={refresh}/></>}</p></>;
  if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{writer?t('noChatsYet'):t('noChatsYetViewer')}</p></>;
  if(!browser||folded) return <>{head}{notice}{dialogs}{savedDialogs}</>;
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.key==='label:'?t('sbViewNoLabel'):group.name||'';

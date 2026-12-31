@@ -4,6 +4,7 @@ import Link from '@/lib/link';
 import { ReaderDateTime } from './agent-made';
 import { Label } from './settings-page-parts';
 import { roleOrder } from '@/lib/member-roles.mjs';
+import { SettingsReadAgain } from './settings-read-again';
 
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};
 type T=I18n['t'];
@@ -30,7 +31,7 @@ function changed(entry:MemberAudit,t:T) {
 // (member_audit); a Contributor, a Manager or an Administrator reads it, as row-level security allows (#3995).
 export function MemberChangeLog({t,audit,count,slug,names}:{t:T,audit:MemberAudit[]|null,count:number,slug:string,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
-  {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t);
+  {audit===null?<p className="set-hint" role="status"><span>{t('changeLogNotRead')}</span> <SettingsReadAgain/></p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t);
    // Who left by themselves removed nobody: the line names them once, as the Activity log does.
    const left=entry.action==='DELETE'&&!!entry.actor_id&&entry.actor_id===entry.person_id; return <li className="panel-row" key={entry.id}>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{names[entry.actor_id||'']||entry.actor_name||t('system')}</bdi>: {left?t('leftTheCompany'):<>{t(actions[entry.action]||'changedMemberPermissions')} · <bdi>{names[entry.person_id]||entry.person_name||t('member')}</bdi></>}</span>

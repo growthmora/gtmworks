@@ -14,15 +14,16 @@ import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
 import { answeringAccounts, entriesOf, knownProviders, providerName, textOf, usageOf, type KeysOut, type ProvidersUsage } from './settings-accounts';
-import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
+import { partUrl, useSettingsPart, type Asking } from './settings-part-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { withinLimit } from '@/lib/within-limit';
 import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
 import { useSettingsRedraw } from './settings-redraw';
+import { TryAgain } from './try-again';
 
 type Part='signIns'|'keysOut'|'models'|'images'|'keys'|'providers'|'speech';
-type Read<T>=PartRead<T>;
+type Read<T>=Asking<T>;
 // What each part reads. Whether a read of it is good is asked of the one definition the web process asks too
 // (lib/settings-part-good.mjs, #2997): the shape a part comes back in when the Engine did not answer is a failed read,
 // never a value to keep.
@@ -126,7 +127,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  // Until that first read answers for this drawing, the keys are being checked, not unsure (#4660).
  const quotaReading=poolUnread&&!carried&&keysOut===null&&quota.state!=='failed'&&quota.asked!==asked;
  const quotaNow:KeysOut=quotaReading?'reading':keysOut;
- const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
+ const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';
  const subscriptions={available:subs?.profiles!=null,signIns:subs?.signIns??null,accounts:subs&&'accounts' in subs?subs.accounts??null:null,keysOut:quotaNow,noEngine:subs?.noEngine===true};
@@ -176,13 +177,13 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
    checkedAt={signIns.readAt} check={()=>redraw.inPlace()} openAccount={openAccount}
    addAccount={owner&&!entries.length?()=>setAdding(null):null}/>
   {/* A Company whose Engine is made says, even before any read was good, that it is being read again (#2610). */}
-  {list}{again(signIns)??(listed&&(signIns.state==='failed'||quotaUnread)&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again">{t('settingsPartReadAgain')}</p>:null)??again(keys)??again(providers)}
+  {list}{again(signIns)??(listed&&(signIns.state==='failed'||quotaUnread)&&!subs?.noEngine?<p className="set-hint" role="status" id="pv-read-again"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={()=>{ signIns.again(); quota.again(); }} asking={signIns.asking||quota.asking}/></p>:null)??again(keys)??again(providers)}
   <section className="dp-sec" aria-labelledby="md-h-settings" id="md-settings"><h4 className="dp-label" id="md-h-settings"><span>{t('settingsModelsAndSettings')}</span></h4>
    <div className="panel-card md-rows">
     {choices?<>
      <DefaultModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
      <FallbackModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
-    </>:<p className="panel-empty">{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</p>}
+    </>:<p className="panel-empty"><span>{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</span>{models.state!=='reading'&&<> <TryAgain again={models.again} asking={models.asking}/></>}</p>}
     <DefaultEffort company={company} owner={owner} effort={defaultEffort} agents={agents} readAt={asked}/>
     {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<p className="panel-empty">{t('settingsPartReading')}</p>}
     {choices?<>

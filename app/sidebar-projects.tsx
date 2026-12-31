@@ -19,6 +19,7 @@ import { useChatRows, type Chat } from './recent-chats';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useMoveSaid, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
 import { arrangeProjects, moveTo, projectsFiltered, type SidebarView } from '@/lib/sidebar.mjs';
 import './archive-confirm.css';
+import { TryAgain } from './try-again';
 
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
 
@@ -251,7 +252,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  const agents=(projects?.read?.agents??[]).filter(agent=>!agent.unreachable);
  const [agent,setAgent]=useState(agents[0]?.agent??'');
  const [at,setAt]=useState('');
- const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null); const [reads]=useState(readOrder);
+ const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null); const [tries,setTries]=useState(0); const [reads]=useState(readOrder);
  const [made,setMade]=useState<string|null>(null);
  const [chosen,setChosen]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -270,7 +271,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
    const data=await answer.json().catch(()=>null) as {folders?:Folder[],error?:string}|null;
    return answer.ok&&Array.isArray(data?.folders)?{key,folders:data.folders}:{key,error:data?.error??'projectUnavailable'};
   },setRead,{failed:()=>setRead({key,error:'projectUnavailable'})});
- },[agent,at,company,reads]);
+ },[agent,at,company,reads,tries]);
  const shown=read?.key===place?read:null;
  const folders=shown?.folders??null; const error=made??shown?.error??null;
  const path=(folder:string)=>at?`${at}/${folder}`:folder;
@@ -286,7 +287,7 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  };
  const segments=at?at.split('/'):[];
  let list:ReactNode;
- if(error) list=<li className="pk-li"><p className="pk-note" role="alert">{t(error)}</p></li>;
+ if(error) list=<li className="pk-li"><p className="pk-note" role="alert"><span>{t(error)}</span>{!made&&<> <TryAgain again={()=>setTries(n=>n+1)}/></>}</p></li>;
  else if(!folders) list=<li className="pk-li"><p className="pk-note" role="status">{t('projectFoldersReading')}</p></li>;
  else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}{!at&&` ${t('projectFoldersMake')}`}</p></li>;
  else list=folders.map(folder=>{ const selected=chosen===folder.name; return <li key={folder.name} className="pk-li">

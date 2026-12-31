@@ -289,7 +289,7 @@ test('a file whose read is never answered says it can’t be read and still offe
  vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => { signals.push(init?.signal); return new Promise<Response>(() => {}); });
  fakeClock();
  const file = <FilePreview name="brief.md" read="/api/agent-files/preview?name=brief.md" download="/brief.md" sub={null} readOnly="Read only" onClosed={() => {}}/>;
- const unread = () => document.querySelector('.pv-note')?.textContent === 'This file can’t be read right now, but you can download it.';
+ const unread = () => document.querySelector('.pv-note')?.textContent === 'This file can’t be read right now, but you can download it. Try again';
  const screen = await render(file);
  await untilDrawn(() => signals.length === 1, 'the read');
  await vi.advanceTimersByTimeAsync(89_000);

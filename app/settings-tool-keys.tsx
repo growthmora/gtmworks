@@ -9,6 +9,7 @@ import { groupToolKeys, toolKeyNames, type ToolKeyGroup } from '@/lib/tool-key-g
 import { focusBack, whileSaving } from './while-saving';
 import { RowOpener, useOpenRow } from './row-opener';
 import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
+import { TryAgain } from './try-again';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -43,7 +44,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  const ownMedia=!groups.some(found=>found.group==='media');
  let body;
  if(!keys&&read.state==='reading') body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
- else if(!keys) body=<div className="panel-card"><p className="panel-empty" id="tk-unread">{t('toolKeysUnread')}</p></div>;
+ else if(!keys) body=<div className="panel-card"><p className="panel-empty" id="tk-unread"><span>{t('toolKeysUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></p></div>;
  else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="tk-none">{t('toolKeysNone')}</p></div>;
  else body=<div className="tk-groups" id="tk-list">{groups.map(({group,keys:held,set})=><section key={group} className="set-group" id={`tk-group-${group}`} aria-labelledby={`tk-group-${group}-h`}>
   <div className="set-group__row"><h4 className="set-group__h" id={`tk-group-${group}-h`}>{t(groupTitles[group])}</h4>
@@ -65,7 +66,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
    <VideosMadeWith company={company} asked={asked+again}/>
   </section>}
   {body}
-  {read.state==='failed'&&keys&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
+  {read.state==='failed'&&keys&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>}
   {unknown&&unknown.length>0&&<p className="set-hint" id="tk-unknown">{t('toolKeysUnknown',names(unknown))}</p>}
  </section>;
 }

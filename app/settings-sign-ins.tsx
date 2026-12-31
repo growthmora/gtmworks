@@ -12,6 +12,7 @@ import { firstReading, partUrl, PartReading, useSettingsPart } from './settings-
 import { Label } from './settings-page-parts';
 import { toast } from './toast';
 import { focusBack, whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // Settings → Saved sign-ins (#5403, ADR 0098): the names and passwords the Company's Agents use to sign in to sites, read from the
 // Engine's own vault each time the page is shown and kept nowhere here. An Administrator sees each one's site, its name and
@@ -30,11 +31,11 @@ export function SavedSignIns({company,asked}:{company:string,asked:number}) {
  // Read by this page alone (`own`): what another Administrator removed is never drawn from a list kept before.
  const read=useSettingsPart<Read>(partUrl(company,'savedSignIns'),asked+again,good,waiting,false,true);
  const found=read.data?.state==='found'?read.data.signIns:null;
- const empty=(id:string,words:string)=><div className="panel-card" role="status"><p className="panel-empty" id={id}>{t(words)}</p></div>;
+ const empty=(id:string,words:string,retry?:ReactNode)=><div className="panel-card" role="status"><p className="panel-empty" id={id}><span>{t(words)}</span>{retry&&<> {retry}</>}</p></div>;
  let list:ReactNode;
  if(firstReading(read)) list=<PartReading/>;
  else if(read.data?.state==='unopened') list=empty('si-unopened','signInsUnopened');
- else if(!found) list=empty('si-unreachable','signInsUnreachable');
+ else if(!found) list=empty('si-unreachable','signInsUnreachable',<TryAgain again={read.again} asking={read.asking}/>);
  else if(!found.length) list=empty('si-none','signInsNone');
  else list=<ul className="panel-card">{[...found].sort(byPlace).map(one=><SignInRow key={one.id} company={company} signIn={one} changed={reread}/>)}</ul>;
  return <>

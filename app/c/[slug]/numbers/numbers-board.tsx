@@ -16,6 +16,8 @@ import { activityLogHref, settingsHref, usageMoney, usageRead, usageTotals } fro
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import type { UsageRow } from '@/lib/company-app-items';
 import { FeedWhen } from '../log/log-client';
+import { SettingsReadAgain } from '@/app/settings-read-again';
+import { TryAgain } from '@/app/try-again';
 
 // The Numbers page's two panels that read every board of the Company's Engine in the browser (#3284, #3338; ADR 0030,
 // ADR 0033), beside what the server drew from gtmworks's own records. gtmworks keeps none of the board: each part reads
@@ -37,8 +39,8 @@ export function WaitingPanel({company,slug,writer,count,listUnread=false,childre
  const cards=unread?undefined:waiting;
  const total=cards===undefined||listUnread?undefined:count+cards.length;
  return <section className="panel panel--wait" aria-labelledby="h-wait"><div className="panel__h"><h2 id="h-wait">{t(writer?'numbersWaitingYou':'numbersWaitingTeam')}</h2><span className="muted num">{total}</span></div>
-  {unread&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
-  {listUnread&&<p className="wait-empty" role="status"><span>{t('numbersWaitingUnread')}</span></p>}
+  {unread&&<p className="wait-empty" role="status"><span><span>{t('numbersBoardUnread')}</span> <TryAgain again={every.reread}/></span></p>}
+  {listUnread&&<p className="wait-empty" role="status"><span><span>{t('numbersWaitingUnread')}</span> <SettingsReadAgain/></span></p>}
   {cards?.length||count?<div className="panel-card">{cards?.map(card=><WaitingCard key={`${card.board?.slug??''}:${card.id}`} card={card} slug={slug}/>)}{children}</div>
    :unread||listUnread?null:cards===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><b>{t('numbersNothingWaiting')}</b></div>}
@@ -103,15 +105,15 @@ const weekLineKey={finished:'numbersAgentFinished',failed:'numbersAgentGaveUp',a
 // week again.
 type RoutineRead={agents:RoutineWeek[],partial:boolean,older?:boolean}|null;
 function useRoutineWeek(company:string,asked:number) {
- const [read,setRead]=useState<{key:string,week:RoutineRead}>(); const [reads]=useState(readOrder);
+ const [read,setRead]=useState<{key:string,week:RoutineRead}>(); const [reads]=useState(readOrder); const [tries,setTries]=useState(0);
  const key=`${company}:${asked}`;
  useEffect(()=>{
   const lay=(week:RoutineRead)=>setRead(previous=>({key,week:week??(previous?.week?{...previous.week,partial:true}:null)}));
   return reads.ask(signal=>fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&week=7`,{cache:'no-store',signal})
    .then(async answer=>{ const body=answer.ok?await answer.json():null; return Array.isArray(body?.agents)?{agents:body.agents as RoutineWeek[],partial:body.partial===true,older:body.older===true}:null; }),lay,{failed:()=>lay(null)});
- },[company,key,reads]);
- // The last answer stays on screen while a refresh reads the week again.
- return read===undefined||!read.key.startsWith(`${company}:`)?undefined:read.week;
+ },[company,key,reads,tries]);
+ // The last answer stays on screen while a refresh reads the week again. The second value reads it again now.
+ return [read===undefined||!read.key.startsWith(`${company}:`)?undefined:read.week,()=>setTries(n=>n+1)] as const;
 }
 
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on every board of the
@@ -132,7 +134,7 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0
  // One line a Task: an archive landing between the read's own lists never draws it twice, a live Card's newer data wins,
  // and two boards may hold Cards with one id (an import keeps them), so the key is the board's and the id's.
  const weekCards=new Map([...(every.archivedDone??[]),...(every.cards??[])].map(card=>[`${card.board?.slug??''}:${card.id}`,card]));
- const routines=useRoutineWeek(company,asked);
+ const [routines,rereadRoutines]=useRoutineWeek(company,asked);
  // A Routine read that failed or answered in part: the week may show less than the Agents did.
  const routinesUnread=routines===null||routines?.partial===true;
  const tasks=agentsWeek([...weekCards.values()],undefined,routines?.agents??[]).map(line=>{ const at=new Date(line.at*1000).toISOString();
@@ -157,10 +159,10 @@ export function AgentsWeek({company,slug,role,asked=0,logUnread=false,unlisted=0
  // to them once the rest is open.
  const more=all.length-weekShown+unlisted;
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
-  {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
-  {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span>{t('numbersRoutinesUnread')}</span></p>}
+  {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span><span>{t('numbersBoardUnread')}</span> <TryAgain again={every.reread}/></span></p>}
+  {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span><span>{t('numbersRoutinesUnread')}</span> <TryAgain again={rereadRoutines}/></span></p>}
   {routines?.older&&<p className="wait-empty"><AgentsOlder company={company} onUpdated={()=>router.refresh()}/></p>}
-  {logUnread&&<p className="wait-empty" role="status"><span>{t('numbersLogUnread')}</span></p>}
+  {logUnread&&<p className="wait-empty" role="status"><span><span>{t('numbersLogUnread')}</span> <SettingsReadAgain/></span></p>}
   {lines.length?<><ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
    {all.length>weekShown&&<p className="feed__more">{expanded?<>{unlisted>0&&<span><Link href={`/c/${slug}/log?period=7`}>{t(...counted('numbersWeekInLog',unlisted))}</Link></span>}<button type="button" className="link-btn" onClick={()=>setExpandedFor(null)}>{t('numbersWeekShowFewer')}</button></>:<><span>{t('numbersWeekMore',more)}</span><button type="button" className="link-btn" onClick={()=>setExpandedFor(asked)}>{t('numbersWeekShowRest')}</button></>}</p>}</>
    :(!every.cards&&every.state==='failed')||routinesUnread||routines?.older||logUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>

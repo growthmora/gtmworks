@@ -5,6 +5,7 @@ import { partUrl, useSettingsPart } from './settings-part-read';
 import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { AppliedLines, ApplyAgain, useCompanyApply } from './company-apply';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // One of the Engine's own backends, picked on Settings › Tools for every Agent at once and never stored (#3707): what the
 // Agents search the web with (lib/web-search.mjs) and what they make videos with (lib/video-provider.mjs). The part reads
@@ -27,7 +28,7 @@ export function BackendPick({company,asked,part,route,id,words}:{company:string,
   <div className="set-field"><label className="set-label" htmlFor={`${id}-reading`}>{t(`${words}Uses`)}</label>
    <select className="set-input" id={`${id}-reading`} disabled><option>{t(`${words}Reading`)}</option></select></div>
  </div>;
- if(!data) return <p className="set-hint" id={`${id}-unread`}>{t(`${words}UnreadNow`)}</p>;
+ if(!data) return <p className="set-hint" id={`${id}-unread`}><span>{t(`${words}UnreadNow`)}</span> <TryAgain again={read.again} asking={read.asking}/></p>;
  return <Picker company={company} data={data} route={route} id={id} words={words}/>;
 }
 

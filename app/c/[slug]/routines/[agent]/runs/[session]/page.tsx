@@ -8,6 +8,7 @@ import Page from '@/app/page-frame';
 import { RoutineRun } from './routine-run';
 import { routineRunScreen } from './screen-read';
 import { namedTitle } from '@/lib/bidi';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 
 // One run of a Routine (#1825), opened from its row's last result: what the Routine asked, the steps the Agent took and
 // the text it ended with, read from the run's Engine session each time the page opens and kept nowhere. The session is
@@ -22,7 +23,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  const {t}=i18n();
  const back=`/c/${slug}/settings?section=routines`;
  if(!run) return <Page title={t('settingsRoutines')}><main className="plan-run">
-  {older?<p className="plan-run-note"><AgentsOlderPage company={company}/></p>:<p className="plan-run-note" role="status">{t('routineRunUnread')}</p>}
+  {older?<p className="plan-run-note"><AgentsOlderPage company={company}/></p>:<p className="plan-run-note" role="status"><span>{t('routineRunUnread')}</span> <SettingsReadAgain/></p>}
   <p><Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link></p>
  </main></Page>;
  const shown=namedTitle(t,'routineRunTitle',run.routineName);

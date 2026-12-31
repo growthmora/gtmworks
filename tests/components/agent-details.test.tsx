@@ -235,7 +235,7 @@ test('an Agent\'s usage announces loading then unread in one status region', asy
  await expect.poll(() => status?.textContent).toBe('Loading usage');
  expect(status!.querySelector('dl, [data-figure]')).toBeNull();
  answer(new Response('{}', { status: 500 }));
- await expect.poll(() => status?.textContent).toBe('The Agent’s usage can’t be read right now.');
+ await expect.poll(() => status?.textContent).toBe('The Agent’s usage can’t be read right now. Try again');
  expect(screen.container.querySelector('[role="status"]')).toBe(status);
  expect(status!.querySelector('dl, [data-figure]')).toBeNull();
 });

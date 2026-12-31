@@ -13,6 +13,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { focusBack, whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // Settings → Business lines (#1157, spec #1050): the Company's lines, read from the business-lines Skill of its shared
 // space in the Engine (lib/business-lines.mjs), each with its name and its short description; the slug its Cards carry is
@@ -38,14 +39,14 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
   sorts:[{key:'given',label:t('linesSortGiven'),compare:null},{key:'name',label:t('linesSortName'),compare:byText(line=>line.name)}]});
  let list;
  if(firstReading(read)) list=<PartReading/>;
- else if(!lines) list=<div className="panel-card"><p className="panel-empty" id="bl-unread">{t('linesUnread')}</p></div>;
+ else if(!lines) list=<div className="panel-card"><p className="panel-empty" id="bl-unread"><span>{t('linesUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></p></div>;
  else if(!lines.length) list=<div className="panel-card"><p className="panel-empty" id="bl-none">{t('linesNone')}</p></div>;
  else list=<>{bar}{none&&<div className="panel-card">{none}</div>}<ul className="panel-card" id="bl-list" hidden={!!none||undefined}>{ordered.map(line=><LineRow key={`${line.slug} ${line.instance??''}`} hidden={hides(line)} company={company} line={line} owner={owner} onChanged={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>)}</ul></>;
  return <>
   {!owner&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('linesOwnerOnly')}</span></p>}
   <section className="dp-sec" id="bl-lines" tabIndex={-1} aria-label={t('settingsLines')}>
    {list}
-   {read.state==='failed'&&lines&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
+   {read.state==='failed'&&lines&&<p className="set-hint" role="status"><span>{t('settingsPartReadAgain')}</span> <TryAgain again={read.again} asking={read.asking}/></p>}
   </section>
   {owner&&<NewLine company={company} onMade={()=>{ setAgain(value=>value+1); rereadBoard(company); }}/>}
  </>;

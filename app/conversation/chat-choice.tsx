@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { readOrder } from '@/lib/read-order';
 import { read as readRoute } from '@/lib/together.mjs';
 import { focusMenu, useMenu } from '@/app/use-menu';
+import { TryAgain } from '@/app/try-again';
 
 // The model and the thinking level of this one Conversation (#5604, ADR 0111), under its message box, for its own person while a
 // Manager or an Administrator (app/api/conversation-options says so again). The button names both; its menu holds the models the
@@ -87,7 +88,7 @@ export function ChatChoice({company,conversation,running,held}:{company:string,c
   {shown&&<div ref={menuRef} className="menu chat-choice__menu" id={id} role="menu" aria-label={t('chatChoiceLabel')}>
    <div className="chat-choice__models">
     {models===undefined&&<p className="chat-choice__line" role="status">{t('chatChoiceReading')}</p>}
-    {models===null&&<p className="chat-choice__line" role="alert">{t('chatChoiceUnread')}</p>}
+    {models===null&&<p className="chat-choice__line" role="alert"><span>{t('chatChoiceUnread')}</span> <TryAgain again={()=>look(true)}/></p>}
     {models?.length===0&&<p className="chat-choice__line" role="status">{t('chatChoiceNone')}</p>}
     {models&&providers.map(([provider,name])=><div key={provider} role="group" aria-label={name}><div className="menu__label" aria-hidden="true">{name}</div>
      {models.filter(each=>each.provider===provider).map(each=>{ const on=is(each,choice??null); return <button key={each.model} type="button" className="menu__item" role="menuitemradio" aria-checked={on} onClick={()=>on?close():void pick('model',`${each.provider}/${each.model}`)}>

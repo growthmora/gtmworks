@@ -6,6 +6,7 @@ import { whileSaving } from './while-saving';
 import { useSettingsRedraw } from './settings-redraw';
 import { applyReduceMotion } from './reduce-motion-mark';
 import { BrowserPush, EmailChoiceRows, type EmailChoices } from './plan-note-choices';
+import { TryAgain } from './try-again';
 
 // Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
 // account (every device signed out, or the account deleted). Each acts on the signed-in person alone.
@@ -141,11 +142,11 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
  const [board,setBoard]=useState<BoardChoices|null>(null);
  const [email,setEmail]=useState<EmailChoices|null>(null);
  const [agents,setAgents]=useState<PickedAgent[]>([]); const [reads]=useState(readOrder);
- const [state,setState]=useState<'reading'|'read'|'unread'>('reading');
+ const [state,setState]=useState<'reading'|'read'|'unread'>('reading'); const [tries,setTries]=useState(0);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
  useEffect(()=>reads.ask(()=>Promise.all([addon<BoardChoices>(slug,'GET','me/settings'),addon<EmailChoices>(slug,'GET','email'),addon<PickedAgent[]>(slug,'GET','me/agents').catch(()=>[])]),
-  ([read,mail,picked])=>{ setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },{failed:()=>setState('unread')}),[slug,reads]);
+  ([read,mail,picked])=>{ setBoard(read); setEmail(mail); setAgents(picked); setState('read'); },{failed:()=>setState('unread')}),[slug,reads,tries]);
  // The choice pressed keeps the keyboard focus while it is saved (whileSaving, #3518): a change made meanwhile is not sent.
  const changeBoard=(change:Partial<BoardChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=board; setBoard(now=>now&&{...now,...change}); setError('');
@@ -168,7 +169,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
  return <section className="dp-sec pb-choices" id="account-planboard" tabIndex={-1} aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountPlanBoard')}</h4>
   {state==='reading'?<div className="panel-card"><p className="panel-empty" aria-busy="true">{t('accountPlanBoardReading')}</p></div>
-   :state==='unread'||!board||!email?<div className="panel-card"><p className="panel-empty" role="alert">{t('accountPlanBoardUnread')}</p></div>
+   :state==='unread'||!board||!email?<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('accountPlanBoardUnread')}</span> <TryAgain again={()=>setTries(n=>n+1)}/></p></div>
    :<>
     <div className="panel-card">
      <EmailChoiceRows email={email} pending={pending} change={changeEmail}/>

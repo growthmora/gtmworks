@@ -18,6 +18,7 @@ import { fileHtml } from '@/lib/reply-html.mjs';
 import { csvTable, filePreviewKind } from '@/lib/file-preview.mjs';
 import { directionOf } from '@/lib/bidi';
 import { filterLibrary, libraryKey, libraryWhen, sources, type LibraryFile, type LibraryKind } from '@/lib/library-files.mjs';
+import { TryAgain } from '@/app/try-again';
 
 // The Library (#2786; approved design, issue comment 7654429572): every file an Agent made in the reader's own
 // Conversations and in the Company's Tasks they may see, newest first, read from the Engine each time by the Library's
@@ -153,7 +154,7 @@ function LibraryFileDialog({slug,file,steps,onClosed}:{slug:string,file:LibraryF
  const drawn=file.image?'image':filePreviewKind(file.name,'');
  const [reads]=useState(readOrder);
  // What was read is one file's: after a step it is not the next one's.
- const [got,setGot]=useState<{of:string,content:Content}|null>(null); const [broken,setBroken]=useState('');
+ const [got,setGot]=useState<{of:string,content:Content}|null>(null); const [broken,setBroken]=useState(''); const [tries,setTries]=useState(0);
  const content:Content=drawn==='image'?{state:'image'}:drawn!=='text'&&drawn!=='table'?{state:'other'}:got?.of===href?got.content:{state:'reading'};
  // The keyboard starts on Download, never on the way out: a focused link would prepare its page.
  const first=useRef<HTMLAnchorElement>(null);
@@ -165,15 +166,16 @@ function LibraryFileDialog({slug,file,steps,onClosed}:{slug:string,file:LibraryF
    const text=await response.text();
    return drawn==='table'?{state:'table',text}:{state:'text',text};
   }),setContent,{failed:()=>setContent({state:'failed',gone:false})});
- },[href,drawn,reads]);
+ },[href,drawn,reads,tries]);
+ const again=()=>{ setBroken(''); setTries(count=>count+1); };
  const rows=content.state==='table'?content.text:null; const table=useMemo(()=>rows===null?null:csvTable(rows.slice(0,textLimit)),[rows]);
  const copyable=content.state==='text'||content.state==='table'?content.text:null;
  let body=null;
  if(content.state==='reading') body=<p role="status" className="pv-note">{t('libraryReading')}</p>;
- else if(content.state==='failed') body=<p role="alert" className="pv-note">{t(content.gone?'libraryGone':'libraryUnreadable')}</p>;
+ else if(content.state==='failed') body=<p role="alert" className="pv-note"><span>{t(content.gone?'libraryGone':'libraryUnreadable')}</span>{!content.gone&&<> <TryAgain again={again}/></>}</p>;
  else if(content.state==='image') body=<figure className="pv-fig">
   {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-  <img className="pv-img" src={href} alt={file.name} onError={()=>setBroken(href)}/>{broken===href&&<figcaption role="alert" className="pv-note">{t('filePictureUnreadable')}</figcaption>}</figure>;
+  <img key={tries} className="pv-img" src={href} alt={file.name} onError={()=>setBroken(href)}/>{broken===href&&<figcaption role="alert" className="pv-note"><span>{t('filePictureUnreadable')}</span> <TryAgain again={again}/></figcaption>}</figure>;
  else if(table) body=<div className="table-wrap" dir={directionOf((table.head??table.rows[0]??[]).join(' '),'ltr')}><table className="table">
   {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
   <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody></table></div>;

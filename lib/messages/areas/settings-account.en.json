@@ -1,7 +1,7 @@
 {
   "accountPlanBoard": "Plan board",
   "accountPlanBoardReading": "Reading your Plan board choices…",
-  "accountPlanBoardUnread": "Your Plan board choices could not be read. Reload the page to try again.",
+  "accountPlanBoardUnread": "Your Plan board choices could not be read.",
   "accountPlanBoardNotSaved": "That choice was not saved. Try again.",
   "accountPlanBoardOtherPerson": "Someone else signed in on this browser since. Open Settings again.",
   "accountEmailFrequency": "Email notifications",

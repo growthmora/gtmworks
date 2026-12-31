@@ -41,10 +41,11 @@ export type SideJob={job:string,name:string};
 export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null,usage?:ProvidersUsage|null};
 import type { Named } from './settings-providers';
 import type { ProvidersUsage } from './settings-accounts';
+import { SettingsReadAgain } from './settings-read-again';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
 // A picker whose choices could not be read says so in its place (#3020); what each Agent holds is still drawn above it.
-function ChoicesUnread() { const {t}=useI18n(); return <div className="panel-card"><p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p></div>; }
+function ChoicesUnread() { const {t}=useI18n(); return <div className="panel-card"><p className="panel-empty md-choices-unread"><span>{t('settingsModelsUnread')}</span> <SettingsReadAgain/></p></div>; }
 // A provider's logo, or its first letter where it has none (#424). A key row names it (label); a model choice already
 // says its provider in words, so there it has no label and stays out of the radio's name.
 const ProviderLogo=({provider,name,label}:{provider:string,name:string,label?:string})=><AppTile app={{key:provider,mark:markOf(name)}} label={label}/>;
@@ -129,7 +130,7 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
     <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" onClick={()=>act(id,'set')}>{t('settingsModelsKeySave')}</button></div>
    </div>}
   </div>; })}</div>
-  :<div className="panel-card"><p className="panel-empty">{t(data?'settingsSpeechUnread':'settingsModelsKeyNoEngine')}</p></div>}
+  :<div className="panel-card"><p className="panel-empty"><span>{t(data?'settingsSpeechUnread':'settingsModelsKeyNoEngine')}</span> <SettingsReadAgain/></p></div>}
   {data&&current.missing&&!current.provider&&!saved.saving&&<p className="set-hint" id="mdl-stt-none">{t('settingsSpeechNone')}</p>}
   {error&&<p className="set-err" role="alert">{t(error==='speechNotAllowed'?'settingsSpeechOwnerOnly':'settingsModelsKeyError')}</p>}
   {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.join(', '))}</p>}
@@ -278,7 +279,7 @@ export function SideJobs({company,owner,agents,jobs,options,readAt}:{company:str
   :held.some(one=>one===null)?t('settingsSideJobsUnreadAll'):t('settingsSideJobsAllOwn');
  const refused=listed.some((job,at)=>refusedOf(agents,job.job,agents.map((_,index)=>held[at*agents.length+index]?.model)).length>0);
  return <SettingRow id="md-jobs" title={t('settingsSideJobs')} value={refused?t('settingsSideJobsRefusedRow',value):value}>
-  {jobs===null?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsUnreadAll')}</p></div>
+  {jobs===null?<div className="panel-card"><p className="panel-empty"><span>{t('settingsSideJobsUnreadAll')}</span> <SettingsReadAgain/></p></div>
    :!jobs.length?<div className="panel-card"><p className="panel-empty">{t('settingsSideJobsNone')}</p></div>
    :<div className="panel-card md-jobs">{jobs.map(job=><SideJobRow key={job.job} company={company} owner={owner} agents={agents} job={job} options={options} readAt={readAt}/>)}</div>}
   {!owner&&<p className="set-hint">{t('settingsSideJobsOwnerOnly')}</p>}
@@ -320,7 +321,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
   <p className="md-job__head"><span className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></span>
    {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>
   {!owner?<p className="panel-row__d" id={`${id}-value`}>{modelName(apply.value)??choice}</p>
-   :choices===null?<p className="panel-empty md-choices-unread">{t('settingsModelsUnread')}</p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
+   :choices===null?<p className="panel-empty md-choices-unread"><span>{t('settingsModelsUnread')}</span> <SettingsReadAgain/></p>:<label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
     <select className="set-input" id={`${id}-model`} value={mixed?mixedValue:apply.value??''} {...whileSaving(apply.applying)} aria-busy={apply.applying||undefined}
      onChange={event=>{ if(event.target.value!==mixedValue) apply.pick(event.target.value||null); }}>
      {mixed&&<option value={mixedValue} disabled>{t('settingsSideJobsMixed')}</option>}
@@ -341,7 +342,7 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
  const {t}=useI18n();
  const held=useSaved<HeldFallback|null>(fallbackKey(company,agent),fallback,readAt);
  return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsFallback')}</span>
-  <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?modelName(held.model):t('settingsFallbackNone'):t('settingsAgentFallbackUnread')}</span>
+  <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?modelName(held.model):t('settingsFallbackNone'):<><span>{t('settingsAgentFallbackUnread')}</span> <SettingsReadAgain/></>}</span>
 </span></li></ul>;
 }
 

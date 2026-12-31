@@ -103,7 +103,8 @@ test('a read of the tools that fails, with no good read before it, shows the app
  try {
   const screen = await drawn({ tools: undefined, owner: true, agent: 'ag-never-read' });
   await expect.element(screen.getByText('The apps can’t be read right now. Try again in a minute.')).toBeVisible();
-  expect(screen.container.querySelectorAll('button, .panel-row')).toHaveLength(0);
+  // No app row is drawn; the one button reads them again.
+  expect([...screen.container.querySelectorAll('button, .panel-row')].map(node => node.textContent)).toEqual(['Try again']);
  } finally { fetch.mockRestore(); }
 });
 

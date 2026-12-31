@@ -16,6 +16,7 @@ import { RoutineAsk } from '@/app/routine-ask';
 import { fullTimeOf, inZone } from '@/lib/routine-schedule.mjs';
 import type { ModelCause } from '@/lib/run-cause.mjs';
 import { CauseFix, routineCauseKey } from '@/app/run-cause';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 
 // One run of a Routine as its page draws it (#1825): what the Routine asked, the steps the Agent took, drawn by the
 // Conversation's own line and card (app/turn-work.tsx), and the words it ended with, drawn as a reply is, with the files they hand over. A run still going says "Running…" and reads again every
@@ -70,7 +71,7 @@ export function RoutineRun({initial,company,agent,routine,session,earlier,now,ca
    when={inZone(t,fullTimeOf(locale,ranAt,run.routineTimezone??null),run.routineTimezone??null,reader,ranAt)}/></p>}
   {earlier!==undefined&&<section className="plan-run-earlier" aria-labelledby="run-earlier-h">
    <h2 className="plan-run-who" id="run-earlier-h">{t('routineEarlierRuns')}</h2>
-   {earlier===null?<p className="plan-run-note" role="alert">{t('routineEarlierRunsUnread')}</p>
+   {earlier===null?<p className="plan-run-note" role="alert"><span>{t('routineEarlierRunsUnread')}</span> <SettingsReadAgain/></p>
     :<div className="rt-runs"><RunHistory first={earlier.runs} next={earlier.next} company={company} agent={agent} routine={routine} timezone={run.routineTimezone??null} now={at} shown={session}/></div>}
   </section>}
  </>;

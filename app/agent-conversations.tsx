@@ -8,6 +8,7 @@ import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { ChatOptions } from '@/app/conversation/chat-options';
 import { ChatView } from '@/app/conversation/chat-view';
 import { useChatNames } from '@/app/chat-name';
+import { TryAgain } from './try-again';
 
 // The Agent's Activity › Conversations (#3707, #4042; design-reference-layout/app/agents.js AG.parts.activity and
 // agent-settings.js AG.gauge): the reader's Conversations with this Agent, each with its context gauge and own options.
@@ -42,7 +43,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked:dr
  const status=!conversations?(reading?t('agentConversationsLoading'):t('agentConversationsUnread')):'';
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
-  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
+  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty"><span>{status}</span> <TryAgain again={read.again} asking={read.asking}/></p>)}</div>
   {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="sk sk-line"/></div>}
   {conversations&&(!conversations.length
    ?<div className="panel-card"><p className="panel-empty">{t('agentConversationsEmpty',agentName)}</p></div>

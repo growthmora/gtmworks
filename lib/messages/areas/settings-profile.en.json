@@ -32,5 +32,5 @@
   "profileError.profileOtherPerson": "Someone else signed in on this browser since. Open Your profile again.",
   "profileError.signedOut": "You were signed out. Sign in again to save.",
   "profileError.notAllowed": "This change isn’t allowed. Reload the page and try again.",
-  "profileUnread": "Your profile could not be read. Reload the page to try again."
+  "profileUnread": "Your profile could not be read."
 }

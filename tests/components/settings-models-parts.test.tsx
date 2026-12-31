@@ -169,7 +169,7 @@ test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine 
   stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);
   const screen = await draw('co-slow-2610');
   await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
-  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(en.signInUnknown);
+  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(`${en.signInUnknown} ${en.tryAgain}`);
   expect(document.body.textContent).not.toContain(en.noEngine);
   slow = false;
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();
@@ -239,7 +239,7 @@ test('a key quota read that fails after a good one says the list is read again',
   // The next read of the quota alone, asked by a save that draws the section again, fails.
   quota = 'fail';
   await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="PQ Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
-  await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
+  await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(`${en.settingsPartReadAgain} ${en.tryAgain}`);
   quota = 'good';
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();
   await screen.unmount();

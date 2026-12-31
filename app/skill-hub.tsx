@@ -6,6 +6,7 @@ import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { counted } from '@/lib/i18n.mjs';
 import { AgentsOlder, agentsOlder } from './agents-older';
+import { TryAgain } from './try-again';
 
 // The Skills screen's hub (#1259), for an Administrator alone: search the agent engine's skills hub, read one Skill (what
 // it says it is, its whole SKILL.md, the files it brings and the engine's own install check of it) before anything is
@@ -140,12 +141,12 @@ export function SkillHub({company,text}:{company:string,text:Record<string,strin
   <h3>{s('hubInstalledTitle')}</h3>
   {(error===agentsOlder||places?.some(one=>one.older))&&<p id="skill-hub-older"><AgentsOlder company={company} onUpdated={()=>{ setError(''); setAgain(value=>value+1); }}/></p>}
   {uncheckable&&<p role="status">{s('hubUpdateUnknown')}</p>}
-  {placesFailed&&!places&&<p role="status">{s('hubNotRead')}</p>}
+  {placesFailed&&!places&&<p role="status"><span>{s('hubNotRead')}</span> <TryAgain again={()=>setAgain(count=>count+1)}/></p>}
   {places&&(places.every(one=>one.skills?.length===0)?<p className="empty" id="skill-hub-installed-none">{s('hubNone')}</p>
    :<div className="detail-rows" id="skill-hub-installed">{places.filter(one=>one.skills===null?!one.older:one.skills.length>0).map(one=>
     <div key={one.id} className="detail-row" role="group" aria-label={placeName(one.id)}><div className="agent-row-main">
      <strong dir="auto">{placeName(one.id)}</strong>
-     {one.skills===null?<p>{s('hubPlaceNotRead')}</p>:<ul>{one.skills.map(held=>{
+     {one.skills===null?<p><span>{s('hubPlaceNotRead')}</span> <TryAgain again={()=>setAgain(count=>count+1)}/></p>:<ul>{one.skills.map(held=>{
       const key=`${one.id}:${held.name}`;
       return <li key={held.name}><span dir="ltr">{held.name}</span>{held.status!=='unchecked'&&(held.update||held.status!=='up_to_date'&&!uncheckable)&&<>{' · '}{s(held.update?'hubUpdateAvailable':'hubUpdateUnknown')}</>}
        {held.update&&held.edited&&<>{' '}{s('hubEdited')}</>}

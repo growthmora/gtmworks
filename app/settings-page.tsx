@@ -85,9 +85,9 @@ function Section({slug,person,frame:{company,role,installOwner},query,data}:Plac
   case 'usage': return <UsagePart slug={slug} company={company.id} period={query.period==='90'?90:query.period==='30'?30:7} asked={readAt}/>;
   case 'learning': return skillAsked(query)?<SkillPagePart slug={slug} company={company.id} agent={query.agent} skill={query.skill} canManage={canManage} stored={data.stored} asked={readAt}/>
    :<LearningPart slug={slug} company={company.id} canManage={canManage} stored={data.stored} asked={readAt} readOnly={data.readOnly??undefined}/>;
-  case 'profile': return <><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{data.profile?<YourProfile profile={data.profile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>;
+  case 'profile': return <><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{data.profile?<YourProfile profile={data.profile}/>:<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('profileUnread')}</span> <SettingsReadAgain/></p></div>}</>;
   case 'account': return <AccountSection t={t} slug={slug} userId={person} company={company} role={role} data={data}/>;
-  case 'your-voice': return <><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{data.preferences?<OwnVoice preferences={data.preferences} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>;
+  case 'your-voice': return <><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{data.preferences?<OwnVoice preferences={data.preferences} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('yourVoiceUnread')}</span> <SettingsReadAgain/></p></div>}</>;
   case 'routines': return <>{ro}<RoutinesPart company={company.id} person={person} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>;
   case 'knowledge': return <><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={person} stored={data} asked={readAt}/></>;
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,

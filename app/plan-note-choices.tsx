@@ -6,6 +6,7 @@ import { noChange } from '@/lib/hydrated';
 import { pushDevice, pushState, setPush } from '@/addons/plan-board/public/page/push-client.js';
 import { addon } from './plan-notes';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // How a person hears of the Plan board's notifications: this browser's own, and by email. Settings › Your account draws
 // both (app/settings-account-parts.tsx). A Guest has no Settings, so the bell over their board draws them itself
@@ -78,10 +79,10 @@ export function EmailChoiceRows({email,pending,change}:{email:EmailChoices,pendi
 export function NoteChoices({slug}:{slug:string}) {
  const {t}=useI18n();
  const [email,setEmail]=useState<EmailChoices|null>(null);
- const [unread,setUnread]=useState(false); const [failed,setFailed]=useState(false);
+ const [unread,setUnread]=useState(false); const [failed,setFailed]=useState(false); const [tries,setTries]=useState(0);
  const [pending,startTransition]=useTransition();
  const [reads]=useState(readOrder);
- useEffect(()=>reads.ask(()=>addon<EmailChoices>(slug,'GET','email'),setEmail,{failed:()=>setUnread(true)}),[slug,reads]);
+ useEffect(()=>reads.ask(()=>addon<EmailChoices>(slug,'GET','email'),setEmail,{failed:()=>setUnread(true)}),[slug,reads,tries]);
  const change=(change:Partial<EmailChoices>)=>{ if(!pending) startTransition(async()=>{
   const before=email; setEmail(now=>now&&{...now,...change}); setFailed(false);
   try { setEmail(await addon<EmailChoices>(slug,'PUT','email',change)); }
@@ -90,7 +91,7 @@ export function NoteChoices({slug}:{slug:string}) {
  return <div className="note-choices">
   <div className="panel-card"><BrowserPush slug={slug}/></div>
   <div className="panel-card">{email?<EmailChoiceRows email={email} pending={pending} change={change}/>
-   :<p className="panel-empty" role={unread?'alert':undefined} aria-busy={!unread}>{t(unread?'accountPlanBoardUnread':'accountPlanBoardReading')}</p>}</div>
+   :<p className="panel-empty" role={unread?'alert':undefined} aria-busy={!unread}><span>{t(unread?'accountPlanBoardUnread':'accountPlanBoardReading')}</span>{unread&&<> <TryAgain again={()=>setTries(n=>n+1)}/></>}</p>}</div>
   {failed&&<p className="set-err" role="alert">{t('accountPlanBoardNotSaved')}</p>}
  </div>;
 }

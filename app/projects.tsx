@@ -10,6 +10,7 @@ import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
 import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
 import { noChange, readStore } from '@/lib/hydrated';
+import { TryAgain } from './try-again';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
@@ -216,11 +217,11 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  // sent with no answer, which may be the idea by now. `unsaved`: words typed that no save has kept yet.
  const base=useRef<string|null>(null); const lost=useRef<string[]>([]); const unsaved=useRef(false); const closing=useRef(false);
  const {agent,id}=project; const company=projects?.company??'';
- const [reads]=useState(readOrder);
+ const [reads]=useState(readOrder); const [tries,setTries]=useState(0);
  useEffect(()=>reads.ask(signal=>readIdea(company,agent,id,signal),({answer,data})=>{
    if(!answer.ok||typeof data?.text!=='string') { setState({phase:'failed',error:data?.error??'projectIdeaUnreadable'}); return; }
    base.current=data.exists?data.text:null; setText(data.text); setState(data.text.trim()?{phase:'editing'}:{phase:'empty'});
-  },{failed:()=>setState({phase:'failed',error:'projectIdeaUnreadable'})}),[company,agent,id,reads]);
+  },{failed:()=>setState({phase:'failed',error:'projectIdeaUnreadable'})}),[company,agent,id,reads,tries]);
  // Saves go one after another, so a later one always lands last, and the line under the box tells the newest one.
  const queue=useRef<Promise<void>>(Promise.resolve()); const newest=useRef(0);
  const save=(value:string)=>{
@@ -270,7 +271,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  };
  let body:ReactNode; let foot:ReactNode=null;
  if(state.phase==='reading') body=<p className="idea__st" role="status"><span>{t('projectIdeaReading')}</span></p>;
- else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p>{state.error===agentsOlder&&projects?<p><AgentsOlder company={projects.company} onUpdated={()=>setState({phase:'empty'})}/></p>:<p role="alert">{t(state.error)}</p>}</div>;
+ else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p>{state.error===agentsOlder&&projects?<p><AgentsOlder company={projects.company} onUpdated={()=>setState({phase:'empty'})}/></p>:<p role="alert"><span>{t(state.error)}</span> <TryAgain again={()=>setTries(n=>n+1)}/></p>}</div>;
  else if(state.phase==='writing') {
   body=<div className="idea__doc" aria-busy="true">{text}</div>;
   foot=<p className="idea__st is-writing" role="status"><ShellIcon name="spark"/><span>{t('projectIdeaWriting',project.agentName)}</span></p>;
