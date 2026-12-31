@@ -8,7 +8,7 @@ import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import type { LogRow } from '@/lib/activity-log.mjs';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
 import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
-import { logColumns, logPeople } from '@/lib/activity-log-read';
+import { entryOf, logColumns, logPeople } from '@/lib/activity-log-read';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
@@ -65,14 +65,14 @@ export async function agentDetailsParts(db:Db,{company,companyName,agent,name:na
  // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
  const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run}
   recent={recent.length?recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
-   <span className="panel-row__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span>
+   <span className="panel-row__t"><FeedText entry={entryOf(row,people,t)} t={t} slug={slug} role={role}/></span>
    <FeedWhen value={row.created_at} className="panel-row__d"/>
   </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} companyName={companyName} slug={slug} agent={agent}/>;
 
- const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={me} t={t} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
+ const log=rows.length?<div className="lg-wrap"><LogDays items={rows.map(row=>({id:row.id,at:row.created_at,node:<LogEntry entry={entryOf(row,people,t)} me={me} t={t} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
  // read in the browser after the panel is drawn, so no page waits on the Engine.

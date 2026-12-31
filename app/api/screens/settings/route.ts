@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { settingsAsked, settingsFrame } from '@/app/c/[slug]/settings/screen-read';
 
 // What Settings' frame is drawn from (#5786), asked with the values of the page's address: `slug`, and its `section` and the

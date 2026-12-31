@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { supabase } from '@/lib/supabase';
-import { companyReader, removedHref } from '@/lib/company-reader';
+import { screenReader } from '@/lib/screen-reader';
 import { companyPageReads } from '@/lib/company-page-reads';
 import { companyLooks, type CompanyLooks } from '@/lib/agent-looks';
 import { agentFaceStates } from '@/lib/agent-face-states';
@@ -52,16 +52,11 @@ async function settingsReader({slug,query}:Asked) {
  // An Agent's settings live on its own page (#4130): an old address opens its Settings, Memory or Advanced settings there.
  const legacy=legacyAgentHref(slug,query);
  if(legacy) return {kind:'go' as const,to:legacy};
- const [db,reader]=await Promise.all([supabase(),companyReader(slug)]);
  // Signed out (a session that ran out while a page stayed open, a link): sign in, then back to these Settings with their
  // own state (section, agent, period) kept.
- if(!reader) {
-  const kept=new URLSearchParams((['section','agent','period','routine','app','tab'] as const).flatMap(name=>query[name]===undefined?[]:[[name,query[name]]])).toString();
-  return {kind:'go' as const,to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/settings${kept?`?${kept}`:''}`)}`};
- }
- if(reader.removed) return {kind:'go' as const,to:removedHref(reader.removed)};
- if(!reader.company) return {kind:'missing' as const};
- return {kind:'reader' as const,db,reader,company:reader.company};
+ const kept=new URLSearchParams((['section','agent','period','routine','app','tab'] as const).flatMap(name=>query[name]===undefined?[]:[[name,query[name]]])).toString();
+ const [db,{reader,ends}]=await Promise.all([supabase(),screenReader(slug,`/c/${slug}/settings${kept?`?${kept}`:''}`)]);
+ return ends??{kind:'reader' as const,db,reader,company:reader.company};
 }
 
 export type SettingsFrameData={
