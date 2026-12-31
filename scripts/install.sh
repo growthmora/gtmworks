@@ -3004,8 +3004,7 @@ backup_hold() {
 # One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro); with $1 `store`,
 # one live read into the backup store instead, in the store's own helper (store_live). Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_PREPARE, a number of seconds, holds the live copy that long after its record, so the
-# install area reads a Conversation through a backup slower than a small install's. $1 is `live` or
-# `held`. The live copy keeps, for each file, what it was just before the copy began (its device and inode, size, mode,
+# install area reads a Conversation through a backup slower than a small install's. The live copy keeps, for each file, what it was just before the copy began (its device and inode, size, mode,
 # owner, links, modification and change times) and the second the copy began; what did not reach the staging volume
 # whole is dropped from that record. The held copy copies again every file whose record differs, that is new, or whose
 # last change (ctime, which no program can set back) falls in or after the second before the live copy began, so a
@@ -3066,7 +3065,7 @@ backup_copy() {
         fi;; esac
         [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
         # restic ends with 3 when a file went away before it was read: the held copy finds it gone.
-        restic backup --host gtmworks-live --group-by host --tag "live:$STORE_NAME" --exclude /var/lib/postgresql/data/postmaster.pid \
+        restic backup --host "live-$STORE_ID" --group-by host --tag "live:$STORE_NAME" --exclude /var/lib/postgresql/data/postmaster.pid \
           --exclude "/engines/*/cache" --exclude "/engines/*/installs" --exclude "/engines/*/environments" \
           --exclude "/work/**/.cache" --exclude "/work/**/node_modules" --exclude "/work/**/__pycache__" \
           /var/lib/postgresql/data /etc/postgresql-custom /var/lib/storage /engines /work /.env.install /.engines /engines.list || [ $? -eq 3 ]
@@ -3234,6 +3233,10 @@ store_cache=256
 # The seconds a store has to answer before anything begins, and for each step of its trial. Tests only: GTMWORKS_BACKUP_STORE_WAIT names another number.
 store_wait=${GTMWORKS_BACKUP_STORE_WAIT:-45}
 store_file=.env.install
+# This install's own name in a store: on its locks and on its parts of a backup, so it never takes another server's for its
+# own, even one brought back from the same backup. It is made once and stays in the install folder, in no backup.
+store_id_file=.gtmworks-backup-store-id
+store_id() { [ -s "$store_id_file" ] || new_engine_key | cut -c1-16 > "$store_id_file"; cat "$store_id_file"; }
 store_setting() { sed -n "s/^GTMWORKS_BACKUP_STORE$1=//p" "$store_file" 2> /dev/null | tail -n 1; }
 # What each of the store's helpers begins with. A store that does not answer, or refuses the keys, has restic try again for
 # a quarter of an hour, so what asks it first has a limit of its own.
@@ -3248,7 +3251,7 @@ store_open='
     [ "$(du -sm "$RESTIC_CACHE_DIR" 2> /dev/null | cut -f1)" -le "${STORE_CACHE:-0}" ] 2> /dev/null || rm -rf "$RESTIC_CACHE_DIR"
   fi
   export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_CACHE_DIR
-  answers() { timeout "$STORE_WAIT" restic cat config > /dev/null; }
+  answers() { timeout "$STORE_WAIT" restic cat config --no-lock > /dev/null; }
 '
 # One helper with the store open: $1 is what runs it (`docker run --rm`, or `volumes ro` to read the install), $2 its script,
 # the rest more arguments for Docker. It uses the server's own network, so an address the server reaches is one it reaches.
@@ -3263,9 +3266,10 @@ store_run() {
     /*) [ -d "$sr_folder" ] || { echo "The folder $sr_folder is not there: is its disk mounted?" >&2; return 1; }
       set -- --mount "type=bind,source=$sr_folder,target=/store" "$@";;
   esac
+  sr_id=$(store_id) && [ -n "$sr_id" ] || { echo "Could not write $PWD/$store_id_file (the reason is above)." >&2; return 1; }
   # One an earlier run left when it was cut off reads and sends no more.
   docker rm -f "$store_helper" > /dev/null 2>&1 || true
-  $sr_run --name "$store_helper" --network host -v "$PWD/$store_file:/store.env:ro" -e "STORE_CACHE=$store_cache" -e "STORE_WAIT=$store_wait" "$@" \
+  $sr_run --name "$store_helper" --network host --hostname "gtmworks-$sr_id" -e "STORE_ID=$sr_id" -v "$PWD/$store_file:/store.env:ro" -e "STORE_CACHE=$store_cache" -e "STORE_WAIT=$store_wait" "$@" \
     --entrypoint sh "$restic_image" -ec "$store_open$sr_script"
 }
 # What went wrong, in words of its own, from what restic wrote in $1, which follows them.
@@ -3274,7 +3278,7 @@ store_says() {
   elif grep -Eqi 'access key id|InvalidAccessKeyId|signature|access ?denied|forbidden|permission denied' "$1"; then echo 'The backup store refused the keys: they are wrong, or may not read, write and remove there.'
   elif grep -Eqi 'no space left|quota|storage ?full|insufficient ?storage|free (drive|disk|space)|507 ' "$1"; then echo 'The backup store is full.'
   elif grep -Eqi 'repository does not exist|bucket does not exist|NoSuchBucket' "$1"; then echo "There is no backup store of gtmworks at $(store_setting '')."
-  elif grep -q 'already locked' "$1"; then echo 'Another server is using this backup store: a store belongs to one install.'
+  elif grep -q 'already locked' "$1"; then echo 'Another server is at work in this backup store: give each server a store of its own.'
   elif grep -Eqi 'dial tcp|no such host|connection re(fused|set)|timeout|timed out|unreachable|x509|tls:|returned error, retrying|unexpected EOF|input/output error' "$1"; then echo "The backup store at $(store_setting '') does not answer."
   elif grep -Eqi 'ciphertext verification|invalid data returned|does not match|damaged|not found in index|pack .*(missing|not exist)|repository contains errors|hash mismatch|errors were found' "$1"; then echo 'Data in the backup store is damaged or gone.'
   fi >&2
@@ -3282,7 +3286,7 @@ store_says() {
 }
 # One step of the store: store_run, with all it writes in a log of its own that is told only when it fails.
 store_step() { store_run "$@" > .install-lock/store.log 2>&1 || { store_says .install-lock/store.log; return 1; }; }
-store_code() { docker run --rm -i -v "$PWD/lib:/code:ro" "$@"; }
+store_code() { docker run --rm -i --network none -v "$PWD/lib:/code:ro" "$@"; }
 # Every snapshot of the store, as restic lists them, in .install-lock/snapshots.json.
 store_snapshots() {
   store_run 'docker run --rm' 'answers; restic snapshots --json --no-lock' > .install-lock/snapshots.json 2> .install-lock/store.log \
@@ -3337,7 +3341,7 @@ store_backup() {
   echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. What changed meanwhile goes to the store while gtmworks serves."
   store_step 'docker run --rm' '
     cd /staging
-    restic backup --host gtmworks-held --group-by host --tag "held:$STORE_NAME" --time "$STORE_MOMENT" data entries
+    restic backup --host "held-$STORE_ID" --group-by host --tag "held:$STORE_NAME" --time "$STORE_MOMENT" data entries
   ' -v "$backup_staging:/staging" -e "STORE_NAME=$store_name" -e "STORE_MOMENT=$(date -u -d "@$held_at" '+%Y-%m-%d %H:%M:%S')" || return 1
   store_sent
   store_read "$store_name" || return 1
@@ -3351,7 +3355,7 @@ store_backup() {
   echo 'The backup passed its check.'
   # Only now, after a good one: 7 daily, 4 weekly and 3 monthly backups stay (lib/backup-store.mjs). What cannot go is
   # asked about again the next time, and this backup is good without it.
-  if store_snapshots && store_gone=$(store_list let-go); then
+  if store_snapshots && store_gone=$(store_list let-go "$(store_id)"); then
     [ -z "$store_gone" ] || store_step 'docker run --rm' 'restic forget $STORE_GONE; restic prune' -v "$backup_staging:/staging" -e "STORE_GONE=$store_gone"
   else false; fi || echo 'The older backups the store no longer keeps could not be removed (see above): the next backup tries again.' >&2
   backup_unstage
@@ -3463,15 +3467,20 @@ store_name_one() {
     return 1; }
   store_snapshots || return 1
   newest=$(store_list newest) || return 1
+  own=$(store_list newest "$(store_id)") || return 1
   store_save "$store_file" || return 1
   store_file=.env.install
-  [ -z "$newest" ] || printf '%s\n' "$newest" > "$store_record"
+  # One another server made says nothing of when this one was last backed up.
+  [ -z "$own" ] || printf '%s\n' "$own" > "$store_record"
   echo "Backups go to $address from now on: the nightly one, and gtmworks backup."
   case "$address" in /*) [ "$(stat -c %d "$address")" != "$(stat -c %d .)" ] || echo 'This folder is on the same disk as gtmworks, so its backups are lost with that disk: a bucket, or a folder on another disk, outlives it.';; esac
   if [ -n "$made" ]; then
     printf '\nThe password of the store, shown this once:\n\n  %s\n\n' "$password"
     echo 'Keep it away from this server, with the address and the keys. A new server needs all of them to bring the backups back, and the copy in .env.install is lost with this one. Nobody can read the backups without it.'
-  elif [ -n "$newest" ]; then echo "The store holds backups; the newest is ${newest% *}. gtmworks backups lists them."; fi
+  elif [ -n "$newest" ]; then
+    echo "The store holds backups; the newest is ${newest% *}. gtmworks backups lists them."
+    [ "$newest" = "$own" ] || echo 'Another server made it. That server may be gone, and this one lets none of its backups go; if it still runs, give one of the two a store of its own.'
+  fi
 }
 # The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
 # without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
@@ -4037,7 +4046,7 @@ elif [ "$operation" = store ]; then
       test -n "${4:-}" || { echo 'Usage: sh scripts/install.sh store fetch <name> <archive> [empty]' >&2; exit 1; }
       [ "${5:-}" != empty ] || [ -n "$restoring" ] || empty_install 'Nothing was downloaded or changed.' || exit 1
       store_fetch "$3" "$4" || { echo 'Nothing was restored or changed.' >&2; exit 1; };;
-    *) echo 'Usage: sh scripts/install.sh store name | off | list | fetch <name> <archive>' >&2; exit 1;;
+    *) echo 'Usage: sh scripts/install.sh store name | off | list | fetch <name> <archive> [empty]' >&2; exit 1;;
   esac
   return
 elif [ "$operation" = check-restore ]; then

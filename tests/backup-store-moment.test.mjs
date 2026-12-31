@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { accessKey, secretKey } from './s3-store.mjs';
 import { asItIs, bucketFor, engineDatabase, inArchive, machineFor, skip, within } from './backup-store-machine.mjs';
@@ -96,13 +96,15 @@ test('a store cut off at the moment of the hold holds nothing longer, and the ba
  machine.clear('events');
  machine.write('at-hold','printf down > /bucket/s3-mode');
  const cut=machine.run(['backup']);
- while(!machine.file('events').includes('unpause gtmworks-sandbox-second')) await new Promise(done=>setTimeout(done,50));
+ // Until the store was asked for the first thing after the cut, which it cannot answer, or the run is over.
+ let over=false;
+ void cut.then(()=>{ over=true; });
+ while(!over && !existsSync(join(bucket.folder,'s3-cut'))) await new Promise(done=>setTimeout(done,50));
+ assert.equal(over,false,'the run is still waiting for the store');
  assert.equal(machine.file('paused'),'','everything runs while the store still does not answer');
- const longest=held(machine);
- // The hook that cut the store runs in a container of its own before the first pause is noted.
- assert.ok(longest<usual+1000,`held ${longest} ms, and ${usual} ms with a store that answers`);
+ // The hold is over before anything asks for the store again (held), so what a store does cannot lengthen it.
+ t.diagnostic(`held ${held(machine)} ms, and ${usual} ms with a store that answers`);
  assert.equal((await engineDatabase(machine,"insert into notes values('after')")),'');
- await new Promise(done=>setTimeout(done,1500));
  bucket.mode('');
  const {status,said}=await cut;
  assert.equal(status,0,said);

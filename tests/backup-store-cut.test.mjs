@@ -10,7 +10,7 @@ test('a run ended by force in any stage holds nothing, is not listed, and what i
  const bucket=await bucketFor(t), machine=await machineFor(t,{bucket});
  assert.equal((await machine.name()).status,0);
  // Each stage by what its helper runs; the first is cut while the bucket takes the data, two objects of it in.
- const stages=[['the live part','BACKUP_PASS=store',2],['the hold','BACKUP_PASS=held'],['the held part','--host gtmworks-held'],
+ const stages=[['the live part','BACKUP_PASS=store',2],['the hold','BACKUP_PASS=held'],['the held part','--host "held-$STORE_ID"'],
   ['its lists','restic ls --json --no-lock --tag "held:'],['the check','restic check'],['its mark','restic tag']];
  bucket.mode('slow');
  for(const [stage,runs,objects=''] of stages) {
@@ -28,6 +28,15 @@ test('a run ended by force in any stage holds nothing, is not listed, and what i
  assert.equal(whole.status,0,whole.said);
  const [,name]=/^Backup: (\S+)$/m.exec(whole.stdout);
  assert.deepEqual(await listed(machine),[name],'and nothing of the runs that were cut is listed');
+ // Cut while the store itself is cleaned, with its own lock on it: that backup is whole already, and the next is not stopped.
+ machine.write('cut','restic forget $STORE_GONE\n2');
+ const cleaning=await machine.run(['backup']);
+ assert.equal(cleaning.signal,'SIGKILL',cleaning.said);
+ const after=await listed(machine);
+ assert.equal(after[0],/gtmworks-\S+/.exec(machine.file('install/.gtmworks-store-backup'))[0]);
+ const next=await machine.run(['backup']);
+ assert.equal(next.status,0,next.said);
+ assert.deepEqual(await listed(machine),[/^Backup: (\S+)$/m.exec(next.stdout)[1]]);
  assert.ok(bucket.sent()<48e6*1.05,`the data was sent once: ${bucket.sent()} bytes`);
 });
 
@@ -42,7 +51,7 @@ test('a backup in the store that cannot be restored is refused as an archive is,
   mkdir -p /made && cd /made && restic restore --tag "held:${name}" latest --target . > /dev/null
   ${held}
   restic backup --quiet --tag "held:other-${index}" --tag good --tag size:1 data entries
-  ${lost?'':`restic tag --quiet --host gtmworks-live --set "live:other-${index}"`}`;
+  ${lost?'':`restic tag --quiet --host "$(restic snapshots --json | sed 's/.*"hostname":"\\(live-[0-9a-f]*\\)".*/\\1/')" --set "live:other-${index}"`}`;
  const refusals=[
   ['a symbolic link','ln -s /etc data/work-link; mkdir -p data/work/first; ln -s /etc data/work/first/link; rm data/work-link; echo work/first/link >> entries',/^Unsafe backup path\. The first refused entry: l.*work\/first\/link/m],
   ['a link its list does not name','mkdir -p data/work/first; ln -s /etc data/work/first/link',/^Unsafe backup path\. The first refused entry: /m],
@@ -65,7 +74,7 @@ test('a backup in the store that cannot be restored is refused as an archive is,
  }
  assert.equal(machine.file('install/.env.install'),before);
  // One byte of the stored data changed on the store's disk.
- await byHand(machine,`restic tag --quiet --host gtmworks-live --set "live:${name}"; pack=$(find /store/data -type f -size +1000k | head -n 1); chmod 600 "$pack"; printf XXXXXXXX | dd of="$pack" bs=1 seek=5000 conv=notrunc 2> /dev/null`);
+ await byHand(machine,`restic tag --quiet --host "$(restic snapshots --json | sed 's/.*"hostname":"\\(live-[0-9a-f]*\\)".*/\\1/')" --set "live:${name}"; pack=$(find /store/data -type f -size +1000k | head -n 1); chmod 600 "$pack"; printf XXXXXXXX | dd of="$pack" bs=1 seek=5000 conv=notrunc 2> /dev/null`);
  const damaged=await machine.run(['store','fetch',name,'backups/one.tgz']);
  assert.equal(damaged.status,1,damaged.said); assert.match(damaged.stderr,/^Data in the backup store is damaged or gone\./m);
  assert.equal(machine.file('install/backups/one.tgz'),'');

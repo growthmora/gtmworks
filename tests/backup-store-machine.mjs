@@ -6,6 +6,7 @@ import { generateInstallEnv } from '../lib/install-env.mjs';
 import { accessKey, secretKey } from './s3-store.mjs';
 import { alpineImage, copyRepository } from './install-files.mjs';
 import { present, skip } from './gateway-docker.mjs';
+import { until } from './until.mjs';
 
 // A made-up server for the backup store's tests (#5818): scripts/install.sh as it is, with a `docker` in front of the real
 // one. What the installer runs in a helper (restic, tar, node) runs in Docker, over folders of this machine in place of the
@@ -171,7 +172,7 @@ export async function bucketFor(t) {
  t.after(()=>rmSync(folder,{recursive:true,force:true}));
  const child=spawn(process.execPath,[join(root,'tests/s3-store.mjs'),folder],{stdio:'inherit'});
  t.after(()=>child.kill());
- while(!existsSync(join(folder,'s3-port'))) await new Promise(done=>setTimeout(done,50));
+ await until(()=>existsSync(join(folder,'s3-port')) && readFileSync(join(folder,'s3-port'),'utf8'),'the bucket to listen');
  return {folder,address:`http://127.0.0.1:${readFileSync(join(folder,'s3-port'),'utf8')}/backups`,mode:mode=>writeFileSync(join(folder,'s3-mode'),mode),
   sent:()=>readFileSync(join(folder,'s3-puts'),'utf8').split('\n').filter(Boolean).reduce((sum,line)=>sum+Number(line.split(' ')[1]),0)};
 }

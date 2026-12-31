@@ -36,7 +36,7 @@ hold and whose check stay as they are.
    seventh of the stored data read back, another seventh each night. A run cut off anywhere earlier is never listed. The next run removes its lock and
    lists the data it had sent, so nothing is sent twice.
 6. **The newest backup of each of 7 days, 4 weeks and 3 months stays** (UTC, weeks from Monday). gtmworks picks them itself
-   (`lib/backup-store.mjs`), only after a good backup, and lets both parts of the others go, with those of runs that never became one.
+   (`lib/backup-store.mjs`), only after a good backup, and lets both parts of its others go, with those of its runs that never became one.
 7. **A restore first makes an archive.** `gtmworks restore <name>` checks both parts, downloads them, puts them together and writes the archive
    the same backup would have been. From there everything is ADR 0057's: the same refusals, `--version`, and finishing a restore that was
    cut off. The archive goes once the restore is over.
@@ -48,7 +48,9 @@ hold and whose check stay as they are.
 
 - **A full restore downloads all it puts back first**, and needs room for the data, the archive and the restored copy at once.
 - The password is a second thing to keep. Without it nobody reads the backups, gtmworks included.
-- A store belongs to one install. Another server's lock stops a backup and says so; a lock this server left never does.
+- A store is meant for one install. Each install has a name of its own there (`.gtmworks-backup-store-id`, in its folder and in no backup), on
+  its locks and its parts of a backup, so a second server that names the same store, such as one a backup was tried on, never removes a
+  backup of the first or a lock that one holds. The price: a server that is gone leaves at most 14 backups in the store that nothing lets go.
 - A backup makes a few hundred requests and reads a seventh of the store each night. A provider that charges for what is read back counts that.
 - restic keeps its lists in the staging volume while a backup runs, at most 256 MB between steps, and they go with it, so each night reads the
   lists from the store again.

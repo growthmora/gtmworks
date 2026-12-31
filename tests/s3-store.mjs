@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 // An S3-compatible bucket for the backup store's tests (#5818), in a process of its own: what restic asks of one, over one
 // bucket kept in memory, with every request's signature checked (AWS Signature Version 4). `node s3-store.mjs <folder>`
 // writes its port (S3_PORT, or any free one) to <folder>/s3-port, reads how it behaves from <folder>/s3-mode at each request (`down` cuts every
-// connection, `full` takes no more, `slow` takes a quarter of a second for each object) and notes each object it took, with
+// connection, noted in <folder>/s3-cut, `full` takes no more, `slow` takes a quarter of a second for each object) and notes each object it took, with
 // its size, in <folder>/s3-puts.
 
 export const accessKey='test-access-key', secretKey='test/secret+key';
@@ -40,7 +40,7 @@ function serve(folder) {
  const server=createServer(async (request,response)=>{
   let mode='';
   try { mode=readFileSync(`${folder}/s3-mode`,'utf8').trim(); } catch { /* it answers */ }
-  if(mode==='down') { request.socket.destroy(); return; }
+  if(mode==='down') { appendFileSync(`${folder}/s3-cut`,'cut\n'); request.socket.destroy(); return; }
   const parts=[];
   try { for await (const part of request) parts.push(part); } catch { return; }
   const url=new URL(request.url,'http://store'), name=decodeURIComponent(url.pathname).split('/').slice(2).join('/');

@@ -6,7 +6,7 @@ import { bucketFor, diskFor, machineFor, skip, within } from './backup-store-mac
 
 // The backup store (#5818, ADR 0116): how one is named, what each way it can fail says, and which backups stay.
 
-const snapshot=(moment,...tags)=>({id:tags.join(','),time:new Date(moment).toISOString(),tags});
+const snapshot=(moment,...tags)=>({id:tags.join(','),time:new Date(moment).toISOString(),tags,hostname:`${tags[0].split(':')[0]}-one`});
 const DAY=86400000, name=moment=>`gtmworks-${new Date(moment).toISOString().replace(/[-:]|\.\d+/g,'')}-1`;
 
 test('over a made-up year of nights, the store keeps 7 daily, 4 weekly and 3 monthly backups', ()=>{
@@ -18,7 +18,7 @@ test('over a made-up year of nights, the store keeps 7 daily, 4 weekly and 3 mon
   // Every ninth night's backup fails: it is let go of nothing by itself, and never counts.
   if(night%9===4) { assert.deepEqual(backupsIn(store).map(one=>one.name),before); continue; }
   store.push(snapshot(moment,`held:${name(moment)}`,'good','size:1000','release:x'));
-  const gone=new Set(letGo(store));
+  const gone=new Set(letGo(store,'one'));
   store=store.filter(({id})=>!gone.has(id));
   const stay=backupsIn(store);
   assert.ok(stay.every(({whole})=>whole),'both parts of every backup stay');
@@ -36,11 +36,13 @@ test('two backups of one day leave the later one, and a run cut off while its ba
  const morning=Date.UTC(2026,5,3,3,30), noon=morning+9*3600000;
  const two=[snapshot(morning,'live:a'),snapshot(morning,'held:a','good'),snapshot(noon,'live:b'),snapshot(noon,'held:b','good')];
  assert.deepEqual(kept(backupsIn(two)).map(one=>one.name),['b']);
- assert.deepEqual(letGo(two),['live:a','held:a,good']);
+ assert.deepEqual(letGo(two,'one'),['live:a','held:a,good']);
  const twice=[snapshot(noon,'live:b'),snapshot(noon,'held:b'),snapshot(noon,'held:b','good','size:7')];
  assert.deepEqual(backupsIn(twice).map(({name,size})=>[name,size]),[['b',7]]);
- assert.deepEqual(letGo(twice),[]);
- assert.deepEqual(letGo([{id:'theirs',time:'2026-01-01T00:00:00Z',tags:['other']},{id:'untagged',time:'2026-01-01T00:00:00Z'}]),[],'what is not gtmworks\'s stays');
+ assert.deepEqual(letGo(twice,'one'),[]);
+ // Another server's backups and the part it is sending this moment are not this install's to remove, whenever they were made.
+ const theirs=[snapshot(noon+1000,'live:c'),snapshot(noon+1000,'held:c','good'),snapshot(noon+2000,'live:d')].map(one=>({...one,hostname:one.hostname.replace('one','two')}));
+ assert.deepEqual(letGo([...two,...theirs,{id:'untagged',time:'2026-01-01T00:00:00Z'}],'one'),['live:a','held:a,good']);
 });
 
 test('a bucket is tried before anything is saved, and a wrong key, an address that does not answer and a full store each say so', {skip}, async t=>{
@@ -88,7 +90,7 @@ test('a bucket is tried before anything is saved, and a wrong key, an address th
  assert.equal((await other.run(['store','list'])).stdout,'The store holds no backup yet.\n','the store is still there');
 });
 
-test('a nightly backup that a wrong password, a missing disk or a full store fails names the last good one, which stays', {skip}, async t=>{
+test('a backup that a wrong key or password, an address that does not answer, a missing disk or a full store fails names the last good one, which stays', {skip}, async t=>{
  const machine=await machineFor(t);
  diskFor(t,machine,'70m');
  assert.equal((await machine.name()).status,0);
@@ -97,13 +99,17 @@ test('a nightly backup that a wrong password, a missing disk or a full store fai
  const [,last]=/^Backup: (\S+)$/m.exec(good.stdout);
  const settings=machine.file('install/.env.install');
  await within(machine,'head -c 40000000 /dev/urandom > files/tenant/more.bin');
+ const bucket=await bucketFor(t), at=(address,key,secret)=>()=>machine.write('install/.env.install',settings.replace(/^GTMWORKS_BACKUP_STORE.*\n/gm,'')
+  +`GTMWORKS_BACKUP_STORE=${address}\nGTMWORKS_BACKUP_STORE_KEY=${key}\nGTMWORKS_BACKUP_STORE_SECRET=${secret}\nGTMWORKS_BACKUP_STORE_PASSWORD=x\n`);
  const failures=[
+  [at(bucket.address,'another-key',secretKey),/^The backup store refused the keys: they are wrong/m],
+  [at('http://127.0.0.1:9/backups',accessKey,secretKey),/^The backup store at http:\/\/127\.0\.0\.1:9\/backups does not answer\./m],
   [()=>{},/^The backup store is full\./m],
   [()=>machine.write('install/.env.install',settings.replace(/(STORE_PASSWORD)=.*/,'$1=another')),/^The backup store does not open with this password\./m],
   [()=>machine.write('install/.env.install',settings.replace(/(BACKUP_STORE)=.*/,'$1=/nowhere/backups')),/^The folder \/nowhere\/backups is not there: is its disk mounted\?/m]];
  for(const [breaks,says] of failures) {
   breaks(); machine.write('commands','');
-  const failed=await machine.run(['backup']);
+  const failed=await machine.run(['backup'],{env:{GTMWORKS_BACKUP_STORE_WAIT:'5'}});
   assert.equal(failed.status,1); assert.match(failed.stderr,says);
   assert.match(failed.stderr,new RegExp(`The last good one there is ${last}\\.`));
   assert.doesNotMatch(machine.file('commands'),/restic\\? forget/,'nothing is let go after a failed backup');

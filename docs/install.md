@@ -653,7 +653,8 @@ nobody can bring a backup back.
   go after a good backup, never after a failed one. A second backup of a day takes the first one's place.
 - When the store does not answer, is full or refuses the keys, that night's backup fails and is told as any failed
   backup, with the last good one named; the next night tries again.
-- A store belongs to one install: give each server a bucket or a folder of its own.
+- Give each server a store of its own. One that names another's store never removes that one's backups, so
+  after a move to a new server the old server's last backups stay in the store.
 - `gtmworks backup <directory>` still writes an archive there, and an update still keeps its own backup in `backups/`.
 
 What it costs: the first backup sends the whole install, compressed; later ones send what changed. A night makes a

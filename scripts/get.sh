@@ -1511,6 +1511,8 @@ restore_database() {
   [ -z "$incomplete" ] || return 1
 }
 
+# The name of a backup in the store is an archive's without its .tgz: gtmworks-<UTC date>T<UTC time>Z-<number>.
+names_store_backup() { printf '%s\n' "$1" | grep -Eqx 'gtmworks-[0-9]{8}T[0-9]{6}Z-[0-9]+'; }
 # A backup of the store, by its name, becomes an archive here first (install.sh store fetch), and the restore is of that
 # archive, with every check and every version an archive has. It is gone once the restore is over; one that stopped in the
 # middle keeps it, since that is what finishes it. A whole one an earlier run left is used again.
@@ -1532,7 +1534,7 @@ drop_fetched() {
 }
 op_restore() {
   check_prerequisites
-  case "$archive" in gtmworks-[0-9]*Z-*[!0-9]*) ;; gtmworks-????????T??????Z-[0-9]*) [ -e "$archive" ] || fetch_backup;; esac
+  if names_store_backup "$archive" && [ ! -e "$archive" ]; then fetch_backup; fi
   case "$archive" in /*) ;; *)
     # backups/<name> also names the install folder's own backups, when this folder holds no such file.
     if [ ! -e "$archive" ] && [ -f "$dir/$archive" ]; then archive=$dir/$archive; else archive=$PWD/$archive; fi;;
