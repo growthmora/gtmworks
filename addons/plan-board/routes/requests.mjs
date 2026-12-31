@@ -16,6 +16,11 @@ export const largestCardBody=128*1024;
  */
 export const largestContent=2*1024*1024;
 /**
+ * The largest body of a reviewer's answer (#5839): fifty comments at their longest, each quoting a whole text, every
+ * character four bytes, and room for the rest. How many and how long they may be is the store's to refuse.
+ */
+export const largestAnswer=5*1024*1024;
+/**
  * The largest body of a comment's write (#1376): its longest text with every character sent as an escaped surrogate pair
  * (12 bytes in JSON), and room for the rest of the JSON. Its length in characters is the store's to refuse.
  */

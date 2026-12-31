@@ -48,8 +48,8 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
  * on each board it locked, the boards with a mirror of a card it changed (#1379), and the notifications it made, sent to
  * their people once it has committed (#1377); and whether the install sends email (#1396), so a notification made is
- * marked to be sent by email to whoever asked for it.
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>,notes:Note[],mailing:boolean}} Connection
+ * marked to be sent by email to whoever asked for it; and the Add-on's words, for what is kept by a word's name (#5838).
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>,notes:Note[],mailing:boolean,words:Words}} Connection
  */
 
 /**
@@ -155,7 +155,7 @@ export function storeFrame(url,{mail=null,words=()=>{ throw new Error('This stor
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
    // A board unlocked again by a rollback to a savepoint (undo, #1391) leaves the line, letting the next go.
    const gaveBack=(/** @type {string} */ board)=>{ const turn=turns.get(board); if(!turn) return; turns.delete(board); turn.done=true; sendInTurn(board); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors,notes,mailing});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors,notes,mailing,words});
    committing=true;
    await client.query('commit');
    committed=true;

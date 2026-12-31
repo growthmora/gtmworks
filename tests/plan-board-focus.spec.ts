@@ -98,7 +98,7 @@ test('one card of each kind is in the section its submission says or in none, wh
   const expected={waiting:[card.waiting,card.again],changes:[card.changes],hold:[card.hold],rejected:[card.refused]};
   for(const by of [admin.request,reviewer.request]) expect(cardsOf(await focusOf(by,board))).toEqual(expected);
   const focus=await focusOf(admin.request,board);
-  expect(focus.changes[0]).toMatchObject({reasons:['facts'],note:'The price is wrong'});
+  expect(focus.changes[0]).toMatchObject({reasons:[en.contentReasonFacts],note:'The price is wrong'});
   expect(focus.hold[0]).toMatchObject({reason:'We wait for the new price',by:'Marta'});
   // The feed and the board's own number hold the same pieces in the same order.
   const feed=(await done(reviewer.request,'GET',`boards/${board}/content`)).waiting as {id:string}[];

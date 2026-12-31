@@ -240,7 +240,7 @@ test('through the gate, an answer is kept once with its reasons and note or neit
    // Another answer to the piece already answered is refused, and changes nothing.
    expect(await answer(reviewer.request,piece,given==='accepted'?'rejected':'accepted')).toEqual({status:409,body:{error:'contentChanged'}});
    const [kept]=(await contentOf(admin.request,card)).submissions;
-   expect(kept.answer).toMatchObject({answer:given,reasons:given==='accepted'?[]:['wording','picture'],note:said.note??null,by:{id:people.reviewer}});
+   expect(kept.answer).toMatchObject({answer:given,reasons:given==='accepted'?[]:[en.contentReasonWording,en.contentReasonPicture],note:said.note??null,by:{id:people.reviewer}});
    expect(await standing(card)).toEqual(before);
    expect(await outside()).toEqual(sent);
    const entries=((await call(admin.request,'GET',`boards/${board}/activity`)).body as {kind:string,card:string}[]).filter(entry=>entry.card===card).map(entry=>entry.kind);
@@ -267,7 +267,7 @@ test('through the gate, an answer is kept once with its reasons and note or neit
   const [again]=await waitingOn(reviewer.request,board);
   expect(again).toMatchObject({version:2,card:bare});
   expect((await answer(reviewer.request,again.id,'changes',{reasons:['tone'],note:'A little calmer'})).status).toBe(200);
-  expect((await tool(request,'GET',`cards/${bare}`)).body.content.submissions[0].answer).toMatchObject({reasons:['tone'],note:'A little calmer'});
+  expect((await tool(request,'GET',`cards/${bare}`)).body.content.submissions[0].answer).toMatchObject({reasons:[en.contentReasonTone],note:'A little calmer'});
 
   // A rejected card keeps everything and is not submitted again until the reviewer allows it, which nobody else does.
   const card=cards.rejected;
@@ -467,7 +467,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) {
    await expect(inner.locator('#content-left')).toHaveText(fill(en.contentLeft,2));
    expect(sent).toBe(2);
    const [kept]=(await contentOf(admin.request,album)).submissions;
-   expect(kept.answer).toMatchObject({answer:'changes',reasons:['facts','picture'],note});
+   expect(kept.answer).toMatchObject({answer:'changes',reasons:[en.contentReasonFacts,en.contentReasonPicture],note});
 
    // The video never starts by itself; it plays and is sought in; accepted by one press.
    const player=inner.locator('video');

@@ -204,7 +204,7 @@ export const boardsStore=({inCompany,watchers})=>({
     (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
    // The view the person last left the board in (#1387).
    const view=await viewOf(db,by,board.id);
-   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),...by.role==='visitor'?{channel:null}:{},touched:new Date(card.touched).toISOString(),watching:watched.has(card.id)}))}));
+   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),...by.role==='visitor'?{channels:null,platforms:[]}:{},touched:new Date(card.touched).toISOString(),watching:watched.has(card.id)}))}));
    // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
    // (#1372), and the Agents that are its members (#3421), each marked as one with its face's colour; a person with a photo
    // is marked so (#3420), and the page draws it from gtmworks's photo route. A visitor is shown only the names of the people already on its cards.
