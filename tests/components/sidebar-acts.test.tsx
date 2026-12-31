@@ -223,3 +223,18 @@ test('by the keyboard the card shows for the row in focus, whose words a screen 
  await expect.poll(card).toBeNull();
  expect(document.activeElement).toBe(link('top'));
 });
+
+test('by the keyboard a snooze from the menu keeps the focus on the pressed time while it is written, then gives it to the next row', async () => {
+ const held = Promise.withResolvers<Response>(); answer = () => held.promise;
+ const screen = await show();
+ const press = async (element: Element) => { (element as HTMLElement).focus(); await userEvent.keyboard('{Enter}'); };
+ await press(screen.getByRole('button', { name: 'More: Budget split' }).element());
+ await press(screen.getByRole('menuitem', { name: 'Snooze…' }).element());
+ const preset = screen.getByRole('button', { name: 'Tomorrow at 9:00' }).element();
+ await press(preset);
+ await expect.poll(() => snoozes.length).toBe(1);
+ await expect.poll(() => preset.getAttribute('aria-disabled')).toBe('true');
+ expect(document.activeElement).toBe(preset);
+ held.resolve(Response.json({ done: ['mid'] }));
+ await expect.poll(() => document.activeElement).toBe(link('low'));
+});

@@ -13,6 +13,8 @@
 .gw .sn-label { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw .sn-pick__row { display: flex; align-items: center; gap: 8px; }
 .gw .sn-input { flex: 1 1 0; min-width: 0; }
+/* While the time is written its controls keep the focus and wait (app/while-saving.ts). */
+.gw .sn-dlg [data-saving] { opacity: .55; }
 @media (hover: hover) {
-  .gw .sn-preset:hover:not(:disabled) { background: var(--gw-bg-hover); }
+  .gw .sn-preset:hover:not([data-saving]) { background: var(--gw-bg-hover); }
 }

@@ -9,6 +9,7 @@ import { sayHref } from '@/lib/said-command.mjs';
 import { PartUnread, usePart } from './agent-details-parts';
 import { send } from './settings-saved';
 import { toast } from './toast';
+import { whileSaving } from './while-saving';
 
 // What an Agent's Learning tab shows around its Skills (#3707; design-reference-layout/app/agent-memory.js "What it
 // learned, and when", "Teach it now", Bundles and "The curator's upkeep"): its learning graph in time order and the curator
@@ -88,6 +89,7 @@ function Curator({company,agent,curator,canChange,reread}:{company:string,agent:
  const {t}=useI18n();
  const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  const act=async(action:CuratorAction)=>{
+  if(busy) return;
   setBusy(true); setError('');
   const answer=await send('/api/agent-learning',{company,agent,action});
   setBusy(false);
@@ -103,8 +105,8 @@ function Curator({company,agent,curator,canChange,reread}:{company:string,agent:
  return <div className="panel-card" aria-busy={busy||undefined}>
   <dl className="ag-kv">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   <div className="ag-teach__row ag-teach__end">
-   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||busy||!curator.enabled} onClick={()=>act('run')}>{t('curatorRun')}</button>
-   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||busy||!curator.enabled} onClick={()=>act(curator.paused?'resume':'pause')}>{t(curator.paused?'curatorResume':'curatorPause')}</button>
+   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||!curator.enabled} {...whileSaving(busy)} onClick={()=>act('run')}>{t('curatorRun')}</button>
+   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||!curator.enabled} {...whileSaving(busy)} onClick={()=>act(curator.paused?'resume':'pause')}>{t(curator.paused?'curatorResume':'curatorPause')}</button>
   </div>
   {error&&<p className="set-err" role="alert">{error}</p>}
  </div>;

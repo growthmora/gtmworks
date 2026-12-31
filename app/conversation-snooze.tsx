@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { snoozePresets } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
+import { whileSaving } from './while-saving';
 import './conversation-snooze.css';
 
 // A Conversation's snooze dialog (#3909; design-reference-conversation/7-conversations-list.html's row menu): Later
@@ -47,7 +48,7 @@ export function ConversationSnoozeDialog({ chat, close, snooze }: { chat: { id: 
     <div className="sn-presets">
      {presets.map(preset => {
       const words = presetWords[preset.key];
-      return <button key={preset.key} type="button" className="sn-preset" disabled={busy} onClick={() => void go(preset.at)}>
+      return <button key={preset.key} type="button" className="sn-preset" {...whileSaving(busy)} onClick={() => void go(preset.at)}>
        <span className="sn-preset__t">{t(words.label)}</span>
        {'note' in words && <span className="sn-preset__note">{t(words.note)}</span>}
       </button>;
@@ -57,10 +58,10 @@ export function ConversationSnoozeDialog({ chat, close, snooze }: { chat: { id: 
      <label className="sn-label" htmlFor={`${id}-at`}>{t('conversationSnoozePick')}</label>
      <div className="sn-pick__row">
       <input id={`${id}-at`} className="set-input sn-input" type="datetime-local" aria-label={t('conversationSnoozeDateTime')}
-       min={localInput(now)} value={pick} disabled={busy}
+       min={localInput(now)} value={pick} readOnly={busy} {...whileSaving(busy)}
        onChange={event => { setPick(event.target.value); setError(''); }}
        onKeyDown={event => { if (event.key === 'Enter' && pick) { event.preventDefault(); void go(pick); } }}/>
-      <button type="button" className="btn btn--primary" disabled={busy || !pick} onClick={() => void go(pick)}>{t('conversationSnoozeGo')}</button>
+      <button type="button" className="btn btn--primary" disabled={!pick} {...whileSaving(busy)} onClick={() => void go(pick)}>{t('conversationSnoozeGo')}</button>
      </div>
     </div>
     {error && <p className="set-err" role="alert">{t(error)}</p>}

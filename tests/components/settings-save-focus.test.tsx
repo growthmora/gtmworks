@@ -13,6 +13,7 @@ import { BusinessLines } from '@/app/settings-business-lines';
 import { LeaveCompany } from '@/app/settings-leave-company';
 import { AgentSafety } from '@/app/agent-safety';
 import { AgentWebhooks } from '@/app/agent-webhooks';
+import { AgentLearning } from '@/app/agent-learning';
 import { AgentQuickCommands } from '@/app/agent-quick-commands';
 import { PartsReader } from '@/app/settings-part-read';
 import { CompanyName } from '@/app/settings-company-name';
@@ -685,4 +686,37 @@ test('An Agent\'s quick commands: a removed one leaves the focus on the next one
  await expect.element(screen.getByRole('button', { name: 'Remove /weekly' })).toHaveFocus();
  await enter(screen.getByRole('button', { name: 'Remove /weekly' }));
  await expect.poll(() => document.activeElement?.id).toBe('quick-name');
+});
+
+test('An Agent\'s curator: Pause, Resume and Run now keep the focus while the act runs and once its button says the next one', async () => {
+ let curator = { enabled: true, paused: false, intervalHours: 24, lastRunAt: null, staleAfterDays: 30, archiveAfterDays: 90 };
+ let page = server((url, init) => init.method === 'POST', () => ({ state: 'found', own: true, journey: [], curator }));
+ const screen = await render(en(<AgentLearning company={company} agent="ag-1" name="Lead" chatHref="/c/pq-learning/chat/ag-1" lastChatHref={null} writer={false} manager>{null}</AgentLearning>));
+ for (const [press, next, paused] of [['Pause', 'Resume', true], ['Resume', 'Pause', false], ['Run now', 'Run now', false]] as const) {
+  const button = screen.getByRole('button', { name: press });
+  await expect.element(button).toBeVisible();
+  const element = button.element();
+  await pressedWhileSaving(button, '{Enter}', () => page.saves.mock.calls.length);
+  curator = { ...curator, paused };
+  page.finish(json({ ok: true }));
+  await expect.element(screen.getByRole('button', { name: next })).toHaveFocus();
+  await expect.poll(() => element.getAttribute('aria-disabled')).toBeNull();
+  expect(document.activeElement).toBe(element);
+  page = server((url, init) => init.method === 'POST', () => ({ state: 'found', own: true, journey: [], curator }));
+ }
+});
+
+test('An Agent\'s webhooks: Turn off and Turn on keep the focus on the button that says the next one', async () => {
+ let items = [{ name: 'new-lead', description: '', events: [], deliver: 'log', prompt: 'Add it', url: 'https://engine.test/webhooks/new-lead', enabled: true, secretSet: true }];
+ let page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
+ const screen = await render(en(<AgentWebhooks company={company} agent="ag-1" owner/>));
+ for (const [press, next] of [['Turn off', 'Turn on'], ['Turn on', 'Turn off']] as const) {
+  const button = screen.getByRole('button', { name: press });
+  await expect.element(button).toBeVisible();
+  await pressedWhileSaving(button, '{Enter}', () => page.saves.mock.calls.length);
+  items = [{ ...items[0], enabled: !items[0].enabled }];
+  page.finish(json({ ok: true }));
+  await expect.element(screen.getByRole('button', { name: next })).toHaveFocus();
+  page = server((url, init) => init.method === 'POST', () => ({ enabled: true, items }));
+ }
 });
