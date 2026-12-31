@@ -105,6 +105,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
    {open&&card&&<div ref={pop} className="menu more-menu__pop" role="menu" aria-label={label} onKeyDown={keys}><MoreMenuItems items={items} close={close}/></div>}
   </div>
   {completing&&<CompleteDialog many={completing.many} count={completing.ids.length} cancel={()=>setCompleting(null)}
+   working={cards.filter(card=>completing.ids.includes(card.id)&&card.column==='running').length}
    send={async summary=>{
     if(completing.many) return bar.complete(completing.ids,summary);
     const task=cards.find(found=>found.id===completing.ids[0]);
@@ -114,7 +115,7 @@ export default function TaskMenu({company,writer,cards,selected,columnName,workf
 
 // Complete asks for an optional note of what the Task finished with, which the Engine keeps as its result (the window's
 // and the bar's own words); with none, the person's own line is the Engine's evidence (#2984).
-function CompleteDialog({many,count,send,cancel}:{many:boolean,count:number,send:(summary:string)=>Promise<boolean>,cancel:()=>void}) {
+function CompleteDialog({many,count,working,send,cancel}:{many:boolean,count:number,working:number,send:(summary:string)=>Promise<boolean>,cancel:()=>void}) {
  const b=useBulkText(); const c=useWindowText(); const {t}=useI18n();
  const say=many?b:c; const key=(bulk:string,one:string)=>many?bulk:one;
  const box=useRef<HTMLDialogElement>(null);
@@ -127,6 +128,7 @@ function CompleteDialog({many,count,send,cancel}:{many:boolean,count:number,send
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="tm-title">{heading}</h2></div></header>
    <div className="modal__body">
+    {working>0&&<p>{count===1?t('boardCompleteGoesOn'):working===1?t('boardCompleteOneGoesOn'):t('boardCompleteSomeGoOn',working)}</p>}
     <label className="sr-only" htmlFor="tm-summary">{say(key('bulkCompleteSummary','cwCompleteSummary'))}</label>
     <textarea id="tm-summary" data-pasted="markdown" className="set-input set-textarea" rows={3} dir="auto" autoFocus value={summary} maxLength={20000} placeholder={say(key('bulkCompleteHint','cwCompleteHint'))} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>void go())}/>
    </div>

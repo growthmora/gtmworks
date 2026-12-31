@@ -377,6 +377,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   </HeadTools>
   <BoardTabs company={company} choice={board} choose={to=>{ if(to===board) return; chooseBoard(company,to); goTo(to); }}/>
   {writer&&!showArchived&&selected.size>0&&<BulkBar company={company} count={selected.size} moves={chosenMoves} columnName={columnName} busy={bulk.busy}
+   working={(cards??[]).filter(card=>selected.has(card.id)&&card.column==='running').length}
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
    onPriority={value=>void act(bulk.priority([...selected],value))} onAssign={(value,agent,reclaim)=>void act(bulk.assign([...selected],value,agent,reclaim))}
@@ -411,7 +412,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   </KanbanBoard>}
   {archivedOn&&<ArchivedList key={`archived:${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {open&&<CardWindow key={`${company}:${board}`} company={company} cardBoard={cardOn} id={open} me={me} seen={cards?.find(card=>card.id===open)??null} writer={writer} board={cards??[]} lines={lines} columns={workflow?.columns} manual={workflow?.manual} cardHref={cardHref} fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,cardOn)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title)=>deleting.ask([id],removed,{id,title}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
+   archive={writer?(id,done)=>void archiving.archive([id],{done}):undefined} restore={writer?id=>archiving.restore([id]):undefined} remove={manager?(id,title,column)=>deleting.ask([id],removed,{id,title,column}):undefined} removeLabel={dl('deleteTask')} onClose={closeCard}/>}
   {writer&&archiving.confirm}
   {manager&&deleting.confirm}
   {/* A right-click on a Task (#2535, app/board-menu.tsx): the Task window's acts, or the bulk bar's on a chosen Task; a Viewer's stays the browser's. */}

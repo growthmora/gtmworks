@@ -1,0 +1,8 @@
+{
+ "issue": 5738,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A chat renamed elsewhere shows its new name",
+  "body": "If you rename a chat in another tab, the open chat now shows the new name at its top and in the Rename box, not the old one."
+ }
+}

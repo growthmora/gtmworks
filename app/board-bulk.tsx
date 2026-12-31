@@ -10,6 +10,7 @@ import { bulkLimit } from '@/lib/task-id.mjs';
 import { inParts } from '@/lib/in-parts.mjs';
 import { LeftLine } from '@/app/board-left';
 import { toast } from '@/app/toast';
+import { agentGoesOn } from '@/app/card-move';
 import type { BoardAnswer } from '@/app/card-window';
 import { boardChoice, type BoardColumn } from '@/app/board-read';
 import en from '@/lib/messages/board-bulk.en.json';
@@ -96,7 +97,9 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
     for(const [from,list] of groups) { const back=await apply(list,{status:from,was:Object.fromEntries(list.map(id=>[id,undoSeen(landed(id))]))},board); if(!back||back.left.length) refusedAny=true; }
     toast(refusedAny?b('bulkUndoRefused'):b('bulkUndone'),refusedAny?{icon:'x'}:{});
    })(); }}:undefined;
-   toast(to==='done'?b(...counted('bulkCompleted',done.changed.length)):b(...counted('bulkMoved',done.changed.length,done.changed.length,columnName(to))),{action:undo});
+   const stillOn=summary===undefined?done.changed.filter(id=>agentGoesOn(before.get(id)??'',landed(id))).length:0;
+   const said=to==='done'?b(...counted('bulkCompleted',done.changed.length)):b(...counted('bulkMoved',done.changed.length,done.changed.length,columnName(to)));
+   toast(stillOn?`${said}. ${done.changed.length===1?t('boardAgentGoesOn'):stillOn===1?t('boardAgentOfSomeGoesOn'):t('boardAgentsGoOn',stillOn)}`:said,{action:undo});
   } else toast(b('bulkNothing'),{icon:'x'});
   return {changed:done.changed,left:all.map(one=>one.id)};
  }
@@ -123,11 +126,12 @@ type Bar={company:string,count:number,/** The moves the Engine takes by hand for
  onMove:(to:string)=>void,onComplete:(summary:string)=>void,onArchive:()=>void,onPriority:(value:number)=>void,
  onAssign:(value:string,agent:string,reclaimFirst:boolean)=>void,onAll:()=>void,onClear:()=>void,
  /** Deleting for good (#2161, app/board-delete.tsx): given to an Administrator or a Manager alone, so for anyone else the bar has no Delete. */
- onDelete?:()=>void,deleteLabel?:string};
+ onDelete?:()=>void,deleteLabel?:string,
+ /** How many of the chosen Tasks an Agent is working on, which completing does not stop. */working?:number};
 
 /** The bar above the columns while any Task is chosen (the Engine's own page: BulkActionBar). */
-export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel}:Bar) {
- const b=useBulkText();
+export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel,working=0}:Bar) {
+ const b=useBulkText(); const {t}=useI18n();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
  const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState('');
  const [choices,setChoices]=useState<Choices|null>(null); const [reads]=useState(readOrder);
@@ -164,6 +168,7 @@ export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,o
    <button type="button" className="link-btn" onClick={onAll}>{b('bulkSelectAll')}</button>
   </div>
   {completing&&<div className="bbar__complete">
+   {working>0&&<p>{count===1?t('boardCompleteGoesOn'):working===1?t('boardCompleteOneGoesOn'):t('boardCompleteSomeGoOn',working)}</p>}
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="bbar-summary" data-pasted="markdown" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!stuck) complete(); })}/>
    <div className="bbar__send">
