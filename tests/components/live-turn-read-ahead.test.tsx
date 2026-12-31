@@ -12,7 +12,7 @@ import { readsApart } from './reads-apart';
 // #3028: the session's read can hold a Turn's reply before the live read tells that Turn's steps, words or end (the Engine
 // stores the reply as it ends, while its events to the page are still on their way). The reply is then drawn once, from
 // the session, and the live turn of that Turn is no longer drawn beside it.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -43,7 +43,7 @@ test('a session read that holds the open Turn\'s reply draws it once, and the li
  const id = 'cv-ahead-1';
  const fake = engine(id);
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  // The page found the Turn open: the person's message (row 1) and the Agent at work on it.
  fake.pushLine({ run: 't-1', steps: [], now: null });
@@ -68,7 +68,7 @@ test('a session read that holds only an earlier Turn\'s reply keeps the live tur
  const newer = { id: 4, row: 4, turn: '4', author: 'person' as const, author_name: 'Omar', body: 'Count again', created_at: '2026-12-11T10:01:00Z' };
  fake.state.messages = [asked, reply, newer];
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  fake.pushLine({ run: 't-1', steps: [], now: null });
  fake.pushLine({ sent: { turn: 't-1', text: newer.body, row: 4 } });
@@ -96,7 +96,7 @@ test('an open reads its newest page and its usage once, though the sidebar names
   return new Promise<Response>(() => {});
  }));
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false}/></ConversationView></></SidebarLive>);
  await vi.advanceTimersByTimeAsync(100);
  await expect.poll(() => document.querySelectorAll('.msg[data-author=person]').length).toBe(1);
@@ -122,7 +122,7 @@ test('a page opened on a Turn already over does not keep the Agent thinking whil
   return new Promise<Response>(() => {});
  });
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  await vi.advanceTimersByTimeAsync(100);
  await expect.poll(() => document.querySelectorAll('.msg[data-live]').length).toBe(1); // until the live read answers, the Turn is thought open
@@ -150,7 +150,7 @@ test('words already drawn stay when the connection comes back to a Turn that is 
   return new Promise<Response>(() => {});
  });
  const frame = { ...record, conversation: { ...record.conversation, id } };
- await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
   <EngineLoaded initial={frame} team={false} open/></ConversationView></></SidebarLive>);
  const live = () => document.querySelector('.msg[data-live]')?.textContent ?? '';
  await vi.advanceTimersByTimeAsync(1000);

@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(29);
 -- #3357: the Activity log's rows of an act on a Kanban Task are the server's alone. A signed-in Owner may not write one with
 -- any Task id, however they call the functions: they are granted to the service role only, and the person they name is the
--- one the server passes, never the calling session. RS Learning: person 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer;
--- Aleem: 1 Owner and 5 Contributor, so 2 is a Member of RS Learning alone.
+-- one the server passes, never the calling session. PQ Learning: person 1 Owner, 2 Manager, 3 and 5 Contributors, 4 Viewer;
+-- Alder: 1 Owner and 5 Contributor, so 2 is a Member of PQ Learning alone.
 select ok(has_function_privilege('service_role','public.log_board_task(uuid,text,uuid,text,text,uuid,uuid,text)','execute'),'the server writes a Task act');
 select ok(not has_function_privilege('authenticated','public.log_board_task(uuid,text,uuid,text,text,uuid,uuid,text)','execute')
   and not has_function_privilege('anon','public.log_board_task(uuid,text,uuid,text,text,uuid,uuid,text)','execute'),'no signed-in or signed-out caller does');
@@ -33,7 +33,7 @@ select lives_ok($$select public.log_board_task(c=>'10000000-0000-0000-0000-00000
   task=>'t_nothere',title=>'A Task',change=>'33570000-0000-4000-8000-000000000001',person=>'20000000-0000-0000-0000-000000000001',board=>'launch')$$,
   'the server writes the act the Engine did');
 select results_eq($$select actor_id,actor_kind,actor_name,subject,agent_id,action,source,details from public.company_log where source='board_task'$$,
- $$values ('20000000-0000-0000-0000-000000000001'::uuid,'person','عمر','company',null::uuid,'task_archived','board_task',
+ $$values ('20000000-0000-0000-0000-000000000001'::uuid,'person','Omar','company',null::uuid,'task_archived','board_task',
   jsonb_build_object('task','t_nothere','board','launch','title','A Task','change','33570000-0000-4000-8000-000000000001'::uuid))$$,
  'the row names the person, the Task, its board and its title, and nothing else');
 select lives_ok($$select public.log_board_task(c=>'10000000-0000-0000-0000-000000000001',act=>'task_archived',agent=>null,

@@ -7,7 +7,7 @@ import { searchOf } from '../addons/plan-board/search-query.mjs';
 const terms=(/** @type {string} */ typed)=>searchOf(typed).terms.map(term=>`${term.not?'-':''}${term.op}=${term.value}`);
 
 test('words and quoted phrases are words; each operator of the search is read with its value (#1390)',()=>{
- assert.deepEqual(terms('reel   "launch plan" إعلان'),['text=reel','text=launch plan','text=إعلان']);
+ assert.deepEqual(terms('reel   "launch plan" advert'),['text=reel','text=launch plan','text=advert']);
  assert.deepEqual(terms('@me @"Mona Reviewer" #Video #green_bold board:Alpha list:"In review"'),
   ['member=me','member=Mona Reviewer','label=video','label=green_bold','board=Alpha','list=In review']);
  assert.deepEqual(terms('name:reel description:hook checklist:caption comment:"looks good"'),['name=reel','description=hook','checklist=caption','comment=looks good']);

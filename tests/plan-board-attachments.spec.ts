@@ -13,7 +13,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // people who may see its board; then as a person attaches, views, covers and sticks in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003';
 const company='10000000-0000-0000-0000-000000000001';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -56,7 +56,7 @@ const activity=async(request:APIRequestContext,board:string)=>(await call(reques
 test('through the gate, files go to the install\'s storage under the Company, are read only by people who may see the board, and attachments are renamed, deleted and made the cover',async({browser,playwright})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
- const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const other=await signedIn(browser,'multi@example.com','/c/alder/home');
  const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
  const request=page.request;
  try {
@@ -135,8 +135,8 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   await expect.poll(async ()=>(await stored())).toEqual(kept);
   await query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
    on conflict (company_id,addon) do update set turned_on=true`);
-  expect((await other.page.request.get(`/c/aleem/plan/addon/api/files/${attached.file}`)).status()).toBe(404);
-  expect((await send(other.page.request,`cards/${card}/attachments`,'theirs.png','image/png',png,'/c/aleem/plan/addon')).status).toBe(404);
+  expect((await other.page.request.get(`/c/alder/plan/addon/api/files/${attached.file}`)).status()).toBe(404);
+  expect((await send(other.page.request,`cards/${card}/attachments`,'theirs.png','image/png',png,'/c/alder/plan/addon')).status).toBe(404);
   expect((await stored('10000000-0000-0000-0000-000000000003'))).toEqual([]);
   expect((await visitor.get(`${addon}/api/files/${attached.file}`)).status()).toBe(404);
   expect((await call(request,'PATCH',`boards/${board}`,{visibility:'public'})).status).toBe(200);
@@ -287,9 +287,9 @@ test('a copied list keeps its cards\' attachments, covers and stickers, each fil
 });
 
 test('a Company\'s Plan board data deleted takes the files of its rows with it, and keeps the files of a board made after the request',async({browser})=>{
- const aleem='10000000-0000-0000-0000-000000000003', at='/c/aleem/plan/addon';
- await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
- const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const alder='10000000-0000-0000-0000-000000000003', at='/c/alder/plan/addon';
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${alder}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ const {context,page}=await signedIn(browser,'multi@example.com','/c/alder/home');
  const request=page.request;
  try {
   const cardOn=async(name:string)=>{
@@ -302,16 +302,16 @@ test('a Company\'s Plan board data deleted takes the files of its rows with it, 
   const sticker=(await send(request,'me/stickers','sticker.png','image/png',png,at)).body.file as string;
   const kept=await cardOn('Staying');
   const keptFile=(await send(request,`cards/${kept.card}/attachments`,'kept.png','image/png',png,at)).body.attachments[0].file as string;
-  expect((await stored(aleem))).toEqual([oldFile,sticker,keptFile].sort());
+  expect((await stored(alder))).toEqual([oldFile,sticker,keptFile].sort());
   // The request's cutoff falls between the two boards: the first goes with its file, and the sticker uploaded before it.
-  await query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleem}','plan-board',made_at-interval '1 microsecond'
+  await query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${alder}','plan-board',made_at-interval '1 microsecond'
    from plan_board.boards where id='${kept.board}'`);
-  await expect.poll(async ()=>(await stored(aleem)),{timeout:20000}).toEqual([keptFile]);
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`)),{timeout:20000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await stored(alder)),{timeout:20000}).toEqual([keptFile]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${alder}'`)),{timeout:20000}).toEqual([{n:0}]);
   expect((await request.get(`${at}/api/files/${keptFile}`)).status()).toBe(200);
   expect((await call(request,'GET',`boards/${old.board}`,undefined,at)).status).toBe(404);
  } finally {
-  await query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
+  await query(`delete from public.addon_erasures where company_id='${alder}' and addon='plan-board'`);
   await context.close();
  }
 });
@@ -415,29 +415,29 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
 });
 
 test('a sticker uploaded while a request to delete the Company\'s Plan board data has not committed stays, and so does its file',async({browser})=>{
- const aleem='10000000-0000-0000-0000-000000000003', at='/c/aleem/plan/addon';
- await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleem}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
- const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ const alder='10000000-0000-0000-0000-000000000003', at='/c/alder/plan/addon';
+ await query(`insert into public.company_addons(company_id,addon,turned_on) values ('${alder}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ const {context,page}=await signedIn(browser,'multi@example.com','/c/alder/home');
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
  try {
   // The request is made and not yet committed; its cutoff is when its transaction began.
-  holding.stdin.write(`begin;\ninsert into public.addon_erasures(company_id,addon,requested_at) values ('${aleem}','plan-board',now());\nselect 'held';\n`);
+  holding.stdin.write(`begin;\ninsert into public.addon_erasures(company_id,addon,requested_at) values ('${alder}','plan-board',now());\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
   const sticker=await send(page.request,'me/stickers','sticker.png','image/png',png,at);
   expect(sticker.status).toBe(201);
   holding.stdin.end('commit;\n');
   // The Add-on erases what was made before the request; the sticker, made after its cutoff, stays with its file.
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.addon_erasures where company_id='${aleem}' and erased_at is not null`)),{timeout:15000}).toEqual([{n:1}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.addon_erasures where company_id='${alder}' and erased_at is not null`)),{timeout:15000}).toEqual([{n:1}]);
   // A file listed now is deleted by the worker's next pass: once it is gone, that pass has left the sticker alone.
-  await query(`insert into public.plan_board_file_drops(company_id,file) values ('${aleem}','0b0a0000-0000-4000-8000-00000000beef')`);
-  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${aleem}'`)),{timeout:15000}).toEqual([{n:0}]);
+  await query(`insert into public.plan_board_file_drops(company_id,file) values ('${alder}','0b0a0000-0000-4000-8000-00000000beef')`);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where company_id='${alder}'`)),{timeout:15000}).toEqual([{n:0}]);
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.sticker_uploads where file='${sticker.body.file}'`))).toEqual([{n:1}]);
   expect((await laneRowsAsync(`select count(*)::int as n from public.plan_board_file_drops where file='${sticker.body.file}'`))).toEqual([{n:0}]);
-  expect((await stored(aleem))).toContain(sticker.body.file);
+  expect((await stored(alder))).toContain(sticker.body.file);
   expect((await page.request.get(`${at}/api/files/${sticker.body.file}`)).status()).toBe(200);
  } finally {
   holding.kill();
-  await query(`delete from public.addon_erasures where company_id='${aleem}' and addon='plan-board'`);
+  await query(`delete from public.addon_erasures where company_id='${alder}' and addon='plan-board'`);
   await context.close();
  }
 });
@@ -484,12 +484,12 @@ test(`a Member attaches by choosing, dragging and pasting, adds a link, views an
   // A link, its preview shown as it is typed, with its display text.
   await open.getByRole('button',{name:en.attachmentAction,exact:true}).click();
   await popover.getByLabel(en.linkAddress).fill('https://www.example.com/brief');
-  await popover.getByLabel(en.linkDisplay).fill('موجز الإطلاق');
-  await expect(popover.locator('.link-preview')).toContainText('موجز الإطلاق');
+  await popover.getByLabel(en.linkDisplay).fill('Launch brief');
+  await expect(popover.locator('.link-preview')).toContainText('Launch brief');
   await expect(popover.locator('.link-preview')).toContainText('example.com');
   await popover.getByRole('button',{name:en.insert}).click();
   await expect(attachments).toHaveCount(4);
-  const linkName=open.getByRole('link',{name:fill(en.visitLink,'موجز الإطلاق')});
+  const linkName=open.getByRole('link',{name:fill(en.visitLink,'Launch brief')});
   await expect(linkName).toHaveAttribute('href','https://www.example.com/brief');
   await expect(linkName).toHaveAttribute('rel','noopener noreferrer');
   // Renamed.
@@ -645,7 +645,7 @@ function plainPng(width:number,height:number,padding=0) {
  return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),text,chunk('IDAT',pixels),chunk('IEND',Buffer.alloc(0))]);
 }
 
-// #3613 (Omar reviewing RS Learning's launch cards): a portrait image's thumbnail opens the viewer, and the viewer shows it
+// #3613 (Omar reviewing PQ Learning's launch cards): a portrait image's thumbnail opens the viewer, and the viewer shows it
 // whole, inside the screen and above Previous and Next.
 test('a tall image\'s thumbnail opens the viewer, which shows it whole above its steps',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
@@ -692,7 +692,7 @@ test('on a phone an attachment\'s name is read whole, its tools under it',async(
   const board=(await call(page.request,'POST','boards',{name:'Ramadan'})).body.id as string;
   const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Launch'})).body.id as string;
   const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Story design'})).body.id as string;
-  const name='صورة المنتج النهائية ٢.png';
+  const name='Final product picture 2.png';
   expect((await send(page.request,`cards/${card}/attachments`,name,'image/png',png)).status).toBe(201);
   await page.goto(`${frame}/c/${card}`);
   const row=inside(page).getByRole('dialog',{name:'Story design'}).locator('.attachments .attachment');

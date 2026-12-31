@@ -7,11 +7,11 @@ import { inbox } from './lane.mjs';
 // "Waiting on you" (#16; ADR 0013, ADR 0050, #2154): its own page, which holds the reader's own list, never the board's
 // first column. The board's moves, places, archive and the Tasks that wait are the Engine's own board's, in the
 // kanban-*.spec.ts files; these cases are the list's other rows. The seeded accounts read English.
-const rs='10000000-0000-0000-0000-000000000001';
+const pq='10000000-0000-0000-0000-000000000001';
 // A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
 // its own, so it opens that chat.
-const waitOn=(person:string,title:string,body='')=>laneRunAsync(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
- insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
+const waitOn=(person:string,title:string,body='')=>laneRunAsync(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${pq}','${person}','Lead') returning id)
+ insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${pq}','${person}','test_kind','${title}','${body}',id from chat`);
 // The sidebar's count has come once it shows a number: the board's Cards that wait on the reader are counted after the
 // page's first content (#841), so the list is read whole only then.
 const counted=async(page:import('@playwright/test').Page)=>{ const pill=page.locator('[data-place="inbox"]:visible .rail-badge'); await expect(pill).toHaveText(/^\d+$/); return Number(await pill.textContent()); };
@@ -28,7 +28,7 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
  await waitOn(manager,`For the Manager ${stamp}`);
  await laneRunAsync(`update public.waiting_items set created_at=now()-case when title like 'Older%' then interval '2 minutes' else interval '1 minute' end where title in ('Older ${stamp}','Newer ${stamp}')`);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  await signIn(page,'omar@example.com','/c/pq-learning/approvals');
   const waiting=page.locator('.waiting-list');
   const entries=waiting.locator(':is(.kcard,.mcard)');
   await expect(waiting.locator('.mcard').filter({hasText:`Newer ${stamp}`})).toBeVisible();
@@ -46,7 +46,7 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
   // The Manager sees their own item and none of Omar's.
   const other=await browser.newContext(); const managerPage=await other.newPage();
   try {
-   await signIn(managerPage,'manager@example.com','/c/rs-learning/approvals');
+   await signIn(managerPage,'manager@example.com','/c/pq-learning/approvals');
    const theirs=managerPage.locator('.waiting-list');
    await expect(theirs.locator('.mcard').filter({hasText:`For the Manager ${stamp}`})).toBeVisible();
    await counted(managerPage);
@@ -70,28 +70,28 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
  const fake=await laneHermes();
  const attachedAgent={id:''};
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   attachedAgent.id=randomUUID();
   // As an Owner's attachment made it: the Company's first Agent is its main one (New card's own Agent is a plain one).
   // On the Company's own profile of the lane's Engine, confirmed, so a message to it is a Turn there (#883, #1511).
-  const own=`co-${rs.replaceAll('-','')}`;
+  const own=`co-${pq.replaceAll('-','')}`;
   fake.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   await laneRunAsync(`do $$ begin
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','co-${pq.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
-   insert into public.hermes_agents(id,company_id,name,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','${own}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default);
+   insert into public.hermes_agents(id,company_id,name,profile,is_default) select '${attachedAgent.id}','${pq}','Lead ${stamp}','${own}',not exists(select 1 from public.hermes_agents where company_id='${pq}' and is_default);
   end $$;`);
   await page.context().clearCookies();
-  await signIn(page,'manager@example.com','/c/rs-learning/approvals');
+  await signIn(page,'manager@example.com','/c/pq-learning/approvals');
   // Mail sent by earlier tests (an invite) may already be in the local mailbox; only a change counts.
   const mailCount=async()=>{const mail=await (await page.request.get(inbox)).json(); return Number(mail.total ?? mail.messages?.length ?? 0);};
   const mailBefore=await mailCount();
-  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${manager}','${attachedAgent.id}','Lead')`);
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${pq}','${manager}','${attachedAgent.id}','Lead')`);
   await waitOn(manager,`A new kind ${stamp}`,'Seeded by the test');
   await waitOn(omar,`For Omar only ${stamp}`);
   // Nothing leaves gtmworks: no mail (there are no webhooks since #341).
   expect(await mailCount()).toBe(mailBefore);
-  await page.goto('/c/rs-learning/approvals');
+  await page.goto('/c/pq-learning/approvals');
   const waiting=page.locator('.waiting-list');
   const other=waiting.locator('.mcard').filter({hasText:`A new kind ${stamp}`});
   await expect(other).toBeVisible();
@@ -99,13 +99,13 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await counted(page);
   const count=await waiting.locator(':is(.kcard,.mcard)').count();
   // The item of the new kind opens the Conversation it names; it leaves once what it waited for is done.
-  await expect(other).toHaveAttribute('href',/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(other).toHaveAttribute('href',/^\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   await laneRunAsync(`update public.waiting_items set resolved_at=now() where title='A new kind ${stamp}'`);
-  await page.goto('/c/rs-learning/approvals');
+  await page.goto('/c/pq-learning/approvals');
   await expect(other).toHaveCount(0);
   await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
   // The Manager's message in their Conversation reaches the Engine as a Turn on its session (#1511).
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   await page.getByLabel('Message',{exact:true}).fill(`The early price ${stamp}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await expect(page.locator('.msg[data-author=person]').filter({hasText:`The early price ${stamp}`})).toBeVisible({timeout:30000});
@@ -114,8 +114,8 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   // #138: the Agent asks with the Engine's own clarify tool. This Agent is the main one, so its question is drawn as the
   // reference's chip card (#143): the person presses a chip and the same Turn replies. On the Engine the question is the
   // open Turn's own; it is not an item of Waiting on you (#883). The fake model asks it on `CALL clarify` (#1511).
-  const sidebar=page.locator('a[href="/c/rs-learning/approvals"]').first();
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  const sidebar=page.locator('a[href="/c/pq-learning/approvals"]').first();
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: The early price ${stamp}`})).toBeVisible({timeout:30000});
   await page.getByLabel('Message',{exact:true}).fill(`Plan the ads, which angle ${stamp}\nCALL clarify {"question":"Which angle first ${stamp}?","choices":["Graduates","Excel and Odoo"]}\nREPLY Angle chosen ${stamp}`);
   await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -133,7 +133,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   const stored=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
   const answered=fake.settings.sessions.get(stored)!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
   expect(answered).toEqual(['Excel and Odoo']);
-  await page.goto('/c/rs-learning/approvals');
+  await page.goto('/c/pq-learning/approvals');
   await expect(waiting.getByText(`Which angle first ${stamp}?`)).toHaveCount(0);
   await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
   await expect(sidebar).toContainText(String(count-1));

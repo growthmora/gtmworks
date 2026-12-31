@@ -1,4 +1,4 @@
-// The seven seeded tasks of spec #1460, walked as a marketing manager would (manager@example.com, a Manager of RS
+// The seven seeded tasks of spec #1460, walked as a marketing manager would (manager@example.com, a Manager of PQ
 // Learning), inside one private Conversation with Lead, on the app `npm run cloud:up` starts (#1461). Each step of a task
 // is tried in order and recorded done or not, with what the page showed; a task passes when every step is done inside
 // gtmworks. It changes nothing but the seeded install's Conversations. The record it made is ../conversation-itself.md.
@@ -30,7 +30,7 @@ for(let attempt=0;attempt<5;attempt++) {
  } catch { if(attempt===4) throw new Error('manager@example.com could not sign in'); await page.reload(); }
 }
 const results=[];
-const slug='rs-learning'; const named=`Competitor pricing ${Date.now()%100000}`;
+const slug='pq-learning'; const named=`Competitor pricing ${Date.now()%100000}`;
 const box=()=>page.getByRole('textbox',{name:'Message'});
 const send=()=>page.getByRole('button',{name:'Send',exact:true});
 const wait=ms=>page.waitForTimeout(ms);

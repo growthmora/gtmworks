@@ -15,7 +15,7 @@ const docs = `https://${['hermes-agent', 'nousresearch', 'com'].join('.')}/docs/
 // #4908: what the Task window says of the work itself, and what it does to it: why a Run failed, the Engine's warnings in
 // gtmworks's words, a note that starts a running Task again, another Agent for a running Task, the thinking level, an
 // estimate on a press, the log that keeps up by itself, and the id, title and folder copied from its menu.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' }, seo = { id: 'a2', name: 'SEO' };

@@ -10,7 +10,7 @@ the image `scripts/engine-template.yml` pins, unmodified, with this release's `s
 gtmworks's plugin mounted as an install mounts them.
 
 Run it again with `sh docs/engine-probes/line-detail/run.sh` (about a minute, no Work sandbox). The shared space, the
-business-lines Skill with two lines (`rs-learning`, `live-courses`), each line's own Skill and Lead's profile with this
+business-lines Skill with two lines (`pq-learning`, `live-courses`), each line's own Skill and Lead's profile with this
 release's starting text are made by gtmworks's own code (`lib/engine/skills.mjs`, `lib/business-lines-skill.mjs`,
 `lib/engine/agents.mjs`, `lib/company-profiles.mjs`). A step that gets another answer than the one below exits non-zero.
 **Run it again at each Engine pin bump**, with `locked-skills/run.sh` and `card-lines/run.sh`: it leans on how the
@@ -22,8 +22,8 @@ Lead, not how well a real model follows the rule.
 
 | Question | Answer |
 | --- | --- |
-| 1. What does Lead see? | `business-lines` listed from the space and locked; `line-rs-learning` listed from the space and **unlocked**, described "Business line: RS Learning" (26 characters). A Run of Lead carries the rule for filling in a line's detail and the line's Skill in the Skills index, with nobody naming either. |
-| 2. Is Lead's edit of a line's own Skill taken? | **Yes.** Asked in a Conversation to fill in RS Learning's audience, then its measure (its Odoo products, its ad campaigns and that it is provisional), Lead's `skill_manage` patch of each part's heading and placeholder is done, and the space's `line-rs-learning` holds each under its heading, every other part as it was. `line-live-courses` is unchanged. |
+| 1. What does Lead see? | `business-lines` listed from the space and locked; `line-pq-learning` listed from the space and **unlocked**, described "Business line: PQ Learning" (26 characters). A Run of Lead carries the rule for filling in a line's detail and the line's Skill in the Skills index, with nobody naming either. |
+| 2. Is Lead's edit of a line's own Skill taken? | **Yes.** Asked in a Conversation to fill in PQ Learning's audience, then its measure (its Odoo products, its ad campaigns and that it is provisional), Lead's `skill_manage` patch of each part's heading and placeholder is done, and the space's `line-pq-learning` holds each under its heading, every other part as it was. `line-live-courses` is unchanged. |
 | 3. Is Lead's edit of the business-lines Skill refused? | **Yes.** "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change it", and the Skill is unchanged. |
 
 # 1. The Engine's behaviour, and where it is in its source
@@ -54,12 +54,12 @@ what Lead wrote.
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
 managed configuration: this release's scripts/engine-managed.yml (skills.auto_load [company-knowledge, business-lines]); gtmworks's plugin mounted read-only
-the Company: cs-11111111111111111111111111111111 holds business-lines with rs-learning and live-courses, and line-rs-learning, line-live-courses as lib/business-lines-skill.mjs lineSkill makes them; Lead co-111… made by lib/engine/agents.mjs
-question 1: Lead lists business-lines external/locked, line-rs-learning external/unlocked, described "Business line: RS Learning" (26 characters)
+the Company: cs-11111111111111111111111111111111 holds business-lines with pq-learning and live-courses, and line-pq-learning, line-live-courses as lib/business-lines-skill.mjs lineSkill makes them; Lead co-111… made by lib/engine/agents.mjs
+question 1: Lead lists business-lines external/locked, line-pq-learning external/unlocked, described "Business line: PQ Learning" (26 characters)
 question 1: Lead's Run completed: its request carries the rule for filling in a line's detail true, and the line's Skill in the Skills index true
 YES question 1: Lead reads both Skills from the shared space, business-lines locked and the line's own unlocked; the rule for filling in a line's detail and the line's Skill in the index are in Lead's session without anyone naming them
 question 2: the audience: Run completed, skill_manage done; the measure: Run completed, skill_manage done
-question 2: the space's line-rs-learning now holds each under its heading, every other part as it was true; line-live-courses unchanged true
+question 2: the space's line-pq-learning now holds each under its heading, every other part as it was true; line-live-courses unchanged true
 YES question 2: Lead's skill_manage patch of a line's own Skill is taken and written in the shared space, under the heading of the part it was asked to fill in
 question 3: Run completed, skill_manage "Refusing patch: Skill 'business-lines' is locked by the user, so the agent cannot change i"; business-lines unchanged true
 YES question 3: Lead's skill_manage patch of the business-lines Skill is refused, and the Skill stays as gtmworks wrote it

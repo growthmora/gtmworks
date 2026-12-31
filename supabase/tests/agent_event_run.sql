@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(9);
 -- #4203: an outside system's event that started a Run is one Activity log line under gtmworks, naming the Agent and the
--- webhook it came through and nothing of the event, written by the server alone. RS Learning's Agent Faye.
+-- webhook it came through and nothing of the event, written by the server alone. PQ Learning's Agent Faye.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('e1000000-0000-0000-0000-000000004203','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000004203','Faye',false,'ag-e1000000000000000000000000004203');
 create function pg_temp.lines() returns setof public.company_log language sql security definer as $$

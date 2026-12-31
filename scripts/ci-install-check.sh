@@ -378,7 +378,7 @@ worker_logs=$(compose logs worker) || fail 'read worker logs'
 if grep -q 'Plan board mentions worker:' <<< "$worker_logs"; then fail 'worker reaches the database'; fi
 }
 
-# companies: Companies and their Engines (#382, ADR 0018): the first Engine answering an Arabic message, `company add`
+# companies: Companies and their Engines (#382, ADR 0018): the first Engine answering a message with an accent, `company add`
 # and its refusals, one Company per Engine with its own key, network and volume, the first-Owner link, and the lists and
 # reports a person reads. The area makes the install it needs itself (#407): a fresh install and its first run completed
 # as first_install does it, so no earlier area is needed or kept.
@@ -390,7 +390,7 @@ install_source companies-install.log || fail 'the Companies area install'
 complete_setup || fail 'first run and its Invite link on the local install'
 engine_key=$(first_engine_key)
 [[ $engine_key =~ ^[a-f0-9]{64}$ ]] || fail 'the Engine key is in .engines/first/.env'
-# The first Company's Engine is the template's own container (ADR 0018): no host port, and an Arabic message gets
+# The first Company's Engine is the template's own container (ADR 0018): no host port, and a message with an accent gets
 # its reply with no manual connection step. A fake model provider served from the web container stands in for a
 # subscription.
 engine_id=$(first_engine_id) || fail 'the Engine container'
@@ -1032,7 +1032,7 @@ fi
 docker exec -i -u hermes "$engine_id" sh -c 'cd /opt/hermes && exec .venv/bin/python -' < scripts/check-engine-commands.py \
   || fail "one Agent's command is not cut or changed by what another Agent does"
 # A command MCP server runs in the work sandbox (#459, ADR 0024) with a key (#1021, ADR 0061): a small stdio server placed
-# in the Company's work folder is added as the Owner's own command server with a key value that has a line break and Arabic
+# in the Company's work folder is added as the Owner's own command server with a key value that has a line break and accented
 # letters, and Test lists its tool. The Engine is then restarted, which connects every configured server at its start (its
 # MCP reconcile tick otherwise took from 23 s to over 4 min here), and an Agent calls the tool from a Conversation. The tool
 # answers a hash of the exact value it received, which must be the job's own hash. While the call holds, the host's Docker
@@ -1044,18 +1044,18 @@ mcp_marker="sandbox-mcp-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 # The random part is the key's own single-line mark: the leak checks look for it as well as for the base64 form, so the
 # decoded value is caught too, written whole or one line of it.
 mcp_key_mark="proof-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_key="$mcp_key_mark-$(printf 'سطر\nثاني')"
+mcp_key="$mcp_key_mark-$(printf 'łódź\ndvořák')"
 mcp_key_hash=$(printf '%s' "$mcp_key" | sha256sum | cut -d' ' -f1)
 mcp_key_b64=$(printf '%s' "$mcp_key" | base64 -w0)
 # A second key is given as a file (#1022): the server reads it at the path its name holds, a file of mode 600 in a fresh
 # folder of the sandbox's memory, and the folder is gone once the server is removed.
 mcp_file_mark="proof-file-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"سطر\"}"
+mcp_file="{\"mark\":\"$mcp_file_mark\","$'\n'"\"line\":\"łódź\"}"
 mcp_file_hash=$(printf '%s' "$mcp_file" | sha256sum | cut -d' ' -f1)
 mcp_file_b64=$(printf '%s' "$mcp_file" | base64 -w0)
 # The key replaced while the Engine runs (#1108): the Agent's next Run, with no Engine restart, reads the new value.
 mcp_new_key_mark="proof-new-key-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-mcp_new_key="$mcp_new_key_mark-$(printf 'سطر\nجديد')"
+mcp_new_key="$mcp_new_key_mark-$(printf 'łódź\nśnieg')"
 mcp_new_key_hash=$(printf '%s' "$mcp_new_key" | sha256sum | cut -d' ' -f1)
 mcp_new_key_b64=$(printf '%s' "$mcp_new_key" | base64 -w0)
 docker exec -i "$sandbox" sh -ec 'mkdir -p /work/tools; cat > /work/tools/sandbox-proof-mcp.mjs' < scripts/sandbox-proof-mcp.mjs \

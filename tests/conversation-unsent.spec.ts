@@ -32,7 +32,7 @@ const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const unsent=(page:Page)=>page.locator('[data-outcome=unsent]');
 const mine=(page:Page,text:string)=>page.locator('.msg[data-author=person]').filter({hasText:text});
 const open=async(page:Page,conversation:string)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  // The live transcript, not the server's first-messages preview or the loading skeleton (#2185, #3028): a send pressed
  // before it is drawn waits for it, and its Turn is only followed from there. A loaded shard lands the transcript after

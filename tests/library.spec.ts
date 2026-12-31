@@ -65,10 +65,10 @@ test('on a phone, Thursday\'s Facebook post is found from the sidebar, read, cop
  test.setTimeout(180000);
  await context.grantPermissions(['clipboard-read','clipboard-write']);
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  // Menu, account, Library: three presses from the sidebar.
  await openMoreSection(page,'library');
- await expect(page).toHaveURL(/\/c\/rs-learning\/library$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/library$/);
  await expect(rows(page)).toHaveCount(2,{timeout:30000});
  // Newest first: the Conversation's file is today's, the post Thursday's; another person's Conversation never shows.
  await expect(rows(page).locator('.lib-t')).toHaveText(['launch-plan.md','facebook-post-excel-certificate.txt']);
@@ -108,7 +108,7 @@ test('on a phone, Thursday\'s Facebook post is found from the sidebar, read, cop
  await page.goto(address);
  await expect(page.getByRole('dialog')).toContainText(post,{timeout:30000});
  await page.getByRole('dialog').getByRole('link',{name:'Go to the task'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/work/kanban\\?card=${card}`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/work/kanban\\?card=${card}`));
  await expect(page.getByRole('dialog')).toContainText('Facebook post for the Excel certificate',{timeout:30000});
 });
 
@@ -116,12 +116,12 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
  // Asked and answered since, more than the chat's first page holds (#5299).
  const [,chat]=[...fake.settings.sessions].find(([,one])=>one.messages?.some((said:{content?:string})=>said.content?.includes('launch-plan.md')))!; const now=Math.floor(Date.now()/1000);
  chat.messages.push(...Array.from({length:80},(_,at)=>({role:at%2?'assistant':'user',content:at%2?`Answer ${at}. ${'More of it. '.repeat(30)}`:`Question ${at}`,...at%2?{finish_reason:'stop'}:{},timestamp:now+at})));
- await signIn(page,'omar@example.com','/c/rs-learning/library');
+ await signIn(page,'omar@example.com','/c/pq-learning/library');
  await expect(rows(page)).toHaveCount(2,{timeout:30000});
  await rows(page).first().locator('.lib-open').click();
  await expect(page.getByRole('dialog')).toContainText('# The plan');
  await page.getByRole('dialog').getByRole('link',{name:'Go to the conversation'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  const made=page.locator('li[data-reply]').filter({hasText:'Here is the plan.'});
  await expect(made).toBeInViewport();
  await expect(made.getByText('launch-plan.md')).toBeInViewport();
@@ -136,7 +136,7 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
 test('the Library at 390 and 1440, dark whatever the device asks', async({page})=>{
  const kanban=fake.settings.kanban;
  const now=Math.floor(Date.now()/1000);
- const files:[string,string,string][]=[['weekly-report.md','# This week','Weekly report'],['leads.csv','name,source','Weekly report'],['reel-script.md','Hook: one formula','Reel for the Excel course'],['بوست-ورشة-power-query.md','بوست ورشة Power Query','بوست ورشة Power Query']];
+ const files:[string,string,string][]=[['weekly-report.md','# This week','Weekly report'],['leads.csv','name,source','Weekly report'],['reel-script.md','Hook: one formula','Reel for the Excel course'],['post-workshop-power-query.md','Post workshop Power Query','Post workshop Power Query']];
  const listed=fake.settings.files.get(`/opt/data/work/${profile}`)??[];
  for(const [name,body] of files) { listed.push({name,size:body.length}); fake.settings.fileBytes.set(`/opt/data/work/${profile}/${name}`,{body,type:'text/plain'}); }
  fake.settings.files.set(`/opt/data/work/${profile}`,listed);
@@ -146,11 +146,11 @@ test('the Library at 390 and 1440, dark whatever the device asks', async({page})
   kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:now-600,summary:`Done.\n${named}`});
   await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
  }
- await signIn(page,'omar@example.com','/c/rs-learning/library');
+ await signIn(page,'omar@example.com','/c/pq-learning/library');
  // The page is dark whatever the device asks (ADR 0070): a light device is read too.
  for(const scheme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:scheme});
-  await page.goto('/c/rs-learning/library');
+  await page.goto('/c/pq-learning/library');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await expect(rows(page)).toHaveCount(6,{timeout:30000});
   for(const width of [390,1440]) {
@@ -178,7 +178,7 @@ test('a text file longer than its window draws is copied whole, and Download sta
  const id=kanban.task({title:'Export the leads',status:'done',assignee:profile}).id;
  kanban.run(id,{profile,status:'done',outcome:'completed',ended_at:Math.floor(Date.now()/1000)-60,summary:`Done.\nMEDIA:/work/${profile}/long-export.txt`});
  await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${company}','${id}','${omar}') on conflict do nothing`);
- await signIn(page,'omar@example.com','/c/rs-learning/library');
+ await signIn(page,'omar@example.com','/c/pq-learning/library');
  await rows(page).filter({hasText:'long-export.txt'}).locator('.lib-open').click();
  const sheet=page.getByRole('dialog');
  await expect(sheet.locator('.pv-text')).toContainText('Row of the long export.');

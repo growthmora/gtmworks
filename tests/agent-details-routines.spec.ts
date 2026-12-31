@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 import {openedRow} from './opened-row';
 
 // #205: an Agent's details list its own Routines in the Activity tab, read from its own Engine profile, with #31's row.
-// RS Learning: Lead (the main Agent, on the Company's profile) and Ads and SEO (each on a profile of its own, as #120
+// PQ Learning: Lead (the main Agent, on the Company's profile) and Ads and SEO (each on a profile of its own, as #120
 // makes one). The fake Engine holds Routines for Lead and for Ads, none for SEO. The Owner switches one, runs one now and
 // adds one by writing one sentence; a sentence with no time asks for one first and nothing is made until it is given
 // (Omar, 2026-11-18). With no Routine, "Try writing" puts the example in the chat's field. A Contributor and a Viewer
@@ -40,7 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('${omar}','${reviewer}','${viewer}')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -64,7 +64,7 @@ const row=(page:Page,name:string,title:string)=>routines(page,name).locator('.rt
 const titles=(page:Page,name:string)=>routines(page,name).locator('.rt-row .panel-row__t');
 
 test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches one and runs one now as in Settings',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${ads}`);
  const section=routines(page,'Ads');
  await expect(section.locator('.dp-label')).toHaveText(/^Routines\s*2\s*Add$/);
  await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check']);
@@ -100,12 +100,12 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  expect(jobs(ads)[1]).toMatchObject({name:'Spend check',prompt:'Check the spend every hour and say if it is over budget',model:null,skills:[]});
  expect(await logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
  // Lead's details list Lead's alone.
- await page.goto(`/c/rs-learning/chat/${lead}`);
+ await page.goto(`/c/pq-learning/chat/${lead}`);
  await expect(titles(page,'Lead')).toHaveText(['Morning brief']);
 });
 
 test('Add opens the field; an empty one is refused, Escape and Cancel close it, and a sentence makes a Routine that appears last and flashes',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${ads}`);
  const section=routines(page,'Ads');
  const add=section.getByRole('button',{name:'Add',exact:true}).first();
  await expect(titles(page,'Ads')).toHaveCount(2);
@@ -148,7 +148,7 @@ test('Add opens the field; an empty one is refused, Escape and Cancel close it, 
 });
 
 test('a sentence that does not say when asks for a time, and no Routine is made until one is given',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${ads}`);
  const section=routines(page,'Ads');
  await expect(titles(page,'Ads')).toHaveCount(3);
  const before=jobs(ads).length;
@@ -175,7 +175,7 @@ test('a sentence that does not say when asks for a time, and no Routine is made 
 
 for(const width of [1440,390]) test(`with no Routine the section says how to make one, and Try writing puts the example in the chat's field and sends nothing, at ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${seo}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${seo}`);
  if(width<1024) await page.locator('.chat__top .dp-toggle').click();
  const section=routines(page,'SEO');
  await expect(section.locator('.panel-empty')).toHaveText('No routines yet. Write what you want repeated in the chat, and SEO sets it up on its own.');
@@ -196,7 +196,7 @@ for(const width of [1440,390]) test(`with no Routine the section says how to mak
 test('a Contributor and a Viewer read the rows On or Off, with nothing to change, and the route refuses them',async({page})=>{
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
-  await signIn(page,email,`/c/rs-learning/chat/${ads}`);
+  await signIn(page,email,`/c/pq-learning/chat/${ads}`);
   const section=routines(page,'Ads');
   await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check','Leads summary','Competitors’ new ads']);
   await expect(section.locator('.rt-row > .panel-row__meta')).toHaveText(['On','On','On','On']);
@@ -210,7 +210,7 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
   expect(refused.status(),email).toBe(403);
   expect(jobs(ads)[0].state).toBe('scheduled');
   // With no Routine the empty line shows; "Try writing" is for a person who may write in the chat.
-  await page.goto(`/c/rs-learning/chat/${seo}`);
+  await page.goto(`/c/pq-learning/chat/${seo}`);
   await expect(routines(page,'SEO').locator('.panel-empty')).toBeVisible();
   await expect(routines(page,'SEO').getByRole('button',{name:/^Try writing/})).toHaveCount(email==='viewer@example.com'?0:1);
  }
@@ -228,7 +228,7 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
   {role:'assistant',content:'',tool_calls:[call],timestamp:sent+3},
   {role:'tool',tool_call_id:'call_1',tool_name:'cronjob_manage',content:JSON.stringify({success:true,job_id:'cc00000000c1',name:'Cost per lead',schedule:'0 9 * * 0'}),timestamp:sent+5},
   {role:'assistant',content:'Done. I will send it every Sunday.',timestamp:sent+8}]});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  // The details read Ads' list as the chat opened; the Routine is in the Engine only afterwards, so the link must read it.
  await expect(titles(page,'Ads')).toHaveCount(4);
  jobs(ads).push(job('cc00000000c1','Cost per lead','0 9 * * 0'));
@@ -262,13 +262,13 @@ test('under a reply in which Lead put a Routine on another Agent the line names 
    routine:{id:'dd00000000d1',name:'Cost per click',schedule:'0 9 * * 1',timezone:'UTC',next_run_at:tomorrowAt9()},delivered_to:'local'}),timestamp:sent+5},
   {role:'assistant',content:'Done. Ads will send it every Monday.',timestamp:sent+8}]});
  jobs(ads).push(job('dd00000000d1','Cost per click','0 9 * * 1'));
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const line=page.locator('.turns .note[data-kind="routine"]');
  await expect(line).toHaveText('Routine created for Ads: Cost per click · Every Monday · 9:00 AMSee it in Routines');
  await expect(line.getByRole('button')).toHaveCount(0);
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-line.png')});
  await line.getByRole('link',{name:'See it in Routines'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=routines$/);
  await expect(page.locator(`section[aria-labelledby="rt-h-${ads}"]`).getByText('Cost per click',{exact:true})).toBeVisible();
  await page.screenshot({path:test.info().outputPath('routine-put-on-agent-settings.png')});
 });

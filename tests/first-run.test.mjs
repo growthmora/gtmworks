@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { firstRunInput } from '../lib/first-run-input.mjs';
 
 test('first-run accepts authored names, ignoring extra fields and a language (the interface is English only, ADR 0070)', () => {
- assert.deepEqual(firstRunInput(new FormDataBuilder({name:' عمر ',email:' OWNER@example.com ',company:' الشركة الأولى ',language:'ar',password:'long-enough-1',confirm:'long-enough-1',role:'viewer'})),
-  {name:'عمر',email:'owner@example.com',company:'الشركة الأولى',password:'long-enough-1'});
+ assert.deepEqual(firstRunInput(new FormDataBuilder({name:' Omar ',email:' OWNER@example.com ',company:' The first Company ',language:'ar',password:'long-enough-1',confirm:'long-enough-1',role:'viewer'})),
+  {name:'Omar',email:'owner@example.com',company:'The first Company',password:'long-enough-1'});
 });
 test('first-run refuses invalid or unbounded input before provisioning', () => {
  for (const change of [{name:''},{company:' '},{email:'bad'},{email:'owner\u0000@example.test'},{name:'a'.repeat(121)},{company:'a'.repeat(121)},{email:`${'a'.repeat(250)}@a.test`}]) {

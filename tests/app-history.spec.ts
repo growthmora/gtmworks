@@ -39,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
    ('${company}','${manager}','app_connected','klaviyo','${lead}','2026-12-03T15:30:00Z');
   -- Notion: given to Writer by the main Agent as Writer was made, for the Administrator, as record_main_agent_app writes.
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
-   values ('${company}','${omar}','person','عمر','company','${writer}','app_connected',
+   values ('${company}','${omar}','person','Omar','company','${writer}','app_connected',
     jsonb_build_object('app','notion','agent_name','Writer','given',true,'waiting',true,'act','00000000000000000000000000002519'),
     'hermes_agent_audit',nextval('public.agent_log_ids'),'2026-12-01T10:00:00Z');
  end $$;`);
@@ -47,17 +47,17 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const openApp=async(page:Page,app:string)=>{
- await page.goto(`/c/rs-learning/settings?section=apps&app=${app}`);
+ await page.goto(`/c/pq-learning/settings?section=apps&app=${app}`);
  await expect(page.locator('.app-kv')).toBeVisible();
 };
 
 for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App's page says who added it and who signed it in, or that it is unknown`,async({page})=>{
  await page.setViewportSize({width,height});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openApp(page,'klaviyo');
- await expect(page.locator('#app-added')).toHaveText(/^عمر · .+$/);
+ await expect(page.locator('#app-added')).toHaveText(/^Omar · .+$/);
  await expect(page.locator('#app-added time')).toHaveAttribute('datetime','2026-11-28T09:00:00+00:00');
- await expect(page.locator('#app-signed-in')).toHaveText(/^مدير · .+$/);
+ await expect(page.locator('#app-signed-in')).toHaveText(/^Marta · .+$/);
  await expect(page.locator('#app-signed-in time')).toHaveAttribute('datetime','2026-12-03T15:30:00+00:00');
  await expect(page.locator('.app-kv dt')).toContainText(['Added by','Signed in by']);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
@@ -65,7 +65,7 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App'
 
  // Given as an Agent was made: named as the log row names it, and nobody signed it in yet.
  await openApp(page,'notion');
- await expect(page.locator('#app-added')).toHaveText(/^عمر had the main Agent give it to Writer · .+$/);
+ await expect(page.locator('#app-added')).toHaveText(/^Omar had the main Agent give it to Writer · .+$/);
  // "Nobody yet" is said only of an App its test found waiting; until then it reads checking, and a test the Engine
  // fails under load is asked again 3 s and 10 s later, past the assertion's own wait (#2809).
  await expect(page.locator('.ro-note')).toHaveText('Agents can’t use it until someone signs in.',{timeout:45_000});
@@ -83,16 +83,16 @@ for(const [width,height] of [[390,844],[1440,900]]) test(`at ${width}, each App'
 test('a reader is told only what the Activity log lets them read',async({browser})=>{
  const page=await browser.newPage();
  try {
-  await signIn(page,'viewer@example.com','/c/rs-learning/home');
+  await signIn(page,'viewer@example.com','/c/pq-learning/home');
   const read=async(app:string)=>{ const answer=await page.request.get(`/api/company-apps?company=${company}&history=${app}`); expect(answer.status()).toBe(200); return (await answer.json()).history; };
-  expect(await read('klaviyo')).toEqual({added:{by:'عمر',at:'2026-11-28T09:00:00+00:00'},connected:{by:'مدير',at:'2026-12-03T15:30:00+00:00'}});
+  expect(await read('klaviyo')).toEqual({added:{by:'Omar',at:'2026-11-28T09:00:00+00:00'},connected:{by:'Marta',at:'2026-12-03T15:30:00+00:00'}});
   expect(await read('notion')).toEqual({added:null,connected:null});
   // The Administrator, who is shown every Agent, reads the give.
   const owner=await browser.newPage();
   try {
-   await signIn(owner,'omar@example.com','/c/rs-learning/home');
+   await signIn(owner,'omar@example.com','/c/pq-learning/home');
    const answer=await owner.request.get(`/api/company-apps?company=${company}&history=notion`);
-   expect((await answer.json()).history.added).toEqual({by:'عمر',at:'2026-12-01T10:00:00+00:00',given:{agent:'Writer'}});
+   expect((await answer.json()).history.added).toEqual({by:'Omar',at:'2026-12-01T10:00:00+00:00',given:{agent:'Writer'}});
   } finally { await owner.close(); }
  } finally { await page.close(); }
 });

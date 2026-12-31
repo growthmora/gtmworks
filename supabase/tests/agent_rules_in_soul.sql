@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(9);
--- #345. RS Learning's Lead runs on the Company's profile, Ads on its own, Writer's own profile is not made yet; Aleem's
--- Lead on Aleem's profile. The worker writes each listed profile's SOUL.md section from this list.
+-- #345. PQ Learning's Lead runs on the Company's profile, Ads on its own, Writer's own profile is not made yet; Alder's
+-- Lead on Alder's profile. The worker writes each listed profile's SOUL.md section from this list.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values
  ('e8000000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true);
 insert into public.agent_profiles(agent_id,company_id) values ('e8000000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001');
@@ -43,7 +43,7 @@ select hasnt_function('public','agent_rules_in_force',array['uuid','uuid'],'the 
 select is(public.agent_rules_in_force('e8000000-0000-0000-0000-000000000012'),'{}'::text[],'a channel or note Run of Ads is told no rules');
 select ok(position('agent_rules_in_force' in pg_get_functiondef('public.pin_run(uuid,uuid,jsonb)'::regprocedure))=0,'a conversation Run pins none');
 -- The record, who reads it and the log stay: company separation on agent_rules is unchanged.
--- The multi-Company Member, here a Contributor of Aleem only.
+-- The multi-Company Member, here a Contributor of Alder only.
 update public.members set removed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);

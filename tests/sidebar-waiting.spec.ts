@@ -46,7 +46,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
  for(const one of [
   {title:'Three ad angles',says:'Three are ready. **Which one first?**',minutes:12,agent:cd},
-  {title:'إعلانات العيد',says:'أبدأ بأنهي إعلان؟',minutes:30},
+  {title:'Holiday ads',says:'أبدأ بأنهي إعلان؟',minutes:30},
   {title:'Budget split',says:'May I move the search budget?\n\nNO_REPLY',minutes:41,pinned:true},
   {title:'Spring plan',says:'Week 3 moved.',minutes:90,pinned:true},
   {title:'Pricing page',says:'Five headlines are ready.',minutes:8,read:false,agent:cd},
@@ -67,7 +67,7 @@ const heads=(page:Page)=>list(page).locator('.thread-head').allInnerTexts().then
 const rowsIn=(page:Page,group:string)=>list(page).locator(`[data-group="${group}"] .thread-item__txt > .od-truncate`).allTextContents();
 const row=(page:Page,title:string)=>list(page).locator('.thread-row').filter({hasText:title});
 const shot=async(page:Page,name:string)=>{ await mkdir('test-results/screenshots/sidebar-waiting',{recursive:true}); await page.screenshot({path:`test-results/screenshots/sidebar-waiting/${name}.png`,scale:'device'}); };
-async function open(page:Page,path='/c/rs-learning/home') {
+async function open(page:Page,path='/c/pq-learning/home') {
  await signIn(page,'omar@example.com',path);
  await openNavigation(page);
  await expect(row(page,'Three ad angles')).toBeVisible({timeout:20000});
@@ -78,7 +78,7 @@ const leave=(page:Page)=>page.mouse.move(700,20);
 test('who waits comes first, a question in English or Arabic included, then Pinned, Finished, Recent and Older, each with its count and fold',async({page})=>{
  await open(page);
  await expect.poll(()=>heads(page),{timeout:20000}).toEqual(['Waiting on you 3','Pinned 1','Finished 1','Recent 7','Older 2']);
- expect(await rowsIn(page,'waiting')).toEqual(['Three ad angles','إعلانات العيد','Budget split']);
+ expect(await rowsIn(page,'waiting')).toEqual(['Three ad angles','Holiday ads','Budget split']);
  await expect(row(page,'Three ad angles').getByRole('link')).toHaveAccessibleName(/^Three ad angles ?, Creative Director ?, Waiting on you, 1\dm$/);
  await expect(row(page,'Budget split').locator('[data-icon="pin"]')).toBeVisible();
  expect(await rowsIn(page,'pinned')).toEqual(['Spring plan']);
@@ -111,25 +111,25 @@ test('opening one that waits leaves it there; answering, Done and Snooze take it
  await expect(page).toHaveURL(new RegExp(`/conversations/${ids['Three ad angles']}$`));
  await expect(page.locator('.msg[data-author=agent]')).toContainText('Which one first?',{timeout:20000});
  await page.reload();
- await expect.poll(()=>rowsIn(page,'waiting'),{timeout:20000}).toEqual(['Three ad angles','إعلانات العيد','Budget split']);
+ await expect.poll(()=>rowsIn(page,'waiting'),{timeout:20000}).toEqual(['Three ad angles','Holiday ads','Budget split']);
  // Answered: it is worked on while the Turn is open, and is read once its reply lands in the open page.
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('DELAY 30\nREPLY The second it is.');
  await box.press('Enter');
  await expect.poll(()=>rowsIn(page,'working'),{timeout:20000}).toEqual(['Three ad angles']);
- expect(await rowsIn(page,'waiting')).toEqual(['إعلانات العيد','Budget split']);
+ expect(await rowsIn(page,'waiting')).toEqual(['Holiday ads','Budget split']);
  const live=([...fake.settings.chat.live.values()] as {live:string,stored:string}[]).find(one=>one.stored===`session-${ids['Three ad angles']}`)!;
  fake.settings.chat.release(live.live);
  await expect.poll(()=>rowsIn(page,'recent'),{timeout:30000}).toContain('Three ad angles');
- expect(await rowsIn(page,'waiting')).toEqual(['إعلانات العيد','Budget split']);
+ expect(await rowsIn(page,'waiting')).toEqual(['Holiday ads','Budget split']);
  // A reply that asks again waits again.
  await box.fill('REPLY Shall I draw it now?');
  await box.press('Enter');
  await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toContain('Three ad angles');
  // Done archives it.
- await row(page,'إعلانات العيد').hover();
- await row(page,'إعلانات العيد').getByRole('button',{name:'Done',exact:true}).click();
- await expect(row(page,'إعلانات العيد')).toHaveCount(0,{timeout:20000});
+ await row(page,'Holiday ads').hover();
+ await row(page,'Holiday ads').getByRole('button',{name:'Done',exact:true}).click();
+ await expect(row(page,'Holiday ads')).toHaveCount(0,{timeout:20000});
  // Snoozed, it waits for its time under Snoozed, at once though the pointer is on the list.
  await row(page,'Budget split').click({button:'right'});
  await page.getByRole('menuitem',{name:'Snooze…'}).click();
@@ -233,7 +233,7 @@ test('on a phone the closed menu\'s button says how many wait, a dot when someth
  // The list is filtered to another person: what waits on the reader is counted all the same.
  const people=(chosen:string[])=>laneRunAsync(`update public.sidebar_views set view=jsonb_set(view,'{conversations}',(view->'conversations')||'{"everyone":false,"people":${JSON.stringify(chosen)}}'),revision=revision+1 where person_id='${omar}'`);
  await people([mona]);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const menu=page.locator('.mobile-menu');
  await expect(menu).toHaveAccessibleName('Open menu, 2 waiting on you',{timeout:20000});
  await expect(menu.locator('.mobile-menu__count')).toHaveText('2');
@@ -266,7 +266,7 @@ test('an opened question is found however many are newer, and neither an archive
  fake.settings.archivedSessions.add(`${profiles[cd]}:session-${ids['Archived question']}`);
  await made({title:'Her old question',says:'Shall I send it?',minutes:20*day,person:mona});
  await laneRunAsync(`update public.sidebar_views set view=jsonb_set(view,'{conversations,everyone}','true'),revision=revision+1 where person_id='${omar}'`);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect.poll(()=>rowsIn(page,'waiting'),{timeout:30000}).toEqual(['Old question']);
  await expect(row(page,'Archived question')).toHaveCount(0);
@@ -279,7 +279,7 @@ test('an opened question is found however many are newer, and neither an archive
 test('an answer that failed while its person was on another page says No reply on its row and its tab, not Finished, until it is opened',async({page})=>{
  await laneRunAsync(`delete from public.conversations where company_id='${company}'; update public.sidebar_views set view=jsonb_set(view,'{conversations,everyone}','false'),revision=revision+1 where person_id='${omar}'`);
  await made({title:'Launch budget',says:'Forty for search.',minutes:5}); await made({title:'Opening hours',says:'Nine to five.',minutes:50});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${ids['Launch budget']}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${ids['Launch budget']}`);
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('DELAY 30\nERROR billing The account has no credit left.');
  await box.press('Enter');

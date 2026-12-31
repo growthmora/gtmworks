@@ -8,7 +8,7 @@ import { everyLoop, moveServerClockOn, workerPasses } from './server-time';
 // 15 seconds. The web server reads which Routines each Agent's profile of a Company runs now from the fake Engine when
 // the sidebar's poll asks, holds the answer in memory, and the poll answers at once with what is held; an Agent's face
 // shows working while one of its Routines runs and stops once it ends, and with nobody polling the Engine is asked
-// nothing. RS Learning: Owner (omar@); Ads runs on a profile of its own. The Engine is the fake.
+// nothing. PQ Learning: Owner (omar@); Ads runs on a profile of its own. The Engine is the fake.
 const company='10000000-0000-0000-0000-000000000001';
 const [lead,ads]=[randomUUID(),randomUUID()];
 const companyProfile=`co-${company.replaceAll('-','')}`, adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -39,7 +39,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -56,7 +56,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('a Routine the Engine lists as running shows its Agent working in the sidebar, and stops once it ends',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // The sidebar's poll asks for a read behind its answer; the next poll carries what the Engine said.
  await expect(tile(page)).toHaveAttribute('data-state','working',{timeout:30000});
  // The run ends: the next read no longer names it, and the face stops working.
@@ -68,7 +68,7 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
  test.setTimeout(120000);
  // The page's own poll must not start the read: the timed request below is the first eligible poll, so it starts it.
  await page.route('**/api/sidebar**',route=>route.abort());
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  let held=false, heldAt=0;
  const holding=(path:unknown)=>{ if(!isRoutineRead(path)) return false; if(!held) { held=true; heldAt=Date.now(); } return true; };
  fake.settings.managedDelay=(method,path)=>method==='GET'&&holding(path)?5000:null;
@@ -92,7 +92,7 @@ test('the sidebar\'s poll answers at once while the Engine\'s Routine read is he
 
 test('with no browser polling, the fake Engine is asked for no Routine',async({page})=>{
  test.setTimeout(300000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await page.close();
  // The worker has no "Running Routines" loop, and no page is left to poll: past the 15-second refresh window, a whole
  // pass of every loop of the worker asks nothing. The slowest passes once a minute, so the wait also spans four of the

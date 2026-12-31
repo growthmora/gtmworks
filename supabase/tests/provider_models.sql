@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(14);
--- #620 (spec #611). Each Provider's model switches: RS Learning (1) has the Owner (1), a Manager (2), a Contributor (3)
--- and a Viewer (4); R&S Consultations (2) has only the Owner, so the Contributor of RS Learning and Aleem (5) is no
+-- #620 (spec #611). Each Provider's model switches: PQ Learning (1) has the Owner (1), a Manager (2), a Contributor (3)
+-- and a Viewer (4); P&Q Consultations (2) has only the Owner, so the Contributor of PQ Learning and Alder (5) is no
 -- Member there. Only the Owner turns a model on or off; every Member reads the switches of their own Company only.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

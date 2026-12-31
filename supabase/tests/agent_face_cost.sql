@@ -36,7 +36,7 @@ insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,fro
   (select agent from named where name='Lead'),(select agent from named where name='Planner'),'Plan it','failed','failed',
   now()-interval '30 minutes',now()-interval '30 minutes',now()-interval '40 minutes';
 insert into public.channel_messages(id,company_id,channel_id,author,person_id,author_name,body,send_key,created_at) overriding system value values
- (-7541,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Scout go',gen_random_uuid(),now()-interval '50 minutes');
+ (-7541,'10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Scout go',gen_random_uuid(),now()-interval '50 minutes');
 insert into public.agent_handovers(company_id,channel_message_id,run_id,call_id,from_agent,to_agent,goal,state,target_outcome,summary,target_closed_at,follow_up_outcome,closed_at,created_at)
  select '10000000-0000-0000-0000-000000000001',-7541,'scout-1','call-2',
   (select agent from named where name='Scout'),(select agent from named where name='Lead'),'Ask Lead','failed','completed','Done',

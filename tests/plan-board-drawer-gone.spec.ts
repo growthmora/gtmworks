@@ -9,7 +9,7 @@ import { dbContainerOf } from './lane.mjs';
 // Focus time, the saved layout and the Planner's weekends) is put back inside one transaction, which the test rolls back:
 // the lane's Add-on already ran the migration when it started.
 const migration=readFileSync(resolve('addons/plan-board/migrations/0035_drawer_gone.sql'),'utf8');
-const rsLearning='10000000-0000-0000-0000-000000000001';
+const pqLearning='10000000-0000-0000-0000-000000000001';
 const withDrawer='3a000000-0000-4000-8000-000000000001', noDrawer='3a000000-0000-4000-8000-000000000002', emptyDrawer='3a000000-0000-4000-8000-000000000003';
 const drawer='3a000000-0000-4000-8000-0000000000d1', drawerList='3a000000-0000-4000-8000-0000000000d2';
 const openCard='3a000000-0000-4000-8000-0000000000d3', archivedCard='3a000000-0000-4000-8000-0000000000d4';
@@ -32,10 +32,10 @@ function psql(script:string) {
 }
 
 test('the migration puts every Drawer card on a board its owner reads, loses nothing else of theirs, and leaves a person with no Drawer as they were (#3420)',async()=>{
- expect(await laneRowsAsync(`select 1 from public.companies where id='${rsLearning}'`)).toHaveLength(1);
+ expect(await laneRowsAsync(`select 1 from public.companies where id='${pqLearning}'`)).toHaveLength(1);
  const [after]=(await psql(`begin;
 set local role plan_board;
-select set_config('plan_board.company','${rsLearning}',true);
+select set_config('plan_board.company','${pqLearning}',true);
 -- The shape before: a Drawer names its owner, every Agent's act names a board, Focus time, the saved layout and the
 -- Planner's weekends.
 alter table plan_board.agent_acts drop constraint agent_acts_board;
@@ -49,26 +49,26 @@ alter table plan_board.person_settings add column layout jsonb, add column layou
 -- holds nothing; a third has no Drawer, a board of their own and their choices; a fourth's Drawer holds no card but
 -- waits on a card the main Agent makes from an image they gave it, its proposal not yet decided.
 insert into plan_board.boards(id,company_id,name,made_by,visibility,drawer_of) values
- ('${drawer}','${rsLearning}','Drawer','${withDrawer}','private','${withDrawer}'),
- ('${emptyOne}','${rsLearning}','Drawer','${emptyDrawer}','private','${emptyDrawer}'),
- ('${imageOne}','${rsLearning}','Drawer','${imageDrawer}','private','${imageDrawer}'),
- ('${theirBoard}','${rsLearning}','Their board','${noDrawer}','private',null);
-insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rsLearning}','${theirBoard}','${noDrawer}','admin','${noDrawer}');
+ ('${drawer}','${pqLearning}','Drawer','${withDrawer}','private','${withDrawer}'),
+ ('${emptyOne}','${pqLearning}','Drawer','${emptyDrawer}','private','${emptyDrawer}'),
+ ('${imageOne}','${pqLearning}','Drawer','${imageDrawer}','private','${imageDrawer}'),
+ ('${theirBoard}','${pqLearning}','Their board','${noDrawer}','private',null);
+insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${pqLearning}','${theirBoard}','${noDrawer}','admin','${noDrawer}');
 insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values
- ('${drawerList}','${rsLearning}','${drawer}','Drawer',1,'${withDrawer}'),('${theirList}','${rsLearning}','${theirBoard}','To do',1,'${noDrawer}'),
- ('${imageList}','${rsLearning}','${imageOne}','Drawer',1,'${imageDrawer}');
+ ('${drawerList}','${pqLearning}','${drawer}','Drawer',1,'${withDrawer}'),('${theirList}','${pqLearning}','${theirBoard}','To do',1,'${noDrawer}'),
+ ('${imageList}','${pqLearning}','${imageOne}','Drawer',1,'${imageDrawer}');
 insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by,archived_at) values
- ('${openCard}','${rsLearning}','${drawer}','${drawerList}','Call the printer',1,'${withDrawer}',null),
- ('${archivedCard}','${rsLearning}','${drawer}','${drawerList}','Old idea',2,'${withDrawer}',now()),
- ('${theirCard}','${rsLearning}','${theirBoard}','${theirList}','Theirs',1,'${noDrawer}',null);
-insert into plan_board.board_emails(company_id,board_id,person_id,token,position) values ('${rsLearning}','${drawer}','${withDrawer}','abcdefghijklmnopqrstuvwx','top');
+ ('${openCard}','${pqLearning}','${drawer}','${drawerList}','Call the printer',1,'${withDrawer}',null),
+ ('${archivedCard}','${pqLearning}','${drawer}','${drawerList}','Old idea',2,'${withDrawer}',now()),
+ ('${theirCard}','${pqLearning}','${theirBoard}','${theirList}','Theirs',1,'${noDrawer}',null);
+insert into plan_board.board_emails(company_id,board_id,person_id,token,position) values ('${pqLearning}','${drawer}','${withDrawer}','abcdefghijklmnopqrstuvwx','top');
 -- The person with the empty Drawer asked the main Agent for a board (#2451), which was asked on their Drawer.
-insert into plan_board.agent_acts(id,company_id,board_id,person_id,act) values ('${boardAct}','${rsLearning}','${emptyOne}','${emptyDrawer}','board');
+insert into plan_board.agent_acts(id,company_id,board_id,person_id,act) values ('${boardAct}','${pqLearning}','${emptyOne}','${emptyDrawer}','board');
 insert into plan_board.agent_acts(id,company_id,board_id,list_id,person_id,act,image,image_type,image_size,suggestion,suggested_at)
- values ('${imageAct}','${rsLearning}','${imageOne}','${imageList}','${imageDrawer}','card','${image}','image/png',1,'{"name":"From the photo"}',now());
-insert into plan_board.focus_blocks(company_id,person_id,title,starts_at,ends_at) values ('${rsLearning}','${withDrawer}','Focus',now(),now()+interval '1 hour');
+ values ('${imageAct}','${pqLearning}','${imageOne}','${imageList}','${imageDrawer}','card','${image}','image/png',1,'{"name":"From the photo"}',now());
+insert into plan_board.focus_blocks(company_id,person_id,title,starts_at,ends_at) values ('${pqLearning}','${withDrawer}','Focus',now(),now()+interval '1 hour');
 insert into plan_board.person_settings(company_id,person_id,colour_blind,shortcuts,layout,planner_weekends) values
- ('${rsLearning}','${withDrawer}',true,false,'{"open":["drawer","board"]}',false),('${rsLearning}','${noDrawer}',true,true,null,true);
+ ('${pqLearning}','${withDrawer}',true,false,'{"open":["drawer","board"]}',false),('${pqLearning}','${noDrawer}',true,true,null,true);
 -- The Add-on runs its migrations with no Company named.
 select set_config('plan_board.company','',true);
 ${migration}

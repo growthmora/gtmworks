@@ -24,14 +24,14 @@ test.beforeAll(async ({}, testInfo) => {
   await query(`insert into public.kanban_cards(company_id,task_id) values ('10000000-0000-0000-0000-000000000001','${measuredCard}') on conflict do nothing`);
   // The rail's Work opens the Kanban board where the Company has no Plan board (#3701): the measured path opens the board.
   await query(`update public.company_addons set turned_on=false where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board'`);
-  engine.settings.kanban.task({ title: `مهمة قياس الوارد ${randomUUID()}`, status: 'review' });
+  engine.settings.kanban.task({ title: `Task that measures the inbox ${randomUUID()}`, status: 'review' });
 });
 test.afterAll(async () => { await engine?.close(); engine = undefined; });
 
 test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/work/kanban');
   // The measured Inbox step opens a non-empty Inbox from the sidebar's approvals entry. The Company layout streams the
   // count beside the page, and the pill stays empty until it comes (app/approvals-count.tsx, #789); the board's frame is
   // drawn before it since the board reads the Engine (#834). So the count is read once it has come, and it is not 0.
@@ -40,7 +40,7 @@ test('prepared navigation (production, warm-up + 3 runs)', async ({ page }, test
   await expect.poll(async()=>Number(await waiting.textContent())).toBeGreaterThan(0);
   const runs: Record<string, Timing[]> = Object.fromEntries(clickPath.map(step => [step.name, []]));
   for (let run = 0; run < 4; run++) {
-    await page.goto('/c/rs-learning/work/kanban');
+    await page.goto('/c/pq-learning/work/kanban');
     await expect(page.locator('.board')).toBeVisible();
     for (const step of clickPath) {
       const timing = await measureClick(page, step);
@@ -92,20 +92,20 @@ async function timeNextAnswer(page: Page) {
 // this holds back: links prefetch only on intent (#771), so the press (and the hover before it) asks for the page, the
 // request is held, and the click has no prepared cache to open and must answer for itself.
 test('unprepared links answer within 50ms and clear feedback when content arrives', async ({ page }, testInfo) => {
-  await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'manager@example.com', '/c/pq-learning/work/kanban');
   const answers: number[] = [];
   for (let run = 0; run < 4; run++) {
     let release!: () => void;
     const delayed = new Promise<void>(resolve => { release = resolve; });
     let requested!: () => void;
     const requestArrived = new Promise<void>(resolve => { requested = resolve; });
-    await page.route('**/c/rs-learning/numbers?*', async route => {
+    await page.route('**/c/pq-learning/numbers?*', async route => {
       requested();
       await delayed;
       await route.continue();
     });
     try {
-      await page.goto('/c/rs-learning/work/kanban');
+      await page.goto('/c/pq-learning/work/kanban');
       await expect(page.locator('.board')).toBeVisible();
       await page.evaluate(async () => { await document.fonts.ready; });
       await timeNextAnswer(page);
@@ -122,7 +122,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
       await expect(page.locator('.link-pending')).toHaveCount(0);
     } finally {
       release();
-      await page.unroute('**/c/rs-learning/numbers?*');
+      await page.unroute('**/c/pq-learning/numbers?*');
     }
   }
   console.log('INSTANT_ANSWER', JSON.stringify({ median: median(answers), runs: answers }));
@@ -134,7 +134,7 @@ test('unprepared links answer within 50ms and clear feedback when content arrive
 // at a link prefetches its whole page, which the press then opens; opening and closing a Card's window over the visited
 // board (#835) asks the server for no page.
 test('links prefetch only on intent: nothing in the background, a pointed link\'s whole page, and closing reuses the visited board', async ({ page: sessionPage }) => {
-  await signIn(sessionPage, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(sessionPage, 'manager@example.com', '/c/pq-learning/work/kanban');
   const page = await sessionPage.context().newPage();
   const prepared = new Map<string, string>();
   const marks: (string | undefined)[] = [];
@@ -150,15 +150,15 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
     }
     await route.fulfill({ response });
   });
-  await page.goto('/c/rs-learning/work/kanban');
+  await page.goto('/c/pq-learning/work/kanban');
   await idle(page);
   expect([...prepared.keys()], 'no page is rendered in the background').toEqual([]);
   const numbers = page.locator('.shell-rail a[href$="/numbers"]');
   await openNavigation(page);
   await numbers.hover();
-  await expect.poll(() => prepared.has('/c/rs-learning/numbers'), { message: 'the pointed link\'s page' }).toBe(true);
-  expect(prepared.get('/c/rs-learning/numbers'), 'page data, not a partial layout/loading shell').toContain('"content"');
-  expect([...prepared.keys()], 'and only that one').toEqual(['/c/rs-learning/numbers']);
+  await expect.poll(() => prepared.has('/c/pq-learning/numbers'), { message: 'the pointed link\'s page' }).toBe(true);
+  expect(prepared.get('/c/pq-learning/numbers'), 'page data, not a partial layout/loading shell').toContain('"content"');
+  expect([...prepared.keys()], 'and only that one').toEqual(['/c/pq-learning/numbers']);
   expect(marks.at(-1), 'and says it is read ahead of a press (#5459)').toBe('1');
   await closeNavigation(page);
   const requests: string[] = [];
@@ -177,12 +177,12 @@ test('links prefetch only on intent: nothing in the background, a pointed link\'
   await numbers.click();
   await expect(page.locator('.heading h1')).toHaveText('Numbers');
   await idle(page);
-  expect(requests.filter(url => new URL(url).pathname === '/c/rs-learning/numbers'), 'the press asks for no page').toEqual([]);
+  expect(requests.filter(url => new URL(url).pathname === '/c/pq-learning/numbers'), 'the press asks for no page').toEqual([]);
 });
 
 test('reduced motion disables hover, veil and card animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
+  await signIn(page, 'manager@example.com', '/c/pq-learning/work/kanban');
   for (const step of clickPath.slice(0, 7)) {
     const timing = await measureClick(page, step);
     expect(timing.longest).toBe(0);
@@ -191,11 +191,11 @@ test('reduced motion disables hover, veil and card animation', async ({ page }) 
 
 test('drawer targets are at least 44px and do not overlap', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
-  await signIn(page, 'manager@example.com', '/c/rs-learning/home');
+  await signIn(page, 'manager@example.com', '/c/pq-learning/home');
   try {
     for (const language of ['en'] as const) {
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      await page.goto('/c/rs-learning/home');
+      await page.goto('/c/pq-learning/home');
       await openNavigation(page);
       await expect(page.getByRole('dialog')).toBeVisible();
       const drawer = page.getByRole('dialog', { name: 'Main menu' });
@@ -238,11 +238,11 @@ test('with many recent chats the drawer list scrolls above a footer that stays p
     insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ${chats.map(id => `('${id}','${company}','${manager}','${lead}','Lead')`).join(',')};
   end $$;`);
   await page.setViewportSize({ width: 390, height: 900 });
-  await signIn(page, 'manager@example.com', '/c/rs-learning/home');
+  await signIn(page, 'manager@example.com', '/c/pq-learning/home');
   try {
     for (const language of ['en'] as const) {
       await expect(page.locator('html')).toHaveAttribute('lang', language);
-      await page.goto('/c/rs-learning/home');
+      await page.goto('/c/pq-learning/home');
       await openNavigation(page);
       const drawer = page.getByRole('dialog', { name: 'Main menu' });
       // Read chats show five at rest, which fit this screen (#4436, #4528): Show more adds ten a press, until every one shows.

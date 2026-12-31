@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 // that met it gained a wait of its own; this one holds the page's scripts on purpose, presses as soon as the control
 // shows, and lets the scripts go only once the press is under way: the press waits for them and takes effect. Before the
 // wait was every act's own, the press landed on the bare control and was lost.
-const company = '/c/rs-learning';
+const company = '/c/pq-learning';
 const addon = `${company}/plan/addon`;
 
 /** Holds every request `match` names until `release` is called, then lets each go on. */

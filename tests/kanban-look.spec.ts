@@ -21,7 +21,7 @@ import { leaks, snapshot } from './role-check';
 //   each write route directly; a Contributor asks the routes only an Administrator or a Manager may use. Nothing changes
 //   on the Engine or in the database that the person may not change. The first test plants a change on the Engine and
 //   proves the oracle names it.
-const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', board=`/c/${slug}/work/kanban`;
+const company='10000000-0000-0000-0000-000000000001', slug='pq-learning', board=`/c/${slug}/work/kanban`;
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;

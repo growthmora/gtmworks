@@ -12,7 +12,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -35,7 +35,7 @@ function server({ read, send, older }: { read: (run: string | null) => Response 
  return { sent, reads };
 }
 const shown = (messages: ConversationMessage[], { writing = false, more = false, owner = false } = {}) => render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner, person: 'p-1' }}>
- <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={writing} more={more} nextOffset={messages.length}
+ <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={writing} more={more} nextOffset={messages.length}
   record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider><ToastHost/></div>);
 const seen = () => document.body.textContent ?? '';
 const write = async (screen: Awaited<ReturnType<typeof shown>>, words: string) => { await userEvent.fill(screen.getByRole('textbox', { name: 'Message' }), words); await userEvent.keyboard('{Enter}'); };

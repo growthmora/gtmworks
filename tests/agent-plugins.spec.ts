@@ -23,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}},credentials:{}});
  await giveSharedSpace(fake,company);
  for(const [name,one] of Object.entries({
-  'paper-stamp':{title:'Paper Stamp',description:'يختم الأوراق and dates them.',maintainer:'stamp-works',tier:'verified',tools:['stamp_paper','stamp_batch','stamp_undo','stamp_find','stamp_list'],
+  'paper-stamp':{title:'Paper Stamp',description:'Stamps the papers and dates them.',maintainer:'stamp-works',tier:'verified',tools:['stamp_paper','stamp_batch','stamp_undo','stamp_find','stamp_list'],
    scan:{status:'warnings',summary:'README.md:4: Asks for a download.'},keys:[{name:'STAMP_KEY',says:'Your Stamp Works key',url:'https://example.com/keys'}]},
   'quiet-stamp':{title:'Quiet Stamp',description:'Stamps without a key.',tools:['stamp_quietly']},
   'torn-stamp':{title:'Torn Stamp',description:'Breaks as it starts.',tools:['stamp_torn'],breaks:'no such part'},
@@ -39,7 +39,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.agentPlugins.clear(); fake.settings.pluginKeys.clear(); fake.settings.boxes=()=>[]; });
 
-const chats={private:'/c/rs-learning/chat',team:`/c/rs-learning/team/${agent}`} as const;
+const chats={private:'/c/pq-learning/chat',team:`/c/pq-learning/team/${agent}`} as const;
 type Kind=keyof typeof chats;
 const box=(page:Page,name:string)=>page.locator(`.app-box[data-box="${name}"]`);
 const send=async(page:Page,text:string)=>{ const words=page.getByLabel('Message',{exact:true}); await words.fill(text); await words.press('Enter'); };
@@ -162,7 +162,7 @@ test('the Agent\'s Tools list its plugins with a switch and Remove for an Admini
  test.setTimeout(120000);
  fake.settings.agentPlugins.set(profile,new Map([['paper-stamp',{on:true}],['quiet-stamp',{on:true}],['torn-stamp',{on:false,why:'requires a newer Hermes'}]]));
  const before=(await rows()).length;
- const page_=`/c/rs-learning/agents/${agent}/tools`;
+ const page_=`/c/pq-learning/agents/${agent}/tools`;
  await signIn(page,'omar@example.com',page_);
  const list=page.getByRole('region',{name:'Plugins'}); const row=(name:string)=>list.locator(`[data-plugin="${name}"]`);
  await expect(row('paper-stamp')).toContainText('Missing a key: STAMP_KEY',{timeout:20000});
@@ -179,13 +179,13 @@ test('the Agent\'s Tools list its plugins with a switch and Remove for an Admini
  await list.getByRole('button',{name:'Remove Torn Stamp'}).click(); await list.getByRole('button',{name:'Remove it'}).click();
  await expect(row('torn-stamp')).toHaveCount(0,{timeout:20000}); expect(held().map(([name])=>name)).toEqual(['paper-stamp','quiet-stamp']);
  expect((await rows()).slice(before)).toEqual([['off','quiet-stamp','Omar'],['on','quiet-stamp','Omar'],['on','torn-stamp','Omar'],['stopped','torn-stamp','gtmworks'],['removed','torn-stamp','Omar']].map(([act,plugin,by])=>({action:`agent_plugin_${act}`,plugin,by})));
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('switched off for Mona, since it didn’t run, the plugin').first()).toBeVisible({timeout:20000});
 });
 
 test('a Member who is no Administrator reads which plugins the Agent has, with nothing to press',async({page})=>{
  fake.settings.agentPlugins.set(profile,new Map([['quiet-stamp',{on:true}]]));
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${agent}/tools`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${agent}/tools`);
  const list=page.getByRole('region',{name:'Plugins'});
  await expect(list.locator('[data-plugin="quiet-stamp"]')).toContainText('On',{timeout:20000});
  await expect(list.getByRole('button')).toHaveCount(0); await expect(list.getByRole('switch')).toHaveCount(0);

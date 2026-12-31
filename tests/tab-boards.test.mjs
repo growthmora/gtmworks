@@ -6,7 +6,7 @@ import { forgetKanbanNames, tabBoards } from '../lib/tab-boards.mjs';
 // for here by what each answers; both are real in board-tabs.spec.ts.
 const id=n=>`b5171000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const person='20000000-0000-0000-0000-000000000001'; let companies=0;
-const row={id:'c',slug:'rs',name:'RS'};
+const row={id:'c',slug:'pq',name:'PQ'};
 const db=(whiteboards=async()=>({data:[],error:null}))=>({rpc:whiteboards,from:()=>{ const one={select:()=>one,eq:()=>one,maybeSingle:async()=>({data:row})}; return one; }});
 const kanban=(...boards)=>async()=>({state:'found',boards:boards.map(([slug,name])=>({slug,name}))});
 const plan=(answer,calls=[])=>async(_,who,what)=>{ calls.push([who,what]); return answer; };

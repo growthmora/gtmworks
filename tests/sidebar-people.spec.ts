@@ -41,7 +41,7 @@ test('an Administrator chooses Everyone and Group by Person, sees the Member\'s 
 
   // The Member signs in and writes in a new Conversation.
   memberContext=await browser.newContext(); const writer=await memberContext.newPage();
-  await signIn(writer,'reviewer@example.com','/c/rs-learning/home');
+  await signIn(writer,'reviewer@example.com','/c/pq-learning/home');
   await openNavigation(writer);
   await sidebar(writer).getByRole('link',{name:'New chat',exact:true}).click();
   await expect(writer.locator('.chat .empty-chat h2')).toContainText('Lead');
@@ -49,7 +49,7 @@ test('an Administrator chooses Everyone and Group by Person, sees the Member\'s 
   const sent=writer.waitForResponse(answer=>answer.url().endsWith('/api/conversation-read'),{timeout:20000});
   await writer.getByLabel('Message',{exact:true}).fill(`${mark}\nREPLY Started.`);
   await writer.getByRole('button',{name:'Send',exact:true}).click();
-  await expect(writer).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+  await expect(writer).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
   const memberChat=writer.url().split('/').pop()!;
   await expect(writer.locator('.msg[data-author=agent]')).toContainText('Started.',{timeout:20000});
   await sent;
@@ -63,7 +63,7 @@ test('an Administrator chooses Everyone and Group by Person, sees the Member\'s 
 
   // The Administrator chooses Everyone and Group by Person.
   adminContext=await browser.newContext(); const admin=await adminContext.newPage();
-  await signIn(admin,'omar@example.com','/c/rs-learning/home');
+  await signIn(admin,'omar@example.com','/c/pq-learning/home');
   await openNavigation(admin);
   await expect(sidebar(admin).getByRole('link',{name:'Omar weekly plan'})).toBeVisible({timeout:20000});
   await expect(sidebar(admin).locator('#sb-recent')).not.toContainText(mark);

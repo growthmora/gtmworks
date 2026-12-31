@@ -13,7 +13,7 @@ import '@/app/card-window.css';
 // come back when the window is drawn again, after a reload, Back or Forward; a box that opens on a press opens by itself
 // when its draft waited; sending, saving or cancelling clears it; another person or another Card finds none of it; and
 // nothing of it is on the server.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';

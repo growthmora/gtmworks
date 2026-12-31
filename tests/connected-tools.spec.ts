@@ -8,7 +8,7 @@ import { appOrigin } from './lane.mjs';
 import appsEn from '../lib/messages/apps.en.json';
 import { readsIn } from './reads-in';
 
-// #204, an Agent's "Connected tools" in its details. RS Learning runs on its own profile in a fake Engine whose MCP
+// #204, an Agent's "Connected tools" in its details. PQ Learning runs on its own profile in a fake Engine whose MCP
 // catalogue and sign-ins answer as the pinned release's do: Lead keeps that profile, and Writer has a profile of its
 // own (`ag-<id>`, as #120 makes one). Each Agent's rows are its own profile's apps; the Owner disconnects one for Writer
 // only and connects it again from its row; a Manager and a Viewer read the rows with no button, and the route refuses them;
@@ -37,7 +37,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const [connection,second]=[randomUUID(),randomUUID()];
   await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
@@ -58,7 +58,7 @@ test.beforeEach(()=>{
 });
 
 // An Agent's Apps are on its Tools tab in the Agents place, where the page shows their states and asks their tests (#3892).
-const toolsPage=(agent:string)=>`/c/rs-learning/agents/${agent}/tools`;
+const toolsPage=(agent:string)=>`/c/pq-learning/agents/${agent}/tools`;
 // Each row's name, line and end, as the person reads them.
 const rowsOf=(page:Page)=>page.locator('.dp-tools .panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
  row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta, :scope > button')!.textContent]));
@@ -146,7 +146,7 @@ test('opening a Conversation asks no App\'s test',async({page})=>{
  const tests:string[]=[];
  page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
  const agentList=page.waitForResponse(response=>readsIn(response.url()).some(read=>read.pathname==='/api/company-apps'&&read.searchParams.has('agent')&&!read.searchParams.has('test')));
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.composer__input')).toBeVisible();
  await agentList;
  await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();

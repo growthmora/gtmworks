@@ -56,7 +56,7 @@ const main = (page: Page) => page.getByRole('main', { name: 'Settings' });
 test('Settings › Providers lists the Engine\'s sub-agent backends read-only and says other routing is held', async ({ page }) => {
  for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
   await page.context().clearCookies();
-  await signIn(page, email, '/c/rs-learning/settings?section=models');
+  await signIn(page, email, '/c/pq-learning/settings?section=models');
   const head = main(page).getByRole('button', { name: /^Send sub-tasks to/ });
   await expect(head, role).toContainText('Default', { timeout: 30000 });
   await head.click();
@@ -76,12 +76,12 @@ test('Settings › Providers lists the Engine\'s sub-agent backends read-only an
 
 test('Settings › Apps has the editor, API and MCP rows with Copy buttons and the held Plugins note for every Role that reaches it', async ({ page, context }) => {
  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=apps');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=apps');
  const expectedApi = `http://${hermesHostOf()}:8642/p/${profile}/v1`;
  let origin = '';
  for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com']] as const) {
   await page.context().clearCookies();
-  await signIn(page, email, '/c/rs-learning/settings?section=apps');
+  await signIn(page, email, '/c/pq-learning/settings?section=apps');
   origin = new URL(page.url()).origin;
   const editors = main(page).getByRole('region', { name: 'Editors and the API' });
   await expect(editors.getByRole('heading', { name: 'Editors and the API' }), role).toBeVisible();
@@ -109,7 +109,7 @@ test('Settings › Apps has the editor, API and MCP rows with Copy buttons and t
 test('Settings › Usage shows the tools, Skills and busiest hours of the Engine\'s analytics for the Roles that open it, each once, and no table when there is none', async ({ page }) => {
  for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
   await page.context().clearCookies();
-  await signIn(page, email, '/c/rs-learning/settings?section=usage');
+  await signIn(page, email, '/c/pq-learning/settings?section=usage');
   const hours = main(page).getByRole('region', { name: 'Busiest hours' });
   await expect(hours.getByRole('group', { name: 'Runs by hour of the day' }).locator('.st-hour'), role).toHaveCount(24, { timeout: 30000 });
   await expect(hours.getByText(/^\d{2}:00–\d{2}:00$/), role).toBeVisible();
@@ -135,13 +135,13 @@ test('Settings › Usage shows the tools, Skills and busiest hours of the Engine
 test('Your profile has no pets box, and the pets capability row says gtmworks does not show them', async ({ page }) => {
  for (const [role, email] of roles) {
   await page.context().clearCookies();
-  await signIn(page, email, '/c/rs-learning/settings?section=profile');
+  await signIn(page, email, '/c/pq-learning/settings?section=profile');
   await expect(main(page).getByRole('region', { name: 'Pets, achievements and skins' }), role).toHaveCount(0);
   await expect(main(page).getByText('The Engine has pets, badges and skins for its terminal.', { exact: false }), role).toHaveCount(0);
  }
  for (const [role, email] of roles.filter(([role]) => role !== 'viewer')) {
   await page.context().clearCookies();
-  await signIn(page, email, '/c/rs-learning/settings?section=capabilities');
+  await signIn(page, email, '/c/pq-learning/settings?section=capabilities');
   const pets = main(page).getByRole('listitem').filter({ hasText: 'Pets, achievements, skins' });
   await expect(pets, role).toContainText('Not shown');
   await expect(pets.getByRole('link'), role).toHaveCount(0);
@@ -154,7 +154,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
  for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com']] as const) for (const width of [1440, 390]) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, email, '/c/rs-learning/settings?section=models');
+  await signIn(page, email, '/c/pq-learning/settings?section=models');
   const head = main(page).getByRole('button', { name: /^Send sub-tasks to/ });
   await expect(head).toContainText('Default', { timeout: 30000 });
   await head.click();
@@ -166,7 +166,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   await context.close();
   const apps = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const appsPage = await apps.newPage();
-  await signIn(appsPage, email, '/c/rs-learning/settings?section=apps');
+  await signIn(appsPage, email, '/c/pq-learning/settings?section=apps');
   const editors = main(appsPage).getByRole('region', { name: 'Editors and the API' });
   await expect(editors).toBeVisible();
   await expect(editors.getByRole('button', { name: 'Copy address' })).toHaveCount(2);
@@ -180,7 +180,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
  for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com']] as const) for (const width of [1440, 390]) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
   const page = await context.newPage();
-  await signIn(page, email, '/c/rs-learning/settings?section=usage');
+  await signIn(page, email, '/c/pq-learning/settings?section=usage');
   const hours = main(page).getByRole('region', { name: 'Busiest hours' });
   await expect(hours).toBeVisible({ timeout: 30000 });
   await hours.scrollIntoViewIfNeeded();
@@ -195,11 +195,11 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots of #4130', async 
  mkdirSync('design/compare/4130', { recursive: true });
  const lead = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  const shots: [string, string, (page: Page) => Promise<void>][] = [
-  ['settings-agents', '/c/rs-learning/settings?section=agents', async page => { await expect(page.getByRole('main', { name: 'Settings' }).locator(`#sov-ag-${lead}`)).toBeVisible({ timeout: 30000 }); }],
-  ['agent-settings', `/c/rs-learning/agents/${lead}/settings`, async page => { await expect(page.locator('#set-h-identity')).toBeVisible({ timeout: 30000 }); await expect(page.locator('#set-desc, #set-about').first()).toBeVisible({ timeout: 30000 }); }],
-  ['inbox', '/c/rs-learning/approvals', async page => { await expect(page.getByRole('main')).toBeVisible({ timeout: 30000 }); }],
-  ['your-account', '/c/rs-learning/settings?section=account', async page => { await expect(page.getByRole('main', { name: 'Settings' }).getByRole('heading', { name: 'Your account', exact: true })).toBeVisible({ timeout: 30000 }); }],
-  ['your-profile', '/c/rs-learning/settings?section=profile', async page => { await expect(page.locator('#pf-name')).toBeVisible({ timeout: 30000 }); }],
+  ['settings-agents', '/c/pq-learning/settings?section=agents', async page => { await expect(page.getByRole('main', { name: 'Settings' }).locator(`#sov-ag-${lead}`)).toBeVisible({ timeout: 30000 }); }],
+  ['agent-settings', `/c/pq-learning/agents/${lead}/settings`, async page => { await expect(page.locator('#set-h-identity')).toBeVisible({ timeout: 30000 }); await expect(page.locator('#set-desc, #set-about').first()).toBeVisible({ timeout: 30000 }); }],
+  ['inbox', '/c/pq-learning/approvals', async page => { await expect(page.getByRole('main')).toBeVisible({ timeout: 30000 }); }],
+  ['your-account', '/c/pq-learning/settings?section=account', async page => { await expect(page.getByRole('main', { name: 'Settings' }).getByRole('heading', { name: 'Your account', exact: true })).toBeVisible({ timeout: 30000 }); }],
+  ['your-profile', '/c/pq-learning/settings?section=profile', async page => { await expect(page.locator('#pf-name')).toBeVisible({ timeout: 30000 }); }],
  ];
  for (const width of [1440, 390]) for (const [name, path, ready] of shots) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });

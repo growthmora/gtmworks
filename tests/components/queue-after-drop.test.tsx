@@ -4,7 +4,7 @@ import { ConversationComposer } from '@/app/conversation/composer';
 import { changeQueue, queueActs, readQueue } from '@/app/conversation/queue-store';
 import { fakeClock, untilDrawn } from './fake-clock';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-drop', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/conversations/cv-drop', useSearchParams: () => new URLSearchParams() }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
 // #4175: the network drops as the Turn before a queued message ends. The hand-off gets no answer, and no Turn's end comes to

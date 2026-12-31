@@ -7,7 +7,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // The person's own star and watch of the board are part of the board the page holds, but were saved beside its writes, so a
 // read of the board asked before the press and answered after it took the star back and left it so (#4455, disorder seed
 // 20261225-4). The board's page in node, its answers landed in the order each test chooses.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const boardOf = (you = {}) => ({ id: 'b1', name: 'Plan', closed: false, lastChange: 1, madeAt: '2026-12-01T00:00:00Z', lists: [], archivedLists: [], archivedCards: [], labels: [], people: [{ id: 'p1', name: 'Mona' }], members: ['p1'],
   features: {}, settings: {}, customFields: [], you: { mayComment: true, starred: false, watching: false, ...you } });

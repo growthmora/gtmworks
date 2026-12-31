@@ -24,12 +24,12 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // otherwise, `todo` behind an open parent. gtmworks keeps who made the Task and writes its one Activity log row under
 // their name. An Owner, a Manager and a Contributor make Tasks; a Viewer has no "+" and is refused on the server, and no
 // Task is made. The fake Engine learns only the routes this ticket calls, shaped as the pinned release answers them.
-const rs='10000000-0000-0000-0000-000000000001', aleem='10000000-0000-0000-0000-000000000003';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001', alder='10000000-0000-0000-0000-000000000003';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), hidden=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`, hiddenProfile=`ag-${hidden.replaceAll('-','')}`;
 const [owner,manager]=['20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002'];
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}];
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}];
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -38,16 +38,16 @@ test.beforeAll(async({},testInfo)=>{
  laneEngineRecords();
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${hidden}','${rs}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${hidden}','${pq}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
-    ('${ads}','${rs}','Ads',false,'${adsProfile}'),
-    ('${hidden}','${rs}','Hidden',false,'${hiddenProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+    ('${ads}','${pq}','Ads',false,'${adsProfile}'),
+    ('${hidden}','${pq}','Hidden',false,'${hiddenProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${rs}' and removed_at is null and role not in ('owner','viewer');
+   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${pq}' and removed_at is null and role not in ('owner','viewer');
   end $$;`);
- fake.settings.profiles.set(rsProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rs,{key:null});
+ fake.settings.profiles.set(pqProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });
@@ -56,14 +56,14 @@ test.afterAll(async()=>{ await fake?.close(); });
 const board=(page:Page)=>page.locator('#board-cols');
 const column=(page:Page,name:string)=>board(page).locator(`.col[data-column="${name}"]`);
 const task=(title:string)=>fake.settings.kanban.tasks.find(found=>found.title===title);
-const row=async (id:string)=>(await laneRowsAsync(`select made_by from public.kanban_cards where company_id='${rs}' and task_id='${id}'`))[0];
+const row=async (id:string)=>(await laneRowsAsync(`select made_by from public.kanban_cards where company_id='${pq}' and task_id='${id}'`))[0];
 const kanbanWrites=()=>fake.settings.managementRequests.filter(request=>String(request.path).startsWith('/api/plugins/kanban')&&!isEngineRead(request));
-const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:rs,key:randomUUID(),title:'A task',assignee:'',...body}});
+const make=(page:Page,body:Record<string,unknown>)=>page.request.post('/api/board/cards',{data:{company:pq,key:randomUUID(),title:'A task',assignee:'',...body}});
 const openForm=(page:Page,columnKey:string,columnLabel:string)=>column(page,columnKey).getByRole('button',{name:`Create task in ${columnLabel}`}).click();
 
 // The Engine's own task holds exactly what Hermes's form sent, field by field.
 test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks, its parent linked, and its window shows them',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  const parent=fake.settings.kanban.task({title:'The Ramadan plan',status:'ready'}).id;
  await openForm(page,'triage','Triage');
@@ -82,7 +82,7 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await dialog.getByRole('checkbox',{name:'Goal mode'}).check();
  await dialog.getByLabel('Most turns (250 if empty)').fill('12');
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
- await dialog.getByRole('menuitemradio',{name:'RS Learning'}).click();
+ await dialog.getByRole('menuitemradio',{name:'PQ Learning'}).click();
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/new-task-${width}.png`}); }
  await page.setViewportSize({width:1440,height:900});
@@ -90,29 +90,29 @@ test('an Owner\'s "+" on Triage makes a triage Task with every field Hermes asks
  await expect(dialog).toHaveCount(0);
  const made=task('December ad copy')!;
  expect([made.status,made.assignee,made.priority,made.skills,made.workspace_kind,made.workspace_path,made.goal_mode,made.goal_max_turns,made.tenant])
-  .toEqual(['triage',adsProfile,3,['translation','github-code-review'],'worktree','/srv/repo',true,12,'rs-learning']);
+  .toEqual(['triage',adsProfile,3,['translation','github-code-review'],'worktree','/srv/repo',true,12,'pq-learning']);
  expect(fake.settings.kanban.links.filter(link=>link.child_id===made.id)).toEqual([{parent_id:parent,child_id:made.id}]);
  // The Task's window reads them all back from the Engine.
- await page.goto(`/c/rs-learning/work/kanban?card=${made.id}`);
+ await page.goto(`/c/pq-learning/work/kanban?card=${made.id}`);
  const details=page.getByRole('dialog').getByRole('complementary',{name:'Task details'});
  await expect(details.getByRole('button',{name:'Priority: 3'})).toBeVisible();
  await expect(details.locator('.cwp').filter({hasText:'Workspace'})).toContainText('worktree: /srv/repo');
  await expect(details.locator('.cwp').filter({hasText:'Skills'})).toContainText('translation, github-code-review');
  await expect(details.locator('.cwp').filter({hasText:'Goal mode'})).toContainText('On, 12 turns at most');
- await expect(details.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
+ await expect(details.getByRole('button',{name:'Business line: PQ Learning'})).toBeVisible();
  await expect(details.getByRole('link',{name:/The Ramadan plan/})).toBeVisible();
  // gtmworks kept who made it, under their name, and wrote one Activity log row saying what and where.
  expect((await row(made.id))).toEqual({made_by:owner});
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  const logged=page.locator('.lgp-body .lg-row').filter({hasText:'created the task'}).filter({hasText:'December ad copy'});
- await expect(logged.locator('.lg-name')).toHaveText('عمر');
+ await expect(logged.locator('.lg-name')).toHaveText('Omar');
  await expect(logged.locator('.lg-change')).toHaveText('Triage');
 });
 
 // Hermes's form is on every column, and the Engine decides where a Task goes from it: triage from Triage, ready from
 // every other column (todo behind an open parent), as its POST /tasks does (kanban_db_graph.initial_task_state).
 test('"+" is on every column, and a Task made from Ready lands in Ready, worked by nobody',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  for(const [key,label] of [['triage','Triage'],['todo','Todo'],['scheduled','Scheduled'],['ready','Ready'],['running','Running'],['blocked','Blocked'],['review','Review'],['done','Done']])
   await expect(column(page,key).getByRole('button',{name:`Create task in ${label}`})).toBeVisible();
@@ -132,17 +132,17 @@ test('"+" is on every column, and a Task made from Ready lands in Ready, worked 
 // said, after a form named for a column it never went to.
 test('on a phone a Task made from another column is brought into view where it landed, and the form names no column it does not go to',async({page})=>{
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await column(page,'done').getByRole('button',{name:'Create task in Done'}).click();
  const dialog=page.getByRole('dialog',{name:'New task',exact:true});
- await dialog.getByLabel('Title').fill('تجهيز صور العيد');
+ await dialog.getByLabel('Title').fill('Prepare the holiday photos');
  await dialog.getByRole('button',{name:'Add task'}).click();
  await expect(dialog).toHaveCount(0);
- await expect(column(page,'ready').getByRole('article',{name:/^تجهيز صور العيد/})).toBeInViewport({ratio:1});
+ await expect(column(page,'ready').getByRole('article',{name:/^Prepare the holiday photos/})).toBeInViewport({ratio:1});
 });
 
 test('the Agent menu offers only the Agents the maker sees, and none of the Company\'s people',async({page,browser})=>{
- await signIn(page,'reviewer@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/work/kanban');
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await dialog.getByRole('button',{name:'Agent: No one yet'}).click();
@@ -156,7 +156,7 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
  const context=await browser.newContext();
  try {
   const ownerPage=await context.newPage();
-  await signIn(ownerPage,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(ownerPage,'omar@example.com','/c/pq-learning/work/kanban');
   await ownerPage.getByRole('button',{name:'New task'}).click();
   await ownerPage.getByRole('dialog',{name:'New task'}).getByRole('button',{name:'Agent: No one yet'}).click();
   await expect.poll(()=>ownerPage.getByRole('dialog',{name:'New task'}).getByRole('menuitemradio').allInnerTexts()).toContain('Hidden');
@@ -165,12 +165,12 @@ test('the Agent menu offers only the Agents the maker sees, and none of the Comp
 
 // The Business line is chosen from the Company's Skills, never typed; a line gone meanwhile is refused on the server.
 test('the Business line offers only the Company\'s lines, and a line that is gone is refused',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await expect(dialog.getByRole('button',{name:'Business line: Whole company'})).toBeVisible();
  await dialog.getByRole('button',{name:'Business line: Whole company'}).click();
- await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Whole company']);
+ await expect(dialog.getByRole('menu',{name:'Business line'}).getByRole('menuitemradio')).toHaveText(['PQ Learning','Whole company']);
  await page.keyboard.press('Escape');
  const refused=await make(page,{title:'Not a line',line:'Spring launch'});
  expect(refused.status()).toBe(400);
@@ -178,15 +178,15 @@ test('the Business line offers only the Company\'s lines, and a line that is gon
 });
 
 test('a Viewer has no "+" and is refused the write on the server, with nothing made on the Engine; another Company is not found',async({page})=>{
- await signIn(page,'viewer@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'viewer@example.com','/c/pq-learning/work/kanban');
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  for(const [key,label] of [['triage','Triage'],['ready','Ready'],['done','Done']])
   await expect(column(page,key).getByRole('button',{name:`Create task in ${label}`})).toHaveCount(0);
  expect(await page.getByRole('button',{name:'New task'}).count()).toBe(0);
  const before=kanbanWrites().length;
  expect((await make(page,{title:'A Viewer\'s task'})).status()).toBe(403);
- expect((await page.request.get(`/api/board/cards?company=${rs}`)).status()).toBe(403);
- expect((await page.request.post('/api/board/cards',{data:{company:aleem,key:randomUUID(),title:'Not mine'}})).status()).toBe(404);
+ expect((await page.request.get(`/api/board/cards?company=${pq}`)).status()).toBe(403);
+ expect((await page.request.post('/api/board/cards',{data:{company:alder,key:randomUUID(),title:'Not mine'}})).status()).toBe(404);
  expect(kanbanWrites().length).toBe(before);
  expect(task('A Viewer\'s task')).toBeUndefined();
 });
@@ -194,11 +194,11 @@ test('a Viewer has no "+" and is refused the write on the server, with nothing m
 // The form opened by its address is drawn only by the page's script: no server answer holds it, and the button cannot be
 // pressed before then (#1251). What is typed at once is kept.
 test('New task cannot be opened or typed in before the page is ready, and what is typed at once is kept',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/pq-learning/work/kanban');
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  const held:Route[]=[]; let holding=true;
  await page.route(/\/_next\/static\/.*\.js(\?|$)/,route=>{ if(holding) held.push(route); else void route.continue(); });
- await page.goto('/c/rs-learning/work/new',{waitUntil:'domcontentloaded'});
+ await page.goto('/c/pq-learning/work/new',{waitUntil:'domcontentloaded'});
  await expect(board(page)).toHaveCount(1);
  await expect(board(page).locator('.col__name')).toHaveCount(0);
  await expect(page.locator('#nc-t, #nc-pri, #nc-skills')).toHaveCount(0);
@@ -211,7 +211,7 @@ test('New task cannot be opened or typed in before the page is ready, and what i
  await dialog.getByLabel('Priority').fill('2');
  await dialog.getByLabel(/^Skills/).fill('translation');
  await dialog.getByRole('button',{name:'Add task'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban\?board=default$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/work\/kanban\?board=default$/);
  await expect(column(page,'ready').getByRole('article',{name:/^Typed before the page was ready/})).toBeVisible();
  const made=task('Typed before the page was ready')!;
  expect([made.priority,made.skills,made.status]).toEqual([2,['translation'],'ready']);
@@ -219,7 +219,7 @@ test('New task cannot be opened or typed in before the page is ready, and what i
 });
 
 test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/pq-learning/work/kanban');
  await openForm(page,'ready','Ready');
  const dialog=page.getByRole('dialog',{name:'New task — Ready'});
  await dialog.getByLabel('Title').fill('Ramadan offers for the course');
@@ -233,19 +233,19 @@ test('a Manager makes a Task for nobody: it waits in Ready, worked by nobody',as
 });
 
 test('giving a Task to an Agent starts it; nobody may give one to a Member, and no Agent the reader does not see',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const made=await make(page,{title:'Meta campaign for the course'});
  expect(made.status()).toBe(200);
  const id=(await made.json()).made as string;
  expect((await row(id))).toEqual({made_by:owner});
- const toAgent=await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${ads}`}});
+ const toAgent=await page.request.patch('/api/board/cards',{data:{company:pq,card:id,assignee:`agent:${ads}`}});
  expect(toAgent.status()).toBe(200);
  expect([task('Meta campaign for the course')?.assignee,task('Meta campaign for the course')?.status]).toEqual([adsProfile,'running']);
  // A Member is no Task's Assignee on creation, nor on its way in through a handcrafted request, and neither is an Agent
  // the reader does not see.
  expect((await make(page,{title:'A Member\'s Task',assignee:`member:${manager}`})).status()).toBe(400);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`member:${manager}`}})).status()).toBe(400);
- expect((await page.request.patch('/api/board/cards',{data:{company:rs,card:id,assignee:`agent:${randomUUID()}`}})).status()).toBe(400);
+ expect((await page.request.patch('/api/board/cards',{data:{company:pq,card:id,assignee:`member:${manager}`}})).status()).toBe(400);
+ expect((await page.request.patch('/api/board/cards',{data:{company:pq,card:id,assignee:`agent:${randomUUID()}`}})).status()).toBe(400);
  expect(task('Meta campaign for the course')?.assignee).toBe(adsProfile);
 });
 
@@ -259,7 +259,7 @@ test('a row whose task is gone from the Engine stays through a page read and is 
  fake.settings.managedFail=(method,path,headers)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board?include_archived=')&&!headers[passHeader]?403:null;
  const realFetch=globalThis.fetch;
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+  await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
   const made=await make(page,{title:'Old webinar campaign'});
   const id=(await made.json()).made as string;
   // Gone from the Engine (its own dashboard deleted it), not archived.
@@ -284,7 +284,7 @@ test('a row whose task is gone from the Engine stays through a page read and is 
 // #3705 (design-reference-layout: the New task form's Specifier): from the top New task too, "A Specifier writes it out
 // first" makes the Task in Triage, its Agent the Specifier, as Hermes's own Triage switch does; off, it is an Agent's Task.
 test('New task\'s "A Specifier writes it out first" makes a Triage Task whose Agent is its Specifier',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});

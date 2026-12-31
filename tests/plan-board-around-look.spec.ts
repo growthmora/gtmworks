@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 // - The templates: the ten built into gtmworks, and the Company's own under its name.
 // - Copy board's Keep templates, a label with no colour, Custom Fields' Suggested fields, a used Power-Up turned off only
 //   once its Admin says yes, and the workspace export with its attachments, a ZIP.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const inside=(page:Page)=>page.frameLocator('iframe');
@@ -49,7 +49,7 @@ test('the boards home in the new look: one head row, the navigation\'s groups, a
   await owner.page.keyboard.press('Escape');
   // The left navigation's groups.
   await expect(inner.getByRole('navigation',{name:en.navBoards}).getByRole('link')).toHaveText([en.homeTab,en.templates]);
-  const company=inner.getByRole('navigation',{name:'RS Learning'});
+  const company=inner.getByRole('navigation',{name:'PQ Learning'});
   // /plan opens one Home (#3798, design-reference-layout: Home): Home is the page shown, the Company's Boards a part of it.
   await expect(inner.getByRole('navigation',{name:en.navBoards}).getByRole('link',{name:en.homeTab,exact:true})).toHaveAttribute('aria-current','page');
   await expect(company.getByRole('link',{name:en.navBoards,exact:true})).toHaveAttribute('href','./#company-boards');
@@ -57,7 +57,7 @@ test('the boards home in the new look: one head row, the navigation\'s groups, a
   await expect(inner.getByRole('navigation',{name:en.navYou}).getByRole('link')).toHaveText([en.myCards,en.myActivity,en.yourAccount]);
   await expect(inner.getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:en.guests,exact:true})).toBeVisible();
   // The Company's boards, searched and sorted.
-  const boards=inner.getByRole('region',{name:fill(en.companyBoardsOf,'RS Learning')});
+  const boards=inner.getByRole('region',{name:fill(en.companyBoardsOf,'PQ Learning')});
   const names=boards.getByRole('list').first().getByRole('link',{name:/Around /});
   await boards.getByRole('searchbox',{name:en.searchBoards}).fill('around');
   await boards.getByRole('combobox',{name:en.sortBoards}).selectOption({label:en.sortBoards_za});
@@ -140,7 +140,7 @@ test('the workspace export with its attachments is a ZIP of the Company\'s JSON 
   expect(answer.headers()['content-type']).toBe('application/zip');
   const zip=await answer.body();
   expect(zip.subarray(0,4).toString('hex')).toBe('504b0304');
-  expect(zip.toString('latin1')).toMatch(/RS-Learning[^/]*\.json/);
+  expect(zip.toString('latin1')).toMatch(/PQ-Learning[^/]*\.json/);
  } finally { await owner.context.close(); }
 });
 
@@ -149,7 +149,7 @@ test('the boards home on a phone: the head row, the navigation as a strip, no pa
  try {
   await member.page.goto(frame);
   const inner=inside(member.page);
-  await expect(inner.getByRole('navigation',{name:'RS Learning'})).toBeVisible();
+  await expect(inner.getByRole('navigation',{name:'PQ Learning'})).toBeVisible();
   const wide=await inner.locator('html').evaluate(html=>html.scrollWidth-html.clientWidth);
   expect(wide).toBeLessThanOrEqual(0);
   await member.page.screenshot({path:test.info().outputPath('around-home-390.png')});
@@ -162,14 +162,14 @@ test('Company-wide AI off offers no board by AI and refuses an act; Show suggest
   const board=(await call(owner.request,'POST','boards',{name:'Around AI'})).body.id as string;
   const ideas=(await call(owner.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(owner.request,'POST',`lists/${ideas}/cards`,{name:'A card'})).body.id as string;
-  await query(`update public.companies set ai_enabled=false where slug='rs-learning'`);
+  await query(`update public.companies set ai_enabled=false where slug='pq-learning'`);
   try {
    await owner.page.goto(frame);
    const head=inside(owner.page).getByRole('banner');
    await expect(head.getByRole('button',{name:en.createBoard,exact:true})).toBeVisible();
    await expect(head.getByRole('button',{name:en.createBoardAI,exact:true})).toHaveCount(0);
    expect(await call(owner.request,'POST',`cards/${card}/acts`,{act:'summary'})).toEqual({status:403,body:{error:'companyAiOff'}});
-  } finally { await query(`update public.companies set ai_enabled=true where slug='rs-learning'`); }
+  } finally { await query(`update public.companies set ai_enabled=true where slug='pq-learning'`); }
   await owner.page.goto(frame);
   await expect(inside(owner.page).getByRole('banner').getByRole('button',{name:en.createBoardAI,exact:true})).toBeVisible();
 

@@ -4,7 +4,7 @@ import { signIn } from './sign-in';
 
 // #5353: a Plan board and a Kanban board open again where they were left, as far along and with the same card at the top of a list: by
 // their tabs, by Back and after a reload, in the Plan board's own page in its frame and in the running app.
-const company = '10000000-0000-0000-0000-000000000001', at = '/c/rs-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`;
+const company = '10000000-0000-0000-0000-000000000001', at = '/c/pq-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`;
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo); fake = await laneHermes();

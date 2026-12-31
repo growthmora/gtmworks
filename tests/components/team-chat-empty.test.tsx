@@ -12,7 +12,7 @@ import '@/app/globals.css';
 // #3978: a Team chat shows its starters only before the first message, and keeps the starters' 8px gap above the composer at
 // 390 and 1440. #4442: nothing is drawn between its transcript and its message box, whether a Turn runs or not; the live line
 // says whose work runs.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
@@ -24,7 +24,7 @@ const chat = (options: { writer?: boolean, writing?: boolean, messages?: Convers
  return render(<ComposerPlaceProvider place={{ company: 'co-1', owner: false }}>
   <div className="gw" style={{ height: 900 }}>
    <main className="convo-page" style={{ height: 900 }}>
-    <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record(messages)} writer={writer} writing={writing} more={false} nextOffset={0}/>
+    <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record(messages)} writer={writer} writing={writing} more={false} nextOffset={0}/>
    </main>
   </div>
  </ComposerPlaceProvider>);
@@ -44,7 +44,7 @@ for (const writer of [true, false]) test(`with nothing running, no strip stands 
  expect(document.querySelector('.activity')).toBeNull();
 });
 
-for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Mona', 'منى']) for (const writer of [true, false])
+for (const [width, height] of [[390, 844], [1440, 900]] as const) for (const name of ['Mona', 'Žofie']) for (const writer of [true, false])
  test(`a running Turn draws the live line with the Agent's name, and no strip (${name}, writer = ${writer}, ${width} × ${height})`, async () => {
   await page.viewport(width, height);
   const screen = await chat({ writer, writing: true, name });

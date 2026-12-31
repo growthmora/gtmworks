@@ -8,7 +8,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // than one already drawn never replaces it. The board's page is the Add-on's own HTML, its modules imported in their order
 // (plan-board-page.mjs), and each test asks one owner for two reads and lands their answers out of order.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');
@@ -142,11 +142,11 @@ test('the board switcher: a list asked as it opened before never takes back what
   const first = switching.toggleSwitcher();
   await drawn();
   const older = only('GET', 'boards');
-  only('GET', 'me/recent-boards').answer({ company: 'RS', boards: [] });
+  only('GET', 'me/recent-boards').answer({ company: 'PQ', boards: [] });
   switching.closeSwitcher();
   const second = switching.toggleSwitcher();
   await drawn();
-  page.open('GET', 'me/recent-boards').at(-1).answer({ company: 'RS', boards: [] });
+  page.open('GET', 'me/recent-boards').at(-1).answer({ company: 'PQ', boards: [] });
   page.open('GET', 'boards').find(one => one !== older).answer(boards(true));
   await second;
   const star = () => switching.switcher.querySelector('.switch-star[data-board="b2"]').getAttribute('aria-pressed');

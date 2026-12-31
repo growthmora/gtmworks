@@ -35,7 +35,7 @@ function loadRoute(caller,permission='allowed') {
    const filter={table,filters:[]};
    const chain={select:()=>chain,eq:(column,value)=>{filter.filters.push([column,value]);return chain;},in:()=>chain,order:()=>chain,limit:()=>chain,range:()=>chain,not:()=>chain,
     maybeSingle:async()=>{
-     if(table==='companies') return {data:filter.filters.every(([k,v])=>k==='id'&&v===company)?{id:company,name:'RS Learning'}:null,error:null};
+     if(table==='companies') return {data:filter.filters.every(([k,v])=>k==='id'&&v===company)?{id:company,name:'PQ Learning'}:null,error:null};
      if(table==='conversations') return {data:chats.find(row=>filter.filters.every(([k,v])=>row[k]===v))??null,error:null};
      return {data:null,error:null};
     }};

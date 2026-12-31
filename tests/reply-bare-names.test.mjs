@@ -31,8 +31,8 @@ const folders=held=>{ const asked=[]; return {asked,files:{list:async(folder,whe
 }}}; };
 
 test('a name alone on its line, a list mark, bold or backticks round it, is a file of the folder of the full path above it',()=>{
- const text=`The page:\n${at}/page.html\nIn the same folder:\npage.png\n- \`page.pdf\`\n2. **صورة الصفحة.png**\nThat is all.`;
- const beside=['page.png','page.pdf','صورة الصفحة.png'].map(name=>`${at}/${name}`);
+ const text=`The page:\n${at}/page.html\nIn the same folder:\npage.png\n- \`page.pdf\`\n2. **Łódź page.png**\nThat is all.`;
+ const beside=['page.png','page.pdf','Łódź page.png'].map(name=>`${at}/${name}`);
  const got=read(text,beside);
  assert.deepEqual(got,{paths:[`${at}/page.html`],beside,body:'The page:\nIn the same folder:\nThat is all.'});
  assert.deepEqual(read(`MEDIA:${at}/a.png\nb.png`,[`${at}/b.png`]).body,'','a tag\'s path is a full path too');
@@ -104,12 +104,12 @@ test('each folder is listed once, a folder of that name is no file, and a listin
 let row=0;
 const stored=text=>[{role:'user',content:'show me',id:++row,timestamp:1700000000+row},{role:'assistant',content:text,finish_reason:'stop',id:++row,timestamp:1700000000+row}];
 test('a private Conversation\'s reply hands over the files its folder holds by their names, and asks for no folder when no line is a name alone',async()=>{
- const messages=stored(`الصفحة جاهزة:\n${at}/page.html\nفي نفس الفولدر:\npage.png\nmissing.pdf`);
+ const messages=stored(`The page is ready:\n${at}/page.html\nIn the same folder:\npage.png\nmissing.pdf`);
  const {asked,files}=folders({'work:design':['page.html','page.png']});
  const held=await heldBeside(messages,{profile,files},company);
  assert.deepEqual([[...held],asked],[[`${at}/page.png`],['work:design']]);
  const message=pageMessages(messages,[],[],'Lead',{profile,held,socket:true},true).find(each=>each.author==='agent');
- assert.equal(message.body,'الصفحة جاهزة:\nفي نفس الفولدر:\nmissing.pdf');
+ assert.equal(message.body,'The page is ready:\nIn the same folder:\nmissing.pdf');
  assert.deepEqual(message.files.map(each=>[each.name,!!each.image]),[['page.html',false],['page.png',true]]);
  assert.deepEqual(message.missed??[],[]);
  const plain=folders({});

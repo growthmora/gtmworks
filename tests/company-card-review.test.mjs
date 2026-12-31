@@ -20,7 +20,7 @@ const [lead,ads,seo]=['3b000000-0000-0000-0000-000000000001','3b000000-0000-0000
 const profileOf=id=>`ag-${id.replaceAll('-','')}`;
 const agents=[{agent:lead,name:'Lead',profile:companyProfile,main:true},{agent:ads,name:'Ads',profile:profileOf(ads),main:false}];
 const omar='20000000-0000-0000-0000-000000000001';
-const reader=({name='Omar Abdo'}={})=>({rpc:async rpc=>{
+const reader=({name='Omar Hale'}={})=>({rpc:async rpc=>{
  if(rpc==='company_engine_target') return {data:[{profile:companyProfile,profiles:[companyProfile,profileOf(ads),profileOf(seo)]}],error:null};
  if(rpc==='company_app_agents') return {data:agents,error:null};
  return {data:null,error:{message:`unexpected ${rpc}`}};
@@ -85,9 +85,9 @@ test('a person\'s Pass completes a Card whose reviewing Agent failed, and names 
   const kanban=fake.settings.kanban;
   const id=reviewFailed(kanban);
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Built the page.\n\nPassed by Omar Abdo');
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Built the page.\n\nPassed by Omar Hale');
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual([card.column,card.symbol,card.review.by],['done',{kind:'passed'},{person:'Omar Abdo'}]);
+  assert.deepEqual([card.column,card.symbol,card.review.by],['done',{kind:'passed'},{person:'Omar Hale'}]);
  } finally { await fake.close(); }
 });
 
@@ -101,7 +101,7 @@ test('a person\'s Return sends a Card whose reviewing Agent failed back to the A
   assert.deepEqual([task.status,task.assignee],['running',profileOf(ads)]);
   assert.match(kanban.prompts.at(-1).prompt,/Use the new price\./);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Abdo'},text:'Use the new price.',at:card.review.at});
+  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Hale'},text:'Use the new price.',at:card.review.at});
   assert.equal(card.comments.length,1);
  } finally { await fake.close(); }
 });
@@ -131,7 +131,7 @@ test('a reviewer the Engine starts as the return takes the Card out of its block
   assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Use the new price.'}),{state:'sentBack'});
   assert.equal(met,true);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual([card.review.state,card.review.by],['sentBack',{person:'Omar Abdo'}]);
+  assert.deepEqual([card.review.state,card.review.by],['sentBack',{person:'Omar Hale'}]);
  } finally { await fake.close(); }
 });
 
@@ -158,15 +158,15 @@ test('a person\'s pass: the Card is done with its Agent\'s summary, and its Acti
   const task=kanban.tasks.find(found=>found.id===id);
   assert.equal(task.status,'done');
   // On the Engine: the worker's summary and the line naming the person, which the Engine has no identity to say.
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Wrote the article, 1,850 words.\n\nPassed by Omar Abdo');
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Wrote the article, 1,850 words.\n\nPassed by Omar Hale');
   const {card}=await readCompanyCard(reader({name:'Someone else'}),{company,card:id});
   assert.equal(card.column,'done');
   assert.deepEqual(card.symbol,{kind:'passed'});
   assert.equal(card.summary,'Wrote the article, 1,850 words.');
-  assert.deepEqual(card.review,{state:'passed',by:{person:'Omar Abdo'},text:null,at:card.review.at});
+  assert.deepEqual(card.review,{state:'passed',by:{person:'Omar Hale'},text:null,at:card.review.at});
   const passed=card.activity.at(-1);
-  assert.deepEqual([passed.kind,passed.agent,passed.by],['passed',null,'Omar Abdo']);
-  assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Abdo'},'Wrote the article, 1,850 words.']]);
+  assert.deepEqual([passed.kind,passed.agent,passed.by],['passed',null,'Omar Hale']);
+  assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Hale'},'Wrote the article, 1,850 words.']]);
  } finally { await fake.close(); }
 });
 
@@ -187,10 +187,10 @@ test('a Card the Company\'s own Agent (the seeded Lead) hands in with kanban_req
   const {card}=await readCompanyCard(reader(),{company,card:id});
   assert.equal(card.column,'done');
   assert.deepEqual(card.symbol,{kind:'passed'});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
   const passed=card.activity.at(-1);
-  assert.deepEqual([passed.kind,passed.by],['passed','Omar Abdo']);
-  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Draft post is ready: check the price before it goes out.\n\nPassed by Omar Abdo');
+  assert.deepEqual([passed.kind,passed.by],['passed','Omar Hale']);
+  assert.equal(kanban.runs.filter(run=>run.task_id===id).at(-1).summary,'Draft post is ready: check the price before it goes out.\n\nPassed by Omar Hale');
  } finally { await fake.close(); }
 });
 
@@ -210,14 +210,14 @@ test('a person\'s return: the reason is a comment under their name, the Agent go
   assert.deepEqual([task.status,task.assignee],['running',profileOf(ads)]);
   const next=kanban.prompts.at(-1);
   assert.deepEqual([next.task,next.profile],[id,profileOf(ads)]);
-  assert.match(next.prompt,/comment from worker `Omar Abdo`:\nUse the course's real price\./);
+  assert.match(next.prompt,/comment from worker `Omar Hale`:\nUse the course's real price\./);
   const {card}=await readCompanyCard(reader({name:'Someone else'}),{company,card:id});
-  assert.deepEqual(card.comments.map(comment=>[comment.author,comment.body]),[[{person:'Omar Abdo'},'Use the course\'s real price.']]);
-  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Abdo'},text:'Use the course\'s real price.',at:card.review.at});
+  assert.deepEqual(card.comments.map(comment=>[comment.author,comment.body]),[[{person:'Omar Hale'},'Use the course\'s real price.']]);
+  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Hale'},text:'Use the course\'s real price.',at:card.review.at});
   // Working again on the reason: the Card shows it works, and still says who sent it back.
   assert.deepEqual(card.symbol,{kind:'working'});
   const back=card.activity.find(event=>event.kind==='review_reopened');
-  assert.deepEqual([back.agent,back.by],[null,'Omar Abdo']);
+  assert.deepEqual([back.agent,back.by],[null,'Omar Hale']);
  } finally { await fake.close(); }
 });
 
@@ -243,13 +243,13 @@ test('a reviewing Agent the Engine started is stopped first, so the pass or the 
   kanban.claimReview(passed,companyProfile);
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:passed}),{state:'passed'});
   let {card}=await readCompanyCard(reader(),{company,card:passed});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
   assert.deepEqual(card.runs.map(run=>[run.state,run.agent]),[['review',Ads],['stopped',Lead],['passed',null]]);
   const returned=handedIn(kanban,'Meta campaign');
   kanban.claimReview(returned,companyProfile);
   assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:returned,reason:'Shorter headline.'}),{state:'sentBack'});
   ({card}=await readCompanyCard(reader(),{company,card:returned}));
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
   assert.deepEqual(card.agent,Ads);
   assert.equal(card.runs.at(-1).agent.name,'Ads');
  } finally { await fake.close(); }
@@ -273,21 +273,21 @@ test('a pass the Engine\'s own tick met with a new reviewer is the person\'s, in
   const card=await read();
   assert.deepEqual(card.symbol,{kind:'passed'});
   assert.equal(card.summary,'Wrote the article, 1,850 words.');
-  assert.deepEqual(card.review,{state:'passed',by:{person:'Omar Abdo'},text:null,at:card.review.at});
+  assert.deepEqual(card.review,{state:'passed',by:{person:'Omar Hale'},text:null,at:card.review.at});
   const passed=card.activity.find(event=>event.kind==='passed');
-  assert.deepEqual([passed.agent,passed.by],[null,'Omar Abdo']);
-  assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Abdo'},'Wrote the article, 1,850 words.']]);
+  assert.deepEqual([passed.agent,passed.by],[null,'Omar Hale']);
+  assert.deepEqual(card.runs.map(run=>[run.state,run.agent,run.by??null,run.summary]),[['review',Ads,null,'Wrote the article, 1,850 words.'],['passed',null,{person:'Omar Hale'},'Wrote the article, 1,850 words.']]);
   // Opened again, handed in again and passed by a reviewer that copies the line: that pass is the Agent's, the first one still the person's.
   passes();
   kanban.status(id,'ready');
   kanban.dispatch();
   kanban.requestReview(id,'Fixed the price.');
   kanban.claimReview(id,companyProfile);
-  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Abdo');
+  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Hale');
   const again=await read();
   assert.deepEqual(again.review.by,{agent:Lead});
-  assert.equal(again.summary,'Looks right.\n\nPassed by Omar Abdo');
-  assert.deepEqual(again.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[null,'Omar Abdo'],[Lead,null]]);
+  assert.equal(again.summary,'Looks right.\n\nPassed by Omar Hale');
+  assert.deepEqual(again.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[null,'Omar Hale'],[Lead,null]]);
  } finally { await fake.close(); }
 });
 
@@ -297,9 +297,9 @@ test('a pass a new reviewer met names its person whatever spaces their name hold
   const kanban=fake.settings.kanban;
   const id=handedIn(kanban);
   meetsReviewer(kanban);
-  assert.deepEqual(await passCard(reader({name:'Omar  Abdo'}),{company,person:omar,card:id}),{state:'passed'});
+  assert.deepEqual(await passCard(reader({name:'Omar  Hale'}),{company,person:omar,card:id}),{state:'passed'});
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
  } finally { await fake.close(); }
 });
 
@@ -310,7 +310,7 @@ test('an Agent\'s earlier pass that copied the line stays the Agent\'s once the 
   const kanban=fake.settings.kanban;
   const id=handedIn(kanban);
   kanban.claimReview(id,companyProfile);
-  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Abdo');
+  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Hale');
   kanban.status(id,'ready');
   kanban.dispatch();
   kanban.requestReview(id,'Fixed the price.');
@@ -319,8 +319,8 @@ test('an Agent\'s earlier pass that copied the line stays the Agent\'s once the 
   const done=kanban.events.filter(event=>event.task_id===id&&event.kind==='completed').at(-1);
   kanban.comments.at(-1).created_at=done.created_at;
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
-  assert.deepEqual(card.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[Lead,null],[null,'Omar Abdo']]);
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
+  assert.deepEqual(card.activity.filter(event=>event.kind==='passed').map(event=>[event.agent,event.by??null]),[[Lead,null],[null,'Omar Hale']]);
  } finally { await fake.close(); }
 });
 
@@ -335,7 +335,7 @@ test('a pass whose Run cannot be read after it is signed all the same', async ()
   assert.deepEqual(await passCard(reader(),{company,person:omar,card:id}),{state:'passed'});
   assert.equal(lost,true);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
  } finally { await fake.close(); }
 });
 
@@ -367,11 +367,11 @@ test('a reviewing Agent that returns or passes the work is named the same way, a
   kanban.dispatch();
   kanban.requestReview(id,'Fixed the price.');
   kanban.claimReview(id,companyProfile);
-  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Abdo');
+  kanban.reviewerPasses(id,'Looks right.\n\nPassed by Omar Hale');
   ({card}=await readCompanyCard(reader(),{company,card:id}));
   assert.deepEqual(card.symbol,{kind:'passed'});
   assert.deepEqual(card.review,{state:'passed',by:{agent:Lead},text:null,at:card.review.at});
-  assert.equal(card.summary,'Looks right.\n\nPassed by Omar Abdo');
+  assert.equal(card.summary,'Looks right.\n\nPassed by Omar Hale');
   const passed=card.activity.at(-1);
   assert.deepEqual([passed.kind,passed.agent,passed.by??null],['passed',Lead,null]);
   assert.deepEqual(card.runs.at(-1).state,'passed');
@@ -389,7 +389,7 @@ test('a return whose reason was saved but whose Card left its review meanwhile s
   racing.from=table=>{ if(table==='people') if(!kanban.links.length) { kanban.move(id,'ready'); kanban.link(kanban.task({title:'Pricing page',status:'todo',assignee:profileOf(ads)}).id,id); } return from(table); };
   const answer=await sendBackCard(racing,{company,person:omar,card:id,reason:'Shorter headline.'});
   assert.deepEqual(answer,{state:'notInReview',commented:true});
-  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
+  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Hale','Shorter headline.']]);
  } finally { await fake.close(); }
 });
 
@@ -407,16 +407,16 @@ test('a return the Engine\'s own tick met with a new reviewer still sends the Ca
   const id=handedIn(kanban);
   startsReviewer(kanban,2);
   assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Shorter headline.'}),{state:'sentBack'});
-  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
+  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Hale','Shorter headline.']]);
   // Back on the Agent that did the work, whose next Run is given the reason; no reviewer is left on it.
   const task=kanban.tasks.find(found=>found.id===id);
   assert.deepEqual([task.status,task.assignee],['running',profileOf(ads)]);
-  assert.match(kanban.prompts.at(-1).prompt,/comment from worker `Omar Abdo`:\nShorter headline\./);
+  assert.match(kanban.prompts.at(-1).prompt,/comment from worker `Omar Hale`:\nShorter headline\./);
   assert.deepEqual(kanban.runs.filter(run=>run.task_id===id&&run.ended_at==null).map(run=>run.profile),[profileOf(ads)]);
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Abdo'},text:'Shorter headline.',at:card.review.at});
+  assert.deepEqual(card.review,{state:'sentBack',by:{person:'Omar Hale'},text:'Shorter headline.',at:card.review.at});
   const back=card.activity.find(event=>event.kind==='review_reopened');
-  assert.deepEqual([back.agent,back.by],[null,'Omar Abdo']);
+  assert.deepEqual([back.agent,back.by],[null,'Omar Hale']);
  } finally { await fake.close(); }
 });
 
@@ -431,7 +431,7 @@ test('a reviewer started again right after the move was turned back is stopped b
   kanban.status=function(card,to,fields) { const refused=status.call(this,card,to,fields); if(!ticked) { ticked=true; this.claimReview(card,companyProfile); } return refused; };
   assert.deepEqual(await sendBackCard(reader(),{company,person:omar,card:id,reason:'Shorter headline.'}),{state:'sentBack'});
   const {card}=await readCompanyCard(reader(),{company,card:id});
-  assert.deepEqual(card.review.by,{person:'Omar Abdo'});
+  assert.deepEqual(card.review.by,{person:'Omar Hale'});
   assert.deepEqual(card.runs.map(run=>[run.state,run.agent.name]).slice(-2),[['stopped','Lead'],['running','Ads']]);
  } finally { await fake.close(); }
 });
@@ -496,7 +496,7 @@ test('a return the Engine keeps turning back says it did not go through, never s
   assert.equal(kanban.tasks.find(found=>found.id===id).status,'review');
   assert.equal(kanban.ticks,ticks,'no tick is asked, which would only start another reviewer');
   assert.equal(kanban.patches.filter(patch=>patch.id===id).length,3);
-  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Abdo','Shorter headline.']]);
+  assert.deepEqual(kanban.comments.map(comment=>[comment.author,comment.body]),[['Omar Hale','Shorter headline.']]);
  } finally { await fake.close(); }
 });
 
@@ -565,6 +565,6 @@ test('a Card a person passed, archived and restored, still reads as that person\
   assert.equal(card.summary,'Wrote the article, 1,850 words.');
   assert.deepEqual(card.review,{...before.review,at:card.review.at});
   assert.deepEqual(card.runs,before.runs);
-  assert.deepEqual(card.activity.map(event=>[event.kind,event.by??null]).slice(-3),[['passed','Omar Abdo'],['archived',null],['restored',null]]);
+  assert.deepEqual(card.activity.map(event=>[event.kind,event.by??null]).slice(-3),[['passed','Omar Hale'],['archived',null],['restored',null]]);
  } finally { await fake.close(); }
 });

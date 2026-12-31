@@ -17,7 +17,7 @@ import {openedRow} from './opened-row';
 // phone the drawer and the tab bar's More), for each of the four roles at 1440 × 900 and 390 × 844, each scrolling part
 // of the shell at every screenful of its scroll. Every count (overlaps, out, ellipsis, under 44px on a phone, the page scrolling
 // sideways) and the console's errors are 0. The first test plants one of each fault and proves each count goes red.
-const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
+const company='10000000-0000-0000-0000-000000000001', slug='pq-learning', profile=`co-${company.replaceAll('-','')}`;
 const roles=[['Administrator','omar@example.com'],['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
 const planBoard='70000000-0000-4000-8000-000000003702';

@@ -13,7 +13,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // copy carrying its cards' checklists. Then as a person sees it in the browser, in English, and live on a
 // second person's open card.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewerId='20000000-0000-0000-0000-000000000004';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const origin=2**47, step=16384;
@@ -400,9 +400,9 @@ test(`a Member adds checklists to an open card, copies, ticks, hides, reorders, 
   // An item given its own member and its own due date.
   await shoot.getByRole('button',{name:fill(en.itemMember,'Post')}).click();
   const assign=open.getByRole('dialog',{name:en.assignItem});
-  await assign.getByRole('searchbox',{name:en.searchMembers}).fill('مدير');
-  await assign.getByRole('button',{name:'مدير'}).click();
-  await expect(shoot.getByRole('button',{name:fill(en.itemMemberIs,'Post','مدير')})).toBeVisible();
+  await assign.getByRole('searchbox',{name:en.searchMembers}).fill('Marta');
+  await assign.getByRole('button',{name:'Marta'}).click();
+  await expect(shoot.getByRole('button',{name:fill(en.itemMemberIs,'Post','Marta')})).toBeVisible();
   await shoot.getByRole('button',{name:fill(en.itemDue,'Post')}).click();
   const dating=open.getByRole('dialog',{name:en.itemDueTitle});
   await dating.getByLabel(en.dueDateDay).fill('2027-02-01');
@@ -784,7 +784,7 @@ test('one person\'s checklist changes appear on another\'s open card and card fr
   await call(request,'PATCH',`items/${first}`,{name:'First draft'});
   await call(request,'PATCH',`items/${first}`,{member:reviewer});
   await expect(open.locator('.item .item-name')).toHaveText(['Second','First draft'],{timeout:1000});
-  await expect(open.getByRole('button',{name:fill(en.itemMemberIs,'First draft','مراجع')})).toBeVisible({timeout:1000});
+  await expect(open.getByRole('button',{name:fill(en.itemMemberIs,'First draft','Rita')})).toBeVisible({timeout:1000});
   // Turned into a card: the item leaves the checklist, and the card is on the list, with the item's member.
   const made=(await call(request,'POST',`items/${first}/card`)).body.made.id as string;
   await expect(open.locator('.checklists').getByRole('checkbox')).toHaveCount(1,{timeout:1000});

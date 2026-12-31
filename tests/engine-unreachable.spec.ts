@@ -22,20 +22,20 @@ test('an Engine that is not running says so once in Settings, keeps a message in
   if(!hadProfile) await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) select id,'${profile}',true,true from public.companies where id='${company}'`);
   await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Lead',true,'${profile}')`);
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Lead',description:'Runs the team.',description_auto:false});
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
 
   // The Engine is not running: both its listeners refuse the connection, as a stopped container's do (#3006), so a send
   // certainly never reached it and records nothing; any socket gtmworks held to it is gone (#1511). An Engine that only
   // answers with an error is up, and Settings reads it again instead (#2610, tests/engine-unreachable.test.mjs).
   await fake.stop();
 
-  await page.goto('/c/rs-learning/settings?section=models');
+  await page.goto('/c/pq-learning/settings?section=models');
   await expect(page.locator('#sub-no-engine')).toHaveText('The Agents’ Engine isn’t running. The install owner can start it from the server.');
   await expect(page.locator('#md-providers').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#sub-openai-codex, #add-sub-openai-codex')).toHaveCount(0);
   await expect(page.locator('#md-providers code')).toHaveCount(0);
 
-  await page.goto('/c/rs-learning/chat');
+  await page.goto('/c/pq-learning/chat');
   // The About is the Engine's (#2104): an Engine that cannot be read leaves it out, and the page still draws.
   await expect(page.locator('.sidebar .agent-tile').first()).not.toHaveAccessibleName(/Runs the team/);
   await expect(page.locator('.empty-chat__role')).toHaveCount(0);

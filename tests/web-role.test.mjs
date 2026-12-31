@@ -33,7 +33,7 @@ test('a page process refuses every upgrade, the Screen\'s and the board\'s inclu
     [screenStreamPath]: () => { taken.push('screen'); },
     [boardStreamPath]: () => { taken.push('board'); },
   }, dashboard: () => { taken.push('dashboard'); }, planBoard: () => { taken.push('plan board'); } });
-  for (const path of [`${screenStreamPath}?agent=a`, `${boardStreamPath}?company=c`, '/c/rs-learning/hermes/api/ws', '/c/rs-learning/plan/addon/live?board=b', '/_next/webpack-hmr']) {
+  for (const path of [`${screenStreamPath}?agent=a`, `${boardStreamPath}?company=c`, '/c/pq-learning/hermes/api/ws', '/c/pq-learning/plan/addon/live?board=b', '/_next/webpack-hmr']) {
     const { duplex, written } = socket();
     assert.equal(route(asked(path), /** @type {any} */ ({}), duplex, Buffer.alloc(0)), true, path);
     // The client may keep its sending side open: the refused connection is still destroyed once the answer is written.

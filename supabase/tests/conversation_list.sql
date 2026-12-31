@@ -5,7 +5,7 @@ select plan(14);
 -- Engine's sessions, beside the channels they are in (channel_list); an archive is the session's own mark, and the
 -- database only logs who archived or restored (log_conversations_archived, #1098); a row whose session is gone is forgotten by the
 -- worker alone (conversation_drift, forget_conversations), never one the old record still holds.
--- RS Learning's Manager (…02) is in the team channel "spring"; the Viewer (…04) is not. Ari runs on profile "list-chat".
+-- PQ Learning's Manager (…02) is in the team channel "spring"; the Viewer (…04) is not. Ari runs on profile "list-chat".
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a8810000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','c8810000-0000-0000-0000-000000000001','Ari',false,'list-chat');
 insert into public.member_agent_access(company_id,person_id,agent_id) values
@@ -23,7 +23,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name,her
  ('c8810000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a8810000-0000-0000-0000-000000000001','Ari','session-kept',now()-interval '2 days',null,null,null),
  ('c8810000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002',null,'Bea','session-orphan',now()-interval '2 days',null,null,null);
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,agent_id,body,send_key,run_id) values
- ('10000000-0000-0000-0000-000000000001','c8810000-0000-0000-0000-000000000004','person','20000000-0000-0000-0000-000000000002','مدير',null,'Kept','e8811000-0000-0000-0000-000000000001','kept-run');
+ ('10000000-0000-0000-0000-000000000001','c8810000-0000-0000-0000-000000000004','person','20000000-0000-0000-0000-000000000002','Marta',null,'Kept','e8811000-0000-0000-0000-000000000001','kept-run');
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);

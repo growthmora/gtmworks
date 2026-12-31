@@ -89,7 +89,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  test.setTimeout(150000);
  // A Contributor: /skills offers its writer's subcommands only; /personality is a Manager's, so the Engine is asked nothing.
  const contributorPage=await (await browser.newContext()).newPage();
- await signIn(contributorPage,'reviewer@example.com',`/c/rs-learning/conversations/${await fresh(contributor)}`);
+ await signIn(contributorPage,'reviewer@example.com',`/c/pq-learning/conversations/${await fresh(contributor)}`);
  await commandsReady(contributorPage);
  const skills=await arguments_(contributorPage,'/skills ');
  expect(skills.items.map(item=>item.text)).toEqual(['search','browse','inspect','audit']);
@@ -102,7 +102,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  // A Manager: /skills offers the Manager's own too, but not a locked one; the letters typed narrow it; /personality
  // offers the Engine's names, and one picked is written after the command.
  const managerPage=await (await browser.newContext()).newPage();
- await signIn(managerPage,'manager@example.com',`/c/rs-learning/conversations/${await fresh(manager)}`);
+ await signIn(managerPage,'manager@example.com',`/c/pq-learning/conversations/${await fresh(manager)}`);
  await commandsReady(managerPage);
  // A command picked from "/" asks for what can follow it at once, as typing its space does (#1918).
  await box(managerPage).fill('/perso');
@@ -152,7 +152,7 @@ test('what follows a command completes only for the commands the person\'s Role 
 
 test('"?" in an empty box opens the quick help with only what the person may run; Esc closes it and keeps the "?"',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${await fresh(contributor)}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/conversations/${await fresh(contributor)}`);
  await commandsReady(page);
  await box(page).fill('?');
  const help=page.getByRole('dialog',{name:'Quick help'});
@@ -181,7 +181,7 @@ test('"?" in an empty box opens the quick help with only what the person may run
 test('a command with an attachment is not sent: the box says why, and the server refuses one sent anyway',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await page.locator('.composer__file-input').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
  // The "/" list's read is done before the catalogue is made to fail below: it must fail the POST's read alone.
@@ -220,7 +220,7 @@ test('a command with an attachment is not sent: the box says why, and the server
 test('Esc with a list open closes the list and the Turn goes on; Esc in the chat stops the Turn',async({page})=>{
  test.setTimeout(150000);
  const conversation=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await send(page,'Write the ad copy.\nDELAY 60\nREPLY never seen');
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
@@ -251,7 +251,7 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  test.setTimeout(180000);
  // Nothing to run again in a Conversation with no message.
  const empty=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${empty}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${empty}`);
  await commandsReady(page);
  await run(page,'/retry');
  await expect(noteOf(page,'/retry')).toContainText('Nothing to retry.',{timeout:20000});
@@ -261,7 +261,7 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(replies(page).last()).toContainText('The plan is started.',{timeout:20000});
 
  const conversation=await fresh(omar);
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
@@ -316,7 +316,7 @@ const scrolledBack=async(page:Page,onRead:(offset:string)=>Promise<'go'|'fail'>)
  const start=Math.floor(Date.now()/1000)-100000;
  const messages=Array.from({length:150},(_,n)=>[{role:'user',content:`Message ${n}`,timestamp:start+n*2},{role:'assistant',content:`Reply ${n}`,finish_reason:'stop',timestamp:start+n*2+1}]).flat();
  fake.settings.sessions.set(session,{profile,messages});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  const drawn=page.getByRole('list',{name:'Messages'});
  const scrollBack=async()=>{
@@ -409,7 +409,7 @@ const answered=async(page:Page,conversation:string,words:string)=>{
 test('a read asked before /undo that lands after it draws none of the rows /undo took',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'First.');
  await answered(page,conversation,'Second.');
@@ -436,7 +436,7 @@ test('a read asked before /undo that lands after it draws none of the rows /undo
 test('a cut whose read failed is drawn by the next read, even when /undo leaves nothing',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'Only.');
  // The cut's own read fails: the reply stays drawn for now.
@@ -458,7 +458,7 @@ test('a cut whose read failed is drawn by the next read, even when /undo leaves 
 test('after /undo whose read failed, a reload draws none of the rows it took',async({page})=>{
  test.setTimeout(120000);
  const conversation=await fresh(omar);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await commandsReady(page);
  await answered(page,conversation,'Only.');
  // The page's kept read holds the message the cut takes; every read fails from the cut on, the reload's own included.

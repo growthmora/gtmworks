@@ -7,7 +7,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 // #1066: the reply's wait (`reply_drawn`) is reported once for a reply whose Run the page followed live to its end, on the
 // browser's own clock from the live read's end until the reply is drawn; never for a reply already there when the
 // Conversation opens, one that lands while the tab is hidden, or one no Run seen working came before.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -46,7 +46,7 @@ const stream = () => {
  return { body, write: (line: object) => write(line), close: () => close(), end: (outcome?: object) => { write({ end: 'ended', ...outcome }); close(); } };
 };
 const open = (initial: ConversationRecord, live: boolean) => render(<div className="gw"><>
- <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></></div>);
+ <ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></></div>);
 const drawnReply = () => [...document.querySelectorAll('.turns > li[data-author="agent"]')].some(turn => turn.textContent?.includes(reply.body) && !turn.hasAttribute('data-live'));
 const settle = () => new Promise(resolve => setTimeout(resolve, 300));
 // A session read held until the test lets it answer.

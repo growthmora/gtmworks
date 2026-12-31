@@ -33,7 +33,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('${omar}','${viewerId}')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -55,7 +55,7 @@ const sentByEveryPage=(path:string)=>/^\/(_next|monitoring)\b/.test(path)||path=
 const writes=(page:Page)=>{ const made:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(request.method()!=='GET'&&!sentByEveryPage(path)) made.push(`${request.method()} ${path}`); }); return made; };
 
 async function searchFor(page:Page,words:string) {
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
  await expect(sheetOf(page).locator('.app-card').first()).toBeVisible();
@@ -63,7 +63,7 @@ async function searchFor(page:Page,words:string) {
 }
 
 test('a search no App answers lists the Skills that reach it with their Agents',async({page},testInfo)=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  // Counted from after the sign-in, which is itself a write.
  const made=writes(page);
  await searchFor(page,'gmail');
@@ -78,8 +78,8 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  await expect(skills.nth(0).locator('a')).toHaveText(['google-workspace','Lead']);
  await expect(skills.nth(1)).toContainText('inbox-triage');
  await expect(skills.nth(1).locator('a')).toHaveText(['inbox-triage','Writer']);
- await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/learning#set-h-skills`);
- await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${writer}/learning#set-h-skills`);
+ await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/learning#set-h-skills`);
+ await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/pq-learning/agents/${writer}/learning#set-h-skills`);
  await expect(reach).toContainText('If it has an MCP server:');
  await expect(reach.locator('#apps-reach-none')).toHaveCount(0);
  // The same words a part of the name or the description holds, in the case typed.
@@ -90,15 +90,15 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  expect(made,'a search and its Skills are only read').toEqual([]);
  // A Skill's link leaves the sheet for the page of an Agent that has it, at its Skills.
  await skills.nth(0).locator('a').first().click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/agents/${lead}/learning`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/agents/${lead}/learning`));
  await expect(sheetOf(page)).toHaveCount(0);
  // That page is another screen and reads who sees the Agent by a Server Action, which posts to the page it is on
  // (app/agent-seers-section.tsx, #3486); nothing else is sent on the way there.
- expect(made.filter(write=>write!=='POST /c/rs-learning/settings'),'a Skill\'s link sends no write but the Agent\'s page\'s own read').toEqual([]);
+ expect(made.filter(write=>write!=='POST /c/pq-learning/settings'),'a Skill\'s link sends no write but the Agent\'s page\'s own read').toEqual([]);
 });
 
 test('a search no App and no Skill answers says nothing reaches it today, and Your own tool (MCP) opens from every empty search',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await searchFor(page,'whatsapp');
  const sheet=sheetOf(page);
  await expect(sheet.locator('#apps-reach-none')).toHaveText('No Agent’s Skill reaches it either.');
@@ -111,7 +111,7 @@ test('a search no App and no Skill answers says nothing reaches it today, and Yo
 test('a Viewer is never shown a Skill of an Agent they do not see, and has no button to add a tool',async({browser})=>{
  const context=await browser.newContext(); const viewer=await context.newPage();
  try {
-  await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
+  await signIn(viewer,'viewer@example.com','/c/pq-learning/home');
   await searchFor(viewer,'gmail');
   const reach=sheetOf(viewer).locator('#apps-reach');
   await expect(reach.locator('.apps-reach__skill code')).toHaveText(['google-workspace']);

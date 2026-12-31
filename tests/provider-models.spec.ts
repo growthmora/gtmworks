@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
-// #620 (spec #611), #939 (spec #935), on the app: RS Learning holds two Providers of one kind, its Claude subscription (on
+// #620 (spec #611), #939 (spec #935), on the app: PQ Learning holds two Providers of one kind, its Claude subscription (on
 // its Engine's root profile) and an Anthropic key (in its shared space), each offering Claude Opus and Claude Sonnet. It
 // was updated from a release that kept a switch for each model: the database still says Sonnet is off on both. A model
 // has no switch now: the Providers list draws none, and Lead's model choice and the Fallback model each offer Sonnet
@@ -45,14 +45,14 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 // Lead's own model choice on its Settings page, with the same marks.
 async function agentPicks(page:Page) {
- await page.goto(`/c/rs-learning/agents/${lead}/settings`);
+ await page.goto(`/c/pq-learning/agents/${lead}/settings`);
  const group=page.getByRole('radiogroup',{name:/Lead/});
  await expect(group.getByRole('radio').first()).toBeVisible();
  return group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>({text:(node as HTMLElement).innerText.replace(/\s+/g,' ').trim(),claude:!!node.querySelector('.tool-tile svg path[fill="#D97757"]')})));
 }
 // The Fallback model's choices on Settings, after its "None".
 async function fallbackPicks(page:Page) {
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  const group=page.locator('#md-fallback [role="radiogroup"]');
  // A closed row (#2705), opened once its choices are there.
  await expect(group.locator('[role="radio"]').nth(1)).toBeAttached({timeout:30000});
@@ -64,7 +64,7 @@ async function fallbackPicks(page:Page) {
 const offered=(picks:{text:string,claude:boolean}[])=>picks.map(pick=>pick.text.split(' ')[0]);
 // One Provider's inline details on Settings, with its models open.
 async function details(page:Page,entry:string) {
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:30000});
  // Its models are closed until opened (#2705).
  await page.locator(`#pv-d-${entry}-models-h`).click();
@@ -76,7 +76,7 @@ const before=[{entry:'key-anthropic',model:'claude-sonnet-4-6',enabled:false},{e
 // One test per screen (#665): they run in order.
 test.describe('every model a switched-on Provider lists is offered once, with its mark, though the database says it was switched off',()=>{
  test('each Provider lists both models with no switch beside them', async({page},testInfo)=>{
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   for(const entry of ['sub-anthropic','key-anthropic']) {
    const list=await details(page,entry);
    await expect(list.getByRole('listitem')).toHaveText([/^\s*claude-opus-4-6\s*$/,/^\s*claude-sonnet-4-6\s*$/]);
@@ -88,7 +88,7 @@ test.describe('every model a switched-on Provider lists is offered once, with it
  });
 
  test('Lead\'s model choice and the Fallback model each offer both, once, with Claude\'s mark', async({page},testInfo)=>{
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const own=await agentPicks(page);
   expect(offered(own)).toEqual(models);
   expect(own.every(pick=>pick.claude)).toBe(true);
@@ -98,7 +98,7 @@ test.describe('every model a switched-on Provider lists is offered once, with it
  });
 
  test('a model no Provider lists is refused by the Agent\'s setting, and the Engine is never asked to change a model', async({page})=>{
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const written=await page.request.post('/api/agent-settings',{data:{company,agent:lead,setting:'model',value:'anthropic/claude-haiku-9'}});
   expect([written.status(),(await written.json()).error]).toEqual([409,'settingModelNotEnabled']);
   expect(fake.settings.profiles.get(co)?.model).toBe('claude-opus-4-6');
@@ -106,7 +106,7 @@ test.describe('every model a switched-on Provider lists is offered once, with it
 });
 
 test('a Manager reads each Provider\'s models, and no route changes a model\'s switch', async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  const list=await details(page,'sub-anthropic');
  await expect(list.getByRole('listitem')).toHaveText([/^\s*claude-opus-4-6\s*$/,/^\s*claude-sonnet-4-6\s*$/]);
  await expect(page.getByRole('switch',{name:/ on Claude$/})).toHaveCount(0);

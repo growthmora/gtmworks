@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // the page's limit on a read (`readLimit`, shared.js): one not answered whole by then failed, so the card says so, settles
 // and offers the read again. The page's clock is the test's (`clock`), so the limit is met at once.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
 const board = await page.module('board'), card = await page.module('card'), comments = await page.module('comments');
 const { busyOf } = await page.module('settled');

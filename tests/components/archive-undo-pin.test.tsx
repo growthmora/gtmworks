@@ -14,7 +14,7 @@ import '@/app/globals.css';
 // #4324 (code review of #4435): Undo of an archive puts a pinned Conversation back in Pinned from every page that archives
 // one, as it does from the side panel: the archive answers which were pinned as it took them, whatever page or tab pinned them,
 // and the restore names those. A plain Restore leaves it unpinned (#1479).
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/conversations', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/conversations', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const pins = vi.hoisted(() => new Set<string>());
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(async (_company: string, intent: string, chats: string[]) => intent === 'stops' ? { state: 'stops', stops: [] } : { state: 'done', done: chats, ...(intent === 'archive' ? { pinned: chats.filter(id => pins.has(id)) } : {}) }), deleteConversation: vi.fn(), renameConversation: vi.fn(), conversationSessionId: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
@@ -27,7 +27,7 @@ const listed = (...items: ListedChat[]) => ({ items, next: null, counts: { curre
 const all = () => {
  pins.add('c-june');
  const first = listed(chat('c-june', 'Ads for June'), chat('c-july', 'Ads for July'));
- return render(<div className="gw"><ToastHost/><AllConversations slug="rs" company="co-1" person="p-1" tab="current" first={first} conversationListPage={async () => first}/></div>);
+ return render(<div className="gw"><ToastHost/><AllConversations slug="pq" company="co-1" person="p-1" tab="current" first={first} conversationListPage={async () => first}/></div>);
 };
 
 test('All conversations: Undo of an archive names the pinned Conversation as pinned, one of a row and one of several', async () => {
@@ -47,7 +47,7 @@ test('All conversations: Undo of an archive names the pinned Conversation as pin
 const open = (pinned: boolean, archived = false) => {
  vi.stubGlobal('fetch', async () => Response.json({}));
  if (pinned) pins.add('c-june');
- return render(<div className="gw"><ToastHost/><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={{ id: 'c-june', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }} title="Ads for June" titled writer person="p-1" archived={archived}>{null}</ConversationView></div>);
+ return render(<div className="gw"><ToastHost/><ConversationView slug="pq" agent={null} details={null} company="co-1" conversation={{ id: 'c-june', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }} title="Ads for June" titled writer person="p-1" archived={archived}>{null}</ConversationView></div>);
 };
 const press = async (screen: Awaited<ReturnType<typeof open>>, name: string) => {
  await userEvent.click(screen.getByRole('button', { name: 'More: this conversation' }));

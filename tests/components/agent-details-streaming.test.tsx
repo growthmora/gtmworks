@@ -12,7 +12,7 @@ import '@/app/shell.css';
 
 // #4171: a chat draws itself again as its page hydrates (the Team chat does, for what this tab kept of the reader's sends),
 // while a tab of the details beside it still streams in. The tab is left to its streamed copy, never drawn a second time.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs/team/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'rs' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq/team/ag-1', useSearchParams: () => new URLSearchParams(), useParams: () => ({ slug: 'pq' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const roots: Root[] = [];
 afterEach(() => { roots.splice(0).forEach(root => root.unmount()); document.querySelectorAll('[data-streaming]').forEach(box => box.remove()); });
@@ -24,7 +24,7 @@ function Chat({ details }: { details: Promise<AgentDetailsView> }) {
  const panel = useDetailsPanel(mona.id);
  useHydrated();
  useEffect(() => { draws++; });
- return <AgentDetails panel={panel} agent={mona} details={details} slug="rs" suggest={() => {}}/>;
+ return <AgentDetails panel={panel} agent={mona} details={details} slug="pq" suggest={() => {}}/>;
 }
 
 for (const width of [1440, 390]) test(`a chat drawn again while a tab of its Agent's details streams in does not draw the tab a second time, at ${width} px`, async () => {

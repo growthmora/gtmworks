@@ -17,16 +17,16 @@
 2026-11-16T19:56:20.6982604Z ##[group]Run ./ci.sh integration
 [excerpt: lines omitted]
 2026-11-16T19:58:14.7609234Z [evidence] POST https://app.gtmworks.test/api/recent-cards -> 200
-2026-11-16T19:58:14.8693563Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/approvals?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T19:58:14.8693563Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/approvals?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 2026-11-16T19:58:14.8702925Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
-2026-11-16T19:58:14.8740366Z [evidence] console error: Failed to fetch RSC payload for https://app.gtmworks.test/c/rs-learning/approvals. Falling back to browser navigation. TypeError: Failed to fetch
+2026-11-16T19:58:14.8740366Z [evidence] console error: Failed to fetch RSC payload for https://app.gtmworks.test/c/pq-learning/approvals. Falling back to browser navigation. TypeError: Failed to fetch
 2026-11-16T19:58:14.8753106Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:678)
 2026-11-16T19:58:14.8780426Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/layout-2170a7dae86fb0c5.js:1:11846)
 [excerpt: lines omitted]
 2026-11-16T19:58:14.8792900Z     at async Object.o [as task] (https://app.gtmworks.test/_next/static/chunks/1255-3935578cb14f2052.js:1:173199)
-2026-11-16T19:58:14.8796815Z [evidence] request failed: GET https://app.gtmworks.test/c/rs-learning/home?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
+2026-11-16T19:58:14.8796815Z [evidence] request failed: GET https://app.gtmworks.test/c/pq-learning/home?_rsc=M6dRPN-aUjhucU8N net::ERR_NETWORK_CHANGED
 2026-11-16T19:58:14.8802438Z [evidence] console error: Failed to load resource: net::ERR_NETWORK_CHANGED
-2026-11-16T19:58:14.8822750Z [evidence] console error: Failed to fetch RSC payload for https://app.gtmworks.test/c/rs-learning/home. Falling back to browser navigation. TypeError: Failed to fetch
+2026-11-16T19:58:14.8822750Z [evidence] console error: Failed to fetch RSC payload for https://app.gtmworks.test/c/pq-learning/home. Falling back to browser navigation. TypeError: Failed to fetch
 2026-11-16T19:58:14.8828772Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/not-found-d74da498dc514ef5.js:1:678)
 2026-11-16T19:58:14.8834136Z     at window.fetch (https://app.gtmworks.test/_next/static/chunks/app/layout-2170a7dae86fb0c5.js:1:11846)
 [excerpt: lines omitted]
@@ -35,7 +35,7 @@
 2026-11-16T19:59:43.7636106Z ##[error]  1) tests/proxy/production-shape.spec.ts:28:5 › Send invitation shows its confirmation, the address gets the link and the link signs the member in 
     Error: page.goto: Test timeout of 90000ms exceeded.
     Call log:
-      - navigating to "http://127.0.0.1:64021/auth/v1/verify?token=0e0c37c1f83b53305e00c28e5b999eb00d2579a8c3705ce0027a3e9b&type=invite&redirect_to=https%3A%2F%2Fapp.gtmworks.test%2Fauth%2Faccept%3Fnext%3D%2Fc%2Frs-learning%2Fsettings%2Fmembers", waiting until "load"
+      - navigating to "http://127.0.0.1:64021/auth/v1/verify?token=0e0c37c1f83b53305e00c28e5b999eb00d2579a8c3705ce0027a3e9b&type=invite&redirect_to=https%3A%2F%2Fapp.gtmworks.test%2Fauth%2Faccept%3Fnext%3D%2Fc%2Fpq-learning%2Fsettings%2Fmembers", waiting until "load"
 
 
       42 |   expect(link).toBeTruthy();
@@ -54,7 +54,7 @@
       - waiting for getByLabel('Email')
 
 
-      55 |   await signIn(page, 'manager@example.com', '/c/rs-learning/settings/members');
+      55 |   await signIn(page, 'manager@example.com', '/c/pq-learning/settings/members');
       56 |   await page.request.delete(inbox);
     > 57 |   await page.getByLabel('Email').fill('multi@example.com');
          |                                  ^

@@ -25,14 +25,14 @@ beforeEach(() => {
  });
 });
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1280, 800); });
-const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><div className="waiting-list"><Link href="/c/rs-learning/one">A thing that waits</Link></div><ChatsLeft company={company} slug="rs-learning" me="p-1"/></div></main></div>);
+const show = () => render(<div className="gw"><main className="content"><div className="board-view waiting-view"><div className="waiting-list"><Link href="/c/pq-learning/one">A thing that waits</Link></div><ChatsLeft company={company} slug="pq-learning" me="p-1"/></div></main></div>);
 
 test('the line is closed, opens in place, and each row names its Agent and day, says the last sentence and leads to that message', async () => {
  const screen = await show(); const line = screen.getByRole('button', { name: '2 chats ended on a question nobody answered' });
  await expect.element(line).toHaveAttribute('aria-expanded', 'false'); expect(screen.getByRole('listitem').elements()).toHaveLength(0);
  await line.click(); const rows = screen.getByRole('listitem'); expect(rows.elements()).toHaveLength(2);
  await expect.element(rows.nth(0)).toHaveTextContent('Ads AnalystJun 5, 2126Do you want page 1?Not needed');
- await expect.element(screen.getByRole('link', { name: 'Do you want page 1?' })).toHaveAttribute('href', `/c/rs-learning/conversations/${left(1).chat}?message=101`);
+ await expect.element(screen.getByRole('link', { name: 'Do you want page 1?' })).toHaveAttribute('href', `/c/pq-learning/conversations/${left(1).chat}?message=101`);
  expect(getComputedStyle(screen.getByRole('link', { name: 'أنهي عنوان من التلاتة؟' }).element()).direction).toBe('rtl');
  await line.click(); expect(screen.getByRole('listitem').elements()).toHaveLength(0);
 });

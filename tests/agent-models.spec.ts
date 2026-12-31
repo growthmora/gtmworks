@@ -46,7 +46,7 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const language=(sql:string)=>laneRunAsync(sql);
-const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
+const openModels=(page:Page,email:string)=>signIn(page,email,'/c/pq-learning/settings?section=models');
 // "Give a key" opens the field, unless it is open already.
 const openKeyField=async(row:Locator)=>{
  if(!await row.locator('#mdl-key-anthropic-value').count()) await row.getByRole('button',{name:'Give a key'}).click();
@@ -125,14 +125,14 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
 test('the Owner changes the main Agent\'s model from its own page; it stays until the default is applied again', async({page})=>{
  await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  // #425: Lead keeps the Company's `co-` profile, and that profile is its own (ADR 0016).
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${lead}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${lead}/settings`);
  const models=page.getByRole('radiogroup',{name:/Lead/});
  await expect(models).toBeVisible();
  await models.getByRole('radio',{name:/^openai\/gpt-5\.5/}).click();
  await expect.poll(()=>heldAt(co),{timeout:30000}).toBe('openrouter/openai/gpt-5.5');
  expect(await storedChoices()).toEqual({writer:'-',lead:'-'});
  // Lead now runs on what the Writer runs on; the default applied again writes over both, naming them first.
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect(page.locator(`#mdl-agent-${lead}-model`)).toHaveText(shownAs('openai/gpt-5.5'));
  await applyDefault(page,/^anthropic\/claude-opus-4\.6/);
  await expect.poll(()=>heldAt(co)).toBe('openrouter/anthropic/claude-opus-4.6');
@@ -213,7 +213,7 @@ test('every provider and subscription shows its logo from the install', async({p
 // #661: a model choice shows at once. With the Engine's write held back 3 s, the chosen row is marked and says "Saving"
 // within 150 ms of the click, nothing goes grey, and once the Engine answers the row is confirmed with no read of the
 // page: neither the chat behind the window nor any other settings section is read again.
-const writerPage=(page:Page)=>signIn(page,'omar@example.com',`/c/rs-learning/agents/${writer}/settings`);
+const writerPage=(page:Page)=>signIn(page,'omar@example.com',`/c/pq-learning/agents/${writer}/settings`);
 const modelRow=(page:Page,model:string)=>page.getByRole('radiogroup',{name:/Writer/}).getByRole('radio',{name:new RegExp(`^${model.replaceAll('.','\\.').replaceAll('/','\\/')}`)});
 // Clicks the row in the page itself and times, frame by frame, how long until it is marked and says Saving.
 const markedWithin=(page:Page,model:string)=>page.evaluate(model=>new Promise<number>(resolve=>{

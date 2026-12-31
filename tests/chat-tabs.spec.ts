@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #5035: every chat a person opens on a computer is a tab above the chat (app/chat-tabs.tsx, lib/chat-tabs.mjs), over the real app:
 // its own address, Back, a reload, closing, reopening and reordering; one kept to its person; and no more asked of the server with ten
 // tabs open than with one.
-const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
+const company='10000000-0000-0000-0000-000000000001', slug='pq-learning', profile=`co-${company.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const arabic='خطة محتوى الموسم الجديد بكل حملاته ومنشوراته ومقاطعه القصيرة وما يتبعها';
 // A chat of the Manager's, which an Administrator may open.

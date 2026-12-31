@@ -10,7 +10,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // notifications on its socket's hello alone. The board's page in node (plan-board-page.mjs), its areas started in the
 // order start.js starts them, as a board Member opens it.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const asked = (from = 0) => page.sent.slice(from).map(one => `${one.method} ${one.path}`);
 const cardOf = id => ({ id, name: 'First', list: 'l1', position: 16384, members: [], labels: [], checklists: [], attachments: [], stickers: [], voters: [], comments: 0, fields: {}, number: 1, description: '' });

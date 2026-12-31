@@ -11,7 +11,7 @@ import '@/app/globals.css';
 
 // #1477: Copy under a reply and under a person's message, and "Copy full response" under a reply its Turn wrote in
 // several parts. One row for the private Conversation and the Team chat, where a Viewer copies too.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const copied: string[] = [];
@@ -34,7 +34,7 @@ const talk = (messages: ConversationRecord['messages']): ConversationRecord => (
  conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
 });
 const transcript = (record: ConversationRecord, writer = true) => render(<><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer={writer} asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer={writer} asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
 
 test('Copy puts the reply\'s Markdown source on the clipboard and says it did', async () => {
  const screen = await transcript(talk([asked, reply]));
@@ -105,7 +105,7 @@ test('the row works by keyboard: Tab reaches it, the arrows move along it, Enter
 
 test('a Viewer in the Team chat copies a reply and a Member\'s message', async () => {
  const record = talk([{ ...asked, author_name: 'Salma' }, reply]);
- const screen = await render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={false} writing={false} more={false} nextOffset={0}/></>);
+ const screen = await render(<><TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={false} writing={false} more={false} nextOffset={0}/></>);
  await expect.element(screen.getByRole('note').filter({ hasText: /view-only/ })).toBeVisible();
  await screen.getByRole('toolbar', { name: /^Actions for Mona’s .+ reply$/ }).getByRole('button', { name: 'Copy' }).click();
  await screen.getByRole('toolbar', { name: /^Actions for Salma’s .+ message$/ }).getByRole('button', { name: 'Copy' }).click();

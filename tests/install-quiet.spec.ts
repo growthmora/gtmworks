@@ -8,7 +8,7 @@ const used=async()=>(await laneRowsAsync<{used:boolean}>('select used_at is not 
 const forget=()=>laneRunAsync('update public.install_updates set used_at=null');
 
 test('a page opened, a link followed and a request that writes mark the install used; a tab that only polls does not',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings');
  await expect(page.locator('#sov-nav')).toBeVisible();
  await expect.poll(used,{message:'signing in and opening a page is use'}).toBe(true);
 

@@ -56,7 +56,7 @@ test('a refused make shows why and keeps the form', async () => {
  make.mockResolvedValue({ error: 'inviteLinkFailed' });
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
- await userEvent.type(document.getElementById('lnk-label')!, 'نور');
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour');
  await screen.getByRole('button', { name: 'Make link' }).click();
  await expect.element(screen.getByText('Couldn’t make the link. Try again.')).toBeVisible();
  expect(document.getElementById('lnk-link')).toBeNull();

@@ -5,7 +5,7 @@ import { ProjectsProvider } from '@/app/projects';
 import SidebarProjects from '@/app/sidebar-projects';
 import en from '@/lib/messages/areas/projects.en.json';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 // The section's own Conversation rows reach the server's actions, which no browser loads.
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
@@ -22,7 +22,7 @@ test('the picker of an Agent with no folder says where one is made, and inside a
     if (asked.get('intent') === 'folders') return new Response(JSON.stringify({ folders: asked.get('agent') === 'mira' && !asked.get('folder') ? [{ name: 'tidewater', project: null }] : [] }));
     return new Response(JSON.stringify({ agents: [{ agent: 'mira', name: 'Mira', mark: 'm1', projects: [] }, { agent: 'reach', name: 'Reach', mark: 'm1', projects: [] }] }));
   });
-  const screen = await render(<ProjectsProvider company="co-1" slug="rs" person="p-1"><SidebarProjects slug="rs" chats={[]} person="p-1"/></ProjectsProvider>);
+  const screen = await render(<ProjectsProvider company="co-1" slug="pq" person="p-1"><SidebarProjects slug="pq" chats={[]} person="p-1"/></ProjectsProvider>);
   const add = screen.getByRole('button', { name: en.projectOpenFolder });
   await expect.element(add).toBeEnabled();
   await add.click();

@@ -86,6 +86,8 @@ test('a failed message says why, by the code the Engine marks its turn with, nev
   assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},session),{unstored:false,...(cause?{cause}:{})},String(code));
  }
  assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery},[person('Omar','lost hello',omarDelivery,0),person('Nour','my hello',nourDelivery,5),coded('auth',8)]),{unstored:false});
+ // The line's code comes before the Run's own reading of the status: a spent budget answered 403 is no refused key.
+ assert.deepEqual(runEndOf({state:'failed',delivery:omarDelivery,modelRefused:'key'},[person('Omar','lost hello',omarDelivery,0),coded('billing',3)]),{unstored:false,cause:'noCredit'});
 });
 
 test('a failed message that a rate limit ended says so, with the reset the Engine\'s line names',()=>{

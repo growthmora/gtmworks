@@ -13,14 +13,14 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const drawn: { unmount: () => unknown }[] = [];
 afterEach(async () => { for (const one of drawn.splice(0)) await one.unmount(); tellBeside(null); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 // #5173: what the message box says of the board beside its chat, and of what was put into the message, by what the server answers. Drawn in a
 // Team chat, whose box a private Conversation shares; the real boards, both kinds of chat and the drag are carried-boards.spec.ts.
-const map = 'b5173000-0000-4000-8000-000000000030', plan = 'b5173000-0000-4000-8000-000000000040', long = 'خطة الإطلاق لحملة الخريف في كل الفروع '.repeat(6).trim();
+const map = 'b5173000-0000-4000-8000-000000000030', plan = 'b5173000-0000-4000-8000-000000000040', long = 'Launch plan for the autumn campaign in every branch '.repeat(6).trim();
 const thing = (id: string, words = `Node ${id}`): BoardCarried => ({ board: { kind: 'whiteboard', id: map, name: '' }, thing: { id, words } });
 type Sent = { message: string, sendKey: string, carry?: string };
 async function open({ seen = { state: 'sees', name: 'Launch' } as BoardSeen, refuse = null as string | null, messages = [] as ConversationMessage[], there = 'here', width = 900 } = {}) {
@@ -34,7 +34,7 @@ async function open({ seen = { state: 'sees', name: 'Launch' } as BoardSeen, ref
   return Response.json({});
  }));
  const screen = await render(<div className="gw" style={{ height: 700, width, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={30}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing={false} more={false} nextOffset={30}
    record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider><ToastHost/></div>);
  drawn.push(screen); return { screen, sent, asked, added, now };
 }

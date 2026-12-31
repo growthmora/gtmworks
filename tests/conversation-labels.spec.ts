@@ -53,7 +53,7 @@ test('a person makes a label, labels two Conversations, groups and filters by it
     values ('${id}','${company}','${owner}','${lead}','Lead','${session}',now()-interval '${index + 1} hours',now()-interval '${index + 1} hours',now())`);
   }
 
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   await openNavigation(page);
   await expect(rowOf(page, 'Launch plan')).toBeVisible({ timeout: 20000 });
   const labelName = 'Client work';

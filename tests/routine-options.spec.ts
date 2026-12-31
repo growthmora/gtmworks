@@ -48,7 +48,7 @@ test('a Manager sets how a Routine runs on the Agent\'s Routines tab, the Engine
  const {id,profile,report,numbers}=await scout();
  fake.settings.cronTargets=[{id:'telegram',name:'Telegram',home_target_set:true,home_env_var:null}];
  await access(manager,id);
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${id}/routines`);
  const row=await openedRow(tabRow(page,'Weekly report'));
  await row.getByRole('button',{name:'How Weekly report runs'}).click();
  const form=row.getByRole('form',{name:'How it runs'});
@@ -104,7 +104,7 @@ test('a Manager sets how a Routine runs on the Agent\'s Routines tab, the Engine
 
 test('a one-time Routine is added and says Once, and the Activity log names how a Routine\'s run options changed',async({page})=>{
  const {id,profile,name}=await scout();
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  const overlay=page.getByRole('main',{name:'Settings'});
  const mine=own(page,name);
  await mine.getByRole('button',{name:'Add a routine'}).click();
@@ -135,13 +135,13 @@ test('a one-time Routine is added and says Once, and the Activity log names how 
  await weekly.getByRole('combobox',{name:'How hard it thinks'}).selectOption({label:'Low'});
  await weekly.getByRole('button',{name:'Save'}).click();
  await expect(weekly).toContainText('Thinking: Low');
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByRole('listitem').filter({hasText:`changed how a routine of ${name} runs`}).first()).toContainText('how hard it thinks');
 });
 
 test('an Owner makes a Routine from a blueprint at their own time, sent to the team chat, and asks for suggestions in a chat',async({page})=>{
  const {id,profile,name}=await scout();
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=routines');
  const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.getByRole('button',{name:'Start from a blueprint'}).click();
  const form=overlay.getByRole('form',{name:'Start from a blueprint'});
@@ -152,7 +152,7 @@ test('an Owner makes a Routine from a blueprint at their own time, sent to the t
  await form.getByLabel('What time?').fill('16:00');
  await form.getByRole('combobox',{name:'Repeat on'}).selectOption({label:'Weekdays'});
  await expect(form.getByRole('checkbox',{name:`Send the result to ${name}’s team chat`})).toBeChecked();
- await expect(form.getByRole('link',{name:'Ask for suggestions'})).toHaveAttribute('href',`/c/rs-learning/chat/${id}?say=suggestions`);
+ await expect(form.getByRole('link',{name:'Ask for suggestions'})).toHaveAttribute('href',`/c/pq-learning/chat/${id}?say=suggestions`);
  await form.getByRole('button',{name:'Add the routine'}).click();
  await expect(form).toBeHidden();
  const row=own(page,name).locator('.rt-row').filter({hasText:'Custom reminder'});
@@ -183,19 +183,19 @@ test('a Manager opens the Agent\'s chat with /loop or /heartbeat started, and a 
  const {id,profile,report}=await scout();
  Object.assign(fake.settings.cron.get(profile)!.find(each=>each.id===report)!,{repeat:{times:5,completed:2},reasoning_effort:'high',script:'collect.py'});
  await access(manager,id);
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${id}/routines`);
  const panel=page.getByRole('tabpanel',{name:'Routines'});
  const chats=panel.locator('.rt-chats');
- await expect(chats.getByRole('link',{name:'Repeat a prompt'})).toHaveAttribute('href',`/c/rs-learning/chat/${id}?say=loop`);
- await expect(chats.getByRole('link',{name:'Check in regularly'})).toHaveAttribute('href',`/c/rs-learning/chat/${id}?say=heartbeat`);
- await expect(chats.getByRole('link',{name:'Ask for suggestions'})).toHaveAttribute('href',`/c/rs-learning/chat/${id}?say=suggestions`);
+ await expect(chats.getByRole('link',{name:'Repeat a prompt'})).toHaveAttribute('href',`/c/pq-learning/chat/${id}?say=loop`);
+ await expect(chats.getByRole('link',{name:'Check in regularly'})).toHaveAttribute('href',`/c/pq-learning/chat/${id}?say=heartbeat`);
+ await expect(chats.getByRole('link',{name:'Ask for suggestions'})).toHaveAttribute('href',`/c/pq-learning/chat/${id}?say=suggestions`);
  await chats.getByRole('link',{name:'Repeat a prompt'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${id}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/chat/${id}$`));
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveValue('/loop ');
  await page.context().clearCookies();
  await access(viewer,id);
  try {
-  await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/routines`);
+  await signIn(page,'viewer@example.com',`/c/pq-learning/agents/${id}/routines`);
   const row=await openedRow(tabRow(page,'Weekly report'));
   await expect(row).toContainText('Runs 5 times, 2 done');
   await expect(row).toContainText('Thinking: High');
@@ -216,7 +216,7 @@ test('a Manager has a Routine run only when something is new, the row says so wi
  Object.assign(fake.settings,{lookKinds:[{id:'crm.lead',name:'Lead'},{id:'sale.order',name:'Sales Order'}],
   lookFields:[{id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'sale',name:'Sales Order'}]}]});
  await access(manager,id); await access(viewer,id);
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/routines`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${id}/routines`);
  const row=await openedRow(tabRow(page,'Weekly report'));
  await row.getByRole('button',{name:'How Weekly report runs'}).click();
  const form=row.getByRole('form',{name:'How it runs'});
@@ -236,7 +236,7 @@ test('a Manager has a Routine run only when something is new, the row says so wi
  expect(answer).toBe(400);
  Object.assign(fake.settings.looks.get(report),{looked_at:Date.now()/1000-60,outcome:'nothing',saved:14});
  await page.context().clearCookies();
- await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/routines`);
+ await signIn(page,'viewer@example.com',`/c/pq-learning/agents/${id}/routines`);
  await expect(tabRow(page,'Weekly report')).toContainText('Wake-ups saved: 14');
  await expect(tabRow(page,'Weekly report').getByRole('button',{name:'How Weekly report runs'})).toBeHidden();
  expect(await page.evaluate(async([company,agent])=>(await fetch(`/api/agent-routines/looks?company=${company}&agent=${agent}&source=odoo`)).status,[company,id])).toBe(403);
@@ -253,7 +253,7 @@ test('a Routine that starts after other Agents\' Routines says how each stands, 
   from(shown,'Stock check','running',{at:at(8)}),from(shown,'Visits check','not_run'),from(shown,'Leads check','paused',{good:at(5)}),from(shown,'Weekly check','not_today',{good:at(5)}),from(hidden,'Payroll check','failed',{at:at(7)})]});
  await access(manager,waits.id); await access(manager,shown.id);
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${waits.id}/routines`);
  const row=await openedRow(tabRow(page,long)); const list=row.locator('.rt-starts');
  await expect(row).toContainText('When others finish. At the latest: ');
  await expect(list).toContainText('Starts after:');
@@ -288,7 +288,7 @@ test('an Administrator adds two other Agents\' Routines at phone width, saves, r
  const waits=await scout(),ads=await scout(),sales=await scout();
  Object.assign(jobOf(ads),{name:longName}); Object.assign(jobOf(sales),{name:'Sales check'});
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${waits.id}/routines`);
  const {row,form}=await openOptions(page);
  const start=form.getByRole('switch',{name:'Start when they finish'}); await expect(start).not.toBeChecked();
  // This Agent's own come first, and one of them alone turns nothing on: it is handed over as before.
@@ -326,7 +326,7 @@ test('saving names the Members who would newly read a chosen Agent\'s words: Can
  const waits=await scout(),ads=await scout();
  await access(manager,waits.id); await access(manager,ads.id); await access(viewer,waits.id);
  const [{name}]=await laneRowsAsync<{name:string}>(`select name from public.people where id='${viewer}'`);
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${waits.id}/routines`);
  const {row,form}=await openOptions(page); const before=JSON.stringify(jobOf(waits));
  await form.getByRole('combobox',{name:'How hard it thinks'}).selectOption('high');
  await form.getByRole('group',{name:ads.name}).getByRole('checkbox',{name:'Weekly report'}).check();
@@ -344,7 +344,7 @@ test('saving names the Members who would newly read a chosen Agent\'s words: Can
 test('a Manager keeps their own list and reads a link they cannot change, and neither they nor a Contributor sets one by the route',async({page})=>{
  const waits=await scout(),ads=await scout();
  for(const one of [waits,ads]) { await access(manager,one.id); await access(contributor,one.id); }
- await signIn(page,'manager@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/agents/${waits.id}/routines`);
  const {form}=await openOptions(page); await expect(form.getByRole('checkbox',{name:'Collect the numbers'})).toBeVisible();
  await expect(form.getByRole('switch',{name:'Start when they finish'})).toHaveCount(0); await expect(form).not.toContainText(ads.name);
  const source=[{agent:ads.id,routine:ads.report}]; const before=JSON.stringify(jobOf(waits));
@@ -355,7 +355,7 @@ test('a Manager keeps their own list and reads a link they cannot change, and ne
  await page.reload(); const held=await openOptions(page);
  await expect(held.row.locator('.rt-starts')).toContainText(`Weekly report of ${ads.name}`); await expect(held.form).toContainText('Only an Administrator can change that.');
  expect(await setAfter(page,waits.id,waits.report,null)).toBe(403);
- await page.context().clearCookies(); await signIn(page,'reviewer@example.com',`/c/rs-learning/agents/${waits.id}`);
+ await page.context().clearCookies(); await signIn(page,'reviewer@example.com',`/c/pq-learning/agents/${waits.id}`);
  for(const sources of [source,null]) expect(await setAfter(page,waits.id,waits.report,sources)).toBe(403);
  expect(fake.settings.afterAsked).toEqual([]); expect(fake.settings.starts.size).toBe(1);
 });
@@ -364,7 +364,7 @@ test('no other Routine in the Company, an earlier plugin and an Engine that is o
  const waits=await scout(); fake.settings.cron.set(waits.profile,[jobOf(waits)]);
  // The Agents the lane holds from other tests have no Routine.
  for(const {profile} of await laneRowsAsync<{profile:string}>(`select profile from public.hermes_agents where company_id='${company}' and id<>'${waits.id}'`)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${waits.id}/routines`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${waits.id}/routines`);
  const alone=await openOptions(page); await expect(alone.form).toContainText('The Company has no other routine.');
  await expect(alone.form.getByRole('switch',{name:'Start when they finish'})).toHaveCount(0);
  const ads=await scout(); await page.reload();

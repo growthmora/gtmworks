@@ -8,7 +8,7 @@ import { drawn, pageInNode } from './plan-board-page.mjs';
 // they asked to join it already once the board's own read is back, never before it; the Ask to join button is there from
 // the first drawing. Its own page in node (plan-board-page.mjs: one page a file), its areas started as start.js starts them.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p2', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p2', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'observer', member: false, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const asked = (from = 0) => page.sent.slice(from).map(one => `${one.method} ${one.path}`);
 

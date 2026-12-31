@@ -70,7 +70,7 @@ try {
  };
  const tool=(name,args={})=>({name,arguments:args});
 
- const [made]=await asked('Draw me a strategy for a coffee shop',[tool('whiteboard_make',{title:'Coffee shop',outline:'- Menu\n  - Coffee\n    - Beans\n  - Bakery\n- Marketing\n  - افتتاح المحل'})]);
+ const [made]=await asked('Draw me a strategy for a coffee shop',[tool('whiteboard_make',{title:'Coffee shop',outline:'- Menu\n  - Coffee\n    - Beans\n  - Bakery\n- Marketing\n  - Opening the shop'})]);
  assert.equal(made.success,true,`whiteboard_make: ${JSON.stringify(made).slice(0,500)}`);
  const read=async()=>{ const got=await send('GET',`/api/whiteboards/${made.whiteboard}?company=${company}`); assert.equal(got.status,200,'the Administrator reads the board'); return got.body; };
  const drawn=await read(), of=new Map(drawn.items.map(one=>[one.id,one])), deep=one=>one.parent?1+deep(of.get(one.parent)):0;

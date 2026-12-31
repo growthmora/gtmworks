@@ -11,9 +11,9 @@ vi.mock('@/app/board-live', () => ({ followBoard: () => () => {} }));
 test('a count still being read holds the pill\'s place empty, named Approvals, and then shows the count', async () => {
  let counted!: (count: number) => void;
  const count = new Promise<number>(resolve => { counted = resolve; });
- const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" current={false} count={count}/></div>);
+ const screen = await render(<div className="gw"><ApprovalsCount slug="pq-learning" current={false} count={count}/></div>);
  const pill = screen.getByRole('link', { name: 'Approvals' });
- await expect.element(pill).toHaveAttribute('href', '/c/rs-learning/approvals');
+ await expect.element(pill).toHaveAttribute('href', '/c/pq-learning/approvals');
  expect(pill.element().textContent).toBe('');
  counted(3);
  const shown = screen.getByRole('link', { name: '3 things waiting on you' });
@@ -23,7 +23,7 @@ test('a count still being read holds the pill\'s place empty, named Approvals, a
 });
 
 test('a count read before the page is drawn shows at once, and none waiting reads so', async () => {
- const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" current count={0}/></div>);
+ const screen = await render(<div className="gw"><ApprovalsCount slug="pq-learning" current count={0}/></div>);
  const pill = screen.getByRole('link', { name: 'Nothing waiting on you' });
  await expect.element(pill).toHaveTextContent('0');
  await expect.element(pill).toHaveAttribute('aria-current', 'page');
@@ -39,7 +39,7 @@ test('in a Company the pill adds the board\'s Cards that wait on the reader once
  const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => { await first; return answer(); });
  try {
   answer = () => new Response(JSON.stringify({ cards: [card('t_1', true), card('t_2', false), card('t_3', true)], main: null }), { headers: { 'content-type': 'application/json' } });
-  const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-pill" count={2}/></div>);
+  const screen = await render(<div className="gw"><ApprovalsCount slug="pq-learning" company="co-841-pill" count={2}/></div>);
   const pill = screen.getByRole('link', { name: 'Approvals' });
   await expect.element(pill).toBeInTheDocument();
   expect(pill.element().textContent).toBe('');
@@ -59,7 +59,7 @@ test('in a Company with no board to read, the pill counts the list\'s rows alone
  // A Company with no Engine has no board and no Card on one: the read is known empty, never a read that failed (#3338).
  const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ cards: [], boards: [] }), { headers: { 'content-type': 'application/json' } }));
  try {
-  const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-none" count={1}/></div>);
+  const screen = await render(<div className="gw"><ApprovalsCount slug="pq-learning" company="co-841-none" count={1}/></div>);
   await expect.element(screen.getByRole('link', { name: 'One thing waiting on you' })).toHaveTextContent('1');
  } finally { fetched.mockRestore(); }
 });
@@ -69,7 +69,7 @@ test('in a Company with no board to read, the pill counts the list\'s rows alone
 test('a read that never answered holds the pill\'s place with no count, never a zero', async () => {
  const fetched = vi.spyOn(window, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ error: 'boardUnreachable' }), { status: 503, headers: { 'content-type': 'application/json' } }));
  try {
-  const screen = await render(<div className="gw"><ApprovalsCount slug="rs-learning" company="co-841-unknown" count={0}/></div>);
+  const screen = await render(<div className="gw"><ApprovalsCount slug="pq-learning" company="co-841-unknown" count={0}/></div>);
   await expect.poll(() => fetched.mock.calls.some(([url]) => String(url).startsWith('/api/board/every?'))).toBe(true);
   await expect.element(screen.getByRole('link', { name: 'Approvals' })).toHaveTextContent('');
   await new Promise(resolve => setTimeout(resolve, 50));

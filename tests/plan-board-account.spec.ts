@@ -12,7 +12,7 @@ import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 // dialog opens with ? on any page and lists every shortcut with its keys. English on the dark page, and no
 // billing, Premium or Upgrade anywhere.
 const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const inside=(page:Page)=>page.frameLocator('iframe');
 const query=(sql:string)=>laneRunAsync(sql);
@@ -66,14 +66,14 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
   // Inside Work the way back is the page's head row (#3704): its Plan tab opens the board viewed last (#4547), and the old close is not
   // drawn there. The collapse chevron folds the sidebar to the page alone.
   await expect(inner.getByRole('link',{name:t.close})).toBeHidden();
-  await expect(inner.getByRole('navigation',{name:t.workTabsName}).getByRole('link',{name:t.workTabPlan,exact:true})).toHaveAttribute('href','/c/rs-learning/work');
+  await expect(inner.getByRole('navigation',{name:t.workTabsName}).getByRole('link',{name:t.workTabPlan,exact:true})).toHaveAttribute('href','/c/pq-learning/work');
   const chevron=inner.locator('#st-collapse');
   await chevron.click();
   await expect(inner.locator('#st-app')).toHaveClass(/is-collapsed/);
   await expect(chevron).toHaveAttribute('aria-expanded','false');
   await chevron.click();
   await expect(inner.locator('#st-app')).not.toHaveClass(/is-collapsed/);
-  await expect(inner.getByText(/billing|premium|upgrade|الفاتورة|بريميوم|ترقية/i)).toHaveCount(0);
+  await expect(inner.getByText(/billing|premium|upgrade/i)).toHaveCount(0);
   // The keyboard shortcuts: ? opens Trello's dialog, every shortcut with its keys, the person's own
   // "Shortcuts enabled" switch, and Escape closes it.
   await page.keyboard.press('?');
@@ -135,26 +135,26 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
 const scalar=(sql:string)=>laneRunAsync(sql);
 const reviewer='20000000-0000-0000-0000-000000000003', multi='20000000-0000-0000-0000-000000000005';
 const seededPassword='local-seed-password';
-const rsLearning='10000000-0000-0000-0000-000000000001';
+const pqLearning='10000000-0000-0000-0000-000000000001';
 /** The Plan board's tables whose rows are a person's own (#2086), as the Add-on erases them (store/erase.mjs). */
 const ownTables=['person_settings','saved_searches','company_views','email_settings','board_emails','notifications',
  'board_stars','board_views','card_views','calendar_links','list_watchers','board_watchers','card_watchers','join_requests','copy_requests'] as const;
-/** A row of each of a person's own tables in RS Learning, about the board, list and card given. */
+/** A row of each of a person's own tables in PQ Learning, about the board, list and card given. */
 const ownRows=(person:string,tag:string,{board,list,card,elsewhere}:{board:string,list:string,card:string,elsewhere:string})=>`
- insert into plan_board.person_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
- insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${rsLearning}','${person}','is:open','Open ${tag}');
- insert into plan_board.company_views(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
- insert into plan_board.email_settings(company_id,person_id) values ('${rsLearning}','${person}') on conflict do nothing;
- insert into plan_board.board_emails(company_id,board_id,person_id,token) values ('${rsLearning}','${board}','${person}','${tag.padEnd(24,'a')}');
- insert into plan_board.board_stars(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
- insert into plan_board.board_views(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
- insert into plan_board.card_views(company_id,card_id,person_id) values ('${rsLearning}','${card}','${person}') on conflict do nothing;
- insert into plan_board.calendar_links(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
- insert into plan_board.list_watchers(company_id,list_id,person_id) values ('${rsLearning}','${list}','${person}') on conflict do nothing;
- insert into plan_board.board_watchers(company_id,board_id,person_id) values ('${rsLearning}','${board}','${person}') on conflict do nothing;
- insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ('${rsLearning}','${board}','${card}','${person}') on conflict do nothing;
- insert into plan_board.join_requests(company_id,board_id,person_id) values ('${rsLearning}','${elsewhere}','${person}') on conflict do nothing;
- insert into plan_board.copy_requests(company_id,person_id,request_key) values ('${rsLearning}','${person}',gen_random_uuid());`;
+ insert into plan_board.person_settings(company_id,person_id) values ('${pqLearning}','${person}') on conflict do nothing;
+ insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${pqLearning}','${person}','is:open','Open ${tag}');
+ insert into plan_board.company_views(company_id,person_id) values ('${pqLearning}','${person}') on conflict do nothing;
+ insert into plan_board.email_settings(company_id,person_id) values ('${pqLearning}','${person}') on conflict do nothing;
+ insert into plan_board.board_emails(company_id,board_id,person_id,token) values ('${pqLearning}','${board}','${person}','${tag.padEnd(24,'a')}');
+ insert into plan_board.board_stars(company_id,board_id,person_id) values ('${pqLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.board_views(company_id,board_id,person_id) values ('${pqLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.card_views(company_id,card_id,person_id) values ('${pqLearning}','${card}','${person}') on conflict do nothing;
+ insert into plan_board.calendar_links(company_id,board_id,person_id) values ('${pqLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.list_watchers(company_id,list_id,person_id) values ('${pqLearning}','${list}','${person}') on conflict do nothing;
+ insert into plan_board.board_watchers(company_id,board_id,person_id) values ('${pqLearning}','${board}','${person}') on conflict do nothing;
+ insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ('${pqLearning}','${board}','${card}','${person}') on conflict do nothing;
+ insert into plan_board.join_requests(company_id,board_id,person_id) values ('${pqLearning}','${elsewhere}','${person}') on conflict do nothing;
+ insert into plan_board.copy_requests(company_id,person_id,request_key) values ('${pqLearning}','${person}',gen_random_uuid());`;
 /** How many rows of each of a person's own tables there are. */
 const ownCounts=async(person:string)=>Object.fromEntries(await Promise.all(ownTables.map(async table=>[table,Number(await scalar(`select count(*) from plan_board.${table} where person_id='${person}'`))])));
 
@@ -164,7 +164,7 @@ test('the old Account address opens gtmworks\'s own password setting, and the ne
  const page=await context.newPage();
  try {
   await signIn(page,'reviewer@example.com',`${frame}/account`);
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=account$/);
   const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Change password'})});
   await panel.getByLabel('New password').fill('plan-board-new-41');
   await panel.getByLabel('Confirm password').fill('plan-board-new-41');
@@ -174,7 +174,7 @@ test('the old Account address opens gtmworks\'s own password setting, and the ne
   const other=await browser.newContext();
   const second=await other.newPage();
   await signIn(second,'reviewer@example.com',`${frame}/account`,'plan-board-new-41');
-  await expect(second).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(second).toHaveURL(/\/c\/pq-learning\/settings\?section=account$/);
   // Log out of all, in Settings › Your account, ends every session of the person: the second browser is signed out on its next request.
   await page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Log out of all',exact:true}).click();
   await expect(page).toHaveURL(/\/sign-in/);
@@ -199,7 +199,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
  const words=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
  const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
  const deleteFrom=async(page:Page)=>{
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=account$/);
   const settings=settingsOf(page);
   await settings.getByRole('button',{name:words.accountDelete,exact:true}).click();
   await settings.getByRole('button',{name:words.accountDeleteConfirm}).click();
@@ -211,7 +211,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   // Omar alone administers all three Companies: the dialog says so, naming them, and nothing is deleted.
   await signIn(page,'omar@example.com',`${frame}/account`);
   const settings=await deleteFrom(page);
-  await expect(settings.getByRole('alert')).toHaveText(words.accountDeleteLastOwner.replace('{0}','Aleem, R&S Consultations, and RS Learning'));
+  await expect(settings.getByRole('alert')).toHaveText(words.accountDeleteLastOwner.replace('{0}','Alder, P&Q Consultations, and PQ Learning'));
   expect(await scalar(`select count(*) from public.members where person_id='${omar}' and removed_at is null`)).toBe('3');
   expect(await scalar(`select banned_until is null from auth.users where id='${omar}'`)).toBe('t');
   await page.goto(frame);
@@ -238,7 +238,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
  const mine=await browser.newContext({viewport:{width:1440,height:741}}), elsewhere=await browser.newContext();
  const person=await mine.newPage(), second=await elsewhere.newPage();
  try {
-  await signIn(second,'multi@example.com','/c/aleem/home');
+  await signIn(second,'multi@example.com','/c/alder/home');
   await signIn(person,'multi@example.com',`${frame}/account`);
   // Their own Plan board rows (#2086), and the Manager's beside them; a shared board where they wrote a card and a comment
   // and mentioned the Manager.
@@ -248,22 +248,22 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   const list=(await plan('POST',`boards/${board}/lists`,{name:'Ideas'})).id as string;
   const card=(await plan('POST',`lists/${list}/cards`,{name:'Written by them'})).id as string;
   expect((await call(person.request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
-  expect((await call(person.request,'POST',`cards/${card}/comments`,{body:`Over to [@مدير](mention:${manager})`})).status).toBe(201);
+  expect((await call(person.request,'POST',`cards/${card}/comments`,{body:`Over to [@Marta](mention:${manager})`})).status).toBe(201);
   const about={board,list,card,elsewhere};
-  // Their own rows in Aleem too, a Company of theirs with no board: erased there as well.
-  const aleem='10000000-0000-0000-0000-000000000003';
-  await query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${aleem}','${multi}','is:open','Open in Aleem');
-   insert into plan_board.person_settings(company_id,person_id) values ('${aleem}','${multi}') on conflict do nothing;
-   insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ('${rsLearning}','${multi}',gen_random_uuid(),'image/png');`);
+  // Their own rows in Alder too, a Company of theirs with no board: erased there as well.
+  const alder='10000000-0000-0000-0000-000000000003';
+  await query(`insert into plan_board.saved_searches(company_id,person_id,query,words) values ('${alder}','${multi}','is:open','Open in Alder');
+   insert into plan_board.person_settings(company_id,person_id) values ('${alder}','${multi}') on conflict do nothing;
+   insert into plan_board.sticker_uploads(company_id,person_id,file,type) values ('${pqLearning}','${multi}',gen_random_uuid(),'image/png');`);
   // An AI act each asked on the shared card, the person's still offered to them with its cover (#1385).
-  const actOf=(who:string)=>scalar(`with run as (insert into public.plan_board_acts(company_id,board_id,card_id,act,person_id) values ('${rsLearning}','${board}','${card}','cover','${who}') returning id)
+  const actOf=(who:string)=>scalar(`with run as (insert into public.plan_board_acts(company_id,board_id,card_id,act,person_id) values ('${pqLearning}','${board}','${card}','cover','${who}') returning id)
    insert into plan_board.agent_acts(id,company_id,board_id,card_id,person_id,act,suggestion,suggestion_file,suggestion_type,suggestion_size,suggested_at)
-   select id,'${rsLearning}','${board}','${card}','${who}','cover','{"words":"A cover"}',gen_random_uuid(),'image/png',1,now() from run`);
+   select id,'${pqLearning}','${board}','${card}','${who}','cover','{"words":"A cover"}',gen_random_uuid(),'image/png',1,now() from run`);
   await actOf(multi);
   await actOf(manager);
-  expect(await scalar(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
+  expect(await scalar(`select count(*) from plan_board.boards where company_id='${alder}'`)).toBe('0');
   await query(ownRows(multi,'multione',about)+ownRows(manager,'managerone',about)+
-   `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${rsLearning}','${multi}','${board}','${card}','commented','${manager}'),('${rsLearning}','${manager}','${board}','${card}','commented','${multi}');`);
+   `insert into plan_board.notifications(company_id,person_id,board_id,card_id,kind,actor_id) values ('${pqLearning}','${multi}','${board}','${card}','commented','${manager}'),('${pqLearning}','${manager}','${board}','${card}','commented','${multi}');`);
   const managers=await ownCounts(manager);
   expect(Object.entries(await ownCounts(multi)).filter(([,n])=>n===0)).toEqual([]);
   expect(Object.entries(managers).filter(([,n])=>n===0)).toEqual([]);
@@ -273,7 +273,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   expect(await scalar(`select count(*) from public.members where person_id='${multi}' and removed_at is not null`)).toBe('2');
   expect(await scalar(`select (username is null and bio is null) from public.people where id='${multi}'`)).toBe('t');
   expect(await scalar(`select banned_until is not null from auth.users where id='${multi}'`)).toBe('t');
-  await second.goto('/c/aleem/home');
+  await second.goto('/c/alder/home');
   await expect(second).toHaveURL(/\/sign-in/);
   // The same email and password open nothing now.
   const config=await (await person.request.get('/api/config')).json();
@@ -284,7 +284,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
   // Manager's stay, and so do the card and the comment they wrote on the shared board.
   await expect.poll(()=>scalar(`select erased_at is not null from public.addon_person_erasures where person_id='${multi}' and addon='plan-board'`),{timeout:20000}).toBe('t');
   expect(await ownCounts(multi)).toEqual(Object.fromEntries(ownTables.map(table=>[table,0])));
-  expect(await scalar(`select count(*) from plan_board.saved_searches where company_id='${aleem}' and person_id='${multi}'`)).toBe('0');
+  expect(await scalar(`select count(*) from plan_board.saved_searches where company_id='${alder}' and person_id='${multi}'`)).toBe('0');
   // A sticker they uploaded and placed on no card goes too, its file listed for the worker.
   expect(await scalar(`select count(*) from plan_board.sticker_uploads where person_id='${multi}'`)).toBe('0');
   // So do the AI acts they asked, the Run's row and the act's (the act's row lists its cover for the worker as it goes,

@@ -11,7 +11,7 @@ import { signIn } from './sign-in';
 // The directory reads as the reading's side menu (Automations, Custom buttons, More), and its Activity shows every run
 // with its severity, its warnings and errors alone, or one rule's. First through the gate, then in the browser, in English.
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,card:string|null,cardName:string|null,outcome:string,severity:string,why:string|null,did:string[],pressedBy:string|null};
@@ -68,7 +68,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect(pressed).toEqual({status:200,body:{outcome:'done',why:null,did:['complete','join']}});
   const read=(await call(admin.request,'GET',`cards/${card}`)).body;
   expect([read.complete,read.members.map((one:{id:string})=>one.id)]).toEqual([true,[people.manager]]);
-  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:done.body.id,card,cardName:'Reel',outcome:'done',severity:'info',did:['complete','join'],pressedBy:'مدير'});
+  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:done.body.id,card,cardName:'Reel',outcome:'done',severity:'info',did:['complete','join'],pressedBy:'Marta'});
   // A change a button made starts no rule, and is an activity entry naming it.
   const entries=(await call(admin.request,'GET',`boards/${board}/activity`)).body as Array<{kind:string,card:string|null,person:{id:string},rule:{id:string}|null}>;
   expect(entries.find(entry=>entry.kind==='card.completed'&&entry.card===card)).toMatchObject({person:{id:people.reviewer},rule:{id:done.body.id}});
@@ -99,7 +99,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect(failed.status).toBe(200);
   expect(failed.body).toMatchObject({outcome:'failed',did:[]});
   expect((await call(admin.request,'GET',`cards/${second}`)).body.members).toEqual([]);
-  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:toGone.body.id,card:second,outcome:'failed',severity:'error',pressedBy:'مدير'});
+  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:toGone.body.id,card:second,outcome:'failed',severity:'error',pressedBy:'Marta'});
   // Its warnings and errors alone: the press that failed.
   expect((await call(admin.request,'GET',`boards/${board}/rules/log?problems=true`)).body.map((one:Run)=>[one.rule,one.severity])).toEqual([[toGone.body.id,'error']]);
 
@@ -108,7 +108,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect(sorter.status).toBe(201);
   expect((await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).body).toEqual({outcome:'done',why:null,did:['sort','complete','complete']});
   expect((await listCards(admin.request,board,ideas)).map(one=>[one.name,one.complete])).toEqual([['Post',false],['Reel',false]]);
-  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:sorter.body.id,card:null,outcome:'done',pressedBy:'مدير'});
+  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:sorter.body.id,card:null,outcome:'done',pressedBy:'Marta'});
   // A press while that button is still running is refused, not run again after it: a double press or a second tab sorts
   // nothing twice. The run is held here by a session that has its lock, as a running press holds it.
   const runKey=`hashtext('plan_board.rule_run'),hashtext('${sorter.body.id}:')`;
@@ -134,12 +134,12 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   const made=await listCards(admin.request,board,reports);
   const today=day(new Date());
   expect(made.map(one=>one.name)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameMine,today),fill(en.reportNameDueSoon,today),fill(en.reportNameSnapshot,today)]);
-  const described=async(id:string)=>((await call(admin.request,'GET',`cards/${id}`)).body.description as string).replace(/\]\(http[^)]*\/c\/rs-learning\/plan\/c\/([0-9a-f-]+)\)/g,'](card:$1)');
+  const described=async(id:string)=>((await call(admin.request,'GET',`cards/${id}`)).body.description as string).replace(/\]\(http[^)]*\/c\/pq-learning\/plan\/c\/([0-9a-f-]+)\)/g,'](card:$1)');
   const line=(id:string,name:string,list:string)=>`- ${fill(en.reportCardLine,`[${name}](card:${id})`,list,moment(dues[id]))}`;
   expect(await described(made[3].id)).toBe([fill(en.reportSnapshotSaid,'4','3'),'',...[['Ideas','3'],['Review','1'],['Reports','0']].map(([name,n])=>`- ${fill(en.reportListCount,name,n)}`)].join('\n'));
   expect(await described(made[2].id)).toBe([fill(en.reportDueSoonSaid,'7'),'',line(soon,'Soon','Ideas')].join('\n'));
   // The maker joined Reel by its Done button, and Late by hand.
-  expect(await described(made[1].id)).toBe([fill(en.reportMineSaid,'مراجع'),'',line(late,'Late','Review'),`- ${fill(en.reportCardLineNoDue,`[Reel](card:${card})`,'Ideas')}`].join('\n'));
+  expect(await described(made[1].id)).toBe([fill(en.reportMineSaid,'Rita'),'',line(late,'Late','Review'),`- ${fill(en.reportCardLineNoDue,`[Reel](card:${card})`,'Ideas')}`].join('\n'));
   expect(await described(made[0].id)).toBe([en.reportOverdueSaid,'',line(late,'Late','Review')].join('\n'));
 
   // A scheduled report runs on the Add-on's clock, as its maker.
@@ -282,8 +282,8 @@ test(`an Admin makes a card button from a template and a board button with an ic
   await expect(said).toContainText(en.buttonFailed);
   await said.getByRole('button',{name:en.buttonGoToLog}).click();
   const log=theirs.locator('#rule-activity .rule-log li p');
-  await expect(log).toHaveText([fill(en.rulePressedBy,fill(en.ruleRanFailedList,'Clear',en.ruleListGone),'مدير'),
-   fill(en.rulePressedBy,fill(en.ruleRanOn,en.buttonTemplateDone,'Launch post',`${en.ruleDoComplete}${en.ruleJoiner}${en.ruleDoDueComplete}`),'مدير')]);
+  await expect(log).toHaveText([fill(en.rulePressedBy,fill(en.ruleRanFailedList,'Clear',en.ruleListGone),'Marta'),
+   fill(en.rulePressedBy,fill(en.ruleRanOn,en.buttonTemplateDone,'Launch post',`${en.ruleDoComplete}${en.ruleJoiner}${en.ruleDoDueComplete}`),'Marta')]);
   // A run that went well carries no badge: only the one that failed does (#4460).
   await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([en.ruleSeverityError]);
   await expect(theirs.locator('#rule-activity')).toContainText(en.ruleLogNoMore);
@@ -320,11 +320,11 @@ const pressedWhile=<T,>(rule:string,meanwhile:string,press:()=>Promise<T>)=>
 
 test('a press runs the button as it stood when pressed, and only while its presser\'s Company Role still lets them press it (#2089)',async({browser})=>{
  test.setTimeout(120000);
- const rs='10000000-0000-0000-0000-000000000001';
+ const pq='10000000-0000-0000-0000-000000000001';
  const admin=await signedIn(browser,'reviewer@example.com');
  const member=await signedIn(browser,'manager@example.com');
  const [{role}]=JSON.parse((await query(
-  `select json_agg(json_build_object('role',role::text)) from public.members where company_id='${rs}' and person_id='${people.manager}'`)).trim()) as Array<{role:string}>;
+  `select json_agg(json_build_object('role',role::text)) from public.members where company_id='${pq}' and person_id='${people.manager}'`)).trim()) as Array<{role:string}>;
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Pressed as it stood'})).body.id as string;
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
@@ -344,19 +344,19 @@ test('a press runs the button as it stood when pressed, and only while its press
 
   // Made a Company Viewer as the press waited: its run asks their Role again, and refuses.
   const before=await runs();
-  expect(await pressedWhile(done,`update public.members set role='viewer' where company_id='${rs}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
-  await query(`update public.members set role='${role}' where company_id='${rs}' and person_id='${people.manager}'`);
+  expect(await pressedWhile(done,`update public.members set role='viewer' where company_id='${pq}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
+  await query(`update public.members set role='${role}' where company_id='${pq}' and person_id='${people.manager}'`);
   // Removed from the Company and taken off the board as it waited: with no Role, they count as a Guest, who presses only on
   // the boards they are on (as ruleRunner counts a maker gone), and this one they are not on is the missing page.
-  expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${rs}' and person_id='${people.manager}';
+  expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${pq}' and person_id='${people.manager}';
    delete from plan_board.members where board_id='${board}' and person_id='${people.manager}'`,press)).toEqual({status:404,body:{error:'notFound'}});
-  await query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}';
-   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rs}','${board}','${people.manager}','member','${people.reviewer}')`);
+  await query(`update public.members set removed_at=null where company_id='${pq}' and person_id='${people.manager}';
+   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${pq}','${board}','${people.manager}','member','${people.reviewer}')`);
   expect([(await call(admin.request,'GET',`cards/${card}`)).body.complete,await runs()]).toEqual([false,before]);
   // Their Role as it was: the press runs.
   expect((await press()).body).toMatchObject({outcome:'done'});
  } finally {
-  await query(`update public.members set role='${role}',removed_at=null where company_id='${rs}' and person_id='${people.manager}'`);
+  await query(`update public.members set role='${role}',removed_at=null where company_id='${pq}' and person_id='${people.manager}'`);
   for(const one of [admin,member]) await one.context.close();
  }
 });

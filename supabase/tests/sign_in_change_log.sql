@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- #5403: the Activity log's row of a saved sign-in changed in Settings is the server's alone, names the Administrator, the act and the
--- site, and has no place for the name or the password. RS Learning: person 1 Owner, 2 Manager, 3 Contributor, 4 Viewer.
+-- site, and has no place for the name or the password. PQ Learning: person 1 Owner, 2 Manager, 3 Contributor, 4 Viewer.
 create function pg_temp.done(person uuid,act text,site text,change uuid default gen_random_uuid(),c uuid default '10000000-0000-0000-0000-000000000001') returns void language sql as
  $$select public.log_sign_in_change(c,person,act,site,change)$$;
 

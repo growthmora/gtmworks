@@ -52,7 +52,7 @@ test('Models opened a second time after a reload shows what it read before, then
  const open=async(timeout?:number)=>{ await page.locator('#md-fallback-head[aria-expanded="false"]').click({timeout}); };
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
  // The first open reads the Engine: the parts say they are reading, then fill in.
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  await open(30000);
  await expect(choices.nth(1)).toBeVisible({timeout:30000});
  await expect(reading).toHaveCount(0);
@@ -90,12 +90,12 @@ test('Models opened a second time after a reload shows what it read before, then
 test('Models opened after the Owner sent a message still shows what it read before, with every Engine call held',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const choices=page.locator('#md-fallback [role="radiogroup"] [role="radio"]');
  await expect(choices.nth(1)).toBeAttached({timeout:30000});
  await expect(page.locator('.sov').getByText(en('settingsPartReading'),{exact:true})).toHaveCount(0);
- await page.goto('/c/rs-learning/chat');
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await page.goto('/c/pq-learning/chat');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  const from=fake.settings.managed.length;
  await page.getByRole('textbox',{name:'Message'}).fill('Hello\nREPLY Hello back.');
  await page.getByRole('textbox',{name:'Message'}).press('Enter');
@@ -103,7 +103,7 @@ test('Models opened after the Owner sent a message still shows what it read befo
  expect(fake.settings.managed.slice(from).filter(call=>call.method==='POST').map(call=>String(call.path).split('?')[0]),'the message was marked as the Owner\'s').toContain('/api/plugins/gtmworks/owner-sessions');
  const engine=holdManaged(fake);
  try {
-  await page.goto('/c/rs-learning/settings?section=models');
+  await page.goto('/c/pq-learning/settings?section=models');
   await expect(page.locator('#sov-h')).toBeVisible();
   await expect.poll(()=>engine.held()).toBeGreaterThan(0);
   await expect(choices.nth(1),'what was read before the message').toBeAttached();
@@ -114,7 +114,7 @@ test('a save written to the Engine drops what the web process kept, so the next 
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  // The Fallback model is a closed row (#2705): its choices are there once the part read them.
  await expect(page.locator('#md-fallback [role="radiogroup"] [role="radio"]').nth(1)).toBeAttached({timeout:30000});
  await expect(reading).toHaveCount(0);
