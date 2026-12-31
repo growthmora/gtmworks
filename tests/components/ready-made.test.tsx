@@ -30,7 +30,7 @@ const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = fa
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
  });
  const lead = 'Lead';
- return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" lead={lead} roles={readyRoles(false)} marks={marks} back={back} providerLimit={providerLimit}/></>);
+ return render(<><ReadyMade slug="pq-learning" company={company} person={person} agent="lead-1" companyName="PQ Learning" lead={lead} roles={readyRoles(false)} marks={marks} back={back} providerLimit={providerLimit}/></>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -42,24 +42,24 @@ test('Add it asks Lead for the role and opens the Conversation once the message 
  expect(sent.mock.calls[0][0]).not.toHaveProperty('message');
  answer(new Response('{}', { status: 200 }));
  await expect.poll(() => replace.mock.calls.length).toBe(1);
- expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`);
+ expect(replace.mock.calls[0][0]).toBe(`/c/pq-learning/conversations/${sent.mock.calls[0][0].conversation}`);
 });
 
 // #993: a pick sends the role's id, and the server sends Lead the role's words with its proven instructions, the
 // Company's name filled in, to be the new Agent's first instructions. The cards hold no instructions: they reach the
 // browser, and the instructions never do.
 const ids = Object.keys(roleTemplates) as RoleId[];
-const filled = (id: RoleId) => roleTemplates[id].instructions.replaceAll('{company}', 'RS Learning');
+const filled = (id: RoleId) => roleTemplates[id].instructions.replaceAll('{company}', 'PQ Learning');
 
 test('the message a pick sends Lead carries the role\'s words and its instructions, with the Company\'s name filled in', () => {
  for (const id of ids) {
-  const asked = readyRoleAsk(id, 'RS Learning');
+  const asked = readyRoleAsk(id, 'PQ Learning');
   const role = readyRoles(false).find(card => card.id === id)!.role;
   expect(asked.startsWith(`Make me a “${role}” agent like the ready-made one\n\n`)).toBe(true);
   expect(asked).toContain(filled(id));
   expect(asked).not.toContain('{company}');
  }
- expect(readyRoleAsk('writer', 'RS Learning')).toBe(`Make me a “SEO content writer” agent like the ready-made one\n\nMake it with these first instructions, as they are:\n\n${filled('writer')}`);
+ expect(readyRoleAsk('writer', 'PQ Learning')).toBe(`Make me a “SEO content writer” agent like the ready-made one\n\nMake it with these first instructions, as they are:\n\n${filled('writer')}`);
 });
 
 test('every role\'s instructions fit the make tool\'s instructions limit, and hold no limit of their own', () => {
@@ -89,7 +89,7 @@ test('the Owner\'s foot keeps "Start from scratch", which returns to Lead\'s cha
  const screen = await gallery();
  await expect.element(screen.getByRole('button', { name: 'Start from scratch' })).toBeVisible();
  await screen.getByRole('button', { name: 'Start from scratch' }).click();
- await expect.poll(() => replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
+ await expect.poll(() => replace.mock.calls).toEqual([['/c/pq-learning/chat?new=agent']]);
  expect(sent).not.toHaveBeenCalled();
 });
 
@@ -98,7 +98,7 @@ test('the Owner\'s empty search keeps "Start from scratch" too', async () => {
  await screen.getByRole('searchbox', { name: 'Search ready-made agents' }).fill('zzz');
  await expect.element(screen.getByText('No ready-made agent matches “zzz”', { exact: true })).toBeVisible();
  await screen.getByRole('button', { name: 'Start from scratch' }).first().click();
- await expect.poll(() => replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
+ await expect.poll(() => replace.mock.calls).toEqual([['/c/pq-learning/chat?new=agent']]);
 });
 
 test('a second press or a retry asks once: the same Conversation and the same message', async () => {
@@ -119,7 +119,7 @@ test('a second press or a retry asks once: the same Conversation and the same me
  for (const [body] of sent.mock.calls) expect(body).toEqual(first);
  answer(new Response('{}', { status: 200 }));
  await expect.poll(() => replace.mock.calls.length).toBe(1);
- expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${first.conversation}`);
+ expect(replace.mock.calls[0][0]).toBe(`/c/pq-learning/conversations/${first.conversation}`);
 });
 
 // #1012: the gallery is the Owner's alone, so nothing in it asks for a role or says a proposal waits for approval.
@@ -141,7 +141,7 @@ test('a send still on its way when the gallery closes does not move the page tha
  await expect.poll(() => replace.mock.calls.length).toBe(1);
  answer(new Response('{}', { status: 200 }));
  await new Promise(resolve => setTimeout(resolve, 100));
- expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/chat?new=agent']);
+ expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/pq-learning/chat?new=agent']);
 });
 
 // #130: the gallery leaves with the dialog's exit (design-reference: closeModal) and the page moves only once it has run.
@@ -166,7 +166,7 @@ test('closing keeps the gallery and its scrim in the page while its leave runs, 
  expect(document.querySelector('[data-slot="dialog-overlay"]')).not.toBeNull();
  expect(replace).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);
- expect(replace.mock.calls).toEqual([['/c/rs-learning/chat?new=agent']]);
+ expect(replace.mock.calls).toEqual([['/c/pq-learning/chat?new=agent']]);
  // useLeave marks the gallery gone and navigates in one callback; React draws it gone on its next render.
  await untilDrawn(() => !document.querySelector('[role="dialog"]'), 'the gallery gone');
  expect(document.querySelector('[data-slot="dialog-overlay"]')).toBeNull();
@@ -181,7 +181,7 @@ test('a gallery a new chat opened on a role closes back to that chat', async () 
  fakeClock();
  (screen.getByRole('button', { name: 'Close' }).element() as HTMLButtonElement).click();
  await vi.advanceTimersByTimeAsync(190);
- expect(replace.mock.calls).toEqual([['/c/rs-learning/chat']]);
+ expect(replace.mock.calls).toEqual([['/c/pq-learning/chat']]);
 });
 
 test('after Add the gallery leaves first and the new Conversation opens after it', async () => {
@@ -195,7 +195,7 @@ test('after Add the gallery leaves first and the new Conversation opens after it
  expect(replace).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);
  expect(replace.mock.calls.length).toBe(1);
- expect(replace.mock.calls[0][0]).toBe(`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`);
+ expect(replace.mock.calls[0][0]).toBe(`/c/pq-learning/conversations/${sent.mock.calls[0][0].conversation}`);
 });
 
 // #2878: the ask outlives the gallery. A send the person left is told where they land, and a role asked for opens its
@@ -213,8 +213,8 @@ test('a send that lands after the gallery was left says Lead was asked, with the
  expect(text).toBe('Lead was asked to make “SEO content writer”.');
  expect(options?.action?.label).toBe('Open the chat');
  options!.action!.run();
- expect(push.mock.calls).toEqual([[`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
- expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/rs-learning/chat?new=agent']);
+ expect(push.mock.calls).toEqual([[`/c/pq-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
+ expect(replace.mock.calls.map(([href]) => href)).toEqual(['/c/pq-learning/chat?new=agent']);
 });
 
 test('the gallery opened again after an ask opens its chat instead of asking again', async () => {
@@ -229,7 +229,7 @@ test('the gallery opened again after an ask opens its chat instead of asking aga
  await expect.element(again.getByRole('button', { name: 'Open the chat that asked for SEO content writer' })).toHaveTextContent('Open the chat');
  expect(again.getByRole('button', { name: 'Add SEO content writer' }).query()).toBeNull();
  await again.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).click();
- await expect.poll(() => replace.mock.calls).toEqual([[`/c/rs-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
+ await expect.poll(() => replace.mock.calls).toEqual([[`/c/pq-learning/conversations/${sent.mock.calls[0][0].conversation}`]]);
  expect(sent).toHaveBeenCalledTimes(1);
 });
 
@@ -384,7 +384,7 @@ test('a lost answer never makes uncertain an ask another tab had taken with the 
  // The other tab's send is answered first, and its mark written.
  localStorage.setItem('gw-ready-asks:c-1:p-1', JSON.stringify({ hook: { ...ask, state: 'asked', at: Date.now() } }));
  lose();
- await expect.poll(() => replace.mock.calls).toEqual([[`/c/rs-learning/conversations/${ask.conversation}`]]);
+ await expect.poll(() => replace.mock.calls).toEqual([[`/c/pq-learning/conversations/${ask.conversation}`]]);
  expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1')!).hook.state).toBe('asked');
 });
 
@@ -428,7 +428,7 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
 
 // #3075: the search box opens the gallery on one role; its name is in the search, so its card is the one shown.
 test('the gallery opened on a role from the search box shows that role\'s card alone, its name in the search', async () => {
- const screen = await render(<><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" lead="Lead" roles={readyRoles(false)} picked="meta"/></>);
+ const screen = await render(<><ReadyMade slug="pq-learning" company="c-1" person="p-1" agent="lead-1" companyName="PQ Learning" lead="Lead" roles={readyRoles(false)} picked="meta"/></>);
  await expect.element(screen.getByRole('searchbox', { name: 'Search ready-made agents' })).toHaveValue('Meta ads manager');
  await expect.element(screen.getByRole('heading', { name: 'Meta ads manager' })).toBeVisible();
  await expect.element(screen.getByRole('heading', { name: 'Ad critic' })).not.toBeInTheDocument();
@@ -458,13 +458,13 @@ test('a role the Engine holds asked for, or made, is marked and opens its chat o
  await expect.element(card('Meta ads manager').getByRole('button', { name: 'Add Meta ads manager' })).not.toBeInTheDocument();
  await expect.element(card('Ad critic').getByRole('button', { name: 'Add Ad critic' })).toBeVisible();
  await card('Meta ads manager').getByRole('button', { name: 'Open Maya' }).click();
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/chat/agent-m');
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/pq-learning/chat/agent-m');
 });
 
 test('an ask the Engine holds opens its Conversation', async () => {
  const screen = await gallery({ marks: { writer: { state: 'asked', conversation: 'conv-w' } } });
  await screen.getByRole('button', { name: 'Open the chat that asked for SEO content writer' }).click();
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-w');
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/pq-learning/conversations/conv-w');
  expect(sent).not.toHaveBeenCalled();
 });
 
@@ -512,7 +512,7 @@ test('an ask the Engine ended without finishing says so and asks again once, in 
  expect(sent.mock.calls[0][0]).toMatchObject({ company: 'c-1', conversation, intent: 'regenerate', row: 7 });
  expect(sent.mock.calls[0][0]).not.toHaveProperty('role');
  answer(Response.json({ conversation, run: 'turn-1', engine: true }));
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/rs-learning/conversations/${conversation}`);
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/pq-learning/conversations/${conversation}`);
  expect(sent.mock.calls.length).toBe(1);
 });
 
@@ -539,7 +539,7 @@ test('Ask again refused keeps the failure, lost asks again with the same key, an
  await expect.poll(() => sent.mock.calls.length).toBe(3);
  expect(sent.mock.calls[2][0]).toMatchObject({ conversation, intent: 'regenerate', row: 7, sendKey: sent.mock.calls[1][0].sendKey });
  answer(Response.json({ state: 'nothing' }));
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/rs-learning/conversations/${conversation}`);
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe(`/c/pq-learning/conversations/${conversation}`);
  expect(JSON.parse(localStorage.getItem('gw-ready-asks:c-1:p-1') ?? '{}')).not.toHaveProperty('meta');
 });
 
@@ -560,7 +560,7 @@ test('a first press answered after its Turn failed still shows the failure; one 
  const hook = card('Ad critic');
  await expect.element(hook.getByRole('status')).not.toBeInTheDocument();
  await hook.getByRole('button', { name: 'Open the chat that asked for Ad critic' }).click();
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-later');
+ await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/pq-learning/conversations/conv-later');
 });
 
 // #3997: the gallery says the provider's limit before a press, with its reset only when the Engine gave one.
@@ -603,14 +603,14 @@ test('an App tile opens Connect apps with the gallery address to return to', asy
  const open = vi.fn();
  vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
  const screen = await render(<AppsContext.Provider value={{ company: 'c-1', person: 'p-1', open }}>
-  <ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" lead="Lead" roles={readyRoles(false)}/>
+  <ReadyMade slug="pq-learning" company="c-1" person="p-1" agent="lead-1" companyName="PQ Learning" lead="Lead" roles={readyRoles(false)}/>
  </AppsContext.Provider>);
  await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'meta');
  await screen.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /^Ads/ }).click();
  await screen.getByRole('button', { name: 'Meta Ads: open it in Connect apps' }).click();
  await expect.poll(() => open.mock.calls.length).toBe(1);
  expect(open.mock.calls[0].slice(0, 2)).toEqual([null, 'meta-ads']);
- expect(open.mock.calls[0][3]).toBe('/c/rs-learning/chat?new=ready&q=meta&cat=ads');
+ expect(open.mock.calls[0][3]).toBe('/c/pq-learning/chat?new=ready&q=meta&cat=ads');
 });
 
 // #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list
@@ -629,7 +629,7 @@ test('an App tile says whether the Company connected its App', async () => {
 // even when the Engine cut them just after the role's name; other words name none.
 test('the opening words of an ask name its role in either language, however the Engine cut them', () => {
  for (const id of ids) {
-  const ask = readyRoleAsk(id, 'RS Learning').replace(/\s+/g, ' ');
+  const ask = readyRoleAsk(id, 'PQ Learning').replace(/\s+/g, ' ');
   expect(askedRole(`${ask.slice(0, 63)}...`)).toBe(id);
   const role = readyRoles(false).find(card => card.id === id)!.role;
   expect(askedRole(ask.slice(0, ask.indexOf(role) + role.length + 1))).toBe(id);

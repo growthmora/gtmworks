@@ -100,11 +100,11 @@ class Odoo:
         return said({'groups': groups[at:at + 2], 'has_more': at + 2 < len(groups)})
 
 out = {}
-winter, summer, copy, quiet = 'حملة الشتاء – خصم 20%', 'Summer', 'Two of a name', 'Quiet'
+winter, summer, copy, quiet = 'Winter sale – save 20%', 'Summer', 'Two of a name', 'Quiet'
 meta = Meta(
     {'c1': ('1', winter, 'ACTIVE'), 'c2': ('1', summer, 'PAUSED'), 'c3': ('1', copy, 'ACTIVE'), 'c4': ('1', copy, 'ACTIVE'), 'c5': ('1', quiet, 'PAUSED'),
      'c6': ('1', 'Archived', 'ARCHIVED'), 'c7': ('2', copy, 'ACTIVE'), 'c8': ('2', 'summer', 'ACTIVE'), 'c9': ('3', winter, 'ACTIVE')},
-    {'a1': ('c1', 'فيديو 1', 'ACTIVE', '100.10'), 'a2': ('c1', 'فيديو 1', 'PAUSED', '50.05'), 'a3': ('c1', 'Old one', 'ARCHIVED', '700'), 'a4': ('c1', 'Never ran', 'PAUSED', '0'), 'a5': ('c1', 'Fifth', 'ACTIVE', '1'),
+    {'a1': ('c1', 'Video 1', 'ACTIVE', '100.10'), 'a2': ('c1', 'Video 1', 'PAUSED', '50.05'), 'a3': ('c1', 'Old one', 'ARCHIVED', '700'), 'a4': ('c1', 'Never ran', 'PAUSED', '0'), 'a5': ('c1', 'Fifth', 'ACTIVE', '1'),
      'a6': ('c2', 'S', 'ACTIVE', '10'), 'a7': ('c3', 'first', 'ACTIVE', '3'), 'a8': ('c4', 'second', 'ACTIVE', '4'), 'a9': ('c7', 'third', 'ACTIVE', '5'),
      'a10': ('c6', 'x', 'ARCHIVED', '20'), 'a11': ('c8', 'x', 'ACTIVE', '6'), 'a12': ('c9', 'x', 'ACTIVE', '9.5'), 'a13': ('c4', 'gone', 'DELETED BY META', '2.5')}, {'2': '0.75'})
 adv = lambda **more: company(ads, meta, **more)
@@ -175,7 +175,7 @@ meta.change = None
 out['late'] = adv(seconds=0).campaigns(7)
 # #4357: an account of more campaigns than one request has time for: each try goes on from where the one before it ran out, through
 # the same sign-in, and the campaigns are the whole account's in the end. Here the time is over after four pages.
-crowd = Meta({f'm{n}': ('1', f'حملة {n}', 'ARCHIVED' if n % 3 == 0 else 'ACTIVE') for n in range(40)}, {f'x{n}': (f'm{n}', 'x', 'ACTIVE', '1.25') for n in range(40)})
+crowd = Meta({f'm{n}': ('1', f'Campaign {n}', 'ARCHIVED' if n % 3 == 0 else 'ACTIVE') for n in range(40)}, {f'x{n}': (f'm{n}', 'x', 'ACTIVE', '1.25') for n in range(40)})
 crew = lambda **more: company(ads, crowd, 'co-crowd', **more)
 crew().pick(['1'])
 left = {'n': 0}
@@ -264,7 +264,7 @@ const folder=mkdtempSync(join(tmpdir(),'campaigns-'));
 const ran=spawnSync('python3',['-c',script,plugin,folder],{encoding:'utf8'});
 rmSync(folder,{recursive:true,force:true});
 const said=()=>{ assert.equal(ran.status,0,ran.stderr); return JSON.parse(ran.stdout); };
-const winter='حملة الشتاء – خصم 20%';
+const winter='Winter sale – save 20%';
 const egp=value=>({currency:'EGP',value}),usd=value=>({currency:'USD',value});
 
 test('every campaign of the picked accounts is read, archived ones too, and those of one exact name are one row',()=>{
@@ -289,7 +289,7 @@ test('the campaigns add up to the spend of the top row, also when the app counte
 test('a campaign opens to every ad of the campaigns of its name, and what its ads leave out is said',()=>{
  const out=said();
  const {ads,...rest}=out.ads;
- assert.deepEqual(ads.map(one=>[one.name,one.currency,one.value]),[['فيديو 1','EGP','100.10'],['فيديو 1','EGP','50.05'],['Never ran','EGP','0'],['Fifth','EGP','1'],['Old one','EGP','700'],['x','USD','9.5']]);
+ assert.deepEqual(ads.map(one=>[one.name,one.currency,one.value]),[['Video 1','EGP','100.10'],['Video 1','EGP','50.05'],['Never ran','EGP','0'],['Fifth','EGP','1'],['Old one','EGP','700'],['x','USD','9.5']]);
  assert.deepEqual([rest.state,rest.app,rest.since,rest.until,rest.other],['read','meta-ads','2026-12-16','2026-12-22',[]]);
  assert.equal(out.ads_adds,true);
  const within=ids=>({field:'campaign.id',operator:'IN',value:ids}),gone={field:'effective_status',operator:'IN',value:['ARCHIVED','DELETED']};

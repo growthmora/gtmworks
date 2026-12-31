@@ -47,8 +47,8 @@ select is((select count(*)::int from public.conversation_queued_turns where conv
 select is((select count(*)::int from public.conversation_run_ends where conversation_id='${memberChat}'),1,'Administrator reads another''s run ends');
 select is((select count(*)::int from public.conversation_run_ran_out where conversation_id='${memberChat}'),1,'Administrator reads another''s ran-out accounts');
 select is((select count(*)::int from public.conversation_run_resets where conversation_id='${memberChat}'),1,'Administrator reads another''s run resets');
-select is((select jsonb_array_length(public.company_page_reads('rs-learning')->'conversations')),1,'the page reads'' Conversations stay the Administrator''s own');
-select is(public.company_page_reads('rs-learning')->'conversations'->0->>'id','${adminChat}','and name the Administrator''s own Conversation');
+select is((select jsonb_array_length(public.company_page_reads('pq-learning')->'conversations')),1,'the page reads'' Conversations stay the Administrator''s own');
+select is(public.company_page_reads('pq-learning')->'conversations'->0->>'id','${adminChat}','and name the Administrator''s own Conversation');
 select lives_ok($$select public.read_conversations('${company}',array['${memberChat}']::uuid[],true,now(),array[now()]::timestamptz[])$$,'an Administrator''s read call answers');
 reset role;
 select is((select read_at from public.conversations where id='${memberChat}'),null,'an Administrator''s read leaves the owner''s read_at unchanged');

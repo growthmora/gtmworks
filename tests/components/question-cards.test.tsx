@@ -13,7 +13,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/approvals', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/approvals', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: ({ prefetch: _prefetch, scroll: _scroll, ...props }: ComponentProps<'a'> & { prefetch?: unknown, scroll?: unknown }) => <a {...props}/> }));
 
 // #5559: the questions Agents left, in the Inbox and at the end of the reply that left each. The routes are stood in for here; the
@@ -34,14 +34,14 @@ beforeEach(() => {
  });
 });
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1280, 800); });
-const show = (more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<div className="gw"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Waiting company={company} slug="rs-learning" writer me="p-1" items={[]} questions={waits} people={{ slug: 'rs-learning' }} {...more}/></main></LooksProvider><ToastHost/></div>);
+const show = (more: Partial<ComponentProps<typeof Waiting>> = {}) => render(<div className="gw"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content"><Waiting company={company} slug="pq-learning" writer me="p-1" items={[]} questions={waits} people={{ slug: 'pq-learning' }} {...more}/></main></LooksProvider><ToastHost/></div>);
 
 test('a question stands whole: who asks, since when, its facts, the pick first among the answers, and what happens without one', async () => {
  waits = [question({ closes_on: '2126-06-14', closes_at: '2126-06-14T21:00:00Z' })]; const screen = await show(); const card = screen.getByRole('article', { name: 'Ads Analyst asks: Which budget split should I use for next month?' });
  await expect.element(screen.getByText('Each one stays here until you answer it.')).toBeVisible(); await expect.element(card).toBeVisible(); const words = card.element().textContent ?? '';
  for (const said of ['Ads Analyst asks', '1 day', 'Meta brought 60 of the last 100 leads.', 'Its pick: 60 / 40, because Meta still brings more leads for the same money.', 'Without an answer: It closes on Jun 14, 2126 with nothing changed.']) expect(words).toContain(said);
  expect([...card.element().querySelectorAll('.qcard__acts > *')].map(node => node.textContent)).toEqual(['60 / 40', '50 / 50', 'Answer in words', 'Tomorrow', 'Open the chat']);
- expect(card.getByRole('button', { name: '60 / 40' }).element().className).toContain('btn--primary'); await expect.element(card.getByRole('link', { name: 'Open the chat' })).toHaveAttribute('href', `/c/rs-learning/conversations/${chat}`);
+ expect(card.getByRole('button', { name: '60 / 40' }).element().className).toContain('btn--primary'); await expect.element(card.getByRole('link', { name: 'Open the chat' })).toHaveAttribute('href', `/c/pq-learning/conversations/${chat}`);
 });
 
 test('a press sends the answer once, for the words the card showed, and the card leaves', async () => {
@@ -125,8 +125,8 @@ test('Done says how each ended', async () => {
 
 test('the reply that left it says whom it waits on, once however often the turn wrote it, and then how it ended', async () => {
  inChat = [{ ...question(), mine: true, person: 'Omar' }, { ...question({ id: 2, question: 'Pause the ads?' }), mine: false, person: 'Mona' }, { ...question({ id: 3, question: 'Print the menus?', state: 'answered', answered_in: 'inbox', answer: 'Yes' }), mine: false, person: 'Mona' }];
- const screen = await render(<div className="gw"><QuestionsLeft steps={[{ question: 1 }, {}, { question: 1 }, { question: 2 }, { question: 3 }, { question: 4 }]} company={company} slug="rs-learning"/></div>);
- const mine = screen.getByRole('region', { name: 'Which budget split should I use for next month?' }); await expect.element(mine.getByText('Waiting on you · also in your Inbox')).toBeVisible(); await expect.element(mine.getByRole('link', { name: 'also in your Inbox' })).toHaveAttribute('href', '/c/rs-learning/approvals');
+ const screen = await render(<div className="gw"><QuestionsLeft steps={[{ question: 1 }, {}, { question: 1 }, { question: 2 }, { question: 3 }, { question: 4 }]} company={company} slug="pq-learning"/></div>);
+ const mine = screen.getByRole('region', { name: 'Which budget split should I use for next month?' }); await expect.element(mine.getByText('Waiting on you · also in your Inbox')).toBeVisible(); await expect.element(mine.getByRole('link', { name: 'also in your Inbox' })).toHaveAttribute('href', '/c/pq-learning/approvals');
  expect([...document.querySelectorAll('.qleft')].map(node => node.textContent?.replace(/[⁨⁩]/g, ''))).toEqual(['Waiting on you · also in your InboxWhich budget split should I use for next month?', 'Waiting on MonaPause the ads?', 'Mona answered: YesPrint the menus?']);
  inChat = [{ ...question({ state: 'answered', answered_in: 'chat', answer: '60 / 40' }), mine: true, person: 'Omar' }, { ...question({ id: 2, question: 'Pause the ads?', state: 'answered', answered_in: 'chat' }), mine: false, person: 'Mona' }]; document.dispatchEvent(new Event('visibilitychange')); await expect.element(mine.getByText('Answered in the chat: 60 / 40')).toBeVisible();
  // What she said in a chat of her own is hers.

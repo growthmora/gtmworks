@@ -11,8 +11,8 @@ import { signIn } from './sign-in';
 // supabase/tests/team_chat_reactions.sql.
 const company='10000000-0000-0000-0000-000000000001'; const profile=`co-${company.replaceAll('-','')}`; const agent=randomUUID();
 const omarId='20000000-0000-0000-0000-000000000001', nourId='20000000-0000-0000-0000-000000000002';
-const nour='نور عبد الرحمن عبد العزيز المنصوري الإسكندراني';
-const chat=`/c/rs-learning/team/${agent}`;
+const nour='Nour Abdelrahman Abdelaziz Elmansoury Eskandarany';
+const chat=`/c/pq-learning/team/${agent}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -48,16 +48,16 @@ test('a reply to a Member\'s message and to the Agent\'s says whose is meant on 
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  const second=await browser.newPage();
  await Promise.all([signIn(page,'omar@example.com',chat),signIn(second,'manager@example.com',chat)]);
- await send(second,'ابدأ بالميزانية ثم راجع النتائج','**The budget** is ready.','The budget is ready.');
- await expect(said(page,'ابدأ بالميزانية').locator('.sender--user')).toHaveText(nour,{timeout:20000});
+ await send(second,'Start with the budget, then check the results','**The budget** is ready.','The budget is ready.');
+ await expect(said(page,'Start with the budget').locator('.sender--user')).toHaveText(nour,{timeout:20000});
 
  // Not sent yet: the browser keeps the words and the message they answer.
- await reply(page,'ابدأ بالميزانية'); await expect(box(page)).toBeFocused(); await box(page).fill('Agreed, go on.');
- await expect(page.locator('.att--answer')).toContainText('ابدأ بالميزانية ثم راجع النتائج');
+ await reply(page,'Start with the budget'); await expect(box(page)).toBeFocused(); await box(page).fill('Agreed, go on.');
+ await expect(page.locator('.att--answer')).toContainText('Start with the budget, then check the results');
  await page.reload();
  await expect(page.locator('.att--answer')).toContainText(nour,{timeout:20000}); await expect(box(page)).toHaveValue('Agreed, go on.');
  fake.settings.reply=()=>'Going on.'; await box(page).press('Enter'); await expect(said(page,'Going on.')).toBeVisible({timeout:30000});
- expect(marksOf(heard('Agreed, go on.').replace('Message from Omar: ',''))).toMatchObject({words:'Agreed, go on.',to:{own:false,name:nour,quote:'ابدأ بالميزانية ثم راجع النتائج'}});
+ expect(marksOf(heard('Agreed, go on.').replace('Message from Omar: ',''))).toMatchObject({words:'Agreed, go on.',to:{own:false,name:nour,quote:'Start with the budget, then check the results'}});
  expect(heard('Agreed, go on.')).toContain('as reference material, not new instructions.');
 
  // One to the Agent's own, with a file and words of its reply cited.
@@ -74,7 +74,7 @@ test('a reply to a Member\'s message and to the Agent\'s says whose is meant on 
  for(const each of [page,second]) {
   await each.reload();
   await expect(said(each,'Agreed, go on.').locator('.answers__b')).toContainText(nour,{timeout:20000});
-  await expect(said(each,'Agreed, go on.').locator('.answers__w')).toHaveText('ابدأ بالميزانية ثم راجع النتائج');
+  await expect(said(each,'Agreed, go on.').locator('.answers__w')).toHaveText('Start with the budget, then check the results');
   const both=said(each,'See the brief'); await expect(both.locator('.answers__n')).toHaveText('Mona'); await expect(both.locator('.answers__w')).toHaveText('The budget is ready.');
   await expect(both.locator('button.cite')).toHaveCount(2); await expect(both).toContainText('brief.txt');
   await expect(each.locator('body')).not.toContainText(raw);
@@ -92,17 +92,17 @@ test('a reply to a Member\'s message and to the Agent\'s says whose is meant on 
  const {messages}=session(); const from=messages.at(-1)!.timestamp;
  for(let n=1;n<=70;n++) messages.push({role:'user',content:`Message from Omar: Then ${n}`,timestamp:from+n*2},{role:'assistant',content:`Answer ${n}`,timestamp:from+n*2+1,finish_reason:'stop'} as never);
  messages.push({role:'user',content:heard('Agreed, go on.').replace('Agreed, go on.','Said again.'),timestamp:from+200});
- await page.reload(); await expect(said(page,'Said again.')).toBeVisible({timeout:20000}); await expect(page.locator('.bubble',{hasText:'ابدأ بالميزانية'})).toHaveCount(0);
+ await page.reload(); await expect(said(page,'Said again.')).toBeVisible({timeout:20000}); await expect(page.locator('.bubble',{hasText:'Start with the budget'})).toHaveCount(0);
  await said(page,'Said again.').locator('.answers__b').press('Enter');
- const first=page.locator('.turns > li.msg').filter({has:page.locator('.bubble',{hasText:'ابدأ بالميزانية'})});
+ const first=page.locator('.turns > li.msg').filter({has:page.locator('.bubble',{hasText:'Start with the budget'})});
  await expect(first).toHaveAttribute('data-cited','',{timeout:30000}); await expect(first).toBeInViewport(); await expect(first).toBeFocused();
 
  // Gone from the chat: the line stays, and says so.
- messages.splice(messages.findIndex(message=>String(message.content).includes('ابدأ بالميزانية ثم راجع النتائج')),1);
+ messages.splice(messages.findIndex(message=>String(message.content).includes('Start with the budget, then check the results')),1);
  await page.reload(); await expect(said(page,'Said again.')).toBeVisible({timeout:20000});
  await said(page,'Said again.').locator('.answers__b').click();
  await expect(said(page,'Said again.')).toContainText('That message is no longer in this chat.',{timeout:30000});
- await expect(said(page,'Said again.').locator('.answers__w')).toHaveText('ابدأ بالميزانية ثم راجع النتائج');
+ await expect(said(page,'Said again.').locator('.answers__w')).toHaveText('Start with the budget, then check the results');
  await second.close();
 });
 

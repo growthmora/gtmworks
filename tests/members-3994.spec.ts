@@ -31,16 +31,16 @@ async function addAgent(name: string) {
 test('Members is in the main menu, found by people, team, members and a Member\'s name, and every Role says what it may do', async ({ page }) => {
  test.setTimeout(120000);
  await page.setViewportSize({ width: 1440, height: 900 });
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  await openMore(page);
  const members = page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Members' });
- await expect(members).toHaveAttribute('href', '/c/rs-learning/settings?section=members');
+ await expect(members).toHaveAttribute('href', '/c/pq-learning/settings?section=members');
  await members.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/settings\?section=members$/);
  const settings = page.getByRole('main', { name: 'Settings' });
- const row = settings.getByRole('row').filter({ hasText: 'مشاهد' });
+ const row = settings.getByRole('row').filter({ hasText: 'Vera' });
  await openedRow(row);
- const select = row.getByRole('combobox', { name: 'Member role · مشاهد' });
+ const select = row.getByRole('combobox', { name: 'Member role · Vera' });
  await expect(select).toHaveValue('viewer');
  await expect(page.locator(`#role-hint-${viewer}`)).toHaveCount(0);
  await expect(page.locator('.ta-role-d')).toHaveCount(0);
@@ -50,11 +50,11 @@ test('Members is in the main menu, found by people, team, members and a Member\'
  await expect(select).toHaveValue('owner');
  await select.selectOption('viewer');
 
- for (const word of ['people', 'team', 'members', 'مراجع']) {
+ for (const word of ['people', 'team', 'members', 'Rita']) {
   await page.getByRole('button', { name: /^Search or jump to/ }).click();
   const field = page.getByRole('combobox', { name: 'Search' });
   await field.fill(word);
-  await expect(page.getByRole('option').filter({ hasText: word === 'مراجع' ? 'مراجع' : 'Members' }).first(), word).toBeVisible();
+  await expect(page.getByRole('option').filter({ hasText: word === 'Rita' ? 'Rita' : 'Members' }).first(), word).toBeVisible();
   await page.keyboard.press('Escape');
  }
 });
@@ -65,19 +65,19 @@ test('an Agent\'s page names the Members who see it, to those allowed to manage 
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${made.id}')`);
  try {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${made.id}/settings`);
+  await signIn(page, 'omar@example.com', `/c/pq-learning/agents/${made.id}/settings`);
   const who = page.getByRole('main').locator('section[aria-labelledby="set-h-seen"]');
   await expect(who.getByRole('heading', { name: 'Who sees this agent' })).toBeVisible();
   await expect(who.getByText('Administrators and the Members chosen.')).toBeVisible();
-  await expect(who.getByText('عمر')).toBeVisible();
-  await expect(who.getByText('مشاهد')).toBeVisible();
-  await expect(who.getByText('مدير')).toHaveCount(0);
-  await expect(who.getByRole('link', { name: 'Change who sees it in Members.' })).toHaveAttribute('href', '/c/rs-learning/settings?section=members');
+  await expect(who.getByText('Omar')).toBeVisible();
+  await expect(who.getByText('Vera')).toBeVisible();
+  await expect(who.getByText('Marta')).toHaveCount(0);
+  await expect(who.getByRole('link', { name: 'Change who sees it in Members.' })).toHaveAttribute('href', '/c/pq-learning/settings?section=members');
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const member = await context.newPage();
   try {
-   await signIn(member, 'viewer@example.com', `/c/rs-learning/agents/${made.id}/settings`);
+   await signIn(member, 'viewer@example.com', `/c/pq-learning/agents/${made.id}/settings`);
    await expect(member.getByRole('main').locator('section[aria-labelledby="set-h-seen"]')).toHaveCount(0);
   } finally { await context.close(); }
  } finally {
@@ -90,15 +90,15 @@ test('a person removed from the Company is told so at 390 and 1440, and can sign
  await laneRunAsync(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
  try {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
-  await expect(page).toHaveURL(/\/no-company\?removed=RS%20Learning$/);
-  await expect(page.getByRole('heading', { name: 'You’re no longer a Member of RS Learning.' })).toBeVisible();
+  await signIn(page, 'viewer@example.com', '/c/pq-learning/home');
+  await expect(page).toHaveURL(/\/no-company\?removed=PQ%20Learning$/);
+  await expect(page.getByRole('heading', { name: 'You’re no longer a Member of PQ Learning.' })).toBeVisible();
   await expect(page.getByText('You can’t open its Agents, chats or settings. An Administrator can add you back.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/c/rs-learning/home');
-  await expect(page).toHaveURL(/\/no-company\?removed=RS%20Learning$/);
-  await expect(page.getByRole('heading', { name: 'You’re no longer a Member of RS Learning.' })).toBeVisible();
+  await page.goto('/c/pq-learning/home');
+  await expect(page).toHaveURL(/\/no-company\?removed=PQ%20Learning$/);
+  await expect(page.getByRole('heading', { name: 'You’re no longer a Member of PQ Learning.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   await page.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -113,17 +113,17 @@ test('an Agent hidden while its chat is open tells the person they no longer hav
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${made.id}')`);
  try {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page, 'viewer@example.com', `/c/rs-learning/chat/${made.id}`);
+  await signIn(page, 'viewer@example.com', `/c/pq-learning/chat/${made.id}`);
   await expect(page.getByRole('main')).toBeVisible();
   await laneRunAsync(`do $$ begin
    delete from public.member_agent_access where company_id='${company}' and person_id='${viewer}' and agent_id='${made.id}';
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,agent_id,action,before_data)
-    values ('${company}','${omar}','عمر','${viewer}','مشاهد','${made.id}','HIDE_AGENT','{"agent_name":"Hidden While Open","role":"viewer"}');
+    values ('${company}','${omar}','Omar','${viewer}','Vera','${made.id}','HIDE_AGENT','{"agent_name":"Hidden While Open","role":"viewer"}');
   end $$;`);
   await expect(page.getByRole('alert').filter({ hasText: 'An Administrator hid Hidden While Open from you.' })).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Ask an Administrator if you still need it.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
-  const gone = await page.goto(`/c/rs-learning/chat/${made.id}`);
+  const gone = await page.goto(`/c/pq-learning/chat/${made.id}`);
   expect(gone?.status()).toBe(404);
  } finally {
   await laneRunAsync(`do $$ begin delete from public.member_audit where agent_id='${made.id}'; delete from public.member_agent_access where agent_id='${made.id}'; delete from public.hermes_agents where id='${made.id}'; delete from public.agent_profiles where agent_id='${made.id}'; end $$;`);
@@ -150,7 +150,7 @@ test('a former Member with a new invite recovers their own account and keeps one
  const joiner = await fresh.newPage();
  try {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=members');
   const settings = page.getByRole('main', { name: 'Settings' });
   await settings.getByRole('button', { name: 'Make an invite link' }).click();
   await page.locator('#lnk-label').fill(name);
@@ -166,17 +166,17 @@ test('a former Member with a new invite recovers their own account and keeps one
   await joiner.getByLabel('Password', { exact: true }).fill(newPassword);
   await joiner.getByLabel('Confirm password').fill(newPassword);
   await joiner.getByRole('button', { name: 'Join and sign in' }).click();
-  await expect(joiner).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(joiner).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
   expect((await laneRowsAsync(`select count(*)::int n from auth.users where lower(email)='${email}'`))).toEqual([{ n: 1 }]);
   expect((await laneRowsAsync(`select m.person_id::text,m.role,m.removed_at is null active from public.members m where m.company_id='${company}' and m.person_id='${person}'`)))
    .toEqual([{ person_id: person, role: 'viewer', active: true }]);
-  await joiner.goto('/c/rs-learning/home');
+  await joiner.goto('/c/pq-learning/home');
   await expect(joiner.locator('.home-role')).toContainText('Your role: Viewer — Reads only, without writing or approving.');
   const again = await browser.newContext();
   const returned = await again.newPage();
   try {
-   await signIn(returned, email, '/c/rs-learning/home', newPassword);
-   await expect(returned).toHaveURL(/\/c\/rs-learning\/home$/);
+   await signIn(returned, email, '/c/pq-learning/home', newPassword);
+   await expect(returned).toHaveURL(/\/c\/pq-learning\/home$/);
   } finally { await again.close(); }
  } finally {
   await fresh.close();
@@ -189,15 +189,15 @@ test('Your account logs out this device alone, beside logging out of all devices
  const second = await browser.newContext({ viewport: { width: 1440, height: 900 } });
  const one = await first.newPage(); const other = await second.newPage();
  try {
-  await signIn(one, 'reviewer@example.com', '/c/rs-learning/settings?section=account');
-  await signIn(other, 'reviewer@example.com', '/c/rs-learning/home');
+  await signIn(one, 'reviewer@example.com', '/c/pq-learning/settings?section=account');
+  await signIn(other, 'reviewer@example.com', '/c/pq-learning/home');
   const settings = one.getByRole('main', { name: 'Settings' });
   await expect(settings.getByRole('button', { name: 'Log out', exact: true })).toBeVisible();
   await expect(settings.getByRole('button', { name: 'Log out of all', exact: true })).toBeVisible();
   await settings.getByRole('button', { name: 'Log out', exact: true }).click();
   await expect(one).toHaveURL(/\/sign-in$/);
-  await other.goto('/c/rs-learning/home');
-  await expect(other).toHaveURL(/\/c\/rs-learning\/home$/);
+  await other.goto('/c/pq-learning/home');
+  await expect(other).toHaveURL(/\/c\/pq-learning\/home$/);
   await expect(other.locator('.home-dashboard')).toBeVisible();
  } finally { await first.close(); await second.close(); }
 });

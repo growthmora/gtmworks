@@ -74,11 +74,11 @@ select ok((select removed_at is null from public.members where company_id='10000
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','c3994000-0000-0000-0000-000000000002',true);
-select is(public.removed_company('rs-learning'),'RS Learning','a removed person is told which Company removed them');
-select is(public.removed_company(null),'RS Learning','and their newest former Company when no address names one');
-select is(public.removed_company('aleem'),null,'and no other Company');
+select is(public.removed_company('pq-learning'),'PQ Learning','a removed person is told which Company removed them');
+select is(public.removed_company(null),'PQ Learning','and their newest former Company when no address names one');
+select is(public.removed_company('alder'),null,'and no other Company');
 select set_config('request.jwt.claim.sub','c3994000-0000-0000-0000-000000000004',true);
-select is(public.removed_company('rs-learning'),null,'one who was never a Member is told nothing');
+select is(public.removed_company('pq-learning'),null,'one who was never a Member is told nothing');
 reset role;
 
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values

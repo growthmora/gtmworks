@@ -54,7 +54,7 @@ test('integration: a role lowered between two requests refuses the second one',a
   expect(await routeAllowed(person,'app/api/conversations/route.ts','POST',company)).toBe(false);
   await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`);
   // And so does the route itself, with the same browser session for both requests.
-  await signIn(page,'multi@example.com','/c/rs-learning/home');
+  await signIn(page,'multi@example.com','/c/pq-learning/home');
   const stop=()=>page.request.post('/api/conversations',{data:{company,conversation:randomUUID(),intent:'stop',run:'run_unknown'}});
   const first=await stop();
   expect(first.status()).toBe(404);
@@ -68,8 +68,8 @@ test('integration: a role lowered between two requests refuses the second one',a
 test('integration: the note form refuses a secret before sending it, and saves a note',async({page})=>{
  test.setTimeout(120000);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto('/c/rs-learning/settings?section=account');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto('/c/pq-learning/settings?section=account');
   const text=noteEn;
   const note=page.getByRole('textbox',{name:text.memberNote});
   const save=page.getByRole('button',{name:text.memberNoteSave});
@@ -94,7 +94,7 @@ const awayAndBack=async(page:Page)=>{
 };
 test('integration: a note saved in Your account is there after leaving Settings and coming back',async({page})=>{
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
   const note=page.getByRole('textbox',{name:noteEn.memberNote});
   await note.fill('Answer in short points.');
   await page.getByRole('button',{name:noteEn.memberNoteSave}).click();
@@ -105,7 +105,7 @@ test('integration: a note saved in Your account is there after leaving Settings 
 });
 test('integration: Reduce motion switched on in Your account is on after leaving Settings and coming back',async({page})=>{
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
   const motion=page.getByRole('switch',{name:'Reduce motion'});
   const saved=page.waitForResponse('**/api/my-choices');
   await motion.click(); expect((await saved).ok()).toBe(true);

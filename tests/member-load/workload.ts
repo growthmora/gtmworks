@@ -34,8 +34,8 @@ type Joined=Member&{context:BrowserContext,page:Page,agent:Agent,conversation:st
 type Agent={id:string,name:string,main:boolean};
 
 const company='10000000-0000-0000-0000-000000000001';
-const slug='rs-learning';
-// The seeded Members of RS Learning who may write, in the order the ramp adds them (supabase/seed.sql): the Owner, the
+const slug='pq-learning';
+// The seeded Members of PQ Learning who may write, in the order the ramp adds them (supabase/seed.sql): the Owner, the
 // Manager, then the Contributors. The Viewer reads and never writes, so no level holds them.
 export const writers:Member[]=[
  {email:'omar@example.com',id:'20000000-0000-0000-0000-000000000001',name:'Omar'},

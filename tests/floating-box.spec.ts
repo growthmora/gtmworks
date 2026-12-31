@@ -55,7 +55,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(area(page)).toHaveAttribute('data-box','docked');
  await box(page).fill('Kept while it floats');
@@ -107,7 +107,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
 // moves it from the place it is kept at, so the arrows still move it 16 pixels, 64 with Shift.
 test('an arrow key moves the floating box 16 pixels, 64 with Shift, though its drawn box sits a fraction of a pixel off its place',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${await fresh()}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${await fresh()}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await composer(page).hover();
  await page.getByRole('button',{name:'Float the box'}).click();
@@ -127,7 +127,7 @@ test('dragged from its dock, the place it left is a dashed target: dropped away 
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await composer(page).hover();
  await dragBy(page,'Float the box',-150,-300);
@@ -178,7 +178,7 @@ test('floating at the Conversation\'s foot, the box grown by a longer message st
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await composer(page).hover();
  await page.getByRole('button',{name:'Float the box'}).click();
@@ -198,7 +198,7 @@ test('floating at the Conversation\'s top, the box opens its menu below itself, 
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await composer(page).hover();
  await page.getByRole('button',{name:'Float the box'}).click();
@@ -219,7 +219,7 @@ test('floating in a Conversation with no room beside the box, its menu still sho
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=await fresh();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await composer(page).hover();
  await page.getByRole('button',{name:'Float the box'}).click();
@@ -237,7 +237,7 @@ test('at phone width the box stays docked with no grip, a kept place waiting for
  test.setTimeout(120000);
  const conversation=await fresh();
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await page.evaluate(person=>localStorage.setItem(`gw-box-place:${person}`,JSON.stringify({x:120,y:200})),omar);
  await page.setViewportSize({width:390,height:844});
@@ -258,7 +258,7 @@ test('"Copy session ID" copies the Conversation\'s Engine session id, and says w
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  const session=`20261206_101500_${randomUUID().slice(0,6)}`;
  const conversation=await fresh(session);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'More: this conversation'}).click();
  await page.getByRole('menuitem',{name:'Copy session ID'}).click();
@@ -266,7 +266,7 @@ test('"Copy session ID" copies the Conversation\'s Engine session id, and says w
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(session);
  // A Conversation no Turn has made a session for yet says so, and copies nothing.
  const none=await fresh();
- await page.goto(`/c/rs-learning/conversations/${none}`);
+ await page.goto(`/c/pq-learning/conversations/${none}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'More: this conversation'}).click();
  await page.getByRole('menuitem',{name:'Copy session ID'}).click();

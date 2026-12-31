@@ -706,7 +706,9 @@ op_install() {
         *) fail "$dir already runs gtmworks $current. To move it to $requested, run: $(update_command "$requested"). Nothing was changed.";;
       esac
       target=$current
-      if [ "$interrupted" = yes ]; then say "Finishing the update of $dir to gtmworks $target, which did not finish; its keys and data are kept."
+      # A first install records its release only once it has finished.
+      if [ "$interrupted" = yes ] && [ -z "$(recorded)" ]; then say "Finishing the install of gtmworks $target in $dir, which did not finish; its keys and data are kept."
+      elif [ "$interrupted" = yes ]; then say "Finishing the update of $dir to gtmworks $target, which did not finish; its keys and data are kept."
       else say "Repairing gtmworks $target in $dir; its keys and data are kept."; fi
     else
       # An install with data and no recorded release (a release installed by hand, or a first install that did not
@@ -1714,7 +1716,9 @@ op_status() {
   if [ -s "$restoring_file" ]; then say "A restore stopped in the middle, and its data is not back yet. The updater finishes it, or run: $(restore_command)"
   else
     case "$(sed -n 1p .install-restoring 2> /dev/null || true)" in
-      '') [ -z "$(pending)" ] || say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it.";;
+      '') if [ -z "$(pending)" ]; then :
+          elif [ -z "$(recorded)" ]; then say "The install of gtmworks $(pending) did not finish: run gtmworks install to finish it."
+          else say "An update to gtmworks $(pending) did not finish: run gtmworks install to finish it."; fi;;
       restored) say 'The data of a restore is back, and starting it did not finish. The updater finishes it, or run: gtmworks install';;
       *) say "A restore stopped in the middle, and only a part of its data is back. The updater finishes it, or run: gtmworks restore $(quote "$(sed -n 1p .install-restoring)")";;
     esac

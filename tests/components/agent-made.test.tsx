@@ -11,7 +11,7 @@ import { ToastHost } from '@/app/toast';
 import '@/app/globals.css';
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/c-1' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/c-1' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #169: the page asks the server whether this Agent's toast is still due. A true answer marks the record, so it is the
@@ -20,7 +20,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 type Reply = (response: { ok: boolean, json: () => Promise<{ shown?: boolean }> }) => void;
 const answers: Reply[] = [];
 const holdFetch = () => { answers.length = 0; vi.stubGlobal('fetch', vi.fn(() => new Promise(resolve => { answers.push(resolve as Reply); }))); };
-const asked = (agent: { id: string, name: string }) => <><AgentMadeToast company="co-1" slug="rs-learning" agent={agent}/></>;
+const asked = (agent: { id: string, name: string }) => <><AgentMadeToast company="co-1" slug="pq-learning" agent={agent}/></>;
 afterEach(() => { vi.unstubAllGlobals(); push.mockReset(); answers.length = 0; });
 
 test('an answer that says the toast is due raises it even when it arrives after the effect was cleaned up, and a later ask adds no second one', async () => {

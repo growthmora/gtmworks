@@ -1,0 +1,5 @@
+{
+ "issue": 5682,
+ "date": "2026-12-30",
+ "en": { "title": "Voice settings show who is transcribing", "body": "A Mistral, xAI, DeepInfra, Gemini or OpenAI key can already transcribe your dictation. Settings now says which one is in use, and lets you turn it off." }
+}

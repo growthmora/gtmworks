@@ -47,13 +47,13 @@ const conversationOf=(page:Page)=>page.url().split('/').at(-1)!;
 
 test('on a new Company the main Agent opens the first Conversation with its own message, and it stays first above the Owner\'s answer',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:30000});
  const conversation=conversationOf(page);
  const opening=page.locator('.msg[data-author=agent]');
  await expect(opening).toHaveCount(1,{timeout:20000});
- await expect(opening).toContainText('I’m Lead. I run RS Learning’s team of agents, and do the small jobs myself.');
- await expect(opening).toContainText('What does RS Learning sell?');
+ await expect(opening).toContainText('I’m Lead. I run PQ Learning’s team of agents, and do the small jobs myself.');
+ await expect(opening).toContainText('What does PQ Learning sell?');
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
  // No message is kept in gtmworks: the row marks the Conversation, and it has no session before the Owner answers.
  expect(await laneRowsAsync(`select lead_opening,hermes_session_id from public.conversations where id='${conversation}'`)).toEqual([{lead_opening:true,hermes_session_id:null}]);
@@ -61,22 +61,22 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  // A reload, and Lead's chat again, go back to it until the Owner answers.
  await page.reload();
  await expect(opening).toHaveCount(1,{timeout:20000});
- await page.goto('/c/rs-learning/chat');
- await expect(page).toHaveURL(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto('/c/pq-learning/chat');
+ await expect(page).toHaveURL(`/c/pq-learning/conversations/${conversation}`);
 
  await send(page,'We sell accounting courses\nREPLY Noted: accounting courses.');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted: accounting courses\./,{timeout:30000});
  // The opening stays first, before the Owner's answer and the reply; the session holds only those two.
  await page.reload();
  await expect(turns(page)).toHaveCount(3,{timeout:20000});
- await expect(turns(page).nth(0)).toContainText('What does RS Learning sell?');
+ await expect(turns(page).nth(0)).toContainText('What does PQ Learning sell?');
  await expect(turns(page).nth(1)).toHaveText(/We sell accounting courses/);
  await expect(turns(page).nth(2)).toHaveText(/Noted: accounting courses\./);
  await send(page,'And the budget?\nREPLY Noted: the budget.');
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Noted: the budget.'})).toBeVisible({timeout:30000});
  // Once answered, Lead's chat is an empty chat again.
- await page.goto('/c/rs-learning/chat');
- await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);
+ await page.goto('/c/pq-learning/chat');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/chat$/);
 });
 
 test('dictation fills the composer and sends as a typed message does',async({page})=>{
@@ -84,7 +84,7 @@ test('dictation fills the composer and sends as a typed message does',async({pag
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
  const mic=page.locator('.composer__mic:not(.composer__live)');
  const at=(await mic.boundingBox())!;

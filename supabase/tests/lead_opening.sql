@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(14);
--- #434, #883. A new Company with an Owner (عمر), a Manager and its main Agent: Lead opens the Company's first Conversation
+-- #434, #883. A new Company with an Owner (Omar), a Manager and its main Agent: Lead opens the Company's first Conversation
 -- once, for an active Owner only, into the Owner's empty Conversation with it when there is one, and never in a Company
 -- where something was written already. On the Engine the row marks the opening and no message is written; its first send
 -- tells the Run the opening (engine_first_conversation.sql). Each Company profile is listed for the soul check until it
@@ -16,7 +16,7 @@ insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_def
 set local role service_role;
 select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000002','e4340000-0000-0000-0000-000000000001','Hi'),null::uuid,
  'a Manager is never given the opening');
-select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000001','e4340000-0000-0000-0000-000000000002','Hi عمر, I manage the team.'),'e4340000-0000-0000-0000-000000000002'::uuid,
+select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000001','e4340000-0000-0000-0000-000000000002','Hi Omar, I manage the team.'),'e4340000-0000-0000-0000-000000000002'::uuid,
  'the Owner opening Lead with no Conversation gets a new one');
 select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000434','20000000-0000-0000-0000-000000000001','e4340000-0000-0000-0000-000000000003','Hi again'),'e4340000-0000-0000-0000-000000000002'::uuid,
  'a second visit before anyone writes, from another tab or a prefetch, finds the same opening and writes nothing');
@@ -68,14 +68,14 @@ insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_def
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values
  ('e4340000-0000-0000-0000-000000000010','10000000-0000-0000-0000-000000000436','20000000-0000-0000-0000-000000000001','f4340000-0000-0000-0000-000000000004','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
- ('10000000-0000-0000-0000-000000000436','e4340000-0000-0000-0000-000000000010','person','20000000-0000-0000-0000-000000000001','عمر','Hello?',gen_random_uuid(),'run-436');
+ ('10000000-0000-0000-0000-000000000436','e4340000-0000-0000-0000-000000000010','person','20000000-0000-0000-0000-000000000001','Omar','Hello?',gen_random_uuid(),'run-436');
 insert into public.conversation_run_ends(company_id,conversation_id,run_id,outcome) values ('10000000-0000-0000-0000-000000000436','e4340000-0000-0000-0000-000000000010','run-436','no_model');
 set local role service_role;
 select is(public.open_lead_conversation('10000000-0000-0000-0000-000000000436','20000000-0000-0000-0000-000000000001','e4340000-0000-0000-0000-000000000011','Hi'),'e4340000-0000-0000-0000-000000000010'::uuid,
  'a message that failed for want of a model does not keep the opening away');
 reset role;
 
--- A Company where someone already wrote (RS Learning, a Manager's Conversation with a session) is never opened.
+-- A Company where someone already wrote (PQ Learning, a Manager's Conversation with a session) is never opened.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile,is_default)
  select 'f4340000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','co-10000000000000000000000000000001',true
  where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default);

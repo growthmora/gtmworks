@@ -4,7 +4,7 @@ select plan(7);
 -- #1030: the first start after the update turns Good morning's team chat switch on once for each Company there was at
 -- the update. The worker lists each Company still to switch with its main Agent on its own profile, records each once,
 -- and a Company with no row (made after the update) is never listed. The running Routines read every Agent on a profile
--- of its own. RS Learning is seeded after the migrations, so its row is added here as the update would have made it.
+-- of its own. PQ Learning is seeded after the migrations, so its row is added here as the update would have made it.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000001030','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000001030','Mona',false,'co-10000000000000000000000000000001');
 update public.hermes_agents set is_default=false where company_id='10000000-0000-0000-0000-000000000001' and id<>'e1000000-0000-0000-0000-000000001030';
 update public.hermes_agents set is_default=true where id='e1000000-0000-0000-0000-000000001030';

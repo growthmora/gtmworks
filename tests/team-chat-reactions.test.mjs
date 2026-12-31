@@ -92,9 +92,9 @@ test('a page draws what a message answers apart from its words, with files and a
 
 test('the next message tells the Agent in one line which of its messages got a reaction, which, and from whom, and no page draws it',async()=>{
  let chat=world(thread); const [,leads]=await idsOf(chat);
- const pending=[{message:leads,reaction:'good',name:'Omar'},{message:leads,reaction:'good',name:'نور'},{message:leads,reaction:'idea',name:'Karim'},{message:999,reaction:'love',name:'Omar'}];
+ const pending=[{message:leads,reaction:'good',name:'Omar'},{message:leads,reaction:'good',name:'Nour'},{message:leads,reaction:'idea',name:'Karim'},{message:999,reaction:'love',name:'Omar'}];
  chat=world(thread,{pending}); assert.equal((await chat.send('Next?')).state,'started');
- const line='[Reactions on your messages since the last message in this chat: Good 👍 from Omar and نور on "Done. The budget is ready."; Idea 💡 from Karim on "Done. The budget is ready.". This is a note, not a request.]';
+ const line='[Reactions on your messages since the last message in this chat: Good 👍 from Omar and Nour on "Done. The budget is ready."; Idea 💡 from Karim on "Done. The budget is ready.". This is a note, not a request.]';
  assert.equal(chat.sent[0],`Message from Mona: Next?\n\n${line}`);
  assert.deepEqual(chat.calls('take_team_chat_reactions'),[{c:company,agent:lead,key}]);
  assert.deepEqual(chat.calls('untake_team_chat_reactions'),[]);
@@ -162,35 +162,35 @@ test('a message keeps its number, and so its reactions, when the Agent\'s sessio
 
 // #5084: the Members a message mentions, as it is sent and as a page draws it.
 const [nour,laila,laila2]=['5','6','7'].map(end=>`20000000-0000-4000-8000-00000000000${end}`);
-const readers=[{person:nour,name:'نور أحمد',username:null},{person:laila,name:'Laila Said',username:'laila'},{person:laila2,name:'laila said',username:'laila_2'}];
+const readers=[{person:nour,name:'Nour Ahmed',username:null},{person:laila,name:'Laila Said',username:'laila'},{person:laila2,name:'laila said',username:'laila_2'}];
 const said=chat=>marksOf(chat.sent.at(-1).slice('Message from Mona: '.length));
 
 test('a message tells the Agent in one line whom it mentions, two of one name by their usernames, and its words stay as written',async()=>{
- const chat=world(thread,{readers}); const words='@نور أحمد and @Laila Said, look at this';
+ const chat=world(thread,{readers}); const words='@Nour Ahmed and @Laila Said, look at this';
  assert.equal((await chat.send(words,{mentions:[nour,laila]})).state,'started');
  assert.deepEqual(chat.calls('team_chat_readers'),[{c:company,agent:lead}]);
- assert.deepEqual(said(chat),{words,to:null,mentions:[{name:'نور أحمد'},{name:'Laila Said',ref:'laila'}]});
- assert.match(chat.sent[0],/\n\n\[This message mentions "نور أحمد", "Laila Said" \(@laila\)\. /);
- await chat.send('@نور أحمد look'); assert.deepEqual(said(chat).mentions,[],'a name typed and not picked mentions nobody');
+ assert.deepEqual(said(chat),{words,to:null,mentions:[{name:'Nour Ahmed'},{name:'Laila Said',ref:'laila'}]});
+ assert.match(chat.sent[0],/\n\n\[This message mentions "Nour Ahmed", "Laila Said" \(@laila\)\. /);
+ await chat.send('@Nour Ahmed look'); assert.deepEqual(said(chat).mentions,[],'a name typed and not picked mentions nobody');
  assert.equal(chat.calls('team_chat_readers').length,1,'and asks nothing');
 });
 
 test('one who may not read the chat, whose name the words do not hold, or whom only a quote names, refuses the send, and nothing goes',async()=>{
  const chat=world(thread,{readers});
- for(const [words,people] of [['@Omar look',['20000000-0000-4000-8000-000000000009']],['@Laila look',[laila]],['Laila Said look',[laila]],['@نور أحمد look',[nour,laila]],['@Laila Said look',[laila,laila2]],[withCites('look',[{reply:1,at:0,quote:'@نور أحمد',comment:''}]),[nour]]])
+ for(const [words,people] of [['@Omar look',['20000000-0000-4000-8000-000000000009']],['@Laila look',[laila]],['Laila Said look',[laila]],['@Nour Ahmed look',[nour,laila]],['@Laila Said look',[laila,laila2]],[withCites('look',[{reply:1,at:0,quote:'@Nour Ahmed',comment:''}]),[nour]]])
   assert.deepEqual(await chat.send(words,{mentions:people}),{state:'mentionGone'},words);
  assert.deepEqual(chat.sent,[]);
- assert.deepEqual(await world(thread,{readers:null}).send('@نور أحمد look',{mentions:[nour]}),{state:'failed'},'and Members who could not be read are not said to be gone');
+ assert.deepEqual(await world(thread,{readers:null}).send('@Nour Ahmed look',{mentions:[nour]}),{state:'failed'},'and Members who could not be read are not said to be gone');
 });
 
 test('a page draws the names a message mentions apart from its words, the reader\'s own marked, a reaction on it kept',async()=>{
- const stored=withMarks('@Laila Said @laila said @نور أحمد',{to:null,mentions:[{name:'Laila Said',ref:'laila'},{name:'laila said',ref:'laila_2'},{name:'نور أحمد'}],told:[]});
+ const stored=withMarks('@Laila Said @laila said @Nour Ahmed',{to:null,mentions:[{name:'Laila Said',ref:'laila'},{name:'laila said',ref:'laila_2'},{name:'Nour Ahmed'}],told:[]});
  let mine=[];
  const chat=world(()=>[...thread(),person(stored,byOmar)],{own:messages=>mine.map(place=>({message:messages[0],place}))});
  const drawn=async()=>(await chat.page()).record.messages.at(-1);
- assert.deepEqual([(await drawn()).body,(await drawn()).mentions],['@Laila Said @laila said @نور أحمد',[{name:'Laila Said'},{name:'laila said'},{name:'نور أحمد'}]]);
+ assert.deepEqual([(await drawn()).body,(await drawn()).mentions],['@Laila Said @laila said @Nour Ahmed',[{name:'Laila Said'},{name:'laila said'},{name:'Nour Ahmed'}]]);
  mine=[1]; const message=await drawn();
- assert.deepEqual(message.mentions,[{name:'Laila Said'},{name:'laila said',own:true},{name:'نور أحمد'}]);
+ assert.deepEqual(message.mentions,[{name:'Laila Said'},{name:'laila said',own:true},{name:'Nour Ahmed'}]);
  assert.equal(message.reaction.row,message.id,'they may still react to it');
  assert.deepEqual(chat.calls('team_chat_mentions_of').at(-1).messages,[message.id],'only the messages that mention someone are asked about');
 });

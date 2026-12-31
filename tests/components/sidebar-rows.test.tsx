@@ -7,7 +7,7 @@ import { SidebarViewProvider } from '@/app/sidebar-view';
 import '@/app/globals.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -24,7 +24,7 @@ const chats: Chat[] = [
  { id: 'pin', title: 'Spring plan', agent: 'gm', at: minutes(200), pinned: true, last: 'Week 3 moved.' },
  { id: 'done', title: 'Pricing page', agent: 'cd', at: minutes(8), unread: true, last: 'Five headlines are ready.' },
  { id: 'list', title: 'Setup list', agent: 'gm', at: minutes(9), unread: true, tasksDone: true },
- { id: 'work', title: 'مراجعة الأرقام', agent: 'long', at: minutes(3), status: 'running' },
+ { id: 'work', title: 'Review of the numbers', agent: 'long', at: minutes(3), status: 'running' },
  { id: 'hers', title: 'Invoice wording', agent: 'gm', at: minutes(26), owner: 'p-2', ownerName: 'Sara', asks: true },
  { id: 'snoozed', title: 'Survey', agent: 'gm', at: minutes(30), snoozedUntil: tomorrowAt(9) },
 ];
@@ -34,7 +34,7 @@ const list = async (conversations: object, width = 248) => {
  await page.viewport(1440, 900);
  vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }));
  const screen = await render(<div className="gw has-rail"><aside className="sidebar is-open" style={{ width, position: 'static' }}><SidebarViewProvider company="co-1" person="p-1" admin initial={{ known: true, view: { conversations: { everyone: true, ...conversations } }, revision: 1 }} agents={agents} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats} admin people={[{ id: 'p-1', name: 'Nour', photo: null }, { id: 'p-2', name: 'Sara', photo: null }]}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats} admin people={[{ id: 'p-1', name: 'Nour', photo: null }, { id: 'p-2', name: 'Sara', photo: null }]}/>
  </SidebarViewProvider></aside></div>);
  const row = (id: string) => screen.container.querySelector<HTMLElement>(`.thread-row:has(a[href$="/conversations/${id}"])`)!;
  return { screen, row, name: (id: string) => row(id).querySelector('a')!.textContent, end: (id: string) => row(id).querySelector<HTMLElement>('.thread-end')! };
@@ -48,7 +48,7 @@ test('a row says who it is and how it stands: the face and name of its Agent, an
  expect(name('pin')).toMatch(/^Spring plan, Growth Manager, (\d+:\d\d [AP]M|Yesterday)$/);
  expect(name('done')).toBe('Pricing page, Creative Director, Finished, 8m');
  expect(name('list')).toBe('Setup list, Growth Manager, Tasks completed');
- expect(name('work')).toBe('مراجعة الأرقام, Distribution, Analytics and Weekly Reporting Lead, Working, 3m');
+ expect(name('work')).toBe('Review of the numbers, Distribution, Analytics and Weekly Reporting Lead, Working, 3m');
  expect(name('hers')).toBe('Invoice wording, SSara, Growth Manager, Waiting on Sara');
  expect(name('snoozed')).toBe('Survey, Growth Manager, Tomorrow, 9:00 AM');
  expect(row('pin-asks').querySelector('[data-icon="pin"]'), 'a pinned one that waits keeps a small pin').not.toBeNull();

@@ -46,7 +46,7 @@ select ok((public.readable_company_rows()->>'company_log')::int>0 and (public.re
 -- A Member of one company reads nothing of another.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000003","aal":"aal2"}',true);
-select is((select string_agg(key||'='||value,',') from jsonb_each_text(public.readable_company_rows('10000000-0000-0000-0000-000000000001')) where value<>'0'),null,'a Member of RS Learning reads zero rows of the other companies');
+select is((select string_agg(key||'='||value,',') from jsonb_each_text(public.readable_company_rows('10000000-0000-0000-0000-000000000001')) where value<>'0'),null,'a Member of PQ Learning reads zero rows of the other companies');
 select ok((public.readable_company_rows()->>'company_log')::int>0,'and still reads their own company');
 reset role;
 

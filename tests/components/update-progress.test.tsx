@@ -219,15 +219,15 @@ test('the Reload choice appears only while the host confirms the new version, an
 });
 
 test('the Companies whose Agents wait for the new version are said in one line, with why, and need nobody (#4492)', async () => {
- answering([{ ...idle, agents: [{ company: 'Acme', why: 'working' }, { company: 'شركة', why: 'backup' }, { company: 'Third', why: 'a later word' }] }]);
+ answering([{ ...idle, agents: [{ company: 'Acme', why: 'working' }, { company: 'Globex', why: 'backup' }, { company: 'Third', why: 'a later word' }] }]);
  const screen = await render(shown());
  // The item is there to open, with no dot.
  await expect.poll(itemText(screen)).toBe('Updates');
  const window = await openWindow(screen, /^Updates/);
  const line = window.getByText(/^Agents still on the version before/);
  await expect.element(line).toBeVisible();
- expect(line.element().textContent).toBe('Agents still on the version before, which take the new one by themselves: Acme (an Agent is working), شركة (there is no full backup from the last 26 hours), Third (whether an Agent is working could not be read).');
- expect([...line.element().querySelectorAll('bdi')].map(name => name.textContent)).toEqual(['Acme', 'شركة', 'Third']);
+ expect(line.element().textContent).toBe('Agents still on the version before, which take the new one by themselves: Acme (an Agent is working), Globex (there is no full backup from the last 26 hours), Third (whether an Agent is working could not be read).');
+ expect([...line.element().querySelectorAll('bdi')].map(name => name.textContent)).toEqual(['Acme', 'Globex', 'Third']);
  await window.getByRole('button', { name: 'Close' }).click();
  // The last one took it: nothing to say, so no item.
  answering([{ ...idle, agents: null }]);

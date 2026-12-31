@@ -8,8 +8,8 @@ import { signIn } from './sign-in';
 // never hears `/boards/{slug}/switch`. An Administrator or a Manager makes, changes, archives, exports and imports a board
 // from the switcher, and each act is in the Activity log under their name; a Contributor and a Viewer read the list and
 // are refused by the server. Archiving asks once and says what becomes of it (#4908).
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
@@ -24,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'});
@@ -37,7 +37,7 @@ test('a Member switches boards in their own browser, and every board read carrie
  const asked:string[]=[];
  page.on('request',request=>{ if(new URL(request.url()).pathname.startsWith('/api/board')) asked.push(request.url()); });
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await expect(page.getByRole('button',{name:'Boards'})).toBeVisible();
  await expect(page.getByRole('article',{name:/The default board task/})).toBeVisible();
  await page.getByRole('button',{name:'Boards'}).click();
@@ -62,7 +62,7 @@ test('a Member switches boards in their own browser, and every board read carrie
 // #3821 set an open Task beside the board instead of over it, so the switcher is in reach while one is open.
 test('switching boards closes the Task open beside the board, which is not on the board switched to',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await page.getByRole('article',{name:/The default board task/}).getByRole('link').first().click();
  const peek=page.locator('dialog.cw');
  await expect(peek.getByRole('heading',{name:'The default board task'})).toBeVisible();
@@ -77,7 +77,7 @@ test('switching boards closes the Task open beside the board, which is not on th
 });
 
 test('an Administrator makes, changes, exports, archives and imports a board, each in the Activity log under their name',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
  // The default board cannot be archived, so it is offered no archive at all.
  await expect(boards(page).getByRole('button',{name:'Archive “Default”'})).toHaveCount(0);
@@ -123,14 +123,14 @@ test('an Administrator makes, changes, exports, archives and imports a board, ea
  await boards(page).getByRole('button',{name:'Close',exact:true}).last().click();
  await page.getByRole('button',{name:/^Boards/}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toBeVisible();
- const logged=await rows(`select action,details,actor_id from public.company_log where company_id='${rs}' and action like 'board_%' order by id`);
+ const logged=await rows(`select action,details,actor_id from public.company_log where company_id='${pq}' and action like 'board_%' order by id`);
  expect(logged.map(row=>row.action)).toEqual(['board_made','board_renamed','board_edited','board_exported','board_archived','board_imported']);
  for(const row of logged) expect(row.actor_id).toBe(omar);
  expect((logged[1].details as {old_name:string,name:string})).toMatchObject({old_name:'Product launch',name:'Launch plan'});
 });
 
 test('a Manager makes a board; a Contributor and a Viewer read the list and are refused by the server',async({page,browser})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/pq-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
  await expect(boards(page).getByRole('button',{name:'New board'})).toBeVisible();
  await boards(page).getByRole('button',{name:'New board'}).click();
@@ -145,13 +145,13 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
   const viewerContext=await browser.newContext();
   const other=await viewerContext.newPage();
   try {
-   await signIn(other,email,'/c/rs-learning/work/kanban');
+   await signIn(other,email,'/c/pq-learning/work/kanban');
    await other.getByRole('button',{name:'Boards'}).click();
    await expect(boards(other).getByRole('button',{name:'New board'})).toHaveCount(0);
-   const refused=await other.request.post(`/api/board/boards?company=${rs}`,{data:{company:rs,slug:`${account.slice(0,4)}-board`,name:'Refused board'}});
+   const refused=await other.request.post(`/api/board/boards?company=${pq}`,{data:{company:pq,slug:`${account.slice(0,4)}-board`,name:'Refused board'}});
    expect(refused.status()).toBe(403);
    expect((await refused.json()).error).toBe('boardNotAllowed');
-   const exported=await other.request.post(`/api/board/boards/export?company=${rs}&board=default`,{data:{company:rs},headers:{'Content-Type':'application/json'}});
+   const exported=await other.request.post(`/api/board/boards/export?company=${pq}&board=default`,{data:{company:pq},headers:{'Content-Type':'application/json'}});
    expect(exported.status()).toBe(403);
   } finally { await other.close(); await viewerContext.close(); }
  }
@@ -159,7 +159,7 @@ test('a Manager makes a board; a Contributor and a Viewer read the list and are 
 
 // #4908: a board carries where its Tasks work, is one press away once pinned, and its name can be used again after an archive.
 test('a board made with a work folder opens, fills New task with it, stays pinned after a reload, and its address is free once it is archived',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'manager@example.com','/c/pq-learning/work/kanban');
  fake.settings.kanban.folders.add('/srv');
  const make=async(name:string)=>{
   await page.getByRole('button',{name:/^Boards/}).click();
@@ -198,12 +198,12 @@ test('a board made with a work folder opens, fills New task with it, stays pinne
 });
 
 test('a board archived elsewhere is replaced by the default board on the next load, without opening the switcher',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  await page.getByRole('button',{name:'Boards'}).click();
  await boards(page).getByRole('button',{name:'Launch 1 task'}).click();
  await expect(page.getByRole('button',{name:'Boards: Launch'})).toBeVisible();
  // Another Manager archives the board this browser chose; the load itself puts the choice back on the default board.
- const gone=await page.request.delete(`/api/board/boards?company=${rs}&board=launch`,{data:{company:rs,board:'launch',name:'Launch'}});
+ const gone=await page.request.delete(`/api/board/boards?company=${pq}&board=launch`,{data:{company:pq,board:'launch',name:'Launch'}});
  expect(gone.status()).toBe(200);
  await page.reload();
  await expect(page.getByRole('button',{name:'Boards: Default'})).toBeVisible();

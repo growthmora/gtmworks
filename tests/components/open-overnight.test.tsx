@@ -6,7 +6,7 @@ import { useAppRead } from '@/app/c/[slug]/numbers/app-read';
 import { AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh, replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh, replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ __esModule: true, default: (props: React.ComponentProps<'a'>) => <a {...props}/> }));
 
 // A page left open in the evening and looked at the next morning. The day is the reader's own, so the times are made in it.
@@ -36,7 +36,7 @@ test('and it says so on a page nobody touched, within a minute of midnight', asy
 
 test('Numbers is drawn again when it is come back to, so the week has the night in it', async () => {
  vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }));
- await render(<AgentsWeek company="20000000-0000-0000-0000-000000004399" slug="rs-learning" role="owner" asked={1} logged={[]}/>);
+ await render(<AgentsWeek company="20000000-0000-0000-0000-000000004399" slug="pq-learning" role="owner" asked={1} logged={[]}/>);
  comeBack(new Date(evening.getTime() + 30000)); expect(refresh).not.toHaveBeenCalled();
  comeBack(morning); expect(refresh).toHaveBeenCalledTimes(1);
  comeBack(new Date(morning.getTime() + 1000)); expect(refresh).toHaveBeenCalledTimes(1);

@@ -13,7 +13,7 @@ import { signIn } from './sign-in';
 // Accessibility, marks every label with its pattern. First at the Add-on's HTTP interface through gtmworks's gate, then
 // as a person sees it, in English.
 const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',multi:'20000000-0000-0000-0000-000000000005'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -220,11 +220,11 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   const pagesNav=inner.getByRole('navigation',{name:t.navYou});
   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.yourAccount]);
   // The person's settings are gtmworks's (#3420): Your account opens its section of Settings in the whole window.
-  await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/rs-learning/settings?section=account');
+  await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/pq-learning/settings?section=account');
   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('target','_top');
   const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
   await expect(boardsNav.getByRole('link')).toHaveText([t.homeTab,t.templates]);
-  const companyNav=inner.getByRole('navigation',{name:'RS Learning'});
+  const companyNav=inner.getByRole('navigation',{name:'PQ Learning'});
   // /plan opens one Home (#3798, design-reference-layout: Home): Home is the page shown, the Company's Boards a part of it.
   await expect(boardsNav.getByRole('link',{name:t.homeTab,exact:true})).toHaveAttribute('aria-current','page');
   await expect(companyNav.getByRole('link',{name:t.navBoards,exact:true})).not.toHaveAttribute('aria-current','page');
@@ -232,13 +232,13 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   const recent=inner.getByRole('region',{name:t.recentlyViewed});
   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch en`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
   await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events en`)})).toBeVisible();
-  await expect(inner.getByRole('region',{name:fill(t.companyBoardsOf,'RS Learning')}).getByRole('heading',{name:fill(t.companyBoardsOf,'RS Learning')})).toBeVisible();
+  await expect(inner.getByRole('region',{name:fill(t.companyBoardsOf,'PQ Learning')}).getByRole('heading',{name:fill(t.companyBoardsOf,'PQ Learning')})).toBeVisible();
   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch en`)})).toBeVisible();
   await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
   // The shell's pane colour (#3701: the Plan board takes the shell's tokens, --pb-page-bg from --gw-bg-pane).
   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(22, 22, 22)');
   // No billing entry appears (#2360).
-  expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
+  expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade/i);
   // The new look's sizes (#3704, design-reference-layout: Home): the page's head row 44, the left navigation 220 with its
   // 28-high items, and a board's tile and Create new board's 96 high, each within 2 px; a tile and Create new board share a width.
   const measure=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
@@ -253,7 +253,7 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   const createPop=inner.getByRole('dialog',{name:t.copyBoardButton});
   await expect(createPop).toBeVisible();
   await expect(createPop.getByLabel(t.boardTitle)).toBeVisible();
-  await expect(createPop.getByLabel(t.workspaceLabel)).toHaveValue('RS Learning');
+  await expect(createPop.getByLabel(t.workspaceLabel)).toHaveValue('PQ Learning');
   await page.keyboard.press('Escape');
   await expect(createPop).toBeHidden();
   await page.screenshot({path:test.info().outputPath(`home-en.png`)});
@@ -296,7 +296,7 @@ test(`a Member finds their boards on Home, their cards with their filters and th
 
   // Colour-blind friendly mode is turned on in gtmworks's Settings › Your account (#3420), for every board.
   const accountWords=JSON.parse(readFileSync(`lib/messages/areas/settings-account.en.json`,'utf8')) as Record<string,string>;
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   const blind=page.getByRole('switch',{name:accountWords.accountColourBlind});
   await expect(blind).toHaveAttribute('aria-checked','false');
   await blind.click();
@@ -488,7 +488,7 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
 
   // The workspace's Export: a CSV saved, then listed with who made it.
   // The Company's group is always open (#3704): its Export is a link of it.
-  await nav.getByRole('navigation',{name:'RS Learning'}).getByRole('link',{name:en.exportNav,exact:true}).click();
+  await nav.getByRole('navigation',{name:'PQ Learning'}).getByRole('link',{name:en.exportNav,exact:true}).click();
   await expect(inner.getByRole('heading',{name:en.exportWorkspace})).toBeVisible();
   const before=await inner.locator('#exports li').count();
   const saved=page.waitForEvent('download');

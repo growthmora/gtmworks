@@ -500,7 +500,7 @@ test('the generated videos root is opened by an Owner and a Manager through the 
   const list=(/** @type {any} */ db)=>load('app/api/agent-files/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers,'@/lib/app-origin.mjs':appOrigin}).GET;
   const download=(/** @type {any} */ db)=>load('app/c/[slug]/agent-files/[agent]/route.ts',{'@/lib/supabase':{supabase:async()=>db},'@/lib/route-permissions.mjs':permissions,'@/lib/agent-files.mjs':drivers,'@/lib/attachments.mjs':attachments}).GET;
   const listed=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>list(db)(new NextRequest(`http://app.test/api/agent-files?${new URLSearchParams(query)}`));
-  const fetched=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>download(db)(new NextRequest(`http://app.test/c/rs-learning/agent-files/${agent}?${new URLSearchParams(query)}`),{params:Promise.resolve({slug:'rs-learning',agent})});
+  const fetched=(/** @type {any} */ db,/** @type {Record<string,string>} */ query)=>download(db)(new NextRequest(`http://app.test/c/pq-learning/agent-files/${agent}?${new URLSearchParams(query)}`),{params:Promise.resolve({slug:'pq-learning',agent})});
   for(const role of ['owner','manager']) {
    const response=await listed(database({role}).db,{company,agent,root:'videos'});
    assert.equal(response.status,200,role);
@@ -599,8 +599,8 @@ test('the download route serves the bytes as an attachment to an Owner and a Man
    '@/lib/attachments.mjs':attachments,
   }).GET;
   const ask=(/** @type {ReturnType<typeof route>} */ GET,/** @type {Record<string,string>} */ query,/** @type {string} */ named=agent)=>{
-   const params=Promise.resolve({slug:'rs-learning',agent:named});
-   return GET(new NextRequest(`http://app.test/c/rs-learning/agent-files/${named}?${new URLSearchParams(query)}`),{params});
+   const params=Promise.resolve({slug:'pq-learning',agent:named});
+   return GET(new NextRequest(`http://app.test/c/pq-learning/agent-files/${named}?${new URLSearchParams(query)}`),{params});
   };
   for(const role of ['owner','manager']) {
    const response=await ask(route(database({role}).db),{name:'brief.md'});

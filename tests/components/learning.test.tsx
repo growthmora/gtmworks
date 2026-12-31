@@ -27,7 +27,7 @@ const data: CompanyLearning = {
 const screen = ({ canManage = true, value = data, reading = false }: { canManage?: boolean, value?: CompanyLearning, reading?: boolean } = {}) => {
  vi.stubGlobal('fetch', fetchMock);
  return render(<>
-  <LearningSection t={i18n().t} slug="rs-learning" canManage={canManage} data={value} reading={reading}/>
+  <LearningSection t={i18n().t} slug="pq-learning" canManage={canManage} data={value} reading={reading}/>
  </>);
 };
 
@@ -41,7 +41,7 @@ test('a Skill an Agent learned shows no restore and no forget: the pinned Engine
  // Its row opens the Skill's own page (#181); the address names the Agent and the Skill.
  const see = skill.querySelector('a')!;
  expect(see.textContent).toBe('See the steps');
- expect(see.getAttribute('href')).toBe(`/c/rs-learning/settings?section=learning&agent=${lead}&skill=weekly-recap`);
+ expect(see.getAttribute('href')).toBe(`/c/pq-learning/settings?section=learning&agent=${lead}&skill=weekly-recap`);
 });
 
 // #929: the rule record is gone, and #1483: every Agent learns by itself. The section draws no mode to choose, no

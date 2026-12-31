@@ -56,7 +56,7 @@ async function asks(page:Page,who:Who,view=wide) {
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${people[who][0]}','${lead}','Mona','${stored}')`);
  fake.settings.sessions.set(stored,{profile,messages:[]});
  await page.setViewportSize(view);
- await signIn(page,people[who][1],`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,people[who][1],`/c/pq-learning/conversations/${conversation}`);
  const box=page.getByLabel('Message',{exact:true});
  await box.fill(`Start it\nCALL ${tool} {"number":${issue}}\nHOLD\nREPLY The issue that waits is shop/site#${issue}.`); await box.press('Enter');
  await expect(card(page,issue)).toBeVisible({timeout:20000});
@@ -97,7 +97,7 @@ for(const [screen,view] of [['1440x900',wide],['390x844',narrow]] as const) test
  fake.settings.chat.release(live(stored).live);
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText(`shop/site#${issue}`,{timeout:20000});
  if(view===wide) {
-  await page.goto('/c/rs-learning/log');
+  await page.goto('/c/pq-learning/log');
   await expect(page.getByText(new RegExp(`shop/site#${issue} `)).first()).toBeVisible({timeout:20000});
   await expect(page.locator('main')).toContainText('allowed Mona to start or change a build');
  }
@@ -109,7 +109,7 @@ test('a Contributor reads that it waits for an Administrator and cannot allow it
  await expect(card(page,issue).getByRole('button')).toHaveText(['Deny']);
  await expect(card(page,issue)).toContainText('Waiting for an Administrator to allow it');
  const context=await browser.newContext({viewport:narrow,hasTouch:true,isMobile:true}); const other=await context.newPage();
- await signIn(other,people.administrator[1],`/c/rs-learning/conversations/${conversation}`);
+ await signIn(other,people.administrator[1],`/c/pq-learning/conversations/${conversation}`);
  const asked=await asking(page,`/api/conversation-live?company=${company}&conversation=${conversation}`);
  expect(asked.choices).toEqual(['deny']);
  for(const choice of ['once','session','always']) expect((await post(page,'/api/conversations',{company,conversation,intent:'permit',run:asked.run,permission:asked.id,choice})).status,choice).toBe(403);
@@ -144,7 +144,7 @@ test('posted by hand in a private Conversation, "Allow once" is an Administrator
  }
  const page=await browser.newPage(); const conversation=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${people.viewer[0]}','${lead}','Mona')`);
- await signIn(page,people.viewer[1],'/c/rs-learning');
+ await signIn(page,people.viewer[1],'/c/pq-learning');
  for(const choice of ['once','session','always','deny']) expect((await post(page,'/api/conversations',{company,conversation,intent:'permit',run:'t-any',permission:'any',choice})).status,`viewer ${choice}`).toBe(403);
  await page.close();
 });
@@ -175,7 +175,7 @@ test('in a Team chat each Member reads the same request, only an Administrator a
  fake.settings.approvals=(input:string)=>{ const issue=/build (\d+)/.exec(input)?.[1]; return issue?[{description:words(Number(issue)),command,choices:['once','session','always','deny']}]:[]; };
  fake.settings.reply=(_input:string,_answers:unknown[],choices:unknown[])=>`The Engine was told ${choices[0]}.`;
  const pages={} as Record<Who,Page>;
- for(const who of Object.keys(people) as Who[]) { pages[who]=await browser.newPage({viewport:who==='contributor'?narrow:wide}); await signIn(pages[who],people[who][1],`/c/rs-learning/team/${lead}`); }
+ for(const who of Object.keys(people) as Who[]) { pages[who]=await browser.newPage({viewport:who==='contributor'?narrow:wide}); await signIn(pages[who],people[who][1],`/c/pq-learning/team/${lead}`); }
  const {administrator,manager,contributor,viewer}=pages;
  for(const [round,presser] of [[1,administrator],[2,manager]] as const) {
   const issue=++number;
@@ -215,7 +215,7 @@ test('an Outside assistant is told of the request and where it is answered, and 
  const client=await connectOutsideAssistant(flow.tokens.access_token);
  const call=async(name:string,args:Record<string,unknown>)=>{ const answer=await client.callTool({name,arguments:args}); return {error:answer.isError===true,text:(answer.content as {text?:string}[])[0].text??''}; };
  try {
-  const {conversation}=JSON.parse((await call('start_conversation',{company:'rs-learning',agent:lead,message:`CALL ${tool} {}\nREPLY It waits.`})).text) as {conversation:string};
+  const {conversation}=JSON.parse((await call('start_conversation',{company:'pq-learning',agent:lead,message:`CALL ${tool} {}\nREPLY It waits.`})).text) as {conversation:string};
   const waits=JSON.parse((await call('wait_for_reply',{conversation,seconds:30})).text);
   expect(waits).toMatchObject({state:'permission',permission:{choices:['deny'],issue:{title,link:`https://github.com/shop/site/issues/${issue}`}}});
   expect(waits.next).toContain('in gtmworks'); expect(JSON.stringify(waits)).not.toContain(tool);

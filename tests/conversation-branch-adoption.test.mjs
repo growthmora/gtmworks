@@ -10,11 +10,11 @@ import { upkeepSchedule } from '../lib/upkeep-schedule.mjs';
 // answer changes nothing. The fake Engine speaks the pinned Engine's session
 // list (tests/fake-hermes.mjs, docs/engine-probes/conversation-socket.md section 11), and this database is the worker's:
 // conversation_drift lists the sessions rows hold, and branch_conversation_row makes the one row.
-const rs='10000000-0000-0000-0000-000000000001';
-const profile='rs-branch';
+const pq='10000000-0000-0000-0000-000000000001';
+const profile='pq-branch';
 const person='20000000-0000-0000-0000-000000000001';
 const agent='a1694000-0000-0000-0000-000000000001';
-const parentRow={id:'c1694000-0000-0000-0000-000000000001',company_id:rs,person_id:person,agent_id:agent,hermes_session_id:'session_parent'};
+const parentRow={id:'c1694000-0000-0000-0000-000000000001',company_id:pq,person_id:person,agent_id:agent,hermes_session_id:'session_parent'};
 const now=Date.UTC(2026,11,8,12,0,0);
 const seconds=hours=>now/1000-hours*3600;
 
@@ -25,7 +25,7 @@ const seconds=hours=>now/1000-hours*3600;
 function database({held=[],parents=[parentRow],mayWrite=()=>true,drift=null}={}) {
  /** @type {Map<string,{id:string,person_id:string,agent_id:string,session:string}>} */ const rows=new Map();
  const adopted=[]; const driftPages=[];
- const groups=()=>drift??[{company_id:rs,profile,sessions:[...held,...rows.keys()]}];
+ const groups=()=>drift??[{company_id:pq,profile,sessions:[...held,...rows.keys()]}];
  return {rows,adopted,driftPages,rpc:(/** @type {string} */ name,/** @type {any} */ args)=>{
   if(name==='conversation_drift') {
    const all=groups();
@@ -47,7 +47,7 @@ const fresh=()=>({memory:{drift:0},health:upkeepSchedule()});
 const session=(fake,id,{started,parent,branchedFrom})=>fake.settings.sessions.set(id,{profile,messages:[{role:'user',content:`in ${id}`,timestamp:started}],started_at:started,parent_session_id:parent,branched_from:branchedFrom});
 
 test('a branch over an hour old with a parent a row holds is adopted for its person and Agent; the others are left',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});
@@ -68,13 +68,13 @@ test('a branch over an hour old with a parent a row holds is adopted for its per
 });
 
 test('the rows\' groups are read every page, so one behind the first 1,000 is not missed',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});
   session(fake,'session_branch',{started:seconds(2),parent:'session_parent',branchedFrom:'session_parent'});
-  const drift=[...Array.from({length:1000},()=>({company_id:rs,profile:'no-such-profile',sessions:[]})),
-   {company_id:rs,profile,sessions:['session_parent']}];
+  const drift=[...Array.from({length:1000},()=>({company_id:pq,profile:'no-such-profile',sessions:[]})),
+   {company_id:pq,profile,sessions:['session_parent']}];
   const db=database({held:['session_parent'],drift});
   assert.deepEqual(await keepBranchConversations(db,{...fresh(),now:()=>now}),{adopted:1,refused:0});
   assert.deepEqual(db.driftPages,[[0,999],[1000,1999]],'the group behind the first page is read');
@@ -83,7 +83,7 @@ test('the rows\' groups are read every page, so one behind the first 1,000 is no
 });
 
 test('a second pass, or two passes at once, makes one row and asks nothing again once it is held',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});
@@ -104,7 +104,7 @@ test('a second pass, or two passes at once, makes one row and asks nothing again
 });
 
 test('a person who may not write leaves the Engine copy and its session, and the next pass adopts it once they may',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});
@@ -120,7 +120,7 @@ test('a person who may not write leaves the Engine copy and its session, and the
 });
 
 test('an Engine that does not answer changes nothing, and a profile of thousands of sessions is read for its newest branches',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});
@@ -140,7 +140,7 @@ test('an Engine that does not answer changes nothing, and a profile of thousands
 });
 
 test('the check runs once every five minutes, and a pass that changed nothing is not asked again before it',async()=>{
- const fake=await engineServing(rs);
+ const fake=await engineServing(pq);
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   session(fake,'session_parent',{started:seconds(3)});

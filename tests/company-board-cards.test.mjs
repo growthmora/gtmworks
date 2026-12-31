@@ -29,7 +29,7 @@ function reader({role='owner',rows=[]}={}) {
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
   if(table==='members') {
-   const list={data:[{person_id:omar,role,people:{name:'Omar Abdo'}}],error:null};
+   const list={data:[{person_id:omar,role,people:{name:'Omar Hale'}}],error:null};
    const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:{role},error:null}),then:(done,failed)=>Promise.resolve(list).then(done,failed)};
    return member;
   }
@@ -78,15 +78,15 @@ test('a Card made under a line carries its slug as its tenant, Whole Company non
   const kanban=fake.settings.kanban;
   const make=(line,title='A card')=>makeCompanyCard(reader(),{company,person:omar,key:crypto.randomUUID(),title,description:'',assignee:'',line});
   // No shared space yet, so no line: any slug is refused, Whole Company is made.
-  assert.deepEqual(await make('rs-learning'),{state:'lineInvalid'});
+  assert.deepEqual(await make('pq-learning'),{state:'lineInvalid'});
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
-  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}]));
   const tenantOf=async made=>{ assert.equal(made.state,'made'); return kanban.tasks.find(task=>task.id===made.id).tenant??null; };
-  assert.equal(await tenantOf(await make('rs-learning','Platform reel')),'rs-learning');
+  assert.equal(await tenantOf(await make('pq-learning','Platform reel')),'pq-learning');
   assert.equal(await tenantOf(await make('','Odoo invoices')),null);
   assert.equal(await tenantOf(await make(undefined,'Shared page')),null);
   const before=kanban.tasks.length;
-  for(const line of ['RS Learning','Spring launch','courses','rs-learning ',42]) assert.deepEqual(await make(line),{state:line===42?'invalid':'lineInvalid'},String(line));
+  for(const line of ['PQ Learning','Spring launch','courses','pq-learning ',42]) assert.deepEqual(await make(line),{state:line===42?'invalid':'lineInvalid'},String(line));
   assert.equal(kanban.tasks.length,before,'nothing was made on the Engine');
  } finally { await fake.close(); }
 });
@@ -168,7 +168,7 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.deepEqual(await makeCompanyCard(db,first),{state:'made',id});
   assert.deepEqual(await makeCompanyCard(db,{...first,title:'  S3 run2 — typo titel '}),{state:'made',id},'the title as it is kept');
   assert.equal(kanban.tasks.length,count,'no second Card');
-  for(const changed of [{title:'S3 run2 — corrected title'},{description:'تفاصيل مهمة: ريل ٣٠ ثانية'},{assignee:`agent:${ads}`},{priority:4},{skills:['translation']},{workspaceKind:'worktree',workspacePath:'/srv/repo'},
+  for(const changed of [{title:'S3 run2 — corrected title'},{description:'What matters: a reel of 30 seconds'},{assignee:`agent:${ads}`},{priority:4},{skills:['translation']},{workspaceKind:'worktree',workspacePath:'/srv/repo'},
    {goalMode:true,goalMaxTurns:12},{triage:true}]) {
    assert.deepEqual(await makeCompanyCard(db,{...first,...changed}),{state:'alreadyMade',id},JSON.stringify(changed));
   }
@@ -194,8 +194,8 @@ test('a retry with the same key and fields is the one Card; a changed retry is c
   assert.deepEqual(db.kept.filter(row=>row.task_id===id),[{company_id:company,board:'default',task_id:id,made_by:omar}]);
   // A line chosen on the retry is a change too, and the Card keeps Whole Company.
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
-  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}]));
-  assert.deepEqual(await makeCompanyCard(db,{...first,line:'rs-learning'}),{state:'alreadyMade',id});
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}]));
+  assert.deepEqual(await makeCompanyCard(db,{...first,line:'pq-learning'}),{state:'alreadyMade',id});
   assert.equal(task.tenant??null,null);
   // A first request that made the Engine's task and ended before its row: a retry that changed the Card writes none of
   // its fields and keeps who made it.

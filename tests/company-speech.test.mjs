@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { heardBy, speechProviders } from '../lib/settings-voice-providers.mjs';
 import { readSpeech, writeSpeech, readConversing } from '../lib/engine/speech.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic, openingLiveVoice } from '../lib/company-speech.mjs';
@@ -271,13 +272,42 @@ test('a removal takes the key from every Agent\'s profile and no removed one (#1
  } finally { await fake.close(); }
 });
 
+// Who the Engine would transcribe with for a profile that names no provider is what Settings shows: one list for both.
+test('a provider whose key was given elsewhere is shown as the one in use, chosen and turned off, and its key stays', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  const owner=sessions({owner:true});
+  for(const name of all) profileOf(fake,name).env={MISTRAL_API_KEY:key};
+  const before=await read(owner,fake);
+  assert.deepEqual([before.provider,before.keys,before.missing],['mistral',['mistral'],[]]);
+  assert.equal((await readVoice(owner,fake)).provider,'mistral');
+  assert.equal((await change(owner,fake,{provider:'mistral',intent:'set',value:key})).status,400,'its key is given under Tools');
+  assert.equal((await change(owner,fake,{provider:'mistral',intent:'set'})).status,200);
+  for(const name of all) assert.equal(profileOf(fake,name).config.stt.provider,'mistral',name);
+  const off=await change(owner,fake,{provider:'mistral',intent:'remove'});
+  assert.deepEqual([off.body.provider,off.body.keys],[null,['mistral']]);
+  for(const name of all) assert.equal(profileOf(fake,name).env.MISTRAL_API_KEY,key,name);
+  // The model key alone is enough for OpenAI, as it is for the dictation itself; unused, it offers nothing.
+  for(const name of all) { profileOf(fake,name).env={OPENAI_API_KEY:key}; delete profileOf(fake,name).config.stt; }
+  const model=await read(owner,fake);
+  assert.deepEqual([model.provider,model.keys,model.kept],['openai',['openai'],['openai']],'the model key is not this page\'s to remove');
+  for(const name of all) profileOf(fake,name).config.stt={provider:'none'};
+  assert.deepEqual((await read(owner,fake)).keys,[]);
+ } finally { await fake.close(); }
+});
+
+test('every provider the Engine may name by a key is one Settings knows', () => {
+ for(const [id,env] of heardBy) assert.ok(speechProviders.find(row=>row.id===id)?.envs.includes(env),`${id} ${env}`);
+});
+
 test('only an Owner changes it, a provider outside the list or a bad key is refused, and none of it reaches the Engine', async () => {
  const fake=await engineServing(company);
  try {
   madeCompany(fake,one);
   assert.deepEqual(await change(sessions({owner:false}),fake,{provider:'deepgram',intent:'set',value:key}),{status:403,body:{error:'speechNotAllowed'}});
   const owner=sessions({owner:true});
-  for(const request of [{provider:'mistral',intent:'set',value:key},{provider:'deepgram',intent:'set'},{provider:'deepgram',intent:'replace',value:key},{intent:'remove'},{provider:'mistral',intent:'remove'}])
+  for(const request of [{provider:'assemblyai',intent:'set',value:key},{provider:'deepgram',intent:'set'},{provider:'deepgram',intent:'replace',value:key},{intent:'remove'},{provider:'assemblyai',intent:'remove'}])
    assert.deepEqual(await change(owner,fake,request),{status:400,body:{error:'speechInvalid'}},JSON.stringify(request));
   assert.deepEqual(fake.settings.managementRequests.filter(request=>request.method!=='GET'),[]);
   assert.deepEqual(await change(owner,fake,{provider:'deepgram',intent:'set',value:'short'}),{status:400,body:{error:'speechInvalid'}});

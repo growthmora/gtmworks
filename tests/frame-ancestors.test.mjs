@@ -29,12 +29,12 @@ const routes={
 // paths that only look like one, which stay refused. `own` is the program that serves `/c/<card>` itself.
 const card='0a1b2c3d-4e5f-4061-8273-8495a6b7c8d9';
 const embedPaths={
- gtmworks:[`/c/rs-learning/plan/addon/c/${card}?embed`],
+ gtmworks:[`/c/pq-learning/plan/addon/c/${card}?embed`],
  'the Plan board Add-on':[`/c/${card}?embed`],
 };
-const refusedPaths=[`/c/${card}`,`/b/${card}?embed`,`/c/rs-learning/plan/b/${card}?embed`,`/c/rs-learning/plan/c/${card}`,
- `/c/rs-learning/plan/c/${card}?embed`,`/c/rs-learning/plan/addon/c/${card}`,`/c/rs-learning/plan/x/c/${card}?embed`,
- `/c/rs-learning/plan/addon/x/c/${card}?embed`,`/c/rs-learning/plan/c/${card}/embed`];
+const refusedPaths=[`/c/${card}`,`/b/${card}?embed`,`/c/pq-learning/plan/b/${card}?embed`,`/c/pq-learning/plan/c/${card}`,
+ `/c/pq-learning/plan/c/${card}?embed`,`/c/pq-learning/plan/addon/c/${card}`,`/c/pq-learning/plan/x/c/${card}?embed`,
+ `/c/pq-learning/plan/addon/x/c/${card}?embed`,`/c/pq-learning/plan/c/${card}/embed`];
 for(const path of [...new Set([...Object.values(embedPaths).flat(),...refusedPaths,`/c/${card}?embed`])]) routes[path]=response=>response.writeHead(200,{'Content-Type':'text/html'}).end('embed');
 for(const [name,refuseForeignFrames,own] of [['gtmworks',gtmworks,false],['the Plan board Add-on',addon,true]]) {
  // Only the program that serves the card at `/c/<card>` itself opens it there; gtmworks's `/c/<card>` is a Company page.

@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(12);
 -- Review of spec #353 (#350): an Agent's memory is reset by an active Owner of its Company alone, and each reset is one
--- row of the Company log naming the person and the Agent, with nothing of the notes. RS Learning: 1 Owner, 2 Manager,
+-- row of the Company log naming the person and the Agent, with nothing of the notes. PQ Learning: 1 Owner, 2 Manager,
 -- 3 Contributor, 4 Viewer. Ads is not the main Agent, so a Member without a grant for it does not see it (#15).
 -- Written without the guards, as company_apps.sql does: the functions read only which profile is whose.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000000082','10000000-0000-0000-0000-000000000001');

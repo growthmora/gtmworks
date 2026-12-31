@@ -1,0 +1,5 @@
+{
+ "issue": 5686,
+ "date": "2026-12-31",
+ "en": { "title": "A spent budget is no longer called a refused key", "body": "When your provider says your budget or credit ran out, Tasks, routines and team chats now say so instead of saying your key was refused." }
+}

@@ -2,10 +2,10 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);
 -- The old board's part of this test left with its tables (#1296).
--- #702 (spec #694, ADR 0027): a removed Agent keeps its face in history. RS Learning has Lead (main) and Ads; Ads is
+-- #702 (spec #694, ADR 0027): a removed Agent keeps its face in history. PQ Learning has Lead (main) and Ads; Ads is
 -- hidden from the Contributor (…03). Before Ads is removed: the Owner talked to Ads in a Conversation; Lead handed Ads a
 -- job in the Owner's Conversation with Lead (done) and another that still waits; in the general channel the Owner called
--- Ads, Ads answered, and Lead handed Ads a job there (done). Karim belongs to Aleem only.
+-- Ads, Ads answered, and Lead handed Ads a job there (done). Karim belongs to Alder only.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
  ('a7020000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f7020000-0000-0000-0000-000000000002','Ads',false,'default');
@@ -16,14 +16,14 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
  ('b7020000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002','Ads'),
  ('b7020000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000001','Lead');
 insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id) values
- ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','عمر','Plan the ads',gen_random_uuid(),'run-1'),
- ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','عمر','And again',gen_random_uuid(),'run-2');
+ ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','Omar','Plan the ads',gen_random_uuid(),'run-1'),
+ ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','person','20000000-0000-0000-0000-000000000001','Omar','And again',gen_random_uuid(),'run-2');
 insert into public.agent_handovers(company_id,conversation_id,run_id,call_id,from_agent,to_agent,goal,state,target_outcome,summary,closed_at) values
  ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','run-1','call-1','a7020000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002','Plan the March ads','done','completed','Planned.',now()),
  ('10000000-0000-0000-0000-000000000001','b7020000-0000-0000-0000-000000000002','run-2','call-2','a7020000-0000-0000-0000-000000000001','a7020000-0000-0000-0000-000000000002','Plan the June ads','waiting',null,null,null);
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Ads write the launch',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Lead get it written',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Ads write the launch',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','69000000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Lead get it written',gen_random_uuid());
 select set_config('test.called',(select id::text from public.channel_messages where body='@Ads write the launch'),true);
 select set_config('test.handed',(select id::text from public.channel_messages where body='@Lead get it written'),true);
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at,outcome,closed_at) values

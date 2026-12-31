@@ -11,7 +11,7 @@ import '@/app/settings.css';
 // #3530: an Activity log line opens Settings at a Routine's Engine id and its Agent (#3370, #3384). Settings brings that
 // Agent's row of it into view and marks it: never another Agent's row that holds a job of the same id (two Engine profiles
 // can), and never an Agent's details row drawn earlier in the page with the same `data-rt`.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'rs-learning' }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 

@@ -13,7 +13,7 @@ test('a Conversation deleted with its Agent while open draws Page not found on t
  const fake=await laneHermes();
  const [lead,agent,conversation]=[randomUUID(),randomUUID(),randomUUID()]; const session=`gtmworks-${conversation}`;
  const main=`co-${company.replaceAll('-','')}`; const profile=`ag-${agent.replaceAll('-','')}`;
- const path=`/c/rs-learning/conversations/${conversation}`;
+ const path=`/c/pq-learning/conversations/${conversation}`;
  const start=Math.floor(Date.now()/1000)-600;
  for(const name of [main,profile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the launch week',timestamp:start},{role:'assistant',content:'Here is the plan.',finish_reason:'stop',timestamp:start+30}]});
@@ -69,11 +69,11 @@ test('an Agent removed while a chat page is being drawn: its own chat draws Page
    set local session_replication_role=origin;
   end $$;`);
   await laneRunAsync(withoutCritic);
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto(`/c/rs-learning/chat/${critic}`);
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto(`/c/pq-learning/chat/${critic}`);
   await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
   // Omar already wrote to Ads, so its chat offers the other Agents, and asks of each.
-  await page.goto(`/c/rs-learning/chat/${ads}`);
+  await page.goto(`/c/pq-learning/chat/${ads}`);
   await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Ads/);
   await expect(page.locator('.empty-chat h2')).toHaveText('What should we work on today?');
   await expect(page.locator('.agent-picker .chip').filter({hasText:'Critic'})).toHaveCount(0);

@@ -10,8 +10,8 @@ import { signIn } from './sign-in';
 // that question with the Engine's own clarify as the message's `CALL` line says (tests/fake-hermes-socket.mjs).
 const query=(sql:string)=>laneRunAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
-const companies={en:{id:'10000000-0000-0000-0000-000000000001',slug:'rs-learning',lead:'e4340000-0000-0000-0000-000000000001'},
- ar:{id:'10000000-0000-0000-0000-000000000002',slug:'rs-consultations',lead:'e4340000-0000-0000-0000-000000000002'}};
+const companies={en:{id:'10000000-0000-0000-0000-000000000001',slug:'pq-learning',lead:'e4340000-0000-0000-0000-000000000001'},
+ ar:{id:'10000000-0000-0000-0000-000000000002',slug:'pq-consultations',lead:'e4340000-0000-0000-0000-000000000002'}};
 const profilesOf=(company:string)=>{ const hex=company.replaceAll('-',''); return {space:`cs-${hex}`,co:`co-${hex}`}; };
 const key={OPENROUTER_API_KEY:'sk-or-v1-playwright-0123456789abcdef'};
 const question='Make Course Writer? It writes the course posts.';
@@ -21,7 +21,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- // Each Company's space and Lead's profile; RS Learning starts with no key, RS Consultations with one.
+ // Each Company's space and Lead's profile; PQ Learning starts with no key, PQ Consultations with one.
  for(const [language,{id}] of Object.entries(companies)) {
   const env=()=>language==='ar'?{...key}:{};
   await giveSharedSpace(fake,id,{env:env()});
@@ -60,8 +60,8 @@ test('without a model the notice shows and nothing opens; once a key is there, L
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  const conversation=page.url().split('/').at(-1)!;
  await expect(leadTurns(page)).toHaveCount(1);
- await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead. I run RS Learning’s team of agents, and do the small jobs myself.');
- await expect(leadTurns(page)).toContainText('What does RS Learning sell?');
+ await expect(leadTurns(page)).toContainText('Hi Omar, I’m Lead. I run PQ Learning’s team of agents, and do the small jobs myself.');
+ await expect(leadTurns(page)).toContainText('What does PQ Learning sell?');
  await expect(leadTurns(page)).toContainText('Who buys it?');
  await expect(leadTurns(page)).toContainText('What’s the goal right now?');
  await expect(page.locator('.composer-area [data-no-model]')).toHaveCount(0);
@@ -109,8 +109,8 @@ test('an Owner whose stored language was Arabic finds the opening in English, in
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}$`));
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(leadTurns(page)).toContainText('Hi عمر, I’m Lead. I run R&S Consultations’s team of agents, and do the small jobs myself.');
- await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
+ await expect(leadTurns(page)).toContainText('Hi Omar, I’m Lead. I run P&Q Consultations’s team of agents, and do the small jobs myself.');
+ await expect(leadTurns(page)).toContainText('What does P&Q Consultations sell?');
  expect(await openings(id)).toHaveLength(1);
 });
 
@@ -128,7 +128,7 @@ test('an Owner\'s empty Conversation with Lead, opened by its address in a Compa
  await page.goto(`/c/${slug}/conversations/${empty}?first=alone`);
  await said;
  await expect(leadTurns(page)).toHaveCount(1);
- await expect(leadTurns(page)).toContainText('What does R&S Consultations sell?');
+ await expect(leadTurns(page)).toContainText('What does P&Q Consultations sell?');
  await expect(page.locator('.composer-area [data-no-model]')).toHaveCount(0);
  expect(await openings(id)).toEqual([{id:empty,person_id:omar}]);
 });

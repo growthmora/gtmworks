@@ -3,8 +3,8 @@ import { laneHermes } from './lane-hermes';
 import { openNavigation, signIn } from './sign-in';
 
 // #930 (spec #926): the three request queues are gone. A Manager or a Contributor who wants an Agent, wants an Agent
-// opened for them, or wants an Agent's setting changed tells an Administrator. RS Learning's database is given what a
-// previous release left, written straight into it: مراجع's waiting request for a Blog Writer, their request to open Quill
+// opened for them, or wants an Agent's setting changed tells an Administrator. PQ Learning's database is given what a
+// previous release left, written straight into it: Rita's waiting request for a Blog Writer, their request to open Quill
 // (hidden from them), Ads's proposed model change from their Conversation, the made request Reach came from with the
 // look it gave Reach, and the log rows they wrote. The tables stay, unread: since #1093 waiting_list answers none of the
 // three items either, and no screen lists, counts, marks or draws them; Reach keeps its look; the log rows read in words.
@@ -52,9 +52,9 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.agent_change_proposals(company_id,conversation_id,run_id,call_id,agent_id,proposed_by,asked_by,change,value,reason) values
    ('${company}','${talk}','request-run-4','call-0','${ads}','${ads}','${reviewer}','model','"openai/gpt-5-mini"'::jsonb,'${reason}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
-   ('${company}','${reviewer}','person','مراجع','agent','${lead}','agent_request_sent',jsonb_build_object('agent_name','Lead','asked_for','Blog Writer'),'hermes_agent_audit',930001,now()),
-   ('${company}','${omar}','person','Omar','agent','${reach}','agent_request_made',jsonb_build_object('agent_name','Reach','asked_by','مراجع'),'hermes_agent_audit',930002,now()),
-   ('${company}','${omar}','person','Omar','agent','${quill}','agent_kept_hidden',jsonb_build_object('agent_name','Quill','asked_by','مراجع'),'hermes_agent_audit',930003,now()),
+   ('${company}','${reviewer}','person','Rita','agent','${lead}','agent_request_sent',jsonb_build_object('agent_name','Lead','asked_for','Blog Writer'),'hermes_agent_audit',930001,now()),
+   ('${company}','${omar}','person','Omar','agent','${reach}','agent_request_made',jsonb_build_object('agent_name','Reach','asked_by','Rita'),'hermes_agent_audit',930002,now()),
+   ('${company}','${omar}','person','Omar','agent','${quill}','agent_kept_hidden',jsonb_build_object('agent_name','Quill','asked_by','Rita'),'hermes_agent_audit',930003,now()),
    ('${company}','${ads}','agent','Ads','agent','${ads}','agent_change_proposed',jsonb_build_object('agent_name','Ads','setting','model','new','openai/gpt-5-mini'),'hermes_agent_audit',930004,now());
  end $$;`);
 });
@@ -62,7 +62,7 @@ test.beforeAll(async({},testInfo)=>{
 test('a request, a request to open an Agent and a change proposal written straight into the database are neither listed nor counted in Waiting on you',async({page})=>{
  // The database no longer returns them to Omar: the queue left "Waiting on you" with its feature (#1093).
  expect((await waitingKinds()).filter(kind=>['agent_access','agent_change','agent_request'].includes(kind))).toEqual([]);
- await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+ await signIn(page,'omar@example.com','/c/pq-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
  await expect(page.locator('[data-kind="agent_request"], [data-kind="agent_access"], [data-kind="agent_change"]')).toHaveCount(0);
@@ -70,19 +70,19 @@ test('a request, a request to open an Agent and a change proposal written straig
  for(const button of ['Make it','No','Approve','Decline']) await expect(page.getByRole('button',{name:button,exact:true})).toHaveCount(0);
  const sidebar=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
  expect(sidebar.approvals,'the sidebar\'s count').toBe(0);
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await expect(page.locator('main')).toBeVisible();
  for(const gone of ['Blog Writer',reason]) await expect(page.locator('main').getByText(gone)).toHaveCount(0);
 });
 
 test('Settings draws no waiting badge for a proposal, on Agents or on the Agent\'s page',async({page})=>{
  for(const email of ['omar@example.com','reviewer@example.com']) {
-  await signIn(page,email,'/c/rs-learning/settings?section=agents');
+  await signIn(page,email,'/c/pq-learning/settings?section=agents');
   const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Proposal waiting')).toHaveCount(0);
   await expect(settings.locator('#sov-nav-agents .sov-count, .panel-row__meta--wait')).toHaveCount(0);
-  await page.goto(`/c/rs-learning/agents/${ads}/settings`);
+  await page.goto(`/c/pq-learning/agents/${ads}/settings`);
   await expect(page.locator('#agp')).toBeVisible();
   await expect(page.locator('.sov-pend')).toHaveCount(0);
   await expect(page.getByText(reason)).toHaveCount(0);
@@ -92,7 +92,7 @@ test('Settings draws no waiting badge for a proposal, on Agents or on the Agent\
 });
 
 test('the Conversation the requests came from draws no request, access or change card',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${talk}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/conversations/${talk}`);
  await expect(page.getByRole('textbox',{name:'Message'})).toBeVisible();
  await expect(page.locator('[data-request], .ac-card--req, [data-kind="decided"]')).toHaveCount(0);
  await expect(page.getByRole('group',{name:/^Agent request/})).toHaveCount(0);
@@ -105,7 +105,7 @@ test('the Conversation the requests came from draws no request, access or change
 
 test('an Agent\'s Look that an old request made still draws',async({page})=>{
  expect(await laneRowsAsync(`select request_id::int as request from public.agent_looks where agent_id='${reach}'`)).toEqual([{request:930002}]);
- await signIn(page,'reviewer@example.com','/c/rs-learning/home');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/home');
  await openNavigation(page);
  const face=page.locator(`.sidebar .face[data-agent="${reach}"]`).first();
  await expect(face).toHaveAttribute('data-shape','squircle');
@@ -114,29 +114,29 @@ test('an Agent\'s Look that an old request made still draws',async({page})=>{
 });
 
 test('the Activity log still reads the rows already written about a request, in words that link nowhere',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  const log=page.locator('.log-page');
- for(const line of ['asked Lead for an agent','made an agent مراجع asked for','kept an agent closed for مراجع','proposed a change to']) await expect(log).toContainText(line);
- for(const line of ['asked Lead for an agent','made an agent مراجع asked for']) await expect(page.locator('.lg-body').filter({hasText:line}).locator('a')).toHaveCount(0);
+ for(const line of ['asked Lead for an agent','made an agent Rita asked for','kept an agent closed for Rita','proposed a change to']) await expect(log).toContainText(line);
+ for(const line of ['asked Lead for an agent','made an agent Rita asked for']) await expect(page.locator('.lg-body').filter({hasText:line}).locator('a')).toHaveCount(0);
 });
 
 // #1012: only an Administrator adds an Agent (decision 0074, point 8), so no other Member is offered a way to ask for one:
 // no sidebar tile, no Settings link, and Lead's chat at ?new=agent or ?new=ready is its ordinary chat.
 test('a Manager and a Contributor have no way in to ask for an agent; a Viewer has none either',async({page})=>{
  for(const email of ['manager@example.com','reviewer@example.com']) {
-  await signIn(page,email,'/c/rs-learning/home');
+  await signIn(page,email,'/c/pq-learning/home');
   await openNavigation(page);
   await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
   await expect(page.locator('.sidebar .sb-newagent')).toHaveCount(0);
   await expect(page.locator('.sidebar').getByText('Ask for an agent')).toHaveCount(0);
-  for(const path of ['/c/rs-learning/chat?new=agent','/c/rs-learning/chat?new=ready']) {
+  for(const path of ['/c/pq-learning/chat?new=agent','/c/pq-learning/chat?new=ready']) {
    await page.goto(path);
    await expect(page.getByRole('textbox',{name:'Message'})).toHaveAttribute('placeholder',/^Write to /);
    await expect(page.locator('.new-hint:not([data-no-model])')).toHaveCount(0);
    await expect(page.locator('.new-hint__alt')).toHaveCount(0);
    await expect(page.getByRole('dialog')).toHaveCount(0);
   }
-  await page.goto('/c/rs-learning/settings?section=agents');
+  await page.goto('/c/pq-learning/settings?section=agents');
   const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Ask for an agent')).toHaveCount(0);
@@ -144,15 +144,15 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
   await page.context().clearCookies();
  }
 
- await signIn(page,'viewer@example.com','/c/rs-learning/home');
+ await signIn(page,'viewer@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect(page.locator('.sidebar .agent-grid .agent-tile').first()).toBeVisible();
  await expect(page.locator('.sidebar .sb-newagent')).toHaveCount(0);
- await page.goto('/c/rs-learning/chat?new=agent');
+ await page.goto('/c/pq-learning/chat?new=agent');
  await expect(page.locator('.ro-line')).toHaveText('Your account is view-only.');
  await expect(page.locator('.new-hint')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveCount(0);
- await page.goto('/c/rs-learning/settings?section=agents');
+ await page.goto('/c/pq-learning/settings?section=agents');
  const settings=page.getByRole('main',{name:'Settings'});
  await expect(settings.locator('.sov-ag').first()).toBeVisible();
  await expect(settings.getByText('Ask for an agent')).toHaveCount(0);

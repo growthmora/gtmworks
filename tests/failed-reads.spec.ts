@@ -21,7 +21,7 @@ test.afterEach(async () => {
 // #776: the sidebar's poll answers only for the reader it was drawn for. After another tab signed in as someone else, the
 // poll this tab sends names its own reader, gets nothing, and the sidebar keeps what it shows.
 test('a sidebar poll for another reader than the one signed in gets nothing', async ({ page }) => {
- await signIn(page, 'reviewer@example.com', '/c/rs-learning/home');
+ await signIn(page, 'reviewer@example.com', '/c/pq-learning/home');
  const company = '10000000-0000-0000-0000-000000000001';
  const reviewer = '20000000-0000-0000-0000-000000000003', owner = '20000000-0000-0000-0000-000000000001';
  const mine = await page.request.get(`/api/sidebar?company=${company}&person=${reviewer}`);
@@ -37,9 +37,9 @@ test('a sidebar poll for another reader than the one signed in gets nothing', as
 // #777
 test('a Company that cannot be read shows could not be read on every page, never not found', async ({ page, clientErrors }) => {
  clientErrors.expect({ source: 'error-page' }); // every page the broken read sends to the error page
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  const companies = failing('companies'); await companies.on();
- for (const path of ['/c/rs-learning/work/kanban', '/c/rs-learning/conversations', '/c/rs-learning/work/new', '/c/rs-learning/numbers', '/c/rs-learning/log']) {
+ for (const path of ['/c/pq-learning/work/kanban', '/c/pq-learning/conversations', '/c/pq-learning/work/new', '/c/pq-learning/numbers', '/c/pq-learning/log']) {
   const opened = await page.goto(path);
   expect(opened?.status(), path).toBe(500);
   await expect(page.getByRole('heading', { name: 'Could not load this page' }), path).toBeVisible();
@@ -48,43 +48,43 @@ test('a Company that cannot be read shows could not be read on every page, never
  await companies.off();
  await page.getByRole('button', { name: 'Try again' }).click();
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toHaveCount(0);
- await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/log$/);
 });
 
 test('an Owner whose membership cannot be read is not shown the page without their controls', async ({ page, clientErrors }) => {
  clientErrors.expect({ source: 'error-page' }); // the page the broken membership read sends to the error page
  // Settings › Members, where an Administrator changes a Member's Role (#1351).
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
- await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
- await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=members');
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'Vera');
+ await expect(page.getByRole('button', { name: 'Save · Vera' })).toBeVisible();
  const members = failing('members'); await members.on();
- const opened = await page.goto('/c/rs-learning/settings?section=members');
+ const opened = await page.goto('/c/pq-learning/settings?section=members');
  expect(opened?.status()).toBe(500);
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toBeVisible();
- await expect(page.getByRole('combobox', { name: 'Member role · مشاهد' })).toHaveCount(0);
+ await expect(page.getByRole('combobox', { name: 'Member role · Vera' })).toHaveCount(0);
  await members.off();
  await page.getByRole('button', { name: 'Try again' }).click();
- await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
- await expect(page.getByRole('button', { name: 'Save · مشاهد' })).toBeVisible();
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'Vera');
+ await expect(page.getByRole('button', { name: 'Save · Vera' })).toBeVisible();
 });
 
 test('Members whose Agents cannot be read are never listed as seeing none', async ({ page, clientErrors }) => {
  clientErrors.expect({ source: 'error-page' }); // the page the broken read sends to the error page
- await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/home');
  // A second Agent the Viewer was given, so there is a row whose read can fail.
  await asAdmin(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${given}','10000000-0000-0000-0000-000000000001','${given}','Given',false,'given-30');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','${given}');`);
  const access = failing('member_agent_access'); await access.on();
- await page.goto('/c/rs-learning/settings?section=members');
+ await page.goto('/c/pq-learning/settings?section=members');
  await expect(page.getByRole('heading', { name: 'Could not load this page' })).toBeVisible();
  await access.off();
  await page.getByRole('button', { name: 'Try again' }).click();
- await openedMember(page.getByRole('main', { name: 'Settings' }), 'مشاهد');
- await expect(page.getByRole('switch', { name: 'مشاهد · Given' })).toHaveAttribute('aria-checked', 'true');
+ await openedMember(page.getByRole('main', { name: 'Settings' }), 'Vera');
+ await expect(page.getByRole('switch', { name: 'Vera · Given' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a note for the Agents that could not be read is not drawn as an empty box, whose save would replace it', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=account');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=account');
  const box = page.getByRole('textbox', { name: 'Your note for the agents' });
  await box.fill('Answer in short points.');
  await page.getByRole('button', { name: 'Save note' }).click();
@@ -100,24 +100,24 @@ test('a note for the Agents that could not be read is not drawn as an empty box,
 });
 
 test('a person who is not a Member of a Company still gets not found, with nothing that tells them it exists', async ({ page }) => {
- await signIn(page, 'multi@example.com', '/c/rs-learning/home');
- const outside = await page.goto('/c/rs-consultations/home');
+ await signIn(page, 'multi@example.com', '/c/pq-learning/home');
+ const outside = await page.goto('/c/pq-consultations/home');
  expect(outside?.status()).toBe(404);
  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
- expect((await page.request.get('/c/rs-consultations/files/1')).status()).toBe(404);
+ expect((await page.request.get('/c/pq-consultations/files/1')).status()).toBe(404);
 });
 
 // A Company's first pages took a read that failed for an empty answer: no Company, no Agent, nothing in the log yet, which
 // sends a person to ask for what they already have.
 test('the first pages of a Company never take a failed read for an empty Company', async ({ page, clientErrors }) => {
  clientErrors.expect({ source: 'error-page' }); // every page the broken read sends to the error page
- await signIn(page, 'omar@example.com', '/c/rs-learning/log');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/log');
  await expect(page.locator('.lg-row').first()).toBeVisible();
  // The policy that fails a read runs on each row, so the Company has an Agent to fail on.
  await asAdmin(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e0310000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e0310000-0000-0000-0000-000000000011','Unread',false,'unread-31');`);
  const unread = page.getByRole('heading', { name: 'Could not load this page' });
  try {
-  for (const [table, paths] of [['companies', ['/']], ['hermes_agents', ['/c/rs-learning/chats', '/c/rs-learning/chat', '/c/rs-learning/agents']], ['company_log', ['/c/rs-learning/log']]] as const) {
+  for (const [table, paths] of [['companies', ['/']], ['hermes_agents', ['/c/pq-learning/chats', '/c/pq-learning/chat', '/c/pq-learning/agents']], ['company_log', ['/c/pq-learning/log']]] as const) {
    await failing(table).on();
    for (const path of paths) {
     await page.goto(path);

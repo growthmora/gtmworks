@@ -5,7 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { ProjectsProvider, useProjects, type Placed } from '@/app/projects';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,7 +28,7 @@ async function opened(file: { text: string | null }, network: { down?: boolean; 
   if (url.includes('intent=idea')) return Response.json({ text: file.text ?? '', exists: file.text !== null });
   return Response.json({ agents: [] });
  });
- const screen = await render(<ProjectsProvider company="co-p" slug="rs" person="p-1"><Open/></ProjectsProvider>);
+ const screen = await render(<ProjectsProvider company="co-p" slug="pq" person="p-1"><Open/></ProjectsProvider>);
  await screen.getByRole('button', { name: 'Open it' }).click();
  return { screen, saves, box: screen.getByRole('textbox', { name: 'IDEA.md' }), close: screen.getByRole('button', { name: 'Close the idea' }) };
 }

@@ -57,7 +57,7 @@ test('a person saves two views, switches between them, reloads and sees them kep
     values ('${id}','${company}','${owner}','${lead}','Lead','${session}',now()-interval '${hoursAgo} hours',now()-interval '${hoursAgo} hours',${read ? 'now()' : 'null'})`);
   }
 
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/home');
   await openNavigation(page);
   await expect(sidebar(page).getByRole('link', { name: 'Charlie notes' })).toBeVisible({ timeout: 20000 });
   await expect.poll(() => rowsShown(page)).toEqual(['Bravo draft', 'Charlie notes', 'Alpha plan']);

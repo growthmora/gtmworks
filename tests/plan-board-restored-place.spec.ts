@@ -5,7 +5,7 @@ import { signIn } from './sign-in';
 // #4263: a Plan card sent back from the archive has a place of its own in its list. The last card archived and another added
 // after it stood at one place once the first came back: two people saw them in two orders, and a card dropped between
 // them landed beside both.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const manager='20000000-0000-0000-0000-000000000002';
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 

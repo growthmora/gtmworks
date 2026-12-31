@@ -31,7 +31,7 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake?.close(); });
 
 test('a Member holds the microphone and the Engine\'s words land in the composer', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
  const mic = page.locator('.composer__mic');
@@ -56,7 +56,7 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
 test.describe('on a phone', () => {
  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
  test('a two-second touch hold on the mic keeps the field focused and the mic still, and the words land (#3985)', async ({ page }) => {
-  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
   const box = page.getByRole('textbox', { name: 'Message' });
   await box.fill('Plan:');
   await box.focus();
@@ -98,7 +98,7 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
  fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
- await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
  await box.focus();
@@ -125,7 +125,7 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  const profile = `co-${company.replaceAll('-', '')}`;
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
  fake.settings.profiles.get(profile)!.config = { stt: { provider: 'groq' }, voice: { max_recording_seconds: 45 } };
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=your-voice');
  await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
  await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();
  await page.getByRole('combobox', { name: 'End of your turn' }).selectOption('1.5');
@@ -134,7 +134,7 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  await expect(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('30');
  await expect(page.getByRole('combobox', { name: 'End of your turn' })).toHaveValue('1.5');
  const limitOf = async (on: typeof page) => {
-  await on.goto('/c/rs-learning/chat');
+  await on.goto('/c/pq-learning/chat');
   const box = on.getByRole('textbox', { name: 'Message' });
   await box.focus();
   const read = on.waitForResponse(response => response.url().includes('/api/dictation?') && response.request().method() === 'GET');
@@ -152,7 +152,7 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  try {
   const other = await browser.newContext({ permissions: ['microphone'] });
   const reviewer = await other.newPage();
-  await signIn(reviewer, 'reviewer@example.com', '/c/rs-learning/chat');
+  await signIn(reviewer, 'reviewer@example.com', '/c/pq-learning/chat');
   expect(await limitOf(reviewer)).toBe(45);
   await other.close();
  } finally {
@@ -161,14 +161,14 @@ test('a Member\'s own longest recording governs their dictation alone, and never
  expect(fake.settings.profiles.get(profile)!.config.voice).toEqual({ max_recording_seconds: 45 });
  expect(await laneRowsAsync(`select voice_longest_recording, voice_turn_end::text as voice_turn_end from public.people where id=(select id from auth.users where email='omar@example.com')`)).toEqual([{ voice_longest_recording: 30, voice_turn_end: '1.5' }]);
  // Back to Each Agent's own clears the override on the person's own row; the Agent profile's pause holds again.
- await page.goto('/c/rs-learning/settings?section=your-voice');
+ await page.goto('/c/pq-learning/settings?section=your-voice');
  await page.getByRole('combobox', { name: 'End of your turn' }).selectOption('');
  await expect(page.getByText('Saved: your turn ends after each Agent’s own pause')).toBeVisible();
  expect(await laneRowsAsync(`select voice_longest_recording, voice_turn_end::text as voice_turn_end from public.people where id=(select id from auth.users where email='omar@example.com')`)).toEqual([{ voice_longest_recording: 30, voice_turn_end: null }]);
 });
 
 test('a Contributor cannot transcribe for a hidden Agent or in another Company', async ({ page }) => {
- await signIn(page, 'reviewer@example.com', '/c/rs-learning/chat');
+ await signIn(page, 'reviewer@example.com', '/c/pq-learning/chat');
  const hiddenId = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`))[0]?.id;
  expect(hiddenId).toBeTruthy();
  const audio = { dataUrl: 'data:audio/webm;base64,dm9pY2U=', mimeType: 'audio/webm' };
@@ -184,7 +184,7 @@ test('a Contributor cannot transcribe for a hidden Agent or in another Company',
 // #3587: each dictation's POST writes one `dictation_done` line, so a slow transcription can be measured: the recording's
 // size and type, its state, and the Engine's own time, which holds the Engine's wait. A failing Engine writes `failed`.
 test('a dictation writes one dictation_done line with its size, its state and the Engine\'s time', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
  // The Owner sees every Agent of the Company, the one the Contributor does not see included.
  const agent = (await laneRowsAsync<{ id: string }>(`select id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`))[0]?.id; expect(agent).toBeTruthy();
  const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
@@ -215,7 +215,7 @@ test('a dictation writes one dictation_done line with its size, its state and th
 // route says so apart from a recording that could not be read, the box keeps the recording, and it becomes text by itself
 // once the Engine is back.
 test('a recording made while the Engine is away is kept, and becomes text once it is back (#5357)', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
  const from = (await readFile(serverLogOf(), 'utf8').catch(() => '')).length;
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
@@ -248,7 +248,7 @@ test('a recording made while the Engine is away is kept, and becomes text once i
 test.describe('on a phone, a recording that did not become text', () => {
  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
  test('Try again and Discard are pressed by touch, keep the field focused, and the same recording becomes text (#5357)', async ({ page }) => {
-  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/chat');
   const box = page.getByRole('textbox', { name: 'Message' });
   await box.fill('Plan:'); await box.focus();
   const detail = fake.settings.transcriptionDetail;

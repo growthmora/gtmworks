@@ -9,7 +9,7 @@ import '@/app/settings.css';
 
 // #3912: the Company's auto-archive control reads every Agent's choice, says how many are set differently, saves the
 // chosen value for every Agent through the settings route, and is read-only for a Member who is not an Administrator.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.unstubAllGlobals(); });
 const agents=[{agent:'a1',name:'Lead',value:'off'},{agent:'a2',name:'Writer',value:'7'},{agent:'a3',name:'Ads',value:'7'},{agent:'a4',name:'SEO',value:'off'}];
 const read={state:'found',agents};

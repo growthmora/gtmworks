@@ -167,13 +167,13 @@ test('a plugin of an earlier release, an Engine out of reach and an act the Engi
 const handOut=tasks=>{ fake.settings.liveSteps=()=>[{tool:'delegate_task',args:{tasks}}]; return say('REPLY handed out'); };
 const rows=told=>told.at(-1)?.subagents??[];
 const release=id=>fake.settings.chat.release(id);
-const two=[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'أعدّ قائمة',context:'DELAY 1\nREPLY listed'}];
+const two=[{goal:'count the posts',context:'DELAY 1\nCALL skills_list {}\nDELAY 1\nREPLY counted'},{goal:'make a list',context:'DELAY 1\nREPLY listed'}];
 
 test('the sub-agents of a Bot Chat are told with their Steps and how each ended, a Member who opens mid-work sees them, and one is stopped alone',async()=>{
  const first=onChat(); await attached();
  await handOut(two);
  await until(()=>rows(first).length===2,'both rows');
- assert.deepEqual(rows(first).map(each=>[each.goal,each.state,each.count]),[['count the posts','working',0],['أعدّ قائمة','working',0]]);
+ assert.deepEqual(rows(first).map(each=>[each.goal,each.state,each.count]),[['count the posts','working',0],['make a list','working',0]]);
  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end'),'the Turn that sent them to end');
  const [counting,listing]=rows(first).map(each=>each.id);
  release(counting);

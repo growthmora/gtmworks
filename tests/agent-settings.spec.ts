@@ -25,7 +25,7 @@ test.beforeAll(async({browser},testInfo)=>{
   display_name:'Ads',description:'Runs the ads.',description_auto:false});
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -38,7 +38,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
 
 test('the Owner edits About, cancels back to the saved words, saves, and each save is one row of the log',async({page})=>{
  await agentPage('omar@example.com',page);
@@ -96,7 +96,7 @@ test('while the draft differs, "All agents", the Memory tab and a rail place all
  // Cancel clears the draft, and the same ways then leave.
  await overlay.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.locator('.ag-back').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/agents$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/agents$/);
 });
 
 test('a key pasted into About or How it works, and a body past the page\'s cap, are refused before anything is written',async({page})=>{
@@ -142,23 +142,23 @@ test('a Manager saves About; a Contributor reads it and the server refuses their
 // #2104: About is the Engine profile's description, so a save in Settings is what the Agent's chat, its panel beside a
 // Conversation and the Agents list show on the next load. gtmworks keeps no second copy of it.
 test('a saved About shows on the Agent\'s chat page, its panel and the Agents list',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/agents/${ads}/settings`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/agents/${ads}/settings`);
  await page.locator('#set-desc').fill('Runs the Meta ads.');
  await page.getByRole('button',{name:'Save',exact:true}).click();
  await expect(page.locator('.toast')).toContainText('Saved. Ads will use the new settings from the next message');
  expect(fake.settings.profiles.get(adsProfile)?.description).toBe('Runs the Meta ads.');
  // The back link returns to the Agents place, where the tile reads the new About.
  await page.locator('.ag-back').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/agents$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/agents$/);
  await expect(page.locator('.ag-tile').filter({has:page.locator('.ag-tile__name bdi',{hasText:/^Ads$/})})).toContainText('Runs the Meta ads.');
 
- await page.goto(`/c/rs-learning/chat/${ads}`);
+ await page.goto(`/c/pq-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat__role')).toContainText('Runs the Meta ads.');
 
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('7a000000-0000-0000-0000-000000000001','${company}','20000000-0000-0000-0000-000000000001','${ads}','Ads')`);
- await page.goto(`/c/rs-learning/conversations/7a000000-0000-0000-0000-000000000001`);
+ await page.goto(`/c/pq-learning/conversations/7a000000-0000-0000-0000-000000000001`);
  await expect(page.locator('.dp-id__role')).toContainText('Runs the Meta ads.');
 
- await page.goto('/c/rs-learning/settings?section=agents');
+ await page.goto('/c/pq-learning/settings?section=agents');
  await expect(page.locator(`#sov-ag-${ads}`)).toContainText('Runs the Meta ads.');
 });

@@ -10,7 +10,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // #3613): Copy board opens the copy its 201 named in its header, never `b/undefined` nor an older board of its name, and
 // Share's visibility shows the audience
 // the store saved, never a failure. Synthetic people of the seed alone, the lane's own database.
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=cataloguesOf('addons/plan-board/messages').en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 

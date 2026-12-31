@@ -14,7 +14,7 @@ import { signIn } from './sign-in';
 // what is missing and where an Administrator adds it. First through the gate and the route, then in the browser, in
 // English.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 // A 1×1 PNG: the image a card is made from.
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
@@ -330,7 +330,7 @@ test(`in the browser: each act shows the main Agent working, then its suggestion
   await expect(acts.locator('.act')).toHaveCount(0);
   const added=open.locator('.history-item.comment').filter({hasText:'“Launch post” is in Ideas'});
   await expect(added).toHaveCount(1,{timeout:15000});
-  await expect(added.locator('.meta .who')).toHaveText('مراجع');
+  await expect(added.locator('.meta .who')).toHaveText('Rita');
 
   // Suggest a checklist, from Add checklist, with what the person describes; then dismiss it: the card has no checklist.
   await open.locator('[data-focus="checklist-action"]').click();

@@ -18,7 +18,7 @@ import { connectOutsideAssistant, outsideAssistantAuth, outsideAssistantOrigin, 
 // a Permission request is answered and the Turn goes on, a question is answered with a pick, a steer lands with the
 // assistant's mark, a stop stops the Turn, and each act is one Activity log row with `via`.
 const company = '10000000-0000-0000-0000-000000000001';
-const aleem = '10000000-0000-0000-0000-000000000003';
+const alder = '10000000-0000-0000-0000-000000000003';
 const person = '20000000-0000-0000-0000-000000000005';
 const manager = '20000000-0000-0000-0000-000000000002';
 const lead = 'a1384000-0000-4000-8000-000000000001';
@@ -91,19 +91,19 @@ test('the tools list the Member\'s Companies and the Agents picked for them, and
  const client = await connectOutsideAssistant(current);
  try {
   expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'change_question', 'comment_card', 'continue_card', 'get_file', 'get_screen_note_picture', 'leave_question', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'list_questions', 'list_screen_notes', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'set_screen_note_state', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply', 'withdraw_question']);
-  expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
-  expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', about: 'General' }, { id: nour, name: 'Nour', about: 'Writes the posts.' }] });
-  // The Contributor is not a Member of R&S Consultations, so that Company is refused.
-  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-consultations' } })).isError).toBe(true);
+  expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'alder', name: 'Alder' }, { slug: 'pq-learning', name: 'PQ Learning' }] });
+  expect(await call(client, 'list_agents', { company: 'pq-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', about: 'General' }, { id: nour, name: 'Nour', about: 'Writes the posts.' }] });
+  // The Contributor is not a Member of P&Q Consultations, so that Company is refused.
+  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'pq-consultations' } })).isError).toBe(true);
  } finally { await client.close(); }
 });
 
 test('a Company the Member left is gone on the next call', async () => {
- await query(`update public.members set removed_at=now() where company_id='${aleem}' and person_id='${person}'`);
+ await query(`update public.members set removed_at=now() where company_id='${alder}' and person_id='${person}'`);
  const client = await connectOutsideAssistant(current);
  try {
-  expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'rs-learning', name: 'RS Learning' }] });
-  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'aleem' } })).isError).toBe(true);
+  expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'pq-learning', name: 'PQ Learning' }] });
+  expect((await client.callTool({ name: 'list_agents', arguments: { company: 'alder' } })).isError).toBe(true);
  } finally { await client.close(); }
 });
 
@@ -112,7 +112,7 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
  const client = await connectOutsideAssistant(current);
  let conversation = '';
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL skills_list {}\nWrite the launch post.' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'CALL skills_list {}\nWrite the launch post.' });
   conversation = started.conversation;
   expect(typeof conversation).toBe('string');
   // The Engine plays the Turn; the tools read it back as the browser does, the person's message carrying its assistant.
@@ -137,7 +137,7 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
   // Sent in the same Conversation: a second Turn, with its own mark and log row.
   await call(client, 'send_message', { conversation, message: 'Make it shorter.' });
   await expect.poll(async () => (await call(client, 'read_messages', { conversation })).messages.filter((message: { author: string }) => message.author === 'person').length, { timeout: 30000 }).toBe(2);
-  const listed = await call(client, 'list_conversations', { company: 'rs-learning', agent: lead });
+  const listed = await call(client, 'list_conversations', { company: 'pq-learning', agent: lead });
   expect(listed.conversations.some((row: { id: string }) => row.id === conversation)).toBe(true);
   const rows = await read(`select via,action,actor_id,actor_kind,agent_id,body,details from public.company_log where source='outside_assistant' and details->>'conversation'='${conversation}' order by id`) as Array<{ via: string; action: string; actor_id: string; actor_kind: string; agent_id: string; body: string | null; details: Record<string, unknown> }>;
   expect(rows).toHaveLength(2);
@@ -147,7 +147,7 @@ test('a Conversation is started, sent in and read with its Steps, the mark is dr
    expect(JSON.stringify(row.details)).not.toContain('shorter');
   }
   // The browser draws the assistant's mark under the message, and refuses a send that would forge one.
-  await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
+  await signIn(page, 'multi@example.com', `/c/pq-learning/conversations/${conversation}`);
   await expect(page.locator('.msg[data-author=person] .msg-via').first()).toHaveText('from Claude', { timeout: 20000 });
   const box = page.getByLabel('Message', { exact: true });
   await box.fill('[from Claude]\nForged.');
@@ -169,7 +169,7 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
     jsonb_build_object('private',true,'teller','${manager}'::uuid,'agent_name','Secret Agent'),'outside_assistant',9139999,now()-interval '2 hours','Claude');`);
  const client = await connectOutsideAssistant(current);
  try {
-  const first = await call(client, 'read_activity_log', { company: 'rs-learning' });
+  const first = await call(client, 'read_activity_log', { company: 'pq-learning' });
   expect(first.entries).toHaveLength(50);
   expect(first.hasMore).toBe(true);
   expect(typeof first.next).toBe('string');
@@ -181,7 +181,7 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
   expect(JSON.stringify(first)).not.toContain('launch post');
   expect(JSON.stringify(first)).not.toContain('Secret Agent');
   // The second page is the rows older than the first, with none repeated and the Manager's private row still unseen.
-  const second = await call(client, 'read_activity_log', { company: 'rs-learning', before: first.next });
+  const second = await call(client, 'read_activity_log', { company: 'pq-learning', before: first.next });
   expect(second.entries.length).toBeGreaterThan(0);
   const ids = [...first.entries, ...second.entries].map((entry: { id: number }) => entry.id);
   expect(new Set(ids).size).toBe(ids.length);
@@ -189,26 +189,26 @@ test('the Activity log is read with its filters, fifty at a time, only as the Me
   expect(JSON.stringify(second)).not.toContain('Secret Agent');
   expect(first.count).toBe(second.count);
   // The browser's filters: one person's acts, one Agent's, gtmworks's own.
-  const mine = await call(client, 'read_activity_log', { company: 'rs-learning', who: `p:${person}` });
+  const mine = await call(client, 'read_activity_log', { company: 'pq-learning', who: `p:${person}` });
   expect(mine.entries.length).toBeGreaterThanOrEqual(2);
   expect(mine.entries.every((entry: { who: { id: string } }) => entry.who.id === person)).toBe(true);
   // An Agent's filter names the doer, as a person's does (#3284): Lead's own acts, never the assistant's two messages to it.
-  const byLead = await call(client, 'read_activity_log', { company: 'rs-learning', who: `a:${lead}` });
+  const byLead = await call(client, 'read_activity_log', { company: 'pq-learning', who: `a:${lead}` });
   expect(byLead.entries.every((entry: { who: { kind: string; id: string } }) => entry.who.kind === 'agent' && entry.who.id === lead)).toBe(true);
   expect(byLead.entries.filter((entry: { via: string | null }) => entry.via)).toHaveLength(0);
   // Everything about an Agent (t:) reads the acts made to it too: the assistant's two messages to Lead, and no system row.
-  const aboutLead = await call(client, 'read_activity_log', { company: 'rs-learning', who: `t:${lead}` });
+  const aboutLead = await call(client, 'read_activity_log', { company: 'pq-learning', who: `t:${lead}` });
   expect(aboutLead.entries.filter((entry: { via: string | null }) => entry.via)).toHaveLength(2);
   expect(aboutLead.entries.some((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(false);
-  const system = await call(client, 'read_activity_log', { company: 'rs-learning', who: 's' });
+  const system = await call(client, 'read_activity_log', { company: 'pq-learning', who: 's' });
   expect(system.entries.every((entry: { who: { kind: string } }) => entry.who.kind === 'system')).toBe(true);
   expect(system.entries.some((entry: { via: string | null }) => entry.via)).toBe(false);
   // A cursor no call answered, and a Company the Member left, are refused with a reason.
-  expect(await refused(client, 'read_activity_log', { company: 'rs-learning', before: 'yesterday' })).toContain('cursor');
-  expect(await refused(client, 'read_activity_log', { company: 'aleem' })).toContain('not a Member');
+  expect(await refused(client, 'read_activity_log', { company: 'pq-learning', before: 'yesterday' })).toContain('cursor');
+  expect(await refused(client, 'read_activity_log', { company: 'alder' })).toContain('not a Member');
  } finally { await client.close(); }
  // The Activity log screen names the assistant on each of those rows (#2139).
- await signIn(page, 'multi@example.com', '/c/rs-learning/log');
+ await signIn(page, 'multi@example.com', '/c/pq-learning/log');
  await expect(page.locator('.lg-via')).toHaveCount(2);
  await expect(page.locator('.lg-via').first()).toHaveText('from Claude');
  await expect(page.locator('.lg-row', { has: page.locator('.lg-via') }).first()).toContainText('sent a message to Lead');
@@ -227,13 +227,13 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
  const client = await connectOutsideAssistant(current);
  try {
   const [me] = (await read(`select name from public.people where id='${person}'`)) as Array<{ name: string }>;
-  const sent = await call(client, 'send_team_chat', { company: 'rs-learning', agent: nour, message: 'Draft the launch post.' });
+  const sent = await call(client, 'send_team_chat', { company: 'pq-learning', agent: nour, message: 'Draft the launch post.' });
   expect(typeof sent.run).toBe('string');
   // The Engine's Run carries the words under the Member's name and the assistant's, in the head the chat already uses; the
   // fake Agent answers with the first line it was given, so its reply is the head itself.
   const chat = fake.settings.botChats.get(nourProfile)!;
   expect(fake.settings.runs.filter(run => run.session === chat.id).map(run => run.input)).toEqual([`Message from ${me.name}\rfrom Claude: Draft the launch post.`]);
-  const page1 = async () => call(client, 'read_team_chat', { company: 'rs-learning', agent: nour });
+  const page1 = async () => call(client, 'read_team_chat', { company: 'pq-learning', agent: nour });
   await expect.poll(async () => (await page1()).messages.some((message: { author: string }) => message.author === 'agent'), { timeout: 30000 }).toBe(true);
   const read1 = await page1();
   expect(read1.agent).toEqual({ id: nour, name: 'Nour' });
@@ -248,7 +248,7 @@ test('an Agent\'s Team chat is read and written in under the Member\'s name, the
   expect(rows[0]).toMatchObject({ via: 'Claude', actor_id: person, actor_kind: 'person', agent_id: nour, body: null, details: { agent_name: 'Nour' } });
   expect(JSON.stringify(rows[0].details)).not.toContain('launch post');
   // The browser draws the Member's name over the message and the assistant's mark under it.
-  await signIn(page, 'multi@example.com', `/c/rs-learning/team/${nour}`);
+  await signIn(page, 'multi@example.com', `/c/pq-learning/team/${nour}`);
   const message = page.locator('.msg[data-author=person]').filter({ hasText: 'Draft the launch post.' });
   await expect(message.locator('.sender--user')).toHaveText(me.name, { timeout: 20000 });
   await expect(message.locator('.msg-via')).toHaveText('from Claude');
@@ -283,7 +283,7 @@ test('a Turn that hands work to a background sub-agent is waited for to the Agen
  try {
   const goal = 'Critic pass on the draft';
   const context = ['CALL read_file {"path":"draft"}', 'DELAY 1', 'REPLY The draft reads well.'].join('\n');
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read the draft\nCALL delegate_task ${JSON.stringify({ goal, context })}\nREPLY The critic is reading it.` });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: `Have the critic read the draft\nCALL delegate_task ${JSON.stringify({ goal, context })}\nREPLY The critic is reading it.` });
   const conversation = started.conversation as string;
   const chat = fake.settings.chat as unknown as { held: Map<string, () => void>; release: (id: string) => boolean; subagents: Map<string, { goal: string }> };
   await expect.poll(() => [...chat.subagents].find(([, sub]) => sub.goal === goal)?.[0] ?? '', { timeout: 30000 }).not.toBe('');
@@ -319,7 +319,7 @@ test('a Conversation whose sub-agent\'s row lost its mark is read as its own: it
  chat.markless = true;
  try {
   const goal = 'Second critic pass';
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read it again\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Still reads well.' })}\nREPLY The critic is on it.` });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: `Have the critic read it again\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Still reads well.' })}\nREPLY The critic is on it.` });
   const conversation = started.conversation as string;
   const session = await sessionOf(conversation);
   // The sub-agent wrote its own rows under the Conversation's session, with no mark.
@@ -355,7 +355,7 @@ test('a Conversation whose sub-agent\'s row lost its mark is read as its own: it
   expect(childWords.length).toBeGreaterThan(0);
   expect(both.filter(message => childWords.includes(message.body))).toEqual([]);
   // The Conversation's page draws the same: the person's message and the Agent's reply, no could-not-be-read state.
-  await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
+  await signIn(page, 'multi@example.com', `/c/pq-learning/conversations/${conversation}`);
   await expect(page.locator('.msg[data-author=person]').last()).toContainText('Have the critic read it again', { timeout: 20000 });
   await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Still reads well.');
   await expect(page.locator('.msg[data-author=person]').filter({ hasText: 'Have the critic read it again' })).toHaveCount(1);
@@ -376,7 +376,7 @@ test('a Conversation whose sub-agent\'s session the Engine reads in its place is
  fake.settings.pluginReadStrays = true;
  try {
   const goal = 'Third critic pass';
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: `Have the critic read it once more\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Reads well still.' })}\nREPLY The critic is on it again.` });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: `Have the critic read it once more\nCALL delegate_task ${JSON.stringify({ goal, context: 'REPLY Reads well still.' })}\nREPLY The critic is on it again.` });
   const conversation = started.conversation as string;
   const session = await sessionOf(conversation);
   await expect.poll(() => (fake.settings.sessions.get(session)?.messages as Array<{ display_kind?: string }> | undefined)?.some(row => row.display_kind === 'async_delegation_complete') ?? false, { timeout: 30000 }).toBe(true);
@@ -400,7 +400,7 @@ test('a reply is waited for: still working at the limit, then the reply with the
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'DELAY 1\nSEND THE REPORT' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'DELAY 1\nSEND THE REPORT' });
   const conversation = started.conversation as string;
   const session = await sessionOf(conversation);
   await expect.poll(() => !!held(session), { timeout: 30000 }).toBe(true);
@@ -438,7 +438,7 @@ test('a Permission request is answered and the Turn goes on, once, with a choice
  fake.settings.chat.tools.set('publish', { approval: () => ({ command: 'publish the post', description: 'Publish to the page', pattern_key: `publish:${randomUUID()}` }), run: () => ({ published: true }) });
  const client = await connectOutsideAssistant(current);
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL publish {}\nREPLY Published' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'CALL publish {}\nREPLY Published' });
   const conversation = started.conversation as string;
   const asking = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
   expect(asking).toMatchObject({ state: 'permission', permission: { description: 'Publish to the page', command: 'publish the post' } });
@@ -466,7 +466,7 @@ test('a permission request for an App\'s tool gives the assistant the whole call
  fake.settings.chat.tools.set('mcp__meta_ads__update', { approval: () => heldCall('mcp__meta_ads__update', { advertiser_request: 'It spends with no result. '.repeat(40), fields: { status: 'PAUSED' } }), run: () => ({ updated: true }) });
  const client = await connectOutsideAssistant(current);
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL mcp__meta_ads__update {}\nREPLY Paused' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'CALL mcp__meta_ads__update {}\nREPLY Paused' });
   const conversation = started.conversation as string;
   const asking = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
   expect(asking).toMatchObject({ state: 'permission', permission: { description: 'Meta Ads: update' } });
@@ -481,7 +481,7 @@ test('a question the Agent asks is answered with a pick, and the Turn goes on wi
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'CALL clarify {"question":"Which angle first?","choices":["Graduates","Excel and Odoo"]}\nREPLY Angle chosen' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'CALL clarify {"question":"Which angle first?","choices":["Graduates","Excel and Odoo"]}\nREPLY Angle chosen' });
   const conversation = started.conversation as string;
   const asking = await call(client, 'wait_for_reply', { conversation, seconds: 30 });
   expect(asking).toMatchObject({ state: 'question', question: { parts: [{ text: 'Which angle first?', choices: ['Graduates', 'Excel and Odoo'], multiple: false }] } });
@@ -504,7 +504,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
  test.setTimeout(150000);
  const client = await connectOutsideAssistant(current);
  try {
-  const started = await call(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'DELAY 1\nCALL skills_list {}\nCALL skills_list {}\nHOLD\nREPLY never seen' });
+  const started = await call(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'DELAY 1\nCALL skills_list {}\nCALL skills_list {}\nHOLD\nREPLY never seen' });
   const conversation = started.conversation as string;
   const session = await sessionOf(conversation);
   await expect.poll(() => !!held(session), { timeout: 30000 }).toBe(true);
@@ -539,7 +539,7 @@ test('a steer lands in the running Turn with the assistant\'s mark, and a stop s
    expect(JSON.stringify(row.details)).not.toContain('shorter');
   }
   // The browser draws the steer with the assistant's mark under it.
-  await signIn(page, 'multi@example.com', `/c/rs-learning/conversations/${conversation}`);
+  await signIn(page, 'multi@example.com', `/c/pq-learning/conversations/${conversation}`);
   await expect(page.locator('.msg[data-author=person]', { hasText: 'Make it shorter.' }).locator('.msg-via')).toHaveText('from Claude', { timeout: 20000 });
  } finally { await client.close(); }
 });
@@ -548,13 +548,13 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
  test.setTimeout(120000);
  const client = await connectOutsideAssistant(current);
  try {
-  expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
+  expect(await refused(client, 'start_conversation', { company: 'pq-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
   // The Team chat of an Agent not picked for them is no more theirs to read or write in.
-  expect(await refused(client, 'read_team_chat', { company: 'rs-learning', agent: hidden })).toContain('not picked');
-  expect(await refused(client, 'send_team_chat', { company: 'rs-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
+  expect(await refused(client, 'read_team_chat', { company: 'pq-learning', agent: hidden })).toContain('not picked');
+  expect(await refused(client, 'send_team_chat', { company: 'pq-learning', agent: hidden, message: 'Say hello.' })).toContain('not picked');
   // Words whose last line would read back as an image the person attached are refused by the shared send every sender
   // reaches (#1632): an Outside assistant cannot forge one, as a browser send cannot.
-  expect(await refused(client, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Write the launch post.\n[Image attached at: /tmp/picture.png]' })).toContain('reads as an attached image');
+  expect(await refused(client, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'Write the launch post.\n[Image attached at: /tmp/picture.png]' })).toContain('reads as an attached image');
   // A Conversation of the Manager's, in the same Company: multi's assistant never sees it.
   const theirs = 'c2135000-0000-4000-8000-000000000001';
   await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${theirs}','${company}','${manager}','${lead}','Lead',null)`);
@@ -569,10 +569,10 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
  try {
   const viewerClient = await connectOutsideAssistant(viewer.tokens.access_token);
   try {
-   expect(await refused(viewerClient, 'start_conversation', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
+   expect(await refused(viewerClient, 'start_conversation', { company: 'pq-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
    // A Viewer reads a Team chat but may not write in it, and the refused send leaves no Activity log row.
-   expect(await refused(viewerClient, 'send_team_chat', { company: 'rs-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
-   expect(Array.isArray((await call(viewerClient, 'read_team_chat', { company: 'rs-learning', agent: lead })).messages)).toBe(true);
+   expect(await refused(viewerClient, 'send_team_chat', { company: 'pq-learning', agent: lead, message: 'Say hello.' })).toContain('Viewer');
+   expect(Array.isArray((await call(viewerClient, 'read_team_chat', { company: 'pq-learning', agent: lead })).messages)).toBe(true);
    expect(await read(`select id from public.company_log where action='team_chat_message' and actor_id<>'${person}'`)).toEqual([]);
    // A Viewer's own Conversation: they may read and wait, but the acts that write are refused as they are in the browser.
    const own = 'c2136000-0000-4000-8000-000000000002';
@@ -591,12 +591,12 @@ test('an Administrator\'s assistant lists sent Screen notes, gets a picture and 
  const adminPageContext = await browser.newContext();
  const adminPage = await adminPageContext.newPage();
  try {
-  await signIn(adminPage, 'omar@example.com', '/c/rs-learning/home');
+  await signIn(adminPage, 'omar@example.com', '/c/pq-learning/home');
   // A real note with a picture through the browser's own route, then sent by its Administrator owner.
   const picture = `data:image/png;base64,${Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]).toString('base64')}`;
   const made = await adminPage.request.post('/api/screen-notes', { data: {
    company, session: randomUUID(), words: 'The Spacing is too wide here.', picked: { kind: 'element', name: 'Filter', role: 'button', markup: '<button>Filter</button>', box: { left: 10, top: 20, width: 80, height: 30 } },
-   pagePath: `/c/rs-learning/plan?x=1`, viewport: { width: 1280, height: 900 }, version: 'test', errors: ['promise: boom'], picture, pictureFailed: false,
+   pagePath: `/c/pq-learning/plan?x=1`, viewport: { width: 1280, height: 900 }, version: 'test', errors: ['promise: boom'], picture, pictureFailed: false,
   } });
   expect(made.status()).toBe(201);
   const created = (await made.json()).note as { id: string; session: string; pagePath: string; errors: string[] };
@@ -611,7 +611,7 @@ test('an Administrator\'s assistant lists sent Screen notes, gets a picture and 
     ('${elsewhere}','10000000-0000-0000-0000-000000000003','${person}',gen_random_uuid(),'Another Company.','page','Whole page','/home','{}','test','sent')`);
   const client = await connectOutsideAssistant(owner.tokens.access_token);
   try {
-   const listed = await call(client, 'list_screen_notes', { company: 'rs-learning' });
+   const listed = await call(client, 'list_screen_notes', { company: 'pq-learning' });
    expect(listed.notes.map((note: { id: string }) => note.id)).toContain(created.id);
    expect(listed.notes.map((note: { id: string }) => note.id)).not.toContain(waiting);
    expect(listed.notes.map((note: { id: string }) => note.id)).not.toContain(elsewhere);
@@ -637,7 +637,7 @@ test('an Administrator\'s assistant lists sent Screen notes, gets a picture and 
    expect((await adminPage.request.post(`/api/screen-notes/${created.id}/still-not-fixed`, { data: { company, words: 'Still broken.' } })).status()).toBe(200);
    const sentBack = listed.notes.find((one: { id: string }) => one.id === created.id);
    expect(sentBack).toBeTruthy();
-   const listedAgain = await call(client, 'list_screen_notes', { company: 'rs-learning' });
+   const listedAgain = await call(client, 'list_screen_notes', { company: 'pq-learning' });
    const again = listedAgain.notes.find((one: { id: string }) => one.id === created.id);
    expect(again).toMatchObject({ state: 'sent', hasPicture: true, sentBackCount: 1 });
    expect(again.words).toContain('Still broken.');
@@ -646,13 +646,13 @@ test('an Administrator\'s assistant lists sent Screen notes, gets a picture and 
    try {
     const theirs = await connectOutsideAssistant(contributor.tokens.access_token);
     try {
-     expect(await refused(theirs, 'list_screen_notes', { company: 'rs-learning' })).toContain('not an Administrator');
+     expect(await refused(theirs, 'list_screen_notes', { company: 'pq-learning' })).toContain('not an Administrator');
      expect(await refused(theirs, 'get_screen_note_picture', { note: created.id })).toMatch(/not an Administrator|not found/);
      expect(await refused(theirs, 'set_screen_note_state', { note: created.id, state: 'closed', reason: 'x' })).toContain('not an Administrator');
     } finally { await theirs.close(); }
    } finally { await contributor.context.close(); }
-   const aleemNotes = await call(client, 'list_screen_notes', { company: 'aleem' });
-   expect(aleemNotes.notes.map((note: { id: string }) => note.id)).not.toContain(created.id);
+   const alderNotes = await call(client, 'list_screen_notes', { company: 'alder' });
+   expect(alderNotes.notes.map((note: { id: string }) => note.id)).not.toContain(created.id);
   } finally { await client.close(); }
  } finally { await owner.context.close(); await adminPageContext.close(); }
 });
@@ -666,7 +666,7 @@ test('the connection renews itself through its refresh token and lives 30 days',
  expect(renewed.access_token).not.toBe(current);
  current = renewed.access_token;
  const client = await connectOutsideAssistant(current);
- try { expect((await call(client, 'list_companies')).companies.map((one: { slug: string }) => one.slug)).toEqual(['rs-learning']); } finally { await client.close(); }
+ try { expect((await call(client, 'list_companies')).companies.map((one: { slug: string }) => one.slug)).toEqual(['pq-learning']); } finally { await client.close(); }
  // The connection lives 30 days from its OAuth session's start: an older session is refused, so the client signs in again.
  await query(`update auth.sessions set created_at=now()-interval '31 days' where user_id='${person}' and oauth_client_id='${flow.clientId}'`);
  await expect(connectOutsideAssistant(current)).rejects.toThrow();

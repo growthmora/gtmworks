@@ -9,7 +9,7 @@ import { SidebarLive } from '@/app/sidebar-live';
 import { ComposerPlaceProvider } from '@/app/composer-place';
 import { fakeClock, untilDrawn } from './fake-clock';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #2827: a row of the person's list follows what is carried on every draw, as the React Compiler builds it: it is faded while it is
@@ -20,7 +20,7 @@ const launch = { id: 'launch', title: 'Our launch subject line' };
 const row = () => page.getByRole('link', { name: launch.title });
 
 test('a row names the page it opens and itself for a drag, is faded while it is the one carried and not after', async () => {
- await render(<><ChatRowLink chat={launch} here={false} href="/c/rs-learning/conversations/launch">{launch.title}</ChatRowLink></>);
+ await render(<><ChatRowLink chat={launch} here={false} href="/c/pq-learning/conversations/launch">{launch.title}</ChatRowLink></>);
  await expect.element(row()).toHaveAttribute('data-beside', 'conversations/launch');
  await expect.element(row()).toHaveAttribute('data-beside-name', launch.title);
  carriedPage.set({ page: 'conversations/launch', name: launch.title });
@@ -42,17 +42,17 @@ test('the box offers to link only the reader\'s own Conversations, whoever else\
 
 // A person of a year has far more Conversations than the sidebar lists or the menu shows.
 test('the box finds any of the reader\'s Conversations by its title, says how many more there are, and links one the sidebar does not list', async () => {
- const every = Array.from({ length: 30 }, (_, n) => ({ id: `11111111-1111-4111-8111-1111111111${10 + n}`, title: n === 29 ? 'صور الرمان' : `Weekly plan ${n}`, agent: 'a-1' }));
+ const every = Array.from({ length: 30 }, (_, n) => ({ id: `11111111-1111-4111-8111-1111111111${10 + n}`, title: n === 29 ? 'Pomegranate photos' : `Weekly plan ${n}`, agent: 'a-1' }));
  const asked = vi.fn(); chatLinkStore.asks.add(asked); const close = vi.fn();
  await page.viewport(1280, 800);
  await render(<ComposerPlaceProvider place={{ company: 'co-1', owner: false, conversations: async () => every }}><LinkChatPicker conversation={every[0].id} agents={[{ id: 'a-1', name: 'Mira' }]} close={close}/></ComposerPlaceProvider>);
  await expect.element(page.getByText('The newest 12 of 29. Type a title to find the others.')).toBeVisible();
  const names = () => page.getByRole('menuitem').elements().map(each => each.textContent);
  expect(names()).toHaveLength(14);
- await page.getByRole('searchbox', { name: 'Find by title' }).fill('رمان');
- await expect.poll(names).toEqual(['صور الرمان', 'Cancel']);
+ await page.getByRole('searchbox', { name: 'Find by title' }).fill('pomegranate');
+ await expect.poll(names).toEqual(['Pomegranate photos', 'Cancel']);
  await userEvent.keyboard('{ArrowDown}{Enter}');
- expect(asked).toHaveBeenCalledWith({ id: every[29].id, title: 'صور الرمان' }, true);
+ expect(asked).toHaveBeenCalledWith({ id: every[29].id, title: 'Pomegranate photos' }, true);
  expect(close).toHaveBeenCalledWith(true);
  chatLinkStore.asks.delete(asked);
 });

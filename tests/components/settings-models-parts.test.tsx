@@ -12,7 +12,7 @@ import '@/app/settings.css';
 // #791 (ADR 0030): Settings → Models draws at once and each part the Engine backs fills in from its own read. A part
 // still on its first read says so; a part whose read fails with no good read shows its own line, and the other parts
 // stay; a failed read that has a last good read keeps it and says it is read again.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings' }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); for (const part of Object.keys(asks)) delete asks[part]; });
 
 const options = [{ provider: 'anthropic', providerName: 'Anthropic', model: 'claude-opus-4-6' }];
@@ -45,7 +45,7 @@ const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'nev
   return Promise.resolve(new Response(JSON.stringify({ data: given, readAt: Date.now() }), { status: 200 }));
 });
 const draw = (company: string, asked = 1) => render(<>
-  <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
+  <ModelsParts company={company} companyName="PQ Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
 </>);
 
 // #4510: what the Agents make images with takes the Engine a second or more for a Company of 18 Agents. It fills one row, so
@@ -111,7 +111,7 @@ test('the quota is its own read when the sign-ins do not carry it, and reading i
   expect(keyState()).toBe(en.providersWorking);
   // Drawn again after a save, the quota is read again for that drawing: checking once more, not unsure.
   quota = held();
-  await screen.rerender(<><ModelsParts company="co-quota-apart-3884" companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
+  await screen.rerender(<><ModelsParts company="co-quota-apart-3884" companyName="PQ Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
   await expect.poll(() => seen.asks, { timeout: 8000 }).toBe(2);
   await checking();
   quota.answer({ keysOut: ['anthropic'], agentsOut: { a1: { anthropic: null } } });
@@ -238,7 +238,7 @@ test('a key quota read that fails after a good one says the list is read again',
   expect(document.querySelector('#pv-read-again')).toBeNull();
   // The next read of the quota alone, asked by a save that draws the section again, fails.
   quota = 'fail';
-  await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
+  await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="PQ Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
   await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
   quota = 'good';
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();

@@ -152,7 +152,7 @@ export async function pageInNode(html, { address = '', clock = false } = {}) {
   documentElement.lang = documentElement.getAttribute('lang') ?? 'en';
   documentElement.dir = documentElement.getAttribute('dir') ?? 'ltr';
   Object.assign(document, {
-    documentElement, body, activeElement: body, baseURI: 'http://plan.test/c/rs/plan/addon/', visibilityState: 'visible', hidden: false,
+    documentElement, body, activeElement: body, baseURI: 'http://plan.test/c/pq/plan/addon/', visibilityState: 'visible', hidden: false,
     createElement: tag => new Node(tag), createElementNS: (_, tag) => new Node(tag),
     createTextNode: text => { const node = new Node('#text'); node.textContent = text; return node; },
     createDocumentFragment: () => new Node('#fragment'),

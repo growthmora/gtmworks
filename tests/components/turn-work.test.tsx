@@ -10,7 +10,7 @@ import type { Thought } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -25,7 +25,7 @@ const many = (count: number, live = true) => Array.from({ length: count }, (_, n
 const landed = (steps: Made[], thoughts: Thought[], took?: number[]): ConversationRecord => ({ ...working, pending: false, canStop: false, messages: [asked,
  { id: 2, author: 'agent', author_name: 'Ads', body: 'Here is the plan.', created_at: at, thoughts, steps: { list: steps, seconds: 41, ...(took ? { took } : {}) } }] });
 const page = (record: ConversationRecord, live: { view: LiveRun | null, thoughts?: Thought[], thinking?: boolean, reply?: string, steers?: ShownSteer[], working: boolean }) => <div><div className="gw"><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
+ <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ reply: '', ...live }}/></div></div></div>;
 const view = (steps: Made[], now: LiveRun['now'] = null): LiveRun => ({ run: 'run_1', steps, now });
 const stored = (steps: Made[], thoughts: Thought[], took?: number[]) => page(landed(steps, thoughts, took), { view: null, working: false });
 

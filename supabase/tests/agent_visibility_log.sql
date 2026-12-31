@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(15);
 -- #1354: showing an Agent to a Member, or hiding it, writes one line in the Members change log (member_audit) and one in
--- the Activity log (company_log): who changed it, for whom, which Agent, when. RS Learning has Lead (main), Ads and SEO;
+-- the Activity log (company_log): who changed it, for whom, which Agent, when. PQ Learning has Lead (main), Ads and SEO;
 -- the Manager (…02) sees Ads only, the Contributor (…03) is the one changed.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
  ('a1354000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','f1354000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001'),
@@ -23,12 +23,12 @@ select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000
 
 select is((select string_agg(action||':'||actor_name||':'||person_name||':'||(coalesce(after_data,before_data)->>'agent_name'),',' order by id)
   from public.member_audit where person_id='20000000-0000-0000-0000-000000000003' and action like '%_AGENT'),
- 'SHOW_AGENT:عمر:مراجع:Ads,SHOW_AGENT:عمر:مراجع:SEO,HIDE_AGENT:عمر:مراجع:SEO',
+ 'SHOW_AGENT:Omar:Rita:Ads,SHOW_AGENT:Omar:Rita:SEO,HIDE_AGENT:Omar:Rita:SEO',
  'each switch that changed something is one line of the Members change log: who, for whom, which Agent');
 select is((select count(*)::int from public.member_audit where action like '%_AGENT' and agent_id is null),0,'each names the Agent by its id');
 select is((select string_agg(l.action||':'||l.actor_name||':'||(l.details->>'person_name')||':'||(l.details->>'agent_name'),',' order by l.id)
   from public.company_log l where l.subject='member' and l.person_id='20000000-0000-0000-0000-000000000003' and l.action in ('agent_shown','agent_hidden')),
- 'agent_shown:عمر:مراجع:Ads,agent_shown:عمر:مراجع:SEO,agent_hidden:عمر:مراجع:SEO',
+ 'agent_shown:Omar:Rita:Ads,agent_shown:Omar:Rita:SEO,agent_hidden:Omar:Rita:SEO',
  'and one line of the Activity log');
 select is((select count(*)::int from public.company_log l where l.action in ('agent_shown','agent_hidden') and l.agent_id is null),0,'which names the Agent too');
 select is((select count(*)::int from public.company_log l join public.member_audit a on a.id=l.source_id
@@ -38,7 +38,7 @@ select is((select count(*)::int from public.company_log l join public.member_aud
 -- A Manager's switch is written under the Manager's name.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select public.set_agent_visible('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000004','a1354000-0000-0000-0000-000000000002',true);
-select is((select actor_name||':'||person_name from public.member_audit where action='SHOW_AGENT' and person_id='20000000-0000-0000-0000-000000000004'),'مدير:مشاهد','a Manager''s switch names the Manager');
+select is((select actor_name||':'||person_name from public.member_audit where action='SHOW_AGENT' and person_id='20000000-0000-0000-0000-000000000004'),'Marta:Vera','a Manager''s switch names the Manager');
 -- The Manager does not see SEO: neither line about it reaches them, while the lines about Ads do.
 select is((select string_agg(coalesce(after_data,before_data)->>'agent_name',',' order by id) from public.member_audit where action like '%_AGENT'),'Ads,Ads',
  'a Manager reads the Members change log''s lines about the Agents they see only');
@@ -68,7 +68,7 @@ select is(public.was_company_owner_at('10000000-0000-0000-0000-000000000001','20
 
 -- A line written before this change, with no Agent on it, still reads for every Member.
 insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action)
- values('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','عمر','20000000-0000-0000-0000-000000000003','مراجع','UPDATE');
+ values('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','Omar','20000000-0000-0000-0000-000000000003','Rita','UPDATE');
 set local role authenticated;
 select is((select count(*)::int from public.member_audit where action='UPDATE' and before_data is null and after_data is null and agent_id is null),1,'a line with no Agent reads as before');
 select * from finish();

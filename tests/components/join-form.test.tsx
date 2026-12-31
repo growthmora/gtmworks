@@ -11,7 +11,7 @@ vi.mock('next/navigation',()=>({useRouter:()=>({push:()=>{}}),usePathname:()=>'/
 // #950, #952: the link's page offers making an account and, for a Person who has one, signing in. A failed signed-in join
 // comes back in sign-in mode, so its error sits under the sign-in form and never under the new-account one.
 const secret='a'.repeat(64);
-const open=(fields:Record<string,unknown>={})=>vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ company: 'RS Learning', role: 'viewer', member: false, ...fields }) })));
+const open=(fields:Record<string,unknown>={})=>vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ company: 'PQ Learning', role: 'viewer', member: false, ...fields }) })));
 afterEach(() => { window.location.hash=''; vi.unstubAllGlobals(); });
 const show = (props: { invalid?: 'couldNotSignIn', signIn?: boolean } = {}) =>
  render(<><JoinForm {...props}/></>);
@@ -20,7 +20,7 @@ test('a failed signed-in join comes back on the sign-in form, with its error and
  open();
  window.location.hash=`#code=${secret}`;
  const screen=await show({invalid:'couldNotSignIn',signIn:true});
- await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect.element(screen.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
  await expect.element(screen.getByText('Could not sign in.')).toBeVisible();
  await expect.element(screen.getByRole('button',{name:'Sign in and join'})).toBeVisible();
  await expect.element(screen.getByLabelText('Your name')).not.toBeInTheDocument();
@@ -30,7 +30,7 @@ test('the page opens on making an account, and choosing the account you have swa
  open();
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect.element(screen.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
  await expect.element(screen.getByLabelText('Your name')).toBeVisible();
  await expect.element(screen.getByRole('button',{name:'Sign in and join'})).not.toBeInTheDocument();
  await screen.getByRole('button',{name:'I already have an account'}).click();
@@ -47,7 +47,7 @@ test('the join page names the inviter, the Role and the Agents, and fills the na
  window.location.hash=`#code=${secret}`;
  const screen=await show();
  await expect.element(screen.getByText('Omar invited you.')).toBeVisible();
- await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect.element(screen.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
  await expect.element(screen.getByText('Agents you’ll see: Meta Ads, SEO.')).toBeVisible();
  const name=screen.getByLabelText('Your name');
  await expect.element(name).toHaveValue('Nour Salah');
@@ -89,7 +89,7 @@ for(const [why,answer] of [['the connection dropped',()=>Promise.reject(new Type
   await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t check this link. Check your connection and try again.');
   open();
   await screen.getByRole('button',{name:'Try again'}).click();
-  await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+  await expect.element(screen.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
  });
 
 test('a refused link is still called used, with the way back to sign in', async () => {

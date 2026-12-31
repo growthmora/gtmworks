@@ -64,7 +64,7 @@ const section=(page:Page)=>page.locator('#md-jobs-head');
 test('Settings → Models holds each id once at every change of its load, a reload and a client navigation included',async({page,context})=>{
  test.setTimeout(10*60*1000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await dropKept(page,company,lead);
  await context.addInitScript(watchEveryChange);
  const cdp=await context.newCDPSession(page);
@@ -74,7 +74,7 @@ test('Settings → Models holds each id once at every change of its load, a relo
  for(let n=0;n<rounds;n++) {
   // A slowed page (four times) is what a loaded lane is; the second round of loads is on the page's own speed.
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:n%2===0?6:1});
-  await page.goto('/c/rs-learning/settings?section=models',{waitUntil:'commit'});
+  await page.goto('/c/pq-learning/settings?section=models',{waitUntil:'commit'});
   await expect(section(page)).toBeVisible({timeout:30000});
   await settled(page);
   await record(`load ${n}`);

@@ -28,10 +28,10 @@ reset role;
 select is((select count(*)::int from public.conversations where id='c3909000-0000-4000-8000-000000000001' and snoozed_until is not null and snoozed_at is not null),1,'the owner''s row keeps the until time and when it was set');
 select is((select count(*)::int from public.conversations where id='c3909000-0000-4000-8000-000000000002' and snoozed_until is null and snoozed_at is null),1,'another person''s Conversation is left alone');
 set local role authenticated;
-select is((select (e->>'snoozed_until')::timestamptz from jsonb_array_elements(public.company_page_reads('rs-learning')->'conversations') e where e->>'id'='c3909000-0000-4000-8000-000000000001'),
+select is((select (e->>'snoozed_until')::timestamptz from jsonb_array_elements(public.company_page_reads('pq-learning')->'conversations') e where e->>'id'='c3909000-0000-4000-8000-000000000001'),
  (select snoozed_until from public.conversations where id='c3909000-0000-4000-8000-000000000001'),
  'the Company''s page reads carry the snooze time');
-select is((select e->'snoozed_at' is not null and e->'snoozed_at' <> 'null'::jsonb from jsonb_array_elements(public.company_page_reads('rs-learning')->'conversations') e where e->>'id'='c3909000-0000-4000-8000-000000000001'),true,'and when it was set');
+select is((select e->'snoozed_at' is not null and e->'snoozed_at' <> 'null'::jsonb from jsonb_array_elements(public.company_page_reads('pq-learning')->'conversations') e where e->>'id'='c3909000-0000-4000-8000-000000000001'),true,'and when it was set');
 select is((select count(*)::int from public.snooze_conversations('10000000-0000-0000-0000-000000000001',
  array['c3909000-0000-4000-8000-000000000001']::uuid[],null)),1,'its owner unsnoozes it');
 reset role;

@@ -63,7 +63,7 @@ for(const kind of ['private','team'] as const) for(const [width,height] of [[144
   test.setTimeout(120000);
   await mkdir('test-results/screenshots',{recursive:true});
   await page.setViewportSize({width,height});
-  await signIn(page,'omar@example.com',kind==='team'?`/c/rs-learning/team/${agent}`:'/c/rs-learning/chat');
+  await signIn(page,'omar@example.com',kind==='team'?`/c/pq-learning/team/${agent}`:'/c/pq-learning/chat');
   // A Team chat is one chat, so a run said again finds the last one's words in it.
   const asked=`${kind} ${width} ${randomUUID().slice(0,8)}`;
   await send(page,`Plan ${asked}`,plan,`for ${asked}`);
@@ -106,7 +106,7 @@ for(const kind of ['private','team'] as const) for(const [width,height] of [[144
 test('a cite whose reply is further back than what is loaded reads the earlier messages first, Copy and search never show its raw form, an edit and /undo keep it',async({page})=>{
  test.setTimeout(150000);
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  await send(page,'Plan the far one',plan,'far');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/);
  const id=page.url().match(/conversations\/([0-9a-f-]{36})/)![1];

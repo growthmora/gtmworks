@@ -2,9 +2,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(23);
 -- The old board's part of this test left with its tables (#1296).
--- #165. Ads in RS Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
+-- #165. Ads in PQ Learning, shown to the Manager (2), the Contributors (3, 5) and the Viewer (4); the Owner (1) sees every
 -- Agent. Each of them has one Conversation with Ads, and in it the message of one Run that asks to be allowed an action.
--- Karim is a Manager of Aleem only. In the general channel Contributor 3
+-- Karim is a Manager of Alder only. In the general channel Contributor 3
 -- calls Ads, and its Run asks too.
 insert into public.hermes_agents(id,company_id,connection_id,name,profile) values
  ('e1650000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','e1650000-0000-0000-0000-000000000001','Ads','permission-waits-test');

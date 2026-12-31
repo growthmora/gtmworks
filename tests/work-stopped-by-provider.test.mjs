@@ -55,6 +55,23 @@ test('what the provider said is read as its cause, from a Task\'s Run, its worke
  assert.equal(of('pid 9 exited with code 1 Worker\'s last output: \'the pricing model we agreed does not exist in the sheet\''),'worker');
 });
 
+// Every wording the pinned Engine counts as billing (agent/error_classifier.py _BILLING_PATTERNS, and on a 403 or 404
+// _403_404_WALL_PATTERNS): under a status that alone reads as a refused key, or none, each is no credit.
+test('a spent budget is no refused key, whatever status the provider answers it with', () => {
+ for(const words of ['Insufficient credits','insufficient_quota','Insufficient balance','Your credit balance is too low','Credits exhausted','Your credits have been exhausted','This request requires available credits',
+  'Your account balance is too low','No usable credits','Please top up your credits','Payment required','Billing hard limit has been reached','Hard billing limit reached','You exceeded your current quota',
+  'Your account is deactivated','Your plan does not include this model','You are out of extra usage','Out of funds','You have run out of funds','balance_depleted','Insufficient funds','You can only afford 12 tokens',
+  'Budget limit exceeded (monthly limit)','model_not_supported_on_free_tier','This model is not available on the free tier',"fast-9 isn't available on the free tier"]) {
+  for(const code of [400,403,404,429]) assert.equal(modelCause(`HTTP ${code}: ${words}`),'credit',`${code} ${words}`);
+ }
+ // What the Engine adds on a 403 or 404 alone.
+ for(const words of ['Tokens per day exceeded','Daily limit reached','Daily quota reached','Weekly usage limit reached','Weekly limit reached',"You've reached your session usage limit",'Quota exceeded','quota_exceeded',
+  'Upgrade for higher limits','Upgrade for access','Key limit exceeded','Spending limit reached','Budget limit reached','This model requires a subscription','RESOURCE_EXHAUSTED','Resource exhausted']) {
+  for(const code of [403,404]) assert.equal(modelCause(`HTTP ${code}: ${words}`),'credit',`${code} ${words}`);
+ }
+ assert.deepEqual(['HTTP 403: Forbidden','HTTP 401: Incorrect API key provided','HTTP 429: Your plan does not include this yet, resets in 2h 5m','I wrote that the plan does not include ads'].map(modelCause),['signIn','signIn','limit',null]);
+});
+
 test('a Task the Engine stopped at its first try is stopped, not a question: it waits on its maker, says why and can go on', async () => {
  const fake=await engineServing(company);
  try {
@@ -128,6 +145,7 @@ test('a Routine says why its last run failed when the provider refused it, and t
   // A cause none here knows is said to be unknown, as a Task's is; a run that was cancelled ended in no error.
   assert.deepEqual(await last('RuntimeError: HTTP 500: upstream error'),['failed','unknown']);
   assert.deepEqual(await last('cancelled','cancelled'),['failed',null]);
+  assert.deepEqual(await last('interrupted'),['failed',null],'a run a restart cut off has no cause unknown');
   assert.deepEqual(await last('Script exited with code 1: HTTP 401 from the shop'),['failed',null],'a script\'s own words are not the model provider\'s');
   assert.deepEqual(await last(null,'ok'),['ok',null]);
   // On the page of the run that failed, and not of an earlier one: the job keeps the reason of its last run alone.

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(41);
--- #158. Ads in RS Learning, shown to every Member; one Conversation with Ads each for the Owner (1), the Manager (2), a
+-- #158. Ads in PQ Learning, shown to every Member; one Conversation with Ads each for the Owner (1), the Manager (2), a
 -- Contributor (3) and the Viewer (4), and a second one for the Owner. #1095 took the choice out of this release's product:
 -- these functions stay with their meaning for the previous release (ADR 0023), and the removal spec drops them with the
 -- two columns.

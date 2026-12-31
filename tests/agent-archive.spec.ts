@@ -33,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
 const sessionsConfig=()=>fake.settings.profiles.get(profile)?.config?.sessions;
 
 test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own profile holds both keys and the log names the change',async({page})=>{
@@ -98,19 +98,19 @@ test('a Conversation idle past the limit reads as archived with the Engine\'s ow
  fake.sweepStaleSessions();
  expect(fake.settings.archivedSessions.has(`${profile}:${idle.session}`)).toBe(true);
  expect(fake.settings.archivedSessions.has(`${profile}:${fresh.session}`)).toBe(false);
- await signIn(page,'manager@example.com','/c/rs-learning/conversations?tab=archived');
+ await signIn(page,'manager@example.com','/c/pq-learning/conversations?tab=archived');
  await expect(page.locator('.cv-list')).toContainText('Idle launch plan',{timeout:20000});
  await expect(page.locator('.cv-list')).not.toContainText('Fresh brief');
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('.cv-list')).toContainText('Fresh brief',{timeout:20000});
  await expect(page.locator('.cv-body')).not.toContainText('Idle launch plan');
  // Restored from its own page, as any archived Conversation: the Engine's mark is cleared.
- await page.goto(`/c/rs-learning/conversations/${idle.id}`);
+ await page.goto(`/c/pq-learning/conversations/${idle.id}`);
  await expect(page.getByText('Archived. Writing here brings it back.')).toBeVisible({timeout:20000});
  await page.getByRole('button',{name:'More: this conversation'}).click();
  await page.getByRole('menuitem',{name:'Restore'}).click();
  await expect.poll(()=>fake.settings.archivedSessions.has(`${profile}:${idle.session}`),{timeout:20000}).toBe(false);
- await page.goto('/c/rs-learning/conversations');
+ await page.goto('/c/pq-learning/conversations');
  await expect(page.locator('.cv-list')).toContainText('Idle launch plan',{timeout:20000});
 });
 

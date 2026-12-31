@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(27);
--- Omar owns every company. R&S Consultations (2) has no Hermes; Aleem (3) is on the shared bundled `default` profile, as
+-- Omar owns every company. P&Q Consultations (2) has no Hermes; Alder (3) is on the shared bundled `default` profile, as
 -- the previous worker left it, and has a Contributor (5); a new company (99) has no Hermes either.
 insert into public.company_engines(id,address,key_encrypted) values ('e3821000-0000-4000-8000-00000000000b','http://engine:8642','cipher');
 insert into public.companies(id,slug,name,engine_id) values ('10000000-0000-0000-0000-000000000099','profiles-new','Profiles new','e3821000-0000-4000-8000-00000000000b');
@@ -42,10 +42,10 @@ reset role;
 update public.members set removed_at=now() where company_id='1fffffff-0000-0000-0000-000000000098';
 set local role service_role;
 select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'nothing moves before its own profile is made');
-select lives_ok($$select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003')$$,'Aleem''s profile is recorded');
+select lives_ok($$select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003')$$,'Alder''s profile is recorded');
 reset role;
 update public.company_profiles set skills_shared=true where company_id='10000000-0000-0000-0000-000000000003';
--- A Conversation of Aleem's Lead written in a minute ago holds the move: its Turn may still run (#1511).
+-- A Conversation of Alder's Lead written in a minute ago holds the move: its Turn may still run (#1511).
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,last_message_at) select 'c0000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',id,name,
  now()-interval '1 minute'
  from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
@@ -55,10 +55,10 @@ reset role;
 -- Five quiet minutes pass.
 update public.conversations set last_message_at=now()-interval '6 minutes' where id='c0000000-0000-0000-0000-000000000003';
 set local role service_role;
-select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once its Conversation is quiet, Aleem''s Lead moves');
+select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once its Conversation is quiet, Alder''s Lead moves');
 reset role;
 select is((select string_agg(a.profile||':'||a.name||':'||a.is_default,',') from public.hermes_agents a where a.company_id='10000000-0000-0000-0000-000000000003'),
- 'co-10000000000000000000000000000003:Lead:true','Aleem''s main agent now runs on Aleem''s own profile');
+ 'co-10000000000000000000000000000003:Lead:true','Alder''s main agent now runs on Alder''s own profile');
 select is((select count(distinct a.profile)::int from public.hermes_agents a where a.company_id in ('10000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003')),2,
  'two companies run on two different profiles');
 select ok(exists(select 1 from public.company_log where company_id='10000000-0000-0000-0000-000000000003' and subject='agent' and action='agent_own_profile'),'the move is in the company''s log');

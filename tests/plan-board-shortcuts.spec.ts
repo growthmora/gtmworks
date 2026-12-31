@@ -10,7 +10,7 @@ import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 // marked as an undo or a redo and naming the act it reverses), then as a person sees it in the browser, in English: every
 // shortcut does what it says, and the shortcuts list opens with ? and names every one.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const query=(sql:string)=>laneRunAsync(sql);

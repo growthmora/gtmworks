@@ -9,7 +9,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { vi.unstubAllGlobals(); await page.viewport(1440, 900); document.documentElement.dir = 'ltr'; document.documentElement.lang = 'en'; });
 
@@ -23,7 +23,7 @@ const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): Conve
 type Live = ComponentProps<typeof ConversationTurns>['live'];
 const transcript = (record: ConversationRecord, { team = false, live = { view: null, reply: '', working: false } }: { team?: boolean, live?: Live } = {}): ReactNode =>
  <><div className="gw"><div className="chat"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></>;
+  <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'How did launch week go?', created_at: at };
 const reply = (body: string, more: Partial<Messages[number]> = {}) => ({ id: 2, author: 'agent' as const, author_name: 'Mona', body, created_at: at, ...more });
 
@@ -118,7 +118,7 @@ test('a reply table wraps long cells at a computer\'s width in both directions, 
 test('on a phone a table too wide even when wrapped scrolls inside its own box, never the page', async () => {
  await page.viewport(390, 844);
  const screen = await render(<><div className="gw"><div className="chat"><div className="transcript"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, reply(tableReply('Launch week at a glance.', fiveColumns))])} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></div></>);
+  <ConversationTurns slug="pq-learning" company="co-1" record={talk([sent, reply(tableReply('Launch week at a glance.', fiveColumns))])} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></div></>);
  await expect.element(screen.getByRole('table')).toBeVisible();
  const wrap = screen.container.querySelector<HTMLElement>('.table-wrap')!;
  expect(wrap.scrollWidth, 'the table scrolls inside its frame').toBeGreaterThan(wrap.clientWidth);
@@ -177,9 +177,9 @@ test('terminal output is drawn in the system\'s colours, with its name and Copy'
 
 test('a link to a file the reply handed over opens that file; any other path stays words', async () => {
  // A file with no preview of its own (#1489 previews a page, an SVG, Markdown and text in place).
- const screen = await render(transcript(talk([sent, reply('The report is in [report.pdf](report.pdf), the plan in [plan](./plan.md), and [settings](/c/rs-learning/settings).', { files: [{ id: 0, key: 'f1', name: 'report.pdf' }] })])));
+ const screen = await render(transcript(talk([sent, reply('The report is in [report.pdf](report.pdf), the plan in [plan](./plan.md), and [settings](/c/pq-learning/settings).', { files: [{ id: 0, key: 'f1', name: 'report.pdf' }] })])));
  const file = screen.getByRole('link', { name: 'report.pdf' }).first();
- await expect.element(file).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/f1');
+ await expect.element(file).toHaveAttribute('href', '/c/pq-learning/files/conversation/cv-2/f1');
  await expect.element(file).toHaveClass('flink');
  expect(screen.container.querySelector('a[href*="settings"]')).toBeNull();
  expect(screen.container.querySelector('a[href*="plan"]')).toBeNull();

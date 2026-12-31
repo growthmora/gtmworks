@@ -14,7 +14,7 @@ insert into public.conversations(id,company_id,person_id,agent_id,agent_name) va
  ('c2200000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000005','a2200000-0000-0000-0000-000000000003','Lead');
 -- A message of images alone is stored: its text is empty, and the record keeps it.
 select lives_ok($$insert into public.conversation_messages(company_id,conversation_id,author,person_id,author_name,body,send_key,run_id)
- values('10000000-0000-0000-0000-000000000001','c2200000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','','d2200000-0000-0000-0000-000000000001','run_files')$$,'a message may be stored with no text');
+ values('10000000-0000-0000-0000-000000000001','c2200000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','','d2200000-0000-0000-0000-000000000001','run_files')$$,'a message may be stored with no text');
 -- A turn that waits carries one too, so an image-only message queues behind a Run while the Agent is busy.
 select lives_ok($$insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message)
  values('c2200000-0000-0000-0000-000000000001','d2200000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','a2200000-0000-0000-0000-000000000001','')$$,'a waiting turn may carry no text either');

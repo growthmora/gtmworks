@@ -14,7 +14,7 @@ const told=(tool,answer)=>{
 };
 
 test('a command cut with its connection says so, beside what it printed',()=>{
-  const cut={output:'صفحة 3 من 9',exit_code:255,error:null};
+  const cut={output:'page 3 of 9',exit_code:255,error:null};
   const {exit_code_meaning:meaning,...rest}=told('terminal',cut);
   assert.deepEqual(rest,cut);
   assert.match(meaning,/it was cut: what it printed and made may not be whole, or it did not start\. Look at what is there, then run it again\./);
@@ -35,9 +35,9 @@ test('code that found no sandbox is not told to install Python',()=>{
 });
 
 test('a picture that is not there is told as that',()=>{
-  const said="Error analyzing image: sandbox returned non-image data for '/work/a/صورة 1.png': Only base64 data is allowed";
+  const said="Error analyzing image: sandbox returned non-image data for '/work/a/łódź 1.png': Only base64 data is allowed";
   const answer=told('vision_analyze',{success:false,error:said,analysis:`There was a problem. Error: ${said}`});
-  assert.deepEqual(answer,{success:false,error:"There is no such file in the work sandbox, or it cannot be read: '/work/a/صورة 1.png'",analysis:"There is no such file in the work sandbox, or it cannot be read: '/work/a/صورة 1.png'"});
+  assert.deepEqual(answer,{success:false,error:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'",analysis:"There is no such file in the work sandbox, or it cannot be read: '/work/a/łódź 1.png'"});
   assert.equal(told('vision_analyze',{success:true,analysis:'a cat'}),null);
   // The other tools that read a file out of the sandbox say the same of one that is not there.
   for(const [tool,path] of [['video_analyze','/work/a/clip.mp4'],['image_generate','/work/a/logo.png'],['video_generate','/work/a/voice.wav']]) {

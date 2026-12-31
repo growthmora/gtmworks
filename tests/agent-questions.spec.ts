@@ -13,7 +13,7 @@ import { signIn } from './sign-in';
 // plugin-questions.test.mjs's, the database's rules supabase/tests/agent_questions.sql's, and how the cards draw, at 390 px too,
 // components/question-cards.test.tsx's.
 const company = '10000000-0000-0000-0000-000000000001'; const omar = '20000000-0000-0000-0000-000000000001';
-const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/rs-learning/approvals';
+const profile = `co-${company.replaceAll('-', '')}`; const lead = randomUUID(); const inbox = '/c/pq-learning/approvals';
 let fake: Awaited<ReturnType<typeof fakeHermes>>;
 const setProfile = () => fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
 test.describe.configure({ mode: 'serial' });
@@ -39,7 +39,7 @@ const count = async (page: Page) => Number(await page.locator('.inbox-nav .inbox
 async function chat() {
  const conversation = randomUUID(); const session = `gtmworks-${randomUUID()}`;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Mona','${session}')`);
- fake.settings.sessions.set(session, { profile, messages: [] }); return { conversation, session, path: `/c/rs-learning/conversations/${conversation}` };
+ fake.settings.sessions.set(session, { profile, messages: [] }); return { conversation, session, path: `/c/pq-learning/conversations/${conversation}` };
 }
 /** Asks the Agent something, and it leaves its question; what the tool is given comes with the words, for the fake Engine has no model. */
 const leave = async (page: Page, asked: object & { question: string }) => { await send(page, `Plan next month's ads\nCALL gtmworks_question ${JSON.stringify(asked)}\nREPLY The plan is ready but for one thing.`); await expect(inChat(page, asked.question)).toContainText('Waiting on you', { timeout: 30000 });
@@ -103,12 +103,12 @@ test('a question outlives a compaction and an Engine that started again, and an 
 });
 
 test('a question left in the Team chat waits on its writer, whom every reader sees, and its answer goes there in their name; a Turn that is nobody\'s leaves none', async ({ page, browser }) => {
- test.setTimeout(120000); await signIn(page, 'omar@example.com', `/c/rs-learning/team/${lead}`); const question = 'Which day do we open?'; const began = Date.now() / 1000;
+ test.setTimeout(120000); await signIn(page, 'omar@example.com', `/c/pq-learning/team/${lead}`); const question = 'Which day do we open?'; const began = Date.now() / 1000;
  fake.settings.liveSteps = () => [{ tool: 'gtmworks_question', args: words(question), result: async (run: { author?: string, id: string }) => JSON.stringify(await questionTool(words(question), { address: webOriginOf(), key: fake.settings.key, profile, turn: run.id, by: askedBy({ sessions: ['bot'], author: run.author, began }) })) }];
  await send(page, 'Plan the opening'); await expect(inChat(page, question)).toContainText('Waiting on you', { timeout: 30000 }); fake.settings.liveSteps = () => [];
- const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', `/c/rs-learning/team/${lead}`); await expect(inChat(other, question)).toContainText('Waiting on', { timeout: 20000 }); await expect(inChat(other, question)).not.toContainText('Waiting on you'); await expect(inChat(other, question).getByRole('link')).toHaveCount(0); await context.close();
- await page.goto(inbox); await card(page, question).getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('الأحد الجاي'); await card(page, question).getByRole('button', { name: 'Send', exact: true }).click(); await expect(card(page, question)).toHaveCount(0, { timeout: 20000 });
- await page.goto(`/c/rs-learning/team/${lead}`); await expect(page.locator('.msg').filter({ hasText: 'الأحد الجاي' }).first()).toBeVisible({ timeout: 20000 });
+ const context = await browser.newContext(); const other = await context.newPage(); await signIn(other, 'manager@example.com', `/c/pq-learning/team/${lead}`); await expect(inChat(other, question)).toContainText('Waiting on', { timeout: 20000 }); await expect(inChat(other, question)).not.toContainText('Waiting on you'); await expect(inChat(other, question).getByRole('link')).toHaveCount(0); await context.close();
+ await page.goto(inbox); await card(page, question).getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('Next Sunday'); await card(page, question).getByRole('button', { name: 'Send', exact: true }).click(); await expect(card(page, question)).toHaveCount(0, { timeout: 20000 });
+ await page.goto(`/c/pq-learning/team/${lead}`); await expect(page.locator('.msg').filter({ hasText: 'Next Sunday' }).first()).toBeVisible({ timeout: 20000 });
  const nobody = await questionTool(words('Send it?'), { address: webOriginOf(), key: fake.settings.key, profile, turn: randomUUID(), by: askedBy({ sessions: ['cron'], began: Date.now() / 1000 }) }); expect(nobody).toMatchObject({ success: false, reason: 'questionNobody' }); expect(await laneRowsAsync(`select id from public.agent_questions where question='Send it?'`)).toEqual([]);
 });
 

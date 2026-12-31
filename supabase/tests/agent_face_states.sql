@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(23);
 -- The old board's part of this test left with its tables (#1296).
 -- The one state read of #699 (spec #694), worked out from what exists today (#1092, spec #1089): for the reader, every
--- Agent they see is waiting, working, stuck, asleep or idle. RS Learning's Agents, each set up for one case. The
--- Contributor (…03) and the Viewer (…04) are shown Ads, Copy and Writer; SEO is hidden from them. Aleem's Lead is
+-- Agent they see is waiting, working, stuck, asleep or idle. PQ Learning's Agents, each set up for one case. The
+-- Contributor (…03) and the Viewer (…04) are shown Ads, Copy and Writer; SEO is hidden from them. Alder's Lead is
 -- another Company's. The six cases spec #1089 names for a database test are here: a Conversation just written in (Ads,
 -- and Copy's), which is no work the database reads since #1511: its Turn is held by gtmworks's server, which adds it
 -- (lib/agent-face-states.ts, tests/agent-face-states.test.mjs); a question waiting on a person (Copy's key wait,
@@ -71,7 +71,7 @@ insert into public.routine_results(company_id,agent_id,profile,routine_id,sessio
  select '10000000-0000-0000-0000-000000000001',agent,'ag-'||md5('hook'),'abcdef','s-hook',now()-interval '2 days' from named where name='Hook';
 -- A team channel's message that called Hook, its Run still open, the question it asked and a permission it requested.
 insert into public.channel_messages(id,company_id,channel_id,author,person_id,author_name,body,send_key,created_at) overriding system value values
- (-6991,'10000000-0000-0000-0000-000000000001','c6990000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','عمر','@Hook the spring copy',gen_random_uuid(),now()-interval '150 minutes');
+ (-6991,'10000000-0000-0000-0000-000000000001','c6990000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000001','Omar','@Hook the spring copy',gen_random_uuid(),now()-interval '150 minutes');
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,created_at)
  select -6991,1,'10000000-0000-0000-0000-000000000001','c6990000-0000-0000-0000-000000000001',agent,'Hook',gen_random_uuid(),'go',now()-interval '150 minutes' from named where name='Hook';
 insert into public.reply_cards(company_id,channel_message_id,channel_ordinal,run_id,call_id,kind,title,content,state) values
@@ -153,10 +153,10 @@ select results_eq($$select * from pg_temp.states()$$,
  'the Viewer reads the Agents shown to them, and nothing waits on a Viewer');
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select is_empty($$select * from public.agent_face_states('10000000-0000-0000-0000-000000000003')$$,'a person outside Aleem learns nothing of its Agents');
+select is_empty($$select * from public.agent_face_states('10000000-0000-0000-0000-000000000003')$$,'a person outside Alder learns nothing of its Agents');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select results_eq($$select agent,state from public.agent_face_states('10000000-0000-0000-0000-000000000003')$$,
- $$values ('a6990000-0000-0000-0000-000000000099'::uuid,'idle')$$,'a member of Aleem reads its Lead');
+ $$values ('a6990000-0000-0000-0000-000000000099'::uuid,'idle')$$,'a member of Alder reads its Lead');
 select set_config('request.jwt.claim.sub','',true);
 select is_empty($$select * from public.agent_face_states('10000000-0000-0000-0000-000000000001')$$,'nor does a caller with no session');
 

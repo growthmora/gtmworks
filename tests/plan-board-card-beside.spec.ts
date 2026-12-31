@@ -8,7 +8,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // board scrolls, and a list under the card comes out from under it; Tab goes round the card and Escape closes it from the
 // board too. Open full and a Table cell's popover keep the board out of reach.
 const en=cataloguesOf('addons/plan-board/messages').en;
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -105,7 +105,7 @@ test('words selected in an open card are copied as what they are, and the card w
   const link=(name:string)=>new URL(`${frame}/c/${ids[name]}`,page.url()).href;
   await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(link('Tasting box'));
   // Pasted where a link has its words, it is the card's name with its link, whatever signs the name holds (#5454).
-  const signs='Tea & <b>cake</b> [new] هدية';
+  const signs='Tea & <b>cake</b> [new] gift';
   await call(page.request,'PATCH',`cards/${ids['Gift card']}`,{name:signs});
   await front(page,signs).focus();
   await page.keyboard.press('ControlOrMeta+c');
@@ -114,7 +114,7 @@ test('words selected in an open card are copied as what they are, and the card w
   await window(page,'Tasting box').getByRole('button',{name:en.writeComment}).click();
   const comment=window(page,'Tasting box').getByRole('textbox',{name:en.writeComment});
   await comment.press('ControlOrMeta+v');
-  await expect(comment).toHaveValue(`[Tea & <b>cake</b> \\[new\\] هدية](${link('Gift card')})`);
+  await expect(comment).toHaveValue(`[Tea & <b>cake</b> \\[new\\] gift](${link('Gift card')})`);
   await comment.fill('');
   await comment.press('Escape');
   await window(page,'Tasting box').getByRole('heading',{name:'What goes in'}).evaluate(heading=>getSelection()!.selectAllChildren(heading.parentElement!));

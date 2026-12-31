@@ -8,6 +8,7 @@ import { readProfileModels, readModels } from '../lib/engine/models.mjs';
 import { engineSettings, readSettings, writeSetting, readCompanyModels } from '../lib/engine-settings.mjs';
 import { changeAgentEffort } from '../lib/agent-effort.mjs';
 import { settingLog } from './setting-log.mjs';
+import { engineName } from './ui-words.mjs';
 import { effortDefault, effortHintKey, effortLabelKey, effortLevels, knownEffort } from '../lib/engine-effort.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
@@ -77,7 +78,7 @@ test('the eight levels are the Engine\'s own, with the reference\'s words and li
   const key=effortLabelKey(level);
   assert.ok(typeof en[key]==='string'&&en[key],`${level} has an English label`);
   assert.notEqual(en[key],level,`${level}'s label is not its raw config value`);
-  assert.doesNotMatch(en[key],/hermes|هيرمس|هرمس/i,`${level}'s label names no engine`);
+  assert.doesNotMatch(en[key],engineName,`${level}'s label names no engine`);
  }
  for(const level of ['low','medium','high','max']) {
   const key=effortHintKey(level);

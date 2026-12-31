@@ -38,7 +38,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -54,7 +54,7 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.toolsetsFail.clear(); });
 
-const agentPage=(agent:string,tab='tools')=>`/c/rs-learning/agents/${agent}/${tab}`;
+const agentPage=(agent:string,tab='tools')=>`/c/pq-learning/agents/${agent}/${tab}`;
 const panel=(page:Page)=>page.locator('#agp');
 const appRows=(page:Page)=>panel(page).locator('.dp-tools .panel-row');
 const toolRows=(page:Page)=>panel(page).locator('section[aria-labelledby="set-h-settingsTools"] .set-toolset');
@@ -77,8 +77,8 @@ test('Writer\'s page lists its Apps with their states, the Engine\'s tools On th
  // Its Apps, each with its own state and a link to its own page.
  await expect.poll(()=>appRows(page).evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta')!.textContent])))
   .toEqual([['Canva',use('canva'),'Connected'],['Notion',use('notion'),'Turned off for it']]);
- await expect(appRows(page).getByRole('link',{name:'Canva'})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=canva$/);
- await expect(appRows(page).getByRole('link',{name:'Notion'})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=notion$/);
+ await expect(appRows(page).getByRole('link',{name:'Canva'})).toHaveAttribute('href',/\/c\/pq-learning\/settings\?section=apps&app=canva$/);
+ await expect(appRows(page).getByRole('link',{name:'Notion'})).toHaveAttribute('href',/\/c\/pq-learning\/settings\?section=apps&app=notion$/);
  // The Engine's own tools, On first and then Off.
  await expect(toolRows(page)).toHaveCount(on.length+off.length);
  expect(await toolRows(page).evaluateAll(rows=>rows.map(row=>[row.getAttribute('data-toolset'),row.getAttribute('data-on'),row.querySelector('.panel-row__meta')?.textContent??null]))).toEqual([
@@ -144,7 +144,7 @@ for(const width of [390,1440] as const)
    await expect(toolRows(page).last().locator('.panel-row__meta')).toHaveText(off_);
    await expect(appRows(page).first()).toBeVisible();
    // Each App links to its own page, and the tools read On first and then Off, at every width.
-   await expect(appRows(page).first().getByRole('link')).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=canva$/);
+   await expect(appRows(page).first().getByRole('link')).toHaveAttribute('href',/\/c\/pq-learning\/settings\?section=apps&app=canva$/);
    await expect(toolRows(page).first()).toHaveAttribute('data-on','true');
    await expect(toolRows(page).last()).toHaveAttribute('data-on','false');
    await view.locator('section[aria-labelledby="set-h-settingsTools"]').scrollIntoViewIfNeeded();

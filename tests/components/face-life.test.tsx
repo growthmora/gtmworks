@@ -55,7 +55,7 @@ test('while a page a person pressed for opens the faces hold still but for a pre
  await expect.poll(() => faceIn('#big').classList.contains('is-vis')).toBe(true);
  const breath = () => breathOf('#big');
  await expect.poll(breath).toBe('running');
- setPageBeingOpened('/c/rs-learning/elsewhere');
+ setPageBeingOpened('/c/pq-learning/elsewhere');
  expect(breath()).toBe('paused');
  point(400, 100);
  faceIn('#big').click();
@@ -153,7 +153,7 @@ test('a blink that waits for its moment does not begin once a pressed page opens
  vi.spyOn(Animation.prototype, 'play').mockImplementation(function(this: Animation) {
   played.call(this);
   if (opened || !((this.effect as KeyframeEffect).target as Element).matches('.f-eye')) return;
-  opened = true; queueMicrotask(() => setPageBeingOpened('/c/rs-learning/elsewhere'));
+  opened = true; queueMicrotask(() => setPageBeingOpened('/c/pq-learning/elsewhere'));
  });
  await render(<Faces/>);
  await expect.poll(() => opened, { timeout: 5000 }).toBe(true);

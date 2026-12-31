@@ -25,8 +25,8 @@ const workflow = {
 };
 
 test('a waiting row of a chat opens its Conversation, and one of no chat opens nothing', () => {
- assert.equal(chatPlace('rs', { kind: 'agent_key', id: 9, conversation_id: 'c-1' }), '/c/rs/conversations/c-1');
- assert.equal(chatPlace('rs', { kind: 'approval', id: 2, conversation_id: null }), null);
+ assert.equal(chatPlace('pq', { kind: 'agent_key', id: 9, conversation_id: 'c-1' }), '/c/pq/conversations/c-1');
+ assert.equal(chatPlace('pq', { kind: 'approval', id: 2, conversation_id: null }), null);
 });
 
 test('a place before a Task or at the column\'s end gives the column\'s new order, and a drop on its own place changes nothing', () => {

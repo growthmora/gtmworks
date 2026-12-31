@@ -6,7 +6,7 @@ import type { FrameLocator, TestInfo } from '@playwright/test';
 
 // What the specs of two pages beside each other share (#5172): one of each kind of page that stands in a side, with something of its own
 // to see, and the ways to open them and to read the two sides.
-export const company = '10000000-0000-0000-0000-000000000001', slug = 'rs-learning', at = `/c/${slug}`, profile = `co-${company.replaceAll('-', '')}`;
+export const company = '10000000-0000-0000-0000-000000000001', slug = 'pq-learning', at = `/c/${slug}`, profile = `co-${company.replaceAll('-', '')}`;
 export const omar = '20000000-0000-0000-0000-000000000001';
 export const lead = randomUUID(), chats = [randomUUID(), randomUUID(), randomUUID()], titles = ['The brief', 'The budget', 'The menu'];
 export const sessionOf = (n: number) => `session-${chats[n]}`;

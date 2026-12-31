@@ -23,7 +23,7 @@ const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const company='10000000-0000-0000-0000-000000000001';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const accountWords=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
@@ -112,10 +112,10 @@ test('through the gate, notifications are emailed as each person chose and only 
   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`))[0].n,{timeout:20000}).toBe(0);
   const sent=mailsTo('manager@example.com').map(mail=>mail.text).join('\n');
   expect(sent).toContain(fill(en.noteBoardGroup,'Mailroom'));
-  expect(sent).toContain(`/c/rs-learning/plan/c/${brief}`);
+  expect(sent).toContain(`/c/pq-learning/plan/c/${brief}`);
   expect(sent).toContain('Draft by Friday');
   expect((await laneRowsAsync(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`)).map(row=>row.kind)).toContain('cardMoved');
-  expect(sent).not.toContain(fill(en.noteCardMoved,isolated('مراجع'),'Brief','Doing'));
+  expect(sent).not.toContain(fill(en.noteCardMoved,isolated('Rita'),'Brief','Doing'));
   for(const mail of mailsTo('manager@example.com')) expect(mail.raw).toMatch(/^Content-Language: en$/m);
 
   // Only to people who may still see the card: the Observer watches the card and is told of a comment, then is taken
@@ -359,7 +359,7 @@ test('through the gate, a message\'s files become the card\'s attachments and a 
   await expect(open.locator('.attachments .attachment')).toHaveCount(4);
   await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch plan.pdf')})).toBeVisible();
   await expect(open.locator('section[aria-labelledby="card-labels"] .chip:not(.add)')).toHaveText('Urgent');
-  await expect(open.locator('section[aria-labelledby="card-members"] .face:not(.add)').first()).toHaveAttribute('title','مدير');
+  await expect(open.locator('section[aria-labelledby="card-members"] .face:not(.add)').first()).toHaveAttribute('title','Marta');
  } finally {
   await Promise.all([admin.context.close(),member.context.close()]);
  }
@@ -451,7 +451,7 @@ test(`a Member chooses their email notifications in Settings and reads their boa
 
   // Settings › Your account: the Plan board's email and browser notifications, as the reading words them; Periodically at
   // first, with every event.
-  await member.page.goto('/c/rs-learning/settings?section=account');
+  await member.page.goto('/c/pq-learning/settings?section=account');
   const settings=member.page.getByRole('main',{name:'Settings'});
   const section=settings.locator('#account-planboard');
   await expect(section).toBeVisible();
@@ -515,7 +515,7 @@ test(`a Member chooses their email notifications in Settings and reads their boa
   await expect(doingList.locator('.card').first()).toContainText(`Emailed en`);
   await inner.locator('#board-menu-back').click();
   await inner.locator('#menu-activity').click();
-  await expect(inner.getByText(fill(t.didCardEmailed,'مدير',`Emailed en`,'Doing'))).toBeVisible();
+  await expect(inner.getByText(fill(t.didCardEmailed,'Marta',`Emailed en`,'Doing'))).toBeVisible();
 
   // An Observer, who may not comment, sees the feature as disabled, and is given no address.
   await observer.page.goto(`${frame}/b/${board}`);
@@ -581,7 +581,7 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
    await expect.poll(()=>mailsTo(address).filter(mail=>subject.test(mail.subject??'')).length,{timeout:20000}).toBe(1);
   const sent=mailsTo('manager@example.com').find(mail=>subject.test(mail.subject??''));
   expect(sent?.text).toContain(`Late brief`);
-  expect(sent?.text).toContain(`/c/rs-learning/plan/c/${late}`);
+  expect(sent?.text).toContain(`/c/pq-learning/plan/c/${late}`);
   // Marked sent, so due again only a day on (the worker's interval is the unit test's, plan-board-report-emails.test.mjs).
   await expect.poll(async()=>(await laneRowsAsync(`select sent_at from plan_board.report_emails where board_id='${board}' and what='overdue'`))[0]?.sent_at).toBeTruthy();
 

@@ -14,12 +14,12 @@ import { tabUntil } from './keyboard';
 // missing page; its socket closes within five seconds of the person's Role, membership or session changing.
 const company='10000000-0000-0000-0000-000000000001';
 const viewer='20000000-0000-0000-0000-000000000004';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 // The line (spec #1365, story 11): every live connection closed within five seconds of the change.
 const line=5000;
 
 test.describe.configure({mode:'serial'});
-// A board of RS Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
+// A board of PQ Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
 // when it started; the Viewer and the Manager are its Members (#1370), the Viewer acting as an Observer while a Viewer.
 const board='70000000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
@@ -119,11 +119,11 @@ const cookieOf=async(context:BrowserContext)=>(await context.cookies()).map(({na
 
 test('a Member of another Company, a signed-out person and a request that skips the gate each get the missing page, on a page, an API route and a socket',async({browser,request})=>{
  const origin=new URL(test.info().project.use.baseURL!).origin;
- // viewer@ is a Member of RS Learning only.
+ // viewer@ is a Member of PQ Learning only.
  const {context,page}=await signedIn(browser,'viewer@example.com');
  try {
   const cookie=await cookieOf(context);
-  const elsewhere='/c/rs-consultations/plan';
+  const elsewhere='/c/pq-consultations/plan';
   expect((await page.goto(elsewhere))?.status()).toBe(404);
   for(const path of [`${elsewhere}/addon`,`${elsewhere}/addon/b/${board}`,`${elsewhere}/addon/api/me`]) {
    const answer=await context.request.get(path,{maxRedirects:0});
@@ -147,7 +147,7 @@ test('a Member of another Company, a signed-out person and a request that skips 
  try {
   const visit=await signedOut.newPage();
   await visit.goto(`${frame}/b/${board}`);
-  await expect(visit).toHaveURL(new RegExp(`/sign-in\\?next=%2Fc%2Frs-learning%2Fplan%2Fb%2F${board}`));
+  await expect(visit).toHaveURL(new RegExp(`/sign-in\\?next=%2Fc%2Fpq-learning%2Fplan%2Fb%2F${board}`));
  } finally { await signedOut.close(); }
  // Straight to the Add-on's own address, skipping the gate, with a cookie or with the gate's own headers of a client's making.
  const direct=`http://${planBoardHostOf()}:8644`;

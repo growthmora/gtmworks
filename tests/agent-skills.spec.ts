@@ -41,7 +41,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.learnedSkills.set(profile,new Set(['weekly-recap']));
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -54,17 +54,17 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:import('@playwright/test').Page,id=lead)=>signIn(page,email,`/c/rs-learning/agents/${id}/learning`);
+const agentPage=(email:string,page:import('@playwright/test').Page,id=lead)=>signIn(page,email,`/c/pq-learning/agents/${id}/learning`);
 const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main');
 
 test('an Agent\'s page lists its own skills in the Engine\'s order, with the learned mark and no shared or essential skill', async ({page}) => {
  await agentPage('omar@example.com',page);
  const overlay=overlayOf(page);
  // The Writer has no Skill of its own: its own page says so, and counts none (the essential skill never counts).
- await page.goto(`/c/rs-learning/agents/${writer}/learning`);
+ await page.goto(`/c/pq-learning/agents/${writer}/learning`);
  await expect(overlay.getByRole('heading',{name:'Skills 0/0'})).toBeVisible();
  await expect(overlay.getByText('No skills yet. Tell Writer in the chat what it does, and it’ll suggest the skills it needs.')).toBeVisible();
- await page.goto(`/c/rs-learning/agents/${lead}/learning`);
+ await page.goto(`/c/pq-learning/agents/${lead}/learning`);
  await expect(overlay.getByRole('heading',{name:'Skills 3/4'})).toBeVisible();
  const section=overlay.locator('section[aria-labelledby="set-h-skills"]');
  const rows=section.locator('li');
@@ -80,13 +80,13 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  await expect(rows.nth(0)).toContainText('Learned on its own');
  await expect(rows.nth(1)).not.toContainText('Learned on its own');
  // The team's Skills page lists them too, each in its group by its plain name, the shared one with no switch (#2039).
- await page.goto('/c/rs-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  for(const heading of ['Company knowledge 1','Installed by the team 2','Learned by the agent itself 1','Built into gtmworks 1']) await expect(page.getByRole('heading',{name:heading})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
  await expect(page.getByRole('heading',{name:'Installed by the team On 1 of 2'})).toBeVisible();
  await expect(page.getByRole('region',{name:/^Company knowledge/}).getByText('Shared by every agent, so there’s no switch.')).toBeVisible();
  await expect(page.getByRole('region',{name:/^Company knowledge/}).getByRole('switch')).toHaveCount(0);
- await page.goto(`/c/rs-learning/agents/${lead}/learning`);
+ await page.goto(`/c/pq-learning/agents/${lead}/learning`);
 });
 
 test('a Manager changes two Skills and saves them together: the Engine holds both, and each is one log row', async ({page}) => {

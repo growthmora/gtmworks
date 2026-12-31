@@ -9,7 +9,7 @@ import { Refusal, mailSettings } from '../addons/plan-board/smtp.mjs';
 const board = { id: 'b0000000-0000-4000-8000-000000000001', name: 'Content plan' };
 const card = 'c0000000-0000-4000-8000-000000000001';
 const lists = [{ id: 'l1', name: 'Doing' }];
-const due = (more = {}) => ({ company: 'c', slug: 'rs-learning', board, person: 'p', personName: 'Sara', what: 'overdue', zone: 'Africa/Cairo', chosenAt: '2026-12-19 10:00:00.123456+00',
+const due = (more = {}) => ({ company: 'c', slug: 'pq-learning', board, person: 'p', personName: 'Sara', what: 'overdue', zone: 'Africa/Cairo', chosenAt: '2026-12-19 10:00:00.123456+00',
   to: ['delivered@resend.dev'], lists, cards: [{ id: card, number: 4, name: 'Brief', list: 'l1', due: '2026-12-01T10:00:00.000Z', complete: false, members: ['p'] }], ...more });
 
 test('a report email tells the report on its zone\'s clock, with a link to each card and to the board (#3704)', () => {
@@ -17,8 +17,8 @@ test('a report email tells the report on its zone\'s clock, with a link to each 
   const { subject, text } = reportMail(due(), 'https://gtm.example.com', at);
   // 23:30 UTC is already the 20th in Cairo.
   assert.equal(subject, 'Content plan: Overdue cards, Dec 20, 2026');
-  assert.match(text, new RegExp(`\\[Brief\\]\\(https://gtm\\.example\\.com/c/rs-learning/plan/c/${card}\\) in Doing, due Dec 1, 2026, 12:00`));
-  assert.match(text, new RegExp(`A report of Content plan, sent as you chose in its Automation, Reports\\.\nhttps://gtm\\.example\\.com/c/rs-learning/plan/b/${board.id}$`));
+  assert.match(text, new RegExp(`\\[Brief\\]\\(https://gtm\\.example\\.com/c/pq-learning/plan/c/${card}\\) in Doing, due Dec 1, 2026, 12:00`));
+  assert.match(text, new RegExp(`A report of Content plan, sent as you chose in its Automation, Reports\\.\nhttps://gtm\\.example\\.com/c/pq-learning/plan/b/${board.id}$`));
   // No address known: the card by its number, and no links.
   const bare = reportMail(due(), '', at).text;
   assert.match(bare, /- #4 Brief in Doing/);
