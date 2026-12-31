@@ -2,7 +2,7 @@
  "issue": 5742,
  "date": "2026-12-31",
  "en": {
-  "title": "Cancelling a removal keeps your place",
-  "body": "Using the keyboard, cancelling or confirming a removal in Settings now leaves you where you were instead of back at the top of the page."
+  "title": "Closing a question keeps your place",
+  "body": "Using the keyboard, cancelling or confirming a question or a small form, such as removing something or adding a webhook, now leaves you where you were instead of back at the top of the page."
  }
 }
