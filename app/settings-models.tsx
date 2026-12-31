@@ -237,7 +237,7 @@ export function ImagesMadeWith({company,owner,agents,images,reading,readAt}:{com
  const chosen=rows.findIndex(option=>option.name===apply.value);
  const heldUnavailable=typeof apply.common==='string'&&!optionsOf(apply.common)?apply.common:null;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||apply.applying) return;
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
@@ -380,7 +380,7 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
  };
  const chosenIndex=companyEfforts.indexOf(current as typeof companyEfforts[number]);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||saved.saving) return;
   const next=Math.max(0,Math.min(companyEfforts.length-1,index+step));
   void change(companyEfforts[next]);
   document.getElementById(`mdl-eff-${companyEfforts[next]}`)?.focus();

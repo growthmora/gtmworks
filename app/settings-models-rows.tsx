@@ -69,7 +69,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const rowId=(choice:Choice|null)=>choice?`${id}-${choice.provider}-${choice.model}`:`${id}-none`;
  const chosen=rows.findIndex(choice=>(choice?valueOf(choice):null)===value);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event); if(step===null) return;
+  const step=moveChoice(event); if(step===null||disabled) return;
   // With nothing chosen yet, the arrow picks the row it is on.
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   pick(rows[next]?valueOf(rows[next]!):null);

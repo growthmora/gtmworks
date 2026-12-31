@@ -430,6 +430,9 @@ test('Providers: a model and a thinking level keep the focus while applied, and 
  await userEvent.keyboard('{Enter}');
  await expect.element(model).toHaveAttribute('aria-disabled', 'true');
  await expect.element(model).toHaveFocus();
+ // An arrow while it is applied chooses nothing and leaves the focus on the chosen row.
+ await userEvent.keyboard('{ArrowUp}');
+ expect(document.activeElement).toBe(model.element());
  page.finish(json({ agents: [] }));
  await fallback.unmount();
 
@@ -442,6 +445,8 @@ test('Providers: a model and a thinking level keep the focus while applied, and 
  await userEvent.keyboard('{Enter}');
  await expect.element(high).toHaveAttribute('aria-disabled', 'true');
  await expect.element(high).toHaveFocus();
+ await userEvent.keyboard('{ArrowUp}');
+ expect(document.activeElement).toBe(high.element());
  page.finish(json({ effort: 'high' }));
  const dismiss = () => document.querySelectorAll<HTMLButtonElement>('#md-effort-apply .panel-form__row button')[0];
  await expect.poll(dismiss).toBeTruthy();
