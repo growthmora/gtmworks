@@ -9,9 +9,11 @@ import { engineServing } from './engine-records.mjs';
 // a fake Engine. Only the browser's cookie and the client that carries it are replaced.
 const root=pathToFileURL(`${process.cwd()}/`), isFile=(/** @type {URL} */ url)=>existsSync(url)&&statSync(url).isFile();
 const played=(/** @type {string} */ source)=>({url:`data:text/javascript,${encodeURIComponent(source)}`,shortCircuit:true});
+const ssr=import.meta.resolve('@supabase/ssr');
 registerHooks({resolve(specifier,context,next) {
  if(specifier==='server-only') return played('export {};');
- if(specifier==='@supabase/ssr') return played('export const createServerClient=()=>globalThis.__screen.client();');
+ // The cookie's own helpers stay the package's, which this module names by its file.
+ if(specifier==='@supabase/ssr') return played(`export * from ${JSON.stringify(ssr)}; export const createServerClient=()=>globalThis.__screen.client();`);
  if(specifier==='next/headers') return played('export const cookies=async()=>({getAll:()=>[],set() {}}); export const headers=async()=>new Headers();');
  if(/^next\/(server|navigation)$/.test(specifier)) return next(`${specifier}.js`,context);
  const base=specifier.startsWith('@/')?new URL(specifier.slice(2),root):/^\.\.?\//.test(specifier)&&context.parentURL?.startsWith('file:')?new URL(specifier,context.parentURL):null;
@@ -25,11 +27,11 @@ const {authorizationServerUrl}=await import('../lib/outside-assistant.mjs');
 const part=(/** @type {object} */ value)=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const tokenOf=(/** @type {string} */ person)=>`${part({alg:'HS256'})}.${part({sub:person,session_id:randomUUID(),aud:'authenticated',role:'authenticated',iss:authorizationServerUrl(),exp:Date.now()/1000+600})}.signature`;
 
-/** One Company with a person of each Role, one who left, and one of another Company alone; a main Agent on its Engine. */
+/** One Company with a person of each Role, one who left, one of another Company alone, and a Guest, who is a Member of none; a main Agent on its Engine. */
 export async function companyAsked() {
  const company=randomUUID(), elsewhere=randomUUID(), agent=randomUUID(), profile=`main-${company.slice(0,8)}`;
- const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger'].map(who=>[who,randomUUID()])));
- const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund'});
+ const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger','guest'].map(who=>[who,randomUUID()])));
+ const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund',guest:'Pia Holt'});
  const engine=await engineServing(company);
  engine.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
  const member=(/** @type {string} */ who,/** @type {string} */ at,/** @type {string} */ role)=>({company_id:at,person_id:people[who],role,removed_at:null,people:{id:people[who],name:names[who],photo:who==='owner'?'photos/nour.png':null}});
@@ -40,27 +42,29 @@ export async function companyAsked() {
   hermes_agents:[{id:agent,company_id:company,connection_id:randomUUID(),name:'Mira',is_default:true,requested_by:null,requester_opened_at:null}],
   conversations:[],
  });
+ /** What a database function answers the reader; one not named here is not there. @type {Record<string,(given:any,person:string|null)=>unknown>} */ const functions={};
  /** The tables and functions that do not answer. @type {Set<string>} */ const down=new Set();
  /** What the database was asked, by name. @type {string[]} */ let asked=[];
  const failed={data:null,error:{code:'57014',message:'timeout'},status:500};
  const client=(/** @type {string|null} */ person)=>{
   const of=(/** @type {string} */ at)=>rows.members.some(row=>row.company_id===at&&row.person_id===person);
-  const answers=/** @type {Record<string,(given:any)=>unknown>} */({
+  const answers=/** @type {typeof functions} */({
    session_person:()=>({id:person}),is_install_owner:()=>false,touch_member_activity:()=>null,
    company_app_agents:({c})=>of(c)?[{agent,name:'Mira',connection:null,profile,main:true,own:false}]:[],
    former_member_names:({c})=>c===company&&of(c)?[{person_id:people.left,name:names.left}]:[],
    removed_company:({target_slug})=>person===people.left&&target_slug==='saltmarsh'?'Saltmarsh':null,
+   ...functions,
   });
   return {
    auth:{getSession:async()=>({data:{session:person?{access_token:tokenOf(person)}:null}}),getUser:async()=>({data:{user:person?{id:person}:null}})},
-   rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{ asked.push(name); return down.has(name)?failed:name in answers?{data:answers[name](given),error:null,status:200}:{data:null,error:{code:'PGRST202',message:name},status:404}; },
+   rpc:async(/** @type {string} */ name,/** @type {any} */ given)=>{ asked.push(name); return down.has(name)?failed:name in answers?{data:answers[name](given,person),error:null,status:200}:{data:null,error:{code:'PGRST202',message:name},status:404}; },
    from:(/** @type {string} */ table)=>{
     asked.push(table);
     let found=rows[table].filter(row=>table==='companies'?of(row.id):table==='people'?row.id!==people.left:of(row.company_id)), one=false;
     const query=/** @type {any} */({select:()=>query,order:()=>query,not:()=>query,
      eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ found=found.filter(row=>row[column]===value); return query; },is:(/** @type {string} */ column,/** @type {unknown} */ value)=>query.eq(column,value),
      in:(/** @type {string} */ column,/** @type {unknown[]} */ values)=>{ found=found.filter(row=>values.includes(row[column])); return query; },
-     range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },
+     range:(/** @type {number} */ from,/** @type {number} */ to)=>{ found=found.slice(from,to+1); return query; },single:()=>{ one=true; return query; },maybeSingle:()=>query.single(),
      then:(/** @type {(answer:unknown)=>unknown} */ done)=>Promise.resolve(down.has(table)?failed:{data:one?found[0]??null:found,error:null,status:200}).then(done)});
     return query;
    },
@@ -68,7 +72,7 @@ export async function companyAsked() {
  };
  /** @param {string|null} who @param {()=>Promise<any>} work */
  const as=async(who,work)=>{ asked=[]; const person=who&&people[who]; /** @type {any} */(globalThis).__screen={client:()=>client(person)}; return work(); };
- return {company,agent,profile,people,rows,down,engine,as,asked:()=>asked,
+ return {company,agent,profile,people,rows,functions,down,engine,as,asked:()=>asked,
   /** The route's answer to `who`, signed out when null. @param {(request:any)=>Promise<Response>} route @param {string|null} who @param {string} query */
   ask:(route,who,query)=>as(who,async()=>{ const answer=await route(new NextRequest(`http://app.test/api/screens/asked${query}`)); return {status:answer.status,cache:answer.headers.get('cache-control'),body:await answer.json()}; }),
  };
