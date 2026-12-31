@@ -39,11 +39,11 @@ const chosen=(row,columns)=>!columns||columns.includes('*')?row:Object.fromEntri
 const valueOf=(row,column)=>{ const [name,key]=column.split('->>'); return key?row[name]?.[key]:row[name]; };
 const tokenOf=(/** @type {string} */ person)=>`${part({alg:'HS256'})}.${part({sub:person,session_id:randomUUID(),aud:'authenticated',role:'authenticated',iss:authorizationServerUrl(),exp:Date.now()/1000+600})}.signature`;
 
-/** One Company with a person of each Role, one who left, and one of another Company alone; a main Agent on its Engine. */
+/** One Company with a person of each Role, one who left, one of another Company alone, and a Guest, who is a Member of none; a main Agent on its Engine. */
 export async function companyAsked() {
  const company=randomUUID(), elsewhere=randomUUID(), agent=randomUUID(), profile=`main-${company.slice(0,8)}`;
- const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger'].map(who=>[who,randomUUID()])));
- const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund'});
+ const people=/** @type {Record<string,string>} */(Object.fromEntries(['owner','manager','contributor','viewer','left','stranger','guest'].map(who=>[who,randomUUID()])));
+ const names=/** @type {Record<string,string>} */({owner:'Nour Adel',manager:'Sam Reed',contributor:'Lina Park',viewer:'Omid Vale',left:'Tess Moor',stranger:'Ivo Lund',guest:'Pia Holt'});
  const engine=await engineServing(company);
  engine.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
  const member=(/** @type {string} */ who,/** @type {string} */ at,/** @type {string} */ role)=>({company_id:at,person_id:people[who],role,removed_at:null,people:{id:people[who],name:names[who],photo:who==='owner'?'photos/nour.png':null}});
