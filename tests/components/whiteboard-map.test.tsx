@@ -49,7 +49,8 @@ const items = () => [...document.querySelectorAll('[role="treeitem"]')].map(one 
 const chosen = () => document.querySelector('[role="treeitem"][aria-selected="true"]')?.ariaLabel ?? null;
 const nodeOf = (title: string) => [...document.querySelectorAll<HTMLElement>('.wb-node')].find(one => (one.querySelector('.wb-node__title:not(.wb-write)')?.textContent ?? one.querySelector('textarea')?.value) === title) as HTMLElement;
 const field = () => document.querySelector<HTMLTextAreaElement>('.wb-write__field');
-const choose = async (title: string) => { await userEvent.click(nodeOf(title)); await expect.poll(chosen).toContain(title); };
+// `scroll: 'none'` as in ./whiteboard-came-back.test.tsx, whose words say why.
+const choose = async (title: string) => { await userEvent.click(nodeOf(title), { scroll: 'none' }); await expect.poll(chosen).toContain(title); };
 const press = (keys: string) => userEvent.keyboard(keys);
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const paste = (text: string, html = '') => { const data = new DataTransfer(); data.setData('text/plain', text); if (html) data.setData('text/html', html); document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); };
