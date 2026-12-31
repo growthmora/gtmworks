@@ -222,7 +222,7 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
  await signIn(page,'omar@example.com',`${at}/${path}`);
  for(const [width,height] of [[1440,900],[390,844]]) {
   await page.setViewportSize({width,height});
-  const shots:Buffer[]=[];
+  const shots:Buffer[]=[], titles:string[]=[];
   for(const door of ['server','device'] as const) {
    await chooseDoor(context,door);
    await page.goto(`${at}/${path}`);
@@ -230,9 +230,10 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
    expect(await drawnBy(page)).toBe(door);
    await page.evaluate(()=>document.fonts.ready);
    await page.waitForLoadState('networkidle');
-   const shot=await page.screenshot({animations:'disabled',caret:'hide'});
+   const shot=await page.screenshot({animations:'disabled',caret:'hide'}); titles.push(await page.title());
    await info.attach(`${width}-${door}.png`,{body:shot,contentType:'image/png'}); shots.push(shot);
   }
+  expect(titles[1],'the title of the window').toBe(titles[0]);
   const [one,two]=await Promise.all(shots.map(shot=>sharp(shot).removeAlpha().raw().toBuffer()));
   expect(two).toHaveLength(one.length);
   // As tests/device-app.spec.ts counts them: the round edges of a face are rastered a little differently from draw to draw.

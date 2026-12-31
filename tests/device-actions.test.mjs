@@ -73,7 +73,7 @@ test('an action of the person\'s own is refused signed out',async()=>{
  // Signed in, the person's choices are kept as they were sent, and one the page does not offer is refused before anything is.
  assert.equal((await call('viewer','saveVoicePreferences',[chosen])).body,'');
  assert.deepEqual(past(),['set_voice_preferences']);
- for(const other of [{...chosen,longestRecording:45},{...chosen,thinkingSound:'bell'}]) {
+ for(const other of [{...chosen,longestRecording:45},{...chosen,thinkingSound:'bell'},{...chosen,turnEnd:true},{longestRecording:60},{},'x',null]) {
   assert.match((await call('viewer','saveVoicePreferences',[other])).body,/^Could/);
   assert.deepEqual(past(),[],JSON.stringify(other));
  }

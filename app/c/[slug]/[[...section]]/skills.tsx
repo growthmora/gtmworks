@@ -10,7 +10,7 @@ import type { SkillsScreen } from './skills-read';
 import '@/app/skills-page.css';
 // The hub (#1259) is an Administrator's alone, so its code loads only when it is drawn (DESIGN.md: a part of one section loads on demand).
 const SkillHub=lazy(()=>import('@/app/skill-hub').then(part=>({default:part.SkillHub})));
-// A server component (#55): the browser gets the Skills list (skills-list.tsx) and, behind Add a skill, the write forms and
+// Drawn by the server's page and by the Device app (#5793): the Skills list (skills-list.tsx) and, behind Add a skill, the write forms and
 // an Administrator's hub, loaded on demand. Its own strings live in skills.en.json (checked like the
 // main catalogues) because the main ones are bundled for the browser; the list and the forms are given the words they draw.
 // The Skills page (#2039, the approved design): every Agent's Skills, read now from each Agent's profile in the Engine

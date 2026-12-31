@@ -38,6 +38,8 @@ export function PagePlace() {
    // Under the frame of the page on its way, a box says it stands at its top: the last place seen of it is the one it was left at.
    const name=boxesAtLoad.find(each=>document.querySelector(each)?.scrollTop), {at:of,...place}=own.current??{};
    if(name) over[mark+shown.current]={box:name,top:document.querySelector(name)!.scrollTop}; else if(of===shown.current) over[mark+of]=place;
+   // One at its top says so, over what an earlier page left of the same address.
+   else over[mark+shown.current]??=undefined;
   });
   // A page of the Device app and one of the server's load each other (#5793): Back finds these there too.
   const leaves=()=>leaveBehind([mark,'list-reach:']);

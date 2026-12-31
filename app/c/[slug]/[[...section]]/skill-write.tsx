@@ -16,7 +16,7 @@ const starter='---\nname: \ndescription: \n---\n\n';
 // One form that writes a SKILL.md into one Agent's own profile: from a file, or from the text typed in its box. The
 // answer is drawn beside the form, and the Agent chosen and the text written stay as they were after a refusal, so the
 // person changes what was refused and saves again; a saved Skill is named, and the box starts again from the header.
-// Its words come from the server component (skills.en.json), so no catalogue reaches the browser.
+// Its words come from the screen's read (skills.en.json), so no catalogue reaches the browser.
 // The form is sent from its own submit, never as `<form action>`: React resets such a form once its action answers, which
 // puts the select back on the first Agent while the page still holds the one chosen, and the next save went to the wrong
 // Agent. A file is taken out once answered: one changed on disk since it was picked can no longer be read. So its text is
@@ -31,10 +31,10 @@ export default function SkillWrite({company,person,slug,agents,file,words}:{comp
  const {value:text,type}=useKeptField(person,`skill:${company}`,starter);
  const [answer,write,pending]=useActionState(async(_previous:Shown,{picked,...given}:SkillSent&{picked?:File}):Promise<Shown>=>{
   let sent=given;
-  const send=async()=>{ if(picked) sent={...given,content:picked.size>128*1024?'':await picked.text()}; return writeSkill(sent); };
+  const send=async()=>{ if(picked) sent={...given,content:picked.size>128*1024?'':await picked.text()}; const answered=await writeSkill(sent); router.refresh(); return answered; };
+  // The list of Skills kept from before is read again, whatever was answered: a write that gave no word may be in the Engine. One
+  // that never reached the server changed nothing, and a read then would fail too and take the form off the page.
   const done:SkillAnswer=await send().catch(()=>({state:'failed'} as const));
-  // The list of Skills kept from before is read again, whatever was answered: a write that gave no word may be in the Engine.
-  router.refresh();
   if(file) setRound(now=>now+1);
   if(done?.state!=='written'&&done?.state!=='taken') return done;
   const named=agents.find(one=>one.id===sent.agent)?.name||'';
