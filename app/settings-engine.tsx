@@ -113,7 +113,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
    <h4 className="dp-label" id="en-h-hooks"><span>{t('engineHooks')}</span></h4>
    <div className="panel-card">
     {hooks.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
-     :hooks.state==='failed'?<p className="panel-empty" role="alert">{t('engineLogUnread')}</p>
+     :hooks.state==='failed'?<p className="panel-empty" role="alert">{t('engineHooksUnread')}</p>
      :!hooks.value.length?<p className="panel-empty">{t('engineHooksNone')}</p>
      :<ul>{hooks.value.map((hook,index)=><li key={index} className="panel-row">
       <span className="panel-row__text"><span className="panel-row__t"><code>{hook.event}</code></span><span className="panel-row__d"><code dir="ltr">{hook.command}</code></span></span>
