@@ -523,7 +523,7 @@ function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChange
   const leave=readChoices();
   document.getElementById(`${idPrefix}-name`)?.focus();
   return leave;
- },[company,agent,idPrefix,reads]);
+ },[readChoices,idPrefix]);
  const found=choices.state==='found'?choices:null;
  // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
  const held=modelText(routine.model);

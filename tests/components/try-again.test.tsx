@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { render } from 'vitest-browser-react';
 import { TryAgain } from '@/app/try-again';
 
@@ -8,7 +8,7 @@ let pressed = 0;
 let answer: (state: 'read' | 'failed') => void = () => {};
 function Part() {
  const [state, setState] = useState<'failed' | 'asking' | 'read'>('failed');
- answer = setState;
+ useEffect(() => { answer = setState; }, []);
  return <div className="gw"><section aria-label="Usage">
   {state === 'read' ? <p>12 runs</p> : <p>Usage can’t be read. <TryAgain asking={state === 'asking'} again={() => { pressed++; setState('asking'); }}/></p>}
  </section></div>;
