@@ -316,5 +316,5 @@
   "routineLastUnsent": "· Last run {0} · its result wasn’t sent",
   "routineStoppedEmpty": "The Engine paused it: it has nothing to run.",
   "routineStoppedEngine": "The Engine paused it by itself.",
-  "routineResultGone": "The result of this run is no longer kept."
+  "routineResultGone": "This run’s conversation is no longer kept, so its result can’t be shown here."
 }
