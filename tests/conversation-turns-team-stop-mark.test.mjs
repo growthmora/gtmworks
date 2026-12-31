@@ -5,7 +5,7 @@ import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conver
 import { watchTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
 import { askedRowAgain, askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { markAgain } from '../lib/engine/plugin.mjs';
-import { lostStopMost } from '../lib/engine/turns/team-stop.mjs';
+import { lostStopMost, lostStopOnAttach } from '../lib/engine/turns/team-stop.mjs';
 import { watchGrace } from '../lib/engine/turns/watch.mjs';
 
 // #5280: a stop's mark lost on its way is asked for again. A row the Engine was slow to read (#4595) may be a later Member's
@@ -121,7 +121,7 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
   const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
   let answer; const held=new Promise(resolve=>{ answer=resolve; });
   if(rowLate) { askedRowWait.ms=50; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?held:0; }
-  const stopped=await stopTeamChatTurn(agent);
+  const pressed=performance.now(); const stopped=await stopTeamChatTurn(agent); const told=performance.now();
   answer();
   // The row's next read outlasts the time a watch is kept past its last reader.
   if(readSlow) { watchGrace.ms=30; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?300:0; }
@@ -141,7 +141,7 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
   await until(closing,'the Turn\'s closing row');
   if(later) await until(()=>closing().display_metadata,'the closing row to be marked');
   else await new Promise(resolve=>setTimeout(resolve,100));
-  return {chat,generation,later,again,closing:closing(),asked:asked()};
+  return {chat,generation,later,again,closing:closing(),asked:asked(),pressed,told};
  } finally {
   Object.assign(fake.settings,{liveHold:false,teamStopDrops:[],teamCallDelay:0,managedDelay:undefined}); askedRowWait.ms=2000; watchGrace.ms=1500;
   reader.leave();
@@ -149,9 +149,10 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlo
 }
 
 test('a Stop the Engine took as the connection dropped marks its Turn once the watch is attached again, and names who stopped it',async()=>{
- const {chat,generation,later,closing,asked}=await stopCut({drops:['taken']});
+ const {chat,generation,later,closing,asked,pressed,told}=await stopCut({drops:['taken']});
  assert.deepEqual(closing.display_metadata,{interrupted:true});
- assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(later,{generation,session:chat,at:later.at});
+ assert.ok(later.at>=pressed&&later.at<=told,'with the moment the Stop was sent, not when it was settled (#5828)');
  assert.deepEqual(asked,[generation],'a Turn that is over is not asked to stop again');
 });
 
@@ -162,11 +163,27 @@ test('a Turn an Engine restart may have cut stays unmarked, and names nobody',as
 });
 
 test('a Stop that never reached the Engine is asked again of the same Turn, still running, as often as the connection drops',async()=>{
- const {chat,generation,later,closing,asked}=await stopCut({drops:['missed','missed']});
+ const {chat,generation,later,closing,asked,told}=await stopCut({drops:['missed','missed']});
  assert.deepEqual(closing.display_metadata,{interrupted:true});
- assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(later,{generation,session:chat,at:later.at});
+ assert.ok(later.at>=told,'with a moment past the asks that never arrived (#5828)');
  assert.deepEqual(asked,[generation,generation,generation]);
 });
+
+// #5828: the Turn ends by itself between what the Engine said as the watch attached and the ask sent then. A later Turn, stopped
+// soon after, must not be nearer to the moment kept than the end of this one is.
+for(const [ends,answered] of [['the ask is refused as stale',{error:{message:'stale_generation'}}],['its end is heard as stopped first',{result:{}}]])
+ test(`a lost Stop asked again of a Turn that ended on its way keeps a moment before that end: ${ends}`,async()=>{
+  const sent=[]; const stopping=ends.includes('heard')?{heard:'stopped'}:{};
+  const openedAt=performance.now(); await new Promise(resolve=>setTimeout(resolve,20)); const ended=performance.now();
+  const watch={openedAt,asked:0,calls:new Map(),holds:1,gone:false,readers:new Set([1]),chat:{stopping},socket:{readyState:WebSocket.OPEN,send:frame=>sent.push(JSON.parse(frame))},lostStop:null};
+  const settled=new Promise(settle=>{ watch.lostStop={stopping,generation:7,session:'chat-a',epoch:'e',at:0,since:Date.now(),settle}; });
+  lostStopOnAttach(watch,{replay_epoch:'e',session:'chat-a',execution_generation:7,running:true});
+  assert.deepEqual(sent.map(({method,params})=>[method,params]),[['interrupt',{execution_generation:7}]]);
+  const [call]=watch.calls.values(); clearTimeout(call.timer); call.settle(answered);
+  const later=await settled;
+  assert.deepEqual(later,{generation:7,session:'chat-a',at:openedAt}); assert.ok(later.at<ended);
+ });
 
 test('a lost Stop is settled though its last reader left',async()=>{
  const {closing,later}=await stopCut({drops:['taken'],leaves:true});

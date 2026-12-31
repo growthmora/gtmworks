@@ -1,13 +1,10 @@
 import type { ReactNode } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
-import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
-import { agentDetailsRead } from '@/lib/agent-details-read';
-import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
-import { detailsTabs } from '@/app/agent-details-tabs';
-import { agentDetailsParts, type DetailsOf } from '@/app/agent-details-drawn';
-import { renderOf } from '@/lib/open-turns-read.mjs';
-import { headers } from 'next/headers';
+import type { DetailsTab } from '@/lib/agent-details.mjs';
+import { agentDetailsSeen } from '@/lib/agent-details-read';
+import type { AgentFaceState } from '@/lib/agent-face-states';
+import { agentDetailsView, type DetailsOf } from '@/app/agent-details-drawn';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
@@ -17,11 +14,6 @@ export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<D
 type DetailsAsk=Omit<DetailsOf,'name'|'role'>&{name:string|PromiseLike<string>,role:string|PromiseLike<string>,tab?:string};
 export async function agentDetails(db:Db,{name:named,role:roled,tab,...ask}:DetailsAsk):Promise<AgentDetailsView> {
  const {company,agent,me}=ask;
- const [read,faces,name,role]=await Promise.all([
-  agentDetailsRead(db,{company,agent,me}),
-  // The Agent's state for the reader (#699), the sidebar's own read; its open Turn says only what it is doing.
-  headers().then(given=>agentFaceStates(db,company,undefined,renderOf(given))),
-  named,roled]);
- const status=faces.of(agent).state;
- return {status,tab:pickTab(tab),tabs:detailsTabs(agentDetailsParts(i18n().t,{...ask,name,role},{state:status,...read}))};
+ const [seen,name,role]=await Promise.all([agentDetailsSeen(db,{company,agent,me}),named,roled]);
+ return agentDetailsView(i18n().t,{...ask,name,role},seen,tab);
 }
