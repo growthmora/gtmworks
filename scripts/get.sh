@@ -199,7 +199,8 @@ record_target() {
 }
 # The way back from an update that ran its migrations and did not come up: what it copied before it, the release from
 # before and when the copy was taken, a line each, until the install is whole. A version that cannot serve is not repaired
-# by gtmworks install, which runs that same version again, and that was all its owner was told.
+# by gtmworks install, which runs that same version again, and that was all its owner was told. A backup of the store it names
+# stays there: install.sh store_needed reads line 1.
 way_back_file=.gtmworks-way-back
 keep_way_back() {
   if [ -n "$back" ] && [ -n "$archive" ]; then printf '%s\n' "$archive" "$back" "$backup_at" > "$way_back_file"
@@ -985,6 +986,7 @@ update_waits() {
 # The record, a line each: the target, the archive, the second its backup began, the release that ran, when the data
 # volume was made (a restore makes it anew, so an archive from before one is never used), the archive's SHA-256, then the
 # migrations the database had applied. One from before #4451 holds the first two, so its archive is not used again.
+# install.sh store_needed reads line 2, so that a backup of the store waits there with it.
 waiting_record=.gtmworks-deferred-backup
 kept_backup_age=7200
 waiting_line() { sed -n "$1p" "$dir/$waiting_record" 2> /dev/null || true; }
@@ -3435,8 +3437,10 @@ put_back() {
     return 0
   fi
   if names_store_backup "$archive"; then
-    # What the store did not give is asked for again by the same command, which goes on from there.
-    tell "The new version did not come up healthy, and putting gtmworks $back back from the store did not finish. $([ ! -s "$dir/$restoring_file" ] || printf 'gtmworks does not serve until it does, and the updater tries again within the hour. ')To run it yourself: gtmworks restore $(quote "$archive") --version $back --yes --no-backup" >&2
+    # What the store did not give is asked for again by the same command, which goes on from there. With nothing replaced yet
+    # people may go on writing, so the command then asks, and saves what is there first.
+    if [ -s "$dir/$restoring_file" ]; then half='gtmworks does not serve until it does, and the updater tries again within the hour. ' ask_nothing=' --yes --no-backup'; else half='' ask_nothing=''; fi
+    tell "The new version did not come up healthy, and putting gtmworks $back back from the store did not finish. ${half}To run it yourself: gtmworks restore $(quote "$archive") --version $back$ask_nothing" >&2
   else say "The new version did not come up healthy, and putting gtmworks $back back did not finish: run gtmworks install." >&2; fi
   if [ -n "$written" ]; then
     tell "What people and Agents wrote since the backup taken at $taken is saved in $written." >&2

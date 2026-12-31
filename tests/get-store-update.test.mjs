@@ -100,7 +100,7 @@ test('a store that does not answer when a new version is put back changes nothin
  assert.ok(!asked(gone.m).some(line=>line.startsWith('restore')));
  assert.doesNotMatch(gone.m.docker(),/ down$/m,'nothing was stopped');
  assert.deepEqual(gone.m.outcomes(),['install unconfirmed ']);
- assert.match(first.said,new RegExp(`putting gtmworks ${before} back from the store did not finish\\. To run it yourself: gtmworks restore '${two}' --version ${before} --yes --no-backup$`,'m'));
+ assert.match(first.said,new RegExp(`putting gtmworks ${before} back from the store did not finish\\. To run it yourself: gtmworks restore '${two}' --version ${before}$`,'m'));
  // In the middle: what goes back is written down, nothing serves, and the updater goes on from there.
  const {m,update}=installed(t), {run,said}=update('Update now',{...neverUp,RESTORE_FAILS:'1'}), again=`gtmworks restore '${two}' --version ${before} --yes --no-backup`;
  assert.equal(run.status,1);

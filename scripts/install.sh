@@ -3234,9 +3234,9 @@ store_record=.gtmworks-store-backup
 # How many good nightly backups went to this store: get.sh counts them, and removes the archives on this server at seven (#5819).
 store_nights=.gtmworks-store-nights
 # The backups of the store a good one never pushes out, whatever the rule keeps (#5819): the one a restore is bringing back
-# (scripts/get.sh names it), the last update's way back, and the one an update that waits will use.
+# (scripts/get.sh names it, and .gtmworks-restoring until it is done), the last update's way back, and the one an update that waits will use.
 store_needed() {
-  { printf '%s\n' "${GTMWORKS_BACKUP_NEEDED:-}"; sed -n 1p .gtmworks-update-backup; sed -n 1p .gtmworks-way-back; sed -n 2p .gtmworks-deferred-backup; } 2> /dev/null \
+  { printf '%s\n' "${GTMWORKS_BACKUP_NEEDED:-}"; sed -n 1p .gtmworks-restoring; sed -n 1p .gtmworks-update-backup; sed -n 1p .gtmworks-way-back; sed -n 2p .gtmworks-deferred-backup; } 2> /dev/null \
     | grep -Ex 'gtmworks-[0-9]{8}T[0-9]{6}Z-[0-9]+' | sort -u || true
 }
 # restic keeps the store's lists and folders at hand while a backup runs, in the staging volume, so they go with it. The
@@ -3980,7 +3980,9 @@ elif [ "$operation" = restore ]; then
   if [ -z "$restoring$in_place" ]; then
     empty_install 'What was stopped starts again.' || exit 1
   fi
-  case "$in_place$2" in in-place*|/*) restored_from=$2;; *) restored_from=$PWD/$2;; esac
+  # A backup of the store is written down by its name, an archive by its whole path.
+  restored_from=$2
+  [ -n "$in_place" ] || case "$2" in /*) ;; *) restored_from=$PWD/$2;; esac
   printf '%s\n' "$restored_from" > .install-restoring || { echo 'Could not write down which archive is put back, so nothing was restored.' >&2; exit 1; }
   rm -f .install-stopped
   compose stop db
