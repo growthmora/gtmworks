@@ -2932,7 +2932,9 @@ agents_containers > agents-plugin || fail 'read every Engine, work sandbox and h
 while read -r name before _; do
   after=$(grep "^$name " agents-plugin | cut -d' ' -f2)
   case "$name" in
-    /gtmworks-engine-*) [[ -n $after && $after != "$before" ]] || fail "the plugin update made the Engine $name again";;
+    /gtmworks-engine-*) [[ -n $after && $after != "$before" ]] || fail "the plugin update made the Engine $name again"
+      # Under the name its Tasks' claims carry (#5850).
+      [[ $(docker inspect -f '{{.Config.Hostname}}' "$name") == "${name#/}" ]] || fail "the Engine $name made again keeps its host name";;
     /gtmworks-sandbox-*) [[ $after == "$before" ]] || fail "the plugin update keeps the work sandbox $name";;
   esac
 done < agents-before

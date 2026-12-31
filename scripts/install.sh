@@ -538,6 +538,9 @@ engine_address=http://gtmworks-engine-first:8642
 engine_management=http://gtmworks-engine-first:9119
 engine_volume=gtmworks-install_hermes
 engine_project() { printf 'gtmworks-engine-%s' "$1"; }
+# The name an Engine's container calls itself, the same each time it is made (#5850): the project's, cut to the 63
+# characters Linux takes, as a Company's folder can be longer. Two Engines may share a cut one: each has a board of its own.
+engine_hostname() { engine_project "$1" | cut -c1-63 | sed 's/-*$//'; }
 # engines_as_next names a folder of the Engines' files as an update would write them (agents_unchanged), empty for their own.
 engine_folder() { printf '%s/%s' "${engines_as_next:-.engines}" "$1"; }
 # The work sandbox each Engine works through (#393, ADR 0018): its container, the Company's work folder volume, its own
@@ -832,6 +835,7 @@ engine() {
   engine_file=$engine_template engine_as=
   if [ -n "${engines_as_next:-}" ]; then engine_as=$PWD/$agents_folder/scripts; else engine_file=$(engine_template_of "$slug"); fi
   SANDBOX_IMAGE=${SANDBOX_IMAGE:-$(engine_sandbox_ref "$slug" || printf '%s' "$work_sandbox_tag")} \
+  ENGINE_HOSTNAME=$(engine_hostname "$slug") \
   SANDBOX_NAME=$(sandbox_container "$slug") \
   SANDBOX_AUTHORIZED_KEY=${sandbox_key:-} \
   SANDBOX_MEMORY=$(sandbox_limit "$slug" MEMORY) \
