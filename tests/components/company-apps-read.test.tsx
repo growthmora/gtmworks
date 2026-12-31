@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { act } from 'react';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { AppsSheetProvider } from '@/app/apps-sheet';
 import AppsSection from '@/app/settings-apps';
 import { useAppsReader } from '@/app/apps-sheet-open';
@@ -729,3 +730,18 @@ for (const [how, first] of [['is never answered', null], ['stops before its body
  expect(lists).toBe(2);
  await untilDrawn(() => stateOf('linear') === 'off', 'the second read\'s list');
 });
+
+test('a token typed on one app\u2019s page is not in the field of the next app\u2019s page', async () => {
+ const header = (key: string): AppItem => ({ ...item(key, 'off'), auth: 'header' });
+ engine([header('linear'), header('notion')]);
+ const company = `c-token-${++companies}`;
+ const page = (app: string) => <AppsSheetProvider company={company} person="p-owner" owner><div className="gw"><AppsSection slug="pq" company={company} owner app={app} failed={false}/></div></AppsSheetProvider>;
+ const screen = await render(page('linear'));
+ const token = () => document.querySelector<HTMLInputElement>('#app-token');
+ await expect.poll(() => !!token(), { timeout: 4000 }).toBe(true);
+ await userEvent.fill(token()!, 'made-up-token');
+ await screen.rerender(page('notion'));
+ await expect.poll(() => document.querySelector('.sov-apps')?.textContent).toContain('Notion');
+ expect(token()!.value).toBe('');
+});
+
