@@ -13,7 +13,8 @@ In this order:
    reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
    pages share.
    A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
-   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
+   head and `rest` a promise of the rest. Its route gives `screenAnswer` the request (`{headers}`), which answers the two as one, or, when
+   the Device app asks for its parts, the head on a line of its own and the rest on the next as it comes (#5792). One that draws more than one part
    as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
    (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
    A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
@@ -28,7 +29,8 @@ In this order:
    for a name in a row ("Someone", a name withheld); what the page
    drew and handed to a client component is drawn by a client component from the data.
    Example: `ConversationsScreen` in the same file; `LogBoard` in `app/c/[slug]/log/log-board.tsx`.
-3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.
+3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503;
+   a `rest` that failed after its head went out is a last line that says `screenUnread`, and the Device app shows the same error page.
    A part the screen itself says it could not read stays in `data` as `null`.
    Example: `first` in the same file, which the list says in its own place, with Try again.
 4. **Draw the page from it.** `drawnFrom` (`lib/screen-read.ts`) turns `go` and `missing` into Next's own redirect and "not

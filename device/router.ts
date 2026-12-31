@@ -1,4 +1,6 @@
 import { startTransition } from 'react';
+import { toast } from '@/app/toast';
+import { i18n } from '@/lib/i18n.mjs';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import { placeAt, type Place } from './address';
 import { allSaved } from './leaving';
@@ -32,7 +34,8 @@ function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:
  kept.set(place.ask,{at:Date.now(),reads});
  // Only a page that can be drawn is kept: one that failed, or that sends the person elsewhere, is asked again.
  const forget=()=>{ if(kept.get(place.ask)?.reads===reads) kept.delete(place.ask); };
- reads.to.then(to=>{ if(to!==null) forget(); },forget);
+ reads.to.then(to=>{ if(to!==null) forget(); },forget); reads.draw.catch(forget);
+ reads.screen.then(screen=>screen?.rest).catch(forget);
  return reads;
 }
 
@@ -69,7 +72,7 @@ function navigate(href:string,write:'push'|'replace',scroll:boolean) {
  const url=new URL(href,location.href), place=placeOf(url), how=write==='push'?'assign':'replace';
  if(!place) {
   const mine=++turn; startTransition(()=>draw(now=>({...now,leaving:true})));
-  void allSaved(()=>draw(now=>({...now,gone:true}))).then(()=>{ if(mine===turn) location[how](url.href); });
+  void allSaved(()=>draw(now=>({...now,gone:true})),()=>{ if(mine===turn) toast(i18n().t('somethingWentWrongCheckYourConnectionAndTryAgain'),{icon:'alert'}); }).then(()=>{ if(mine===turn) location[how](url.href); });
   return;
  }
  const reads=asked(place,how);

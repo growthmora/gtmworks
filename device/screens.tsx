@@ -11,13 +11,14 @@ const later=<File,>(load:()=>Promise<File>,draw:(file:File,given:Given)=>ReactEl
  let coming:Promise<Draw>|undefined;
  return ()=>coming??=load().then((file):Draw=>given=>draw(file,given),error=>{ coming=undefined; throw error; });
 };
-const here=(draw:Draw)=>{ const now=Promise.resolve(draw); return ()=>now; };
+/** Code the app's first load has. */
+const loaded=(draw:Draw)=>{ const now=Promise.resolve(draw); return ()=>now; };
 const board=later(()=>import('@/app/c/[slug]/[[...section]]/board-screen'),({BoardView},given)=><BoardView {...given}/>);
 
 /** What draws each screen of the one list (lib/device-screens.mjs) from its read: the component its page on the server draws. All
  * conversations is in the app's first load; the code of every other comes as its read does (scripts/device-size.mjs). */
 const screens:Record<MovedScreen,()=>Promise<Draw>>={
- conversations:here(given=><ConversationsView {...given}/>),
+ conversations:loaded(given=><ConversationsView {...given}/>),
  home:later(()=>import('@/app/c/[slug]/[[...section]]/home-screen'),({HomeView},given)=><HomeView {...given}/>),
  inbox:later(()=>import('./inbox'),({Inbox},given)=><Inbox {...given}/>),
  kanban:board,
@@ -25,7 +26,7 @@ const screens:Record<MovedScreen,()=>Promise<Draw>>={
  whiteboards:later(()=>import('@/app/c/[slug]/work/whiteboards/screen'),({WhiteboardsView},given)=><WhiteboardsView {...given}/>),
  whiteboard:later(()=>import('@/app/c/[slug]/work/whiteboards/[board]/screen'),({WhiteboardView},given)=><WhiteboardView {...given} board={given.params.board}/>),
  // Work is never drawn: its read says which board it opens.
- section:here(()=>null),
+ section:loaded(()=>null),
  plan:later(()=>import('./plan-board'),({PlanBoard},given)=><PlanBoard {...given}/>),
  'plan-run':later(()=>import('@/app/c/[slug]/plan/runs/[mention]/screen'),({PlanRunView},given)=><PlanRunView {...given}/>),
  numbers:later(()=>import('@/app/c/[slug]/numbers/screen'),({NumbersView},given)=><NumbersView {...given} rest={given.rest!}/>),

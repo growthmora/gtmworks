@@ -16,7 +16,7 @@ export type Reads={frame:Promise<Drawn<FrameScreen>|null>,screen:Promise<Drawn<u
 
 /** What draws a screen, given as the app starts (device/main.tsx): what is asked, and when, is told apart from the components drawn. */
 let drawing:typeof drawingOf;
-export const drawnBy=(of:typeof drawingOf)=>{ drawing=of; };
+export const drawWith=(of:typeof drawingOf)=>{ drawing=of; };
 
 export const never=new Promise<never>(()=>{});
 /** The build these files are of, said as Next's own requests say it: the gateway answers an open page from its own build

@@ -73,6 +73,8 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
  await rail.getByRole('link',{name:/^Inbox/}).click(); await heading(page,'Inbox');
  await openMoreSection(page,'log'); await heading(page,'Activity log'); await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
+ // New task by its key, at the form's own address over the board; closed, the board stays.
+ await page.keyboard.press('t'); const form=page.getByRole('dialog',{name:'New task'}); await expect(form).toBeVisible(); expect(address(page)).toContain('/work/new'); await page.keyboard.press('Escape'); await expect(form).toHaveCount(0);
  // Work opens the board viewed last: none yet, so the Plan board's own list.
  await rail.getByRole('link',{name:/^Work/}).click(); await expect(page).toHaveURL(`${at}/plan`);
  await inner(page).locator(`a[href$="b/${board}"]`).first().click(); await boardDrawn(page,board);
@@ -89,6 +91,26 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await page.goBack(); await heading(page,'Numbers'); await page.goForward(); await boardDrawn(page,board);
  expect(await drawnBy(page)).toBe('device');
  expect(asked).toEqual([`${at}/home`]);
+});
+
+test('the rail stays as a person moves, the loading frame stands in the page\'s place until its read comes, and a read that was lost is asked for again',async({page,context})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'manager@example.com',`${at}/numbers`); await chooseDoor(context,'device');
+ await page.goto(`${at}/work/kanban`); await expect(page.locator('.board')).toBeVisible();
+ const rail=page.locator('.shell-rail'); await rail.evaluate(node=>{ (node as HTMLElement&{kept?:boolean}).kept=true; });
+ let release=()=>{}; const held=new Promise<void>(done=>{ release=done; });
+ await page.route(url=>url.pathname==='/api/screens/log',async route=>{ await held; await route.continue(); });
+ let lost=0; await page.route(url=>url.pathname==='/api/screens/inbox',route=>lost++?route.fallback():route.abort('connectionrefused'));
+ try {
+  await openMoreSection(page,'log');
+  const frame=page.locator('.app-content[aria-busy="true"]'); await expect(frame).toBeVisible(); await expect(frame.getByRole('status')).toHaveText('Opening page');
+  await expect(page.locator('.topbar')).toHaveCount(1); await expect(rail).toBeVisible(); await expect(page.locator('.board')).toBeHidden(); await expect(page.locator('.log-page')).toHaveCount(0);
+  release();
+  await expect(page.locator('.log-page')).toBeVisible(); await expect(frame).toHaveCount(0); await expect(page.locator('.topbar')).toHaveCount(1); await expect(page.locator('.app-content')).toHaveCount(1);
+ } finally { release(); }
+ await rail.locator('[data-place="inbox"]').click(); await heading(page,'Inbox'); await expect(rail.locator('[aria-current="page"]')).toHaveAttribute('data-place','inbox');
+ expect(lost).toBeGreaterThan(1);
+ expect(await rail.evaluate(node=>(node as HTMLElement&{kept?:boolean}).kept),'the same rail through every move').toBe(true);
 });
 
 test('opened, loaded again, Back and Forward give the same address, place in a long list and open panel through both doors',async({browser})=>{
@@ -179,8 +201,9 @@ test('a Guest sees the boards they are on and nothing else of gtmworks, the same
 
 test('empty, refused, unread and at 390 px, each screen says so in its place',async({page,context,browser,clientErrors})=>{
  test.setTimeout(150000); clientErrors.expect({source:'error-page',message:/screens\/(numbers|kanban) was answered with status 503/});
- const pictures='design/compare/5792'; mkdirSync(pictures,{recursive:true});
- const picture=async(of:Page,name:string)=>{ await of.evaluate(()=>document.fonts.ready); await of.screenshot({path:`${pictures}/${name}.png`,animations:'disabled'}); };
+ // For the delivery record, when DELIVERY_SHOTS is set.
+ const pictures='design/compare/5792';
+ const picture=async(of:Page,name:string)=>{ if(!process.env.DELIVERY_SHOTS) return; mkdirSync(pictures,{recursive:true}); await of.evaluate(()=>document.fonts.ready); await of.screenshot({path:`${pictures}/${name}.png`,animations:'disabled'}); };
  await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`${at}/numbers`); await chooseDoor(context,'device');
  await page.goto(`${at}/log?who=p:20000000-0000-0000-0000-00000000dead`); await expect(page.locator('.lgp-empty')).toBeVisible(); await picture(page,'empty-activity-log');
  // A person no Whiteboard is shown to yet: the others here are each their maker's own.

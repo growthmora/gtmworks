@@ -95,7 +95,7 @@ if(typeof window!=='undefined'&&window.top===window.self) {
  window.history.replaceState=function(state,title,url) { replaceState.call(this,withPair(state,url),title,url); };
  window.addEventListener('popstate',back);
  // A reload: the entry still says what stood beside it.
- const kept=hostPage()===null?null:pairIn(window.history.state)??crossed();
+ const kept=hostPage()===null?null:pairIn(window.history.state)??stoodBeside();
  goesOver(crosses);
  if(kept) { store.set({...alone,side:kept.side}); mount(kept.page); }
 }
@@ -103,7 +103,7 @@ if(typeof window!=='undefined'&&window.top===window.self) {
 // ---- between the two doors ----
 // The other door's page loads in this window's place, in an entry of the history that says nothing of a pair (#5792, lib/quiet-moment.ts):
 // what stood beside this page goes over, and the one a link opened there takes it, as it would stay beside it here.
-function crossed() {
+function stoodBeside() {
  const [[,said]=[]]=broughtOver<{to?:string,page:string,side:Side}>(besideOver); if(!said||!cameByLink()) return null;
  const pair=pairIn({[pairMark]:said}), here=keyOf(hostPage()!);
  return pair&&(!said.to||said.to===here)&&here!==keyOf(pair.page)?pair:null;

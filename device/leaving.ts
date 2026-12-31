@@ -18,12 +18,13 @@ export function countWrites() {
   out++; try { return await fetch.call(window,input,init); } finally { out--; }
  };
 }
-/** Resolves once nothing here is unsaved, and the browser has its network. `gone` takes the page away, which hands over what it holds as it goes. */
-export async function allSaved(gone:()=>void) {
+/** Resolves once nothing here is unsaved, and the browser has its network. `gone` takes the page away, which hands over what it holds as it goes;
+ * `unreached` tells the person that there is no network, as the pages do (lib/link.tsx). */
+export async function allSaved(gone:()=>void,unreached:()=>void) {
  // Past the press that asked: a page is taken away at once, not once the next has come.
  await null;
  if(unsaved()) gone();
  const since=Date.now(), waits=()=>{ const waited=Date.now()-since; return waited<patience&&unsaved()||waited<moment&&out>0; };
  while(waits()) await new Promise(done=>setTimeout(done,50));
- if(navigator.onLine===false) await new Promise(back=>addEventListener('online',back,{once:true}));
+ if(navigator.onLine===false) { unreached(); await new Promise(back=>addEventListener('online',back,{once:true})); }
 }

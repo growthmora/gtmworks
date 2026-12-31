@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { partsType } from '@/lib/page-read.mjs';
-import { drawnBy } from '@/device/reads';
+import { drawWith } from '@/device/reads';
 import { committed, follow, opened, router, written, type State } from '@/device/router';
 
 
@@ -15,7 +15,7 @@ let asked: string[], state: State, waiting: ((state: State) => State)[], stop: (
 const drawn = () => { for (const next of waiting.splice(0)) state = next(state); written(state); committed(state); return state; };
 const screenOf = async () => ((await state.reads.screen)?.data as { answer: number }).answer;
 // What draws a screen, and the code it brings, are no matter of the router's.
-drawnBy(async () => () => null);
+drawWith(async () => () => null);
 beforeEach(() => {
  history.pushState(null, '', home); asked = []; waiting = []; answers = () => undefined;
  vi.stubGlobal('fetch', async (address: string) => { asked.push(address); return answers(address) ?? Response.json({ kind: 'screen', person: 'ana', data: { answer: asked.length } }); });
@@ -114,4 +114,20 @@ test('a screen that stands alone is drawn with no frame, whatever the frame\'s o
  expect(await state.reads.to).toBeNull();
  expect(await state.reads.frame).toBeNull();
  expect((await state.reads.screen)?.person).toBe('pia');
+});
+
+test('a page whose rest could not be read is asked again when it is opened again', async () => {
+ answers = address => address.startsWith('/api/screens/numbers') ? new Response('{"kind":"screen","person":"ana","data":{}}\n{"error":"screenUnread"}\n', { headers: { 'Content-Type': partsType } }) : undefined;
+ router.push('/c/saltmarsh/numbers?period=30'); drawn(); await expect((await state.reads.screen)!.rest).rejects.toThrow('status 503');
+ router.push(home); drawn(); asked = []; answers = () => undefined;
+ router.push('/c/saltmarsh/numbers?period=30'); drawn();
+ expect(screensAsked()).toHaveLength(1);
+ expect((await state.reads.screen)!.rest).toBeUndefined();
+});
+
+test('a page whose code did not come is asked again when it is opened again', async () => {
+ drawWith(async () => { throw new Error('Not here'); });
+ try { router.push('/c/saltmarsh/work/whiteboards'); drawn(); await expect(state.reads.draw).rejects.toThrow('Not here'); } finally { drawWith(async () => () => null); }
+ router.push(home); drawn(); router.push('/c/saltmarsh/work/whiteboards'); drawn();
+ expect(await state.reads.draw).toBeTypeOf('function');
 });

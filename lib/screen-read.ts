@@ -10,7 +10,7 @@ export type ScreenRead<Data>=
  |{kind:'screen',person:string,data:Data,alone?:true} // only what JSON carries: no element, no function; `alone`: no frame of the Company's stands around it
  |ScreenEnds;
 /** The read of a screen whose page draws its head first and the rest as it arrives (#172, #3385): `data` is known with the
- * reader, `rest` follows. Its route answers both as one (`wholeRead`). */
+ * reader, `rest` follows. Its route answers both as one (`wholeRead`), or each on a line of its own to the Device app (lib/screen-answer.ts). */
 export type ScreenInParts<First,Rest>={kind:'screen',person:string,data:First,rest:Promise<Rest>}|ScreenEnds;
 
 /** The read as a page takes it: what to draw, or Next's own redirect or "not found". */

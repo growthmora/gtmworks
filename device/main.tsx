@@ -5,13 +5,13 @@ import '@/app/print.css';
 import { createRoot } from 'react-dom/client';
 import { DeviceApp } from './app';
 import { countWrites } from './leaving';
-import { drawnBy } from './reads';
+import { drawWith } from './reads';
 import { opened } from './router';
 import { drawingOf } from './screens';
 
 // The Device app starts (#5783): app/device/route.ts answers an address of a moved screen with a page that holds this script
 // alone. The page is drawn once what it shows has come, whole, as the server sends one.
-countWrites(); drawnBy(drawingOf);
+countWrites(); drawWith(drawingOf);
 const first=opened();
 if(!first) location.replace('/');
 else {
