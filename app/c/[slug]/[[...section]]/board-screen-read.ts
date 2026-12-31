@@ -4,6 +4,7 @@ import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import type { ScreenRead } from '@/lib/screen-read';
+import { planBoardOffered } from './section-read';
 
 type BoardScreen={
  company:string,name:string,
@@ -37,6 +38,6 @@ export async function boardScreen({slug,path,card,board}:{slug:string,path:strin
  if(path!=='work/kanban'&&path!=='work/new') return {kind:'missing'};
  // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
  // for a Member goes there, with a link (#2984).
- const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
+ const plan=await planBoardOffered(db,company.id)?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null;
  return {kind:'screen',person:user.id,data:{company:company.id,name:company.name,creating:path==='work/new',writer:canCreateCard({role}),manager:roleAtLeast(role,'manager'),admin:roleAtLeast(role,'owner'),plan}};
 }

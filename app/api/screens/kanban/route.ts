@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
-import { givenOnce, screenAnswer } from '@/lib/screen-read';
+import { screenAnswer } from '@/lib/screen-answer';
+import { givenOnce } from '@/lib/screen-read';
 import { boardScreen } from '@/app/c/[slug]/[[...section]]/board-screen-read';
 
 // The Kanban board's read (#5788), asked with the values of the page's address: `slug`, `card` and `board` when it has them,

@@ -21,14 +21,14 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // of it, is drawn with its newest messages (#3028). A short prefetch or the page drawn again does not ask the Engine: the
  // transcript open already holds its messages, and reads them itself.
  const asked=await headers(), address=`/c/${slug}/conversations/${id}`;
- const {person,data}=drawnFrom(await conversationScreen({slug,id,asked:await searchParams},{withMessages:carriesWholePage(asked,address),
+ const {person,data,parts}=drawnFrom(await conversationScreen({slug,id,asked:await searchParams},{withMessages:carriesWholePage(asked,address),
   // Each step's time, written once the response has gone (docs/production-logs.md: chat_opened).
   opened:company=>after(()=>logOpen(timing,company,id,renderKind(asked,address)))}));
  const {company,frame,agent,mine,acts,writer,personName}=data;
  return <Page title={t('chats')} agent={frame.conversation.agent_id||undefined}>
   {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   {mine&&<OpenedHere company={company} agent={frame.conversation.agent_id} place={{conversation:id}}/>}
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent} details={data.details} tab={data.tab} company={company} conversation={frame.conversation} title={data.title} titled={data.titled} unnamed={data.unnamed} writer={writer} own={acts} chooses={data.chooses??undefined} person={person} personName={personName} first={data.first??undefined} invites={data.invites} archived={data.archived} modelReadAt={data.asksModel?pageReadAt():undefined}><Loaded frame={frame} team={data.team} open={data.open} limited={data.limited??undefined} owner={data.owner} first={data.messages??undefined}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent} details={parts.details} tab={data.tab} company={company} conversation={frame.conversation} title={data.title} titled={data.titled} unnamed={data.unnamed} writer={writer} own={acts} chooses={data.chooses??undefined} person={person} personName={personName} first={data.first??undefined} invites={data.invites} archived={data.archived} modelReadAt={data.asksModel?pageReadAt():undefined}><Loaded frame={frame} team={data.team} open={data.open} limited={data.limited??undefined} owner={data.owner} first={parts.messages??undefined}/></ConversationView></main>
  </Page>;
 }
 

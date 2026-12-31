@@ -15,11 +15,11 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const timing=startOpen(); const {t}=i18n(); const {slug,agent:parts}=await params;
  const render=renderKind(await headers(),`/c/${slug}/chat${parts?`/${parts[0]}`:''}`);
  // Each step's time is written once the response has gone (docs/production-logs.md: new_chat_opened).
- const {data:{back,roles,first,...data}}=drawnFrom(await newChatScreen({slug,agent:parts,asked:await searchParams},company=>after(()=>logNewChat(timing,company,render))));
+ const {data:{back,roles,first,...data},parts:{details}}=drawnFrom(await newChatScreen({slug,agent:parts,asked:await searchParams},company=>after(()=>logNewChat(timing,company,render))));
  markOpen('firstByte',timing);
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before. So is New agent beside a new chat: each is a tab (#5035).
  return <Page title={t('chats')} agent={data.agent?.id}>
-  <main className="convo-page h-full"><NewChat key={`${data.project??''}${data.newAgent&&!back?'?new=agent':''}`} {...data} slug={slug} readAt={pageReadAt()} roles={roles??undefined} first={first??undefined} importable={!data.project}/></main>
+  <main className="convo-page h-full"><NewChat key={`${data.project??''}${data.newAgent&&!back?'?new=agent':''}`} {...data} details={details} slug={slug} readAt={pageReadAt()} roles={roles??undefined} first={first??undefined} importable={!data.project}/></main>
  </Page>;
 }

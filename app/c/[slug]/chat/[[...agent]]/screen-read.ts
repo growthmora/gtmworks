@@ -2,7 +2,6 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { markOpen, startOpen } from '@/lib/chat-open-timing';
-import { companyReader, removedHref } from '@/lib/company-reader';
 import { mustRead } from '@/lib/read-failed';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
@@ -17,7 +16,8 @@ import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { openOnVisit, openingMayApply } from '@/lib/lead-opening.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
-import type { PageParams, ScreenRead } from '@/lib/screen-read';
+import type { PageParams, ScreenInPieces } from '@/lib/screen-read';
+import { screenReader } from '@/lib/screen-reader';
 
 // One of the Company's Agents as this screen reads it, the details' `made` columns included.
 type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester_opened_at?:string|null,requester?:unknown};
@@ -26,9 +26,6 @@ type NewChatScreen={
  /** The Agent the chat opens with; null in a Company with none. `lead`: the main one's id. `isNew`: Lead made it at this reader's
   * request, and they open it for the first time (#13). */
  agent:DetailsAgent|null,lead:string|null,isNew:boolean,
- /** Its details, still on their way: the page draws the chat without waiting for them (decision 0042), and the route answers
-  * once they are here. */
- details:Promise<AgentDetailsView>|null,
  tab:DetailsTab,
  /** What its empty chat shows this reader (#170), and the Owners to ask for an Agent (#17), null when none is to be asked. */
  empty:EmptyChat,askOf:string[]|null,
@@ -47,6 +44,8 @@ type NewChatScreen={
  /** Where first run landed, with the invitations it sent. */
  first:'alone'|'team'|null,invites:number,
 };
+/** The Agent's details, still on their way: the page draws the chat without waiting for them (decision 0042). */
+type NewChatParts={details:Promise<AgentDetailsView>|null};
 
 /** All that a new chat is drawn from (#5784), with the values of its address: `agent` is what follows /chat, and nothing for the
  * main Agent. Opening an Agent: its empty Conversation (design-reference: emptyChatHTML). The first message starts the Conversation and
@@ -57,15 +56,14 @@ type NewChatScreen={
  * It is read from the database alone (ADR 0030, #4909): what the Engine says (a provider's limit, no model at all, the roles
  * already asked for) is read by the browser after it (new-chat.tsx). Only
  * an Owner's visit that Lead's opening may still take (#434) asks the Engine first. `opened`: told the Company once the reader may read it, for the page's log line. */
-export async function newChatScreen({slug,agent:parts,asked:{new:mode,tab,first,invites,project,role:pickedRole,back,say,q:askedQuery,cat:askedCategory}}:{slug:string,agent?:string[],asked:PageParams},opened?:(company:string)=>void):Promise<ScreenRead<NewChatScreen>> {
+export async function newChatScreen({slug,agent:parts,asked:{new:mode,tab,first,invites,project,role:pickedRole,back,say,q:askedQuery,cat:askedCategory}}:{slug:string,agent?:string[],asked:PageParams},opened?:(company:string)=>void):Promise<ScreenInPieces<NewChatScreen,NewChatParts>> {
  const timing=startOpen();
- const db=await supabase(); const reader=await companyReader(slug);
- if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`};
+ const db=await supabase(); const {reader,ends}=await screenReader(slug,`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`);
+ if(ends) return ends;
  const {user,company,person,role}=reader;
- if(reader.removed) return {kind:'go',to:removedHref(reader.removed)};
  // A new Conversation in one of the opened Agent's projects (#1497): the Engine's own id, checked again on the send.
  const inProject=parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null;
- if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) return {kind:'missing'};
+ if(parts&&(parts.length!==1||!isUuid(parts[0]))) return {kind:'missing'};
  const agents=mustRead(await db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name'),'the Agents');
  markOpen('frame',timing);
  opened?.(company.id);
@@ -129,6 +127,6 @@ export async function newChatScreen({slug,agent:parts,asked:{new:mode,tab,first,
  const gallery=ready?{company:company.name,person:user.id,roles:readyRoles(alone,await readyRoleLooks(db,company.id)),picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
  markOpen('reads',timing);
  return {kind:'screen',person:user.id,data:{company:company.id,team:company.work_mode==='team',agent:agent?shown(agent):null,lead:visible.find(row=>row.is_default)?.id??null,isNew:!!agent&&isNewFor(agent,user.id),
-  details,tab:pickTab(tab),empty,askOf,agents:picker,writer,owner,project:inProject,newAgent,back:back==='chat',gallery,
-  roles:!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():null,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0}};
+  tab:pickTab(tab),empty,askOf,agents:picker,writer,owner,project:inProject,newAgent,back:back==='chat',gallery,
+  roles:!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():null,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0},parts:{details}};
 }

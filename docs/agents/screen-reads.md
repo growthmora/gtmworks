@@ -6,26 +6,33 @@ Company reads before it draws is one function, its **screen read**, with two doo
 
 In this order:
 
-1. **Move the page's reads into one function**, in `screen-read.ts` beside the page. It takes the values of the page's
+1. **Move the page's reads into one function**, in `screen-read.ts` beside the page, or a `<screen>-read.ts` for each
+   screen where one page draws several. It takes the values of the page's
    address and returns a `ScreenRead` (`lib/screen-read.ts`). The page's checks move with the reads, in the order they
    stood: each `redirect(to)` becomes `{kind:'go',to}`, each `notFound()` becomes `{kind:'missing'}`, and a signed-out
-   reader gets `go` to the sign-in page with the way back.
-   Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`.
+   reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
+   pages share.
+   A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
+   head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
+   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
+   (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
+   Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`; in parts, `logScreen` in
+   `app/c/[slug]/log/screen-read.ts`.
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
-   for the others, so the answer never tells them more than their page shows. Words of the interface stay in the page, but
-   for what one line of the Activity log says: it is made on the server from names and Engine records the reader is not given (`entryOf`, `lib/activity-log-line.ts`).
-   A part the page streams after it has drawn is a promise at the top of `data`; the route waits for it and answers its value.
-   Example: `ConversationsScreen` in the same file; the Agent's details in `app/c/[slug]/chat/[[...agent]]/screen-read.ts`.
+   for the others, so the answer never tells them more than their page shows: a row that holds more than its line says is
+   answered as the line (`entryOf`, `lib/activity-log-read.ts`). Words of the interface stay in the page, save one that stands
+   for a name in a row ("Someone", a name withheld); what the page
+   drew and handed to a client component is drawn by a client component from the data.
+   Example: `ConversationsScreen` in the same file; `LogBoard` in `app/c/[slug]/log/log-board.tsx`.
 3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.
    A part the screen itself says it could not read stays in `data` as `null`.
    Example: `first` in the same file, which the list says in its own place, with Try again.
 4. **Draw the page from it.** `drawnFrom` (`lib/screen-read.ts`) turns `go` and `missing` into Next's own redirect and "not
    found", and gives the page the rest. The page keeps no read of its own; server actions are passed to the component there.
    Example: `app/c/[slug]/conversations/page.tsx`.
-5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce` (or all of them as Next gives them to
-   a page, with `pageParams`), to the same function through `screenAnswer`
-   (`lib/screen-read.ts`), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
+5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce` (or all of them as Next gives them to a page, with `pageParams`), to the same function through `screenAnswer`
+   (`lib/screen-answer.ts`, which no page loads), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
    nothing of its own but what opening the page writes (Lead's opening, `lib/lead-opening.mjs`); `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
@@ -33,8 +40,9 @@ In this order:
    Example: `app/api/screens/conversations/route.ts` in `lib/route-permissions.mjs`.
 7. **Prove it at the route**, over the helper that asks it as each person (`tests/screen-asked.mjs`): each Role, a Guest
    where the screen has one, a person of another Company (`missing`), a signed-out reader and every other redirect (`go`), a
-   read that failed (503), and every value equal after `JSON.parse(JSON.stringify(...))`. A table or function the helper's
-   database lacks is added to it.
-   Example: `tests/screen-conversations.test.mjs`.
+   read that failed (503), and every value equal after `JSON.parse(JSON.stringify(...))`. `provesScreen` of that helper proves
+   what every screen owes; what is the screen's own is proved beside it. A table or function the helper's database lacks is
+   added to it.
+   Example: `tests/screen-numbers-log.test.mjs`.
 8. **Run the browser specs that cover the screen, unchanged.** The screen looks and behaves as it did.
    Example: `tests/all-conversations.spec.ts`.

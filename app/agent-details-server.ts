@@ -4,8 +4,7 @@ import { feedSince } from '@/lib/numbers.mjs';
 import { agentLogFilter, agentTurns, latestActivity, pickTab } from '@/lib/agent-details.mjs';
 import { agentFaceStates } from '@/lib/agent-face-states';
 import type { LogRow } from '@/lib/activity-log.mjs';
-import { entryOf } from '@/lib/activity-log-line';
-import { logColumns, logPeople } from '@/lib/activity-log-read';
+import { entryOf, logColumns, logPeople } from '@/lib/activity-log-read';
 import { formerMembers } from '@/lib/former-members';
 import { mustRead } from '@/lib/read-failed';
 import { openTurnsRead, renderOf } from '@/lib/open-turns-read.mjs';
@@ -40,7 +39,7 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
  const run=runOf(!!mustRead(mine,'whose Conversation the Agent works in')?.length);
  // The panel is drawn without the names of who left when they could not be read: a row says the name written in it.
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company,formerMembers(db,company).catch(()=>[]))]);
- const said=(row:LogRow)=>entryOf(row,people,t,{me,slug,role});
+ const said=(row:LogRow)=>entryOf(row,people,t);
  return {status:faceOf(agent).state,tab:pickTab(tab),company,companyName,slug,agent,name,me,role,conversation:conversation??null,own,
   run:run?{mine:run.mine,...(run.startedAt?{startedAt:run.startedAt}:{})}:null,recent:latestActivity(rows,feedSince()).map(said),log:rows.map(said),logCount:logged.count??rows.length};
 }

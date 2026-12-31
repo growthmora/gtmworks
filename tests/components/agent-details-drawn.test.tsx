@@ -13,7 +13,7 @@ let asked: string[] = [];
 beforeEach(() => { asked = []; vi.stubGlobal('fetch', readsApart(url => { asked.push(url); return new Promise<Response>(() => {}); })); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const entry: AgentDetailsView['log'][number] = { id: 1, at: '2026-12-30T10:00:00.000Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, you: true, act: 'set up the agent Mona', linked: null, obj: null, from: null, to: null, auto: null, knowledge: null, note: null, via: null };
+const entry: AgentDetailsView['log'][number] = { id: 1, at: '2026-12-30T10:00:00.000Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, act: ['logActAgentProvided'], obj: 'Mona', link: { kind: 'agent', id: 'ag-1' } };
 const read: AgentDetailsView = { status: 'idle', tab: 'activity', company: 'co-1', companyName: 'Harbour Courses', slug: 'pq', agent: 'ag-1', name: 'Mona', me: 'p-1', role: 'owner', conversation: null, own: false, run: null, recent: [], log: [], logCount: 0 };
 /** As it arrives from the route: through JSON. */
 const arrived = (over: Partial<AgentDetailsView> = {}) => JSON.parse(JSON.stringify({ ...read, ...over })) as AgentDetailsView;
@@ -21,10 +21,11 @@ const draw = (view: AgentDetailsView, tab: AgentDetailsView['tab']) => render(<d
 
 test('what the Agent did lately and its log are drawn from the entries that arrived, and an empty one says so', async () => {
  const lately = await draw(arrived({ recent: [entry] }), 'activity');
- await expect.poll(() => lately.container.querySelector('.panel-row__t')?.textContent).toBe('Omar set up the agent Mona');
+ await expect.poll(() => lately.container.querySelector('.panel-row__t')?.textContent).toMatch(/^Omar set up the agent .*Mona/);
  await lately.unmount();
  const log = await draw(arrived({ log: [entry], logCount: 7 }), 'log');
- await expect.poll(() => log.container.querySelector('.lg-act')?.textContent).toBe('set up the agent Mona');
+ await expect.poll(() => log.container.querySelector('.lg-act')?.textContent).toBe('set up the agent');
+ expect(log.container.querySelector('.lg-obj a')?.getAttribute('href')).toMatch(/^\/c\/pq\//);
  expect(log.container.querySelector('.dp-label')?.textContent).toMatch(/^Log 7/);
  await log.unmount();
  const none = await draw(arrived(), 'log');

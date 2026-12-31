@@ -6,10 +6,11 @@ import { companyAsked } from './screen-asked.mjs';
 
 // #5784: what a new chat is drawn from is one read, which its page calls and GET /api/screens/new-chat answers.
 const {GET}=await import('../app/api/screens/new-chat/route.ts');
+const {landedRead}=await import('../lib/screen-read.ts');
 const {newChatScreen}=await import('../app/c/[slug]/chat/[[...agent]]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,people,rows,down,told,engine}=place;
+const place=await companyAsked(); const {company,agent,people,rows,down,functions,engine}=place;
 after(()=>engine.close());
 // A second Agent the main one made at the Administrator's request, and the Manager's Conversation with the main one.
 const writer=randomUUID();
@@ -78,8 +79,8 @@ test('a person of another Company, an address of none, and an Agent that is not 
  for(const query of [`&agent=${randomUUID()}`,'&agent=no-id',`&agent=${writer}&agent=${agent}`]) assert.deepEqual(await ask('owner',query),missing,query);
  for(const query of ['?slug=nowhere','']) assert.deepEqual(await place.ask(GET,'owner',query),missing,query);
  // Removed between the list of Agents and the read of whom it works with (#5232).
- told.agent_audience=()=>[];
- try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { delete told.agent_audience; }
+ functions.agent_audience=()=>[];
+ try { assert.deepEqual(await ask('viewer',`&agent=${writer}`),missing); } finally { delete functions.agent_audience; }
 });
 
 test('a read that failed is 503, and never signed out or "not found"',async t=>{
@@ -97,8 +98,7 @@ test('a Company with no Agent is a new chat with nobody in it',async()=>{
 
 test('every value of the read is one JSON carries unchanged',async()=>{
  for(const who of ['owner','manager','contributor','viewer','left','stranger',null]) for(const parts of [undefined,[writer]]) for(const asked of [{},{new:'ready',q:'ads',role:'x',back:'chat'},{project:'p-1',tab:'activity',first:'alone',invites:'1'}]) {
-  const read=/** @type {any} */(await place.as(who,()=>newChatScreen({slug:'saltmarsh',agent:parts,asked})));
-  const landed=read.kind==='screen'?{...read,data:{...read.data,details:await read.data.details}}:read;
+  const landed=await place.as(who,()=>newChatScreen({slug:'saltmarsh',agent:parts,asked}).then(landedRead));
   assert.deepStrictEqual(JSON.parse(JSON.stringify(landed)),landed,`${who} ${JSON.stringify(asked)}`);
  }
 });

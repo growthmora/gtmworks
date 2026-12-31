@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import type { LoggedEntry } from '@/lib/activity-log-line';
+import type { LogEntryData } from '@/lib/log-entry';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
-import { EntryBody, FeedLine } from '@/app/c/[slug]/log/entries';
+import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
@@ -25,7 +25,7 @@ import { AgentConversations } from '@/app/agent-conversations';
  * opened from, and whether it is the reader's. `run`: the Agent's open Turn. `recent`: what it did this week; `log`: its newest entries
  * of the Activity log, of `logCount`. */
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,company:string,companyName:string,slug:string,agent:string,name:string,me:string,role:string,
- conversation:string|null,own:boolean,run:OpenRun|null,recent:LoggedEntry[],log:LoggedEntry[],logCount:number};
+ conversation:string|null,own:boolean,run:OpenRun|null,recent:LogEntryData[],log:LogEntryData[],logCount:number};
 type DetailsParts=Parameters<typeof detailsTabs>[0];
 
 /** Each part of the details on its own (#3707): the Agent's page in the Agents place gives each its own tab, where the panel beside
@@ -36,14 +36,14 @@ export function detailsParts({status,company,companyName,slug,agent,name,me,role
  // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
  const activity=<AgentActivity agent={agent} state={status} run={run??undefined}
   recent={recent.length?recent.map(entry=><li key={entry.id} className="panel-row"><span className="panel-row__text">
-   <span className="panel-row__t"><FeedLine entry={entry}/></span>
+   <span className="panel-row__t"><FeedText entry={entry} t={t} slug={slug} role={role}/></span>
    <FeedWhen value={entry.at} className="panel-row__d"/>
   </span></li>):undefined}/>;
 
  // Its Cards on the Company's Engine board (spec #831, #846), read in the browser after the panel is drawn (ADR 0030).
  const tasksTab=<AgentBoardTasks key={`tasks-${agent}`} company={company} companyName={companyName} slug={slug} agent={agent}/>;
 
- const entries=log.length?<div className="lg-wrap"><LogDays items={log.map(entry=>({id:entry.id,at:entry.at,node:<EntryBody entry={entry} faceSize={24}/>}))}/></div>:undefined;
+ const entries=log.length?<div className="lg-wrap"><LogDays items={log.map(entry=>({id:entry.id,at:entry.at,node:<LogEntry entry={entry} me={me} t={t} faceSize={24} slug={slug} role={role}/>}))}/></div>:undefined;
 
  // The Agent's Library (#194): the Owner and Managers open it, and the route refuses anyone below them. Its folder is
  // read in the browser after the panel is drawn, so no page waits on the Engine.

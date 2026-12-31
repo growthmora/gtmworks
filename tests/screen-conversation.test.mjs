@@ -6,6 +6,7 @@ import { companyAsked } from './screen-asked.mjs';
 
 // #5784: what a Conversation is drawn from is one read, which its page calls and GET /api/screens/conversation answers.
 const {GET}=await import('../app/api/screens/conversation/route.ts');
+const {landedRead}=await import('../lib/screen-read.ts');
 const {conversationScreen}=await import('../app/c/[slug]/conversations/[id]/screen-read.ts');
 const {routePermissions}=await import('../lib/route-permissions.mjs');
 
@@ -96,8 +97,7 @@ test('an Administrator\'s empty Conversation with the main Agent is opened by it
 
 test('every value of the read is one JSON carries unchanged',async()=>{
  for(const [who,id] of [...Object.entries(chats),['owner',chats.viewer],['left',chats.owner],['stranger',chats.owner],[null,chats.owner]]) for(const asked of [{},{tab:'activity',first:'team',invites:'2'}]) for(const withMessages of [false,true]) {
-  const read=/** @type {any} */(await place.as(who,()=>conversationScreen({slug:'saltmarsh',id:/** @type {string} */(id),asked},{withMessages})));
-  const landed=read.kind==='screen'?{...read,data:{...read.data,details:await read.data.details,messages:await read.data.messages}}:read;
+  const landed=await place.as(who,()=>conversationScreen({slug:'saltmarsh',id:/** @type {string} */(id),asked},{withMessages}).then(landedRead));
   assert.deepStrictEqual(JSON.parse(JSON.stringify(landed)),landed,`${who} ${withMessages}`);
  }
 });

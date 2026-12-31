@@ -21,7 +21,7 @@ import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
 import { firstMessagesOf, type FirstMessages } from '@/lib/conversation-messages/first';
 import { conversationReadGate } from '@/lib/conversation-access';
-import type { PageParams, ScreenRead } from '@/lib/screen-read';
+import type { PageParams, ScreenInPieces } from '@/lib/screen-read';
 
 type ConversationScreen={
  company:string,team:boolean,
@@ -29,12 +29,6 @@ type ConversationScreen={
  frame:ConversationRecord,
  /** Its Agent, while it is still attached to the Company. */
  agent:DetailsAgent|null,
- /** The Agent's details, still on their way: the page draws the chat without waiting for them (decision 0042), and the route
-  * answers once they are here. */
- details:Promise<AgentDetailsView>|null,
- /** The newest messages, read beside the page a person opens (#3028); null where the browser reads them itself, the route's
-  * answer among them. */
- messages:Promise<FirstMessages>|null,
  tab:DetailsTab,
  title:string,titled:boolean,unnamed:boolean,archived:boolean,
  /** What the reader may do: write and act in it (`writer`, `acts`), and pick its model (`chooses`, null when they may not). `mine`:
@@ -48,12 +42,15 @@ type ConversationScreen={
  /** A Turn of it runs now, and when a limit's wait for the person's press ends (#2520). */
  open:boolean,limited:string|null,
 };
+/** What is still on its way: the page draws the chat without waiting for either (decision 0042). `messages`: the newest ones, read
+ * beside the page a person opens (#3028); null where the browser reads them itself, the route's answer among them. */
+type ConversationParts={details:Promise<AgentDetailsView>|null,messages:Promise<FirstMessages>|null};
 
 /** All that a Conversation is drawn from, with the values of its address (#5784). A Conversation's owner or an Administrator of its
  * Company reads it (#3902); everyone else, in this Company or another, gets "not found". Its owner or a Company Administrator
  * writes and acts in it (#3903). `withMessages`: read its newest messages too, for a page drawn whole.
  * `opened`: told the Company once the reader may read it, for the page's log line. */
-export async function conversationScreen({slug,id,asked:{tab,first,invites}}:{slug:string,id:string,asked:PageParams},{withMessages=false,opened}:{withMessages?:boolean,opened?:(company:string)=>void}={}):Promise<ScreenRead<ConversationScreen>> {
+export async function conversationScreen({slug,id,asked:{tab,first,invites}}:{slug:string,id:string,asked:PageParams},{withMessages=false,opened}:{withMessages?:boolean,opened?:(company:string)=>void}={}):Promise<ScreenInPieces<ConversationScreen,ConversationParts>> {
  const timing=startOpen();
  const db=await supabase();
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
@@ -118,9 +115,9 @@ export async function conversationScreen({slug,id,asked:{tab,first,invites}}:{sl
  // `open` (#876) says the socket this process holds follows a Turn of it (#1473), which the chat follows live from the start.
  const limited=armableRetry(conversation.id);
  return {kind:'screen',person:user.id,data:{company:company.id,team:company.work_mode==='team',frame:conversationFrame(conversation),
-  agent:agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null,details:agent?details:null,messages,
+  agent:agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null,
   tab:pickTab(tab),title,titled:!!held?.title,unnamed:!held?.title&&!held?.preview,archived:held?.archived??false,
   mine,acts,writer:!!roleRead?.canWrite&&acts,owner,chooses:mine&&roleAtLeast(role,'manager')?conversation.hermes_session_id?'now':'later':null,
   personName,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0,asksModel,
-  open:!!openTurn(conversation.id),limited:limited===null?null:new Date(limited).toISOString()}};
+  open:!!openTurn(conversation.id),limited:limited===null?null:new Date(limited).toISOString()},parts:{details:agent?details:null,messages}};
 }
