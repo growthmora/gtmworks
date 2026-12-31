@@ -14,7 +14,7 @@ import { screenReader } from '@/lib/screen-reader';
 type NumbersHead={company:string,period:Period,role:string};
 export type NumbersRest={
  /** When this was read: a later read has the parts the browser reads read again. */
- asked:number,
+ readAt:number,
  /** The Agents' own acts of the week from the log, how many more there are than these, and whether it could not be read. */
  week:{logged:LogEntryData[],unlisted:number,unread:boolean},
  waiting:{items:WaitingItem[],unread:boolean},
@@ -41,5 +41,5 @@ async function numbersRest({db,person,company,role}:{db:Awaited<ReturnType<typeo
   logPeople(db,company),
  ]);
  const rows=(data||[]) as LogRow[]; const {t}=i18n();
- return {asked:pageReadAt(),week:{logged:rows.map(row=>entryOf(row,people,t)),unlisted:Math.max(0,(count??0)-rows.length),unread:!!error},waiting:{items,unread:!available},layout};
+ return {readAt:pageReadAt(),week:{logged:rows.map(row=>entryOf(row,people,t)),unlisted:Math.max(0,(count??0)-rows.length),unread:!!error},waiting:{items,unread:!available},layout};
 }

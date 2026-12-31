@@ -6,7 +6,8 @@ Company reads before it draws is one function, its **screen read**, with two doo
 
 In this order:
 
-1. **Move the page's reads into one function**, in `screen-read.ts` beside the page. It takes the values of the page's
+1. **Move the page's reads into one function**, in `screen-read.ts` beside the page, or a `<screen>-read.ts` for each
+   screen where one page draws several. It takes the values of the page's
    address and returns a `ScreenRead` (`lib/screen-read.ts`). The page's checks move with the reads, in the order they
    stood: each `redirect(to)` becomes `{kind:'go',to}`, each `notFound()` becomes `{kind:'missing'}`, and a signed-out
    reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
@@ -18,7 +19,8 @@ In this order:
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
    for the others, so the answer never tells them more than their page shows: a row that holds more than its line says is
-   answered as the line (`entryOf`, `lib/activity-log-read.ts`). Words of the interface stay in the page, and what the page
+   answered as the line (`entryOf`, `lib/activity-log-read.ts`). Words of the interface stay in the page, save one that stands
+   for a name in a row ("Someone", a name withheld); what the page
    drew and handed to a client component is drawn by a client component from the data.
    Example: `ConversationsScreen` in the same file; `LogBoard` in `app/c/[slug]/log/log-board.tsx`.
 3. **Let a failed read throw** (`mustRead`, `lib/read-failed.ts`): the page shows its error page and the route answers 503.

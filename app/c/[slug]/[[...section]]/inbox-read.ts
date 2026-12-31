@@ -5,7 +5,7 @@ import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import type { ScreenRead } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
-import { sectionBack, type Asked } from './section-read';
+import { planBoardOffered, sectionBack, type Asked } from './section-read';
 
 type InboxScreen={
  company:string,
@@ -28,7 +28,7 @@ export async function inboxScreen({slug,view:shown,asked}:{slug:string,view?:str
  if(ends) return ends;
  const {user,company,role}=reader;
  const [{items,available},done,left,plan]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id),questionsWaiting(db,company.id),
-  planBoardRuns()&&db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false)]);
+  planBoardRuns()&&planBoardOffered(db,company.id)]);
  const view=shown==='done'||plan&&(shown==='mentions'||shown==='updates')?shown:null;
  return {kind:'screen',person:user.id,data:{company:company.id,writer:canCreateCard({role}),plan,view,
   waiting:{items,questions:left.questions,unread:!available||!left.available},

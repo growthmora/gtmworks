@@ -19,7 +19,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { homeScreen } from './home-read';
 import { inboxScreen } from './inbox-read';
-import { sectionScreen, type Asked } from './section-read';
+import { planBoardOffered, sectionScreen, type Asked } from './section-read';
 
 // The Inbox and Home are each drawn from their screen's read (inbox-read.ts, home-read.ts, #5790), and any other address
 // under the Company leads where section-read.ts says; GET /api/screens/inbox, home and section answer the same.
@@ -48,7 +48,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // With the Plan board Add-on on for the Company (public.addons_on, as the sidebar reads it), the board says that work
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
-  const plan=await (await supabase()).rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
+  const plan=await planBoardOffered(await supabase(),company.id)?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null;
   return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} holds={{tools:true}} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={person} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.

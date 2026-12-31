@@ -21,6 +21,10 @@ export function sectionBack(slug:string,section:string,asked:Asked) {
  return `/c/${slug}/${section}${state?`?${state}`:''}`;
 }
 
+/** Whether the Plan board's Add-on is on for the Company, as the sidebar reads it (public.addons_on); one not read is not offered. */
+export const planBoardOffered=(db:Awaited<ReturnType<typeof supabase>>,company:string):Promise<boolean>=>
+ Promise.resolve(db.rpc('addons_on',{c:company})).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
+
 /** Where a section's address leads: on to the place that has it now, "not found", or its own screen, which `section` names
  * with the Company and the reader's Role there. */
 export async function sectionScreen({slug,section,asked}:{slug:string,section:string,asked:Asked}):Promise<ScreenRead<{section:string,company:{id:string,name:string},role:string}>> {
@@ -50,7 +54,7 @@ export async function sectionScreen({slug,section,asked}:{slug:string,section:st
  // Work (#3701): the Plan board where the Company has its Add-on on, on the board this person viewed last or on its Home
  // while they have none (#4547), else the Kanban board, its two tabs.
  if(section==='work') {
-  const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board'),()=>false);
+  const plan=await planBoardOffered(db,company.id);
   return {kind:'go',to:plan&&planBoardRuns()?planAddress(slug,await planBoardLast(db,{slug,person:user.id})):`/c/${slug}/work/kanban`};
  }
  if(!Object.hasOwn(sections,section)) return {kind:'missing'};
