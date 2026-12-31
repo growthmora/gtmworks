@@ -693,6 +693,11 @@
 .gw :is(.sov, .ag-page) .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .md-key .sub-step { padding-inline: var(--s2); }
 .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row { padding-inline: var(--s3); }
+/* On a phone, two controls (Remove key, Replace key) go under the provider's name instead of squeezing it. */
+@media (max-width: 599px) {
+  .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row:has(> .btn ~ button) { flex-wrap: wrap; justify-content: flex-end; }
+  .gw :is(.sov, .ag-page) .md-keys .md-key .panel-row:has(> .btn ~ button) > .panel-row__text { flex-basis: calc(100% - 40px); }
+}
 /* Business lines (#1159): a line's edit form opens under its row. */
 .gw :is(.sov, .ag-page) .bl-line .sub-step { padding-inline: var(--s2); }
 .gw :is(.sov, .ag-page) .md-waiting { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -848,6 +853,9 @@
   .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) { flex-wrap: wrap; }
   .gw .sov .dp-id__role { min-height: 2lh; }
   .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) > .panel-row__text { flex-basis: 100%; }
+  /* A unit after a field ("days without activity") goes to a line of its own, whole, not a word a line beside it. */
+  .gw :is(.sov, .ag-page) .vc-row:has(> .panel-row__d) { flex-wrap: wrap; }
+  .gw :is(.sov, .ag-page) .vc-row > .panel-row__d { white-space: nowrap; }
   .gw .sov .panel-row:not(.rt-row) > select.set-input { flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vc-card select.set-input.vsel, .gw :is(.sov, .ag-page) .vc-words { width: 100%; flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vctl { width: 100%; }
