@@ -22,6 +22,8 @@ started after the request already started its servers from the current entry; on
 next turn needs them. The Team chat keeps the servers its profile had when the chat was made, which the gateway's refresh
 does not change, so each of its turns starts by taking the profile's servers of now (`_take_servers`, #4450). A server the
 main Agent gave the profile (#1135) is asked for the same way, so the Agent's next Run has it.
+
+A server the Engine left half connected is loaded the same way, asked for or not (#5851, ``_let_go``).
 """
 from __future__ import annotations
 
@@ -112,6 +114,52 @@ def _live(names: set[str]) -> set[str]:
     with held.lock:
         return {_key_name(key) for key, owner in held.scope_keys.items()
                 if owner == scope and key in held.servers and _key_name(key) in names}
+
+
+def _let_go() -> set[str]:
+    """The profile's servers this process marked as being connected that nothing is connecting any more, let go of, under
+    the profile scope the caller entered. The Engine starts the loop its connections run on and does not wait until it
+    runs (tools/mcp/runtime.py ``_ensure_mcp_loop``): a pass a moment too early fails, and one that fails with anything but
+    a timeout or an interruption keeps its marks (tools/mcp/manager.py ``_run_discovery_pass``). Every later pass then
+    takes the server for one on its way, so the profile's Conversations are without that App until the Engine restarts.
+
+    A pass over the profile's servers holds the profile's discovery lock from before its marks to its end, in whichever
+    process it runs, so a mark that is there while the lock is free is nobody's. The few passes that take no lock (a
+    plugin or a connector just switched on) are seen at work on the loop."""
+    # Never imported here: a process that has not loaded the Engine's servers has marked none.
+    models = sys.modules.get("tools.mcp.models")
+    if models is None:
+        return set()
+    held, scope = models.get_runtime_store(), models._profile_scope()
+
+    def marked() -> set:
+        with held.lock:
+            return {key for key in held.connecting if key not in held.lazy_configs and key in held.scope_keys
+                    and held.scope_keys[key] == scope}
+
+    if not marked():
+        return set()
+    import asyncio
+    from tools.mcp.runtime import _running_loop, _try_acquire_mcp_discovery_lock
+    lock = _try_acquire_mcp_discovery_lock()
+    if lock is None or lock is models._LOCK_UNAVAILABLE:
+        return set()
+    try:
+        loop = _running_loop()
+        if loop is not None and any(getattr(task.get_coro(), "__name__", "") == "_discover_all"
+                                    for task in asyncio.all_tasks(loop)):
+            return set()
+        # Read again under the lock: a pass that was at work until now has taken its own marks off.
+        left = marked()
+        with held.lock:
+            held.connecting.difference_update(left)
+    finally:
+        lock.release()
+    names = {models._key_name(key) for key in left}
+    if names:
+        logger.warning("gtmworks: MCP server(s) %s were left half connected by the Engine; connecting again",
+                       ", ".join(sorted(names)))
+    return names
 
 
 def _runner():
@@ -257,13 +305,14 @@ def _wait_restart(home: str) -> None:
 
 
 def _restart_asked(home: str, wait: bool) -> None:
-    """Every server asked since this process started, and not yet loaded here, reloads; the caller holds the profile's
-    lock and has seen no turn of it in progress."""
+    """Every server asked since this process started, and not yet loaded here, reloads, and every one the Engine left half
+    connected here; the caller holds the profile's lock and has seen no turn of it in progress."""
     try:
         with _guard:
             done = dict(_applied)
         wanted = {server: at for server, at in pending().items()
                   if at >= STARTED and done.get((home, server), 0) < at}
+        wanted = {**dict.fromkeys(_let_go(), 0.0), **wanted}
         if wanted:
             worker = _restart(home, wanted)
             if wait and worker is not None:
