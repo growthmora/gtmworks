@@ -114,7 +114,7 @@ test('Settings › Usage shows the tools, Skills and busiest hours of the Engine
   await expect(hours.getByRole('group', { name: 'Runs by hour of the day' }).locator('.st-hour'), role).toHaveCount(24, { timeout: 30000 });
   await expect(hours.getByText(/^\d{2}:00–\d{2}:00$/), role).toBeVisible();
   const hourTitles = await hours.locator('.st-hour').evaluateAll(elements => elements.map(element => element.getAttribute('title')));
-  expect(hourTitles.some(title => title?.endsWith('· 1 runs')), role).toBe(true);
+  expect(hourTitles.some(title => title?.endsWith('· 1 run')), role).toBe(true);
   await expect(hours.locator('.st-hour').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
   await expect(main(page).locator('.usage-tools tbody tr'), role).toContainText([/web_search\s*12/, /skill_view\s*5/, /kanban\s*4/, /skill_manage\s*1/]);
   await expect(main(page).locator('.usage-skills tbody tr'), role).toContainText([/weekly-report\s*3\s*1/, /brand-voice\s*2\s*0/]);

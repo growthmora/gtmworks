@@ -39,6 +39,7 @@
   "usageBusiestHours": "Busiest hours",
   "usageBusiestHoursLabel": "Runs by hour of the day",
   "usageHourRuns": "{0} · {1} runs",
+  "usageHourRunsOne": "{0} · {1} run",
   "usageInsightStreak": "{0} days without a failed run",
   "usageInsightStreakOne": "{0} day without a failed run",
   "usageInsightNoFailedRun": "No failed run recorded",

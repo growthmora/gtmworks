@@ -171,7 +171,7 @@ export function boardMap({ first, send, read, refused, whole, wait }: Send) {
    if (!mayEdit() || !nodeIs(under) || !inTree(view.state.things.get(under) as Thing)) return false;
    const list = listed(text); if (!list.length) return false;
    const { acts: added, first: top } = acts.paste(view.state, under, list, newId); const writing = view.editing;
-   for (const one of added) { const over = one.op === 'put' ? noteOver(String(one.data.note ?? '')) : 0; if (one.op === 'put' && over) { toast(say('pasteLong', String(one.data.title), over.toLocaleString('en'), longestNote.toLocaleString('en')), { icon: 'x' }); return true; } }
+   for (const one of added) { const over = one.op === 'put' ? noteOver(String(one.data.note ?? '')) : 0; if (one.op === 'put' && over) { toast(say(over === 1 ? 'pasteLongOne' : 'pasteLong', String(one.data.title), over.toLocaleString('en'), longestNote.toLocaleString('en')), { icon: 'x' }); return true; } }
    act(added, writing ? {} : { choose: top }); if (writing) stretch += 1; return true;
   },
   undo() {

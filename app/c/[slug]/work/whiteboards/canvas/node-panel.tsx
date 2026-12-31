@@ -131,7 +131,7 @@ function Written({ thing, edits }: { thing: Thing, edits: boolean }) {
   <section aria-labelledby="wb-side-details"><h3 id="wb-side-details">{say('details')}</h3>
    {edits && details.text !== null ? <div className="wb-side__write">
     <textarea ref={field} onFocus={details.at} dir="auto" rows={10} data-pasted="markdown" value={details.text} aria-labelledby="wb-side-details" aria-describedby={over ? 'wb-side-long' : 'wb-side-hint'} aria-invalid={over > 0 || undefined} onChange={event => details.change(event.target.value)} onKeyDown={keys(saveNote, leave(details))} />
-    {over > 0 ? <p id="wb-side-long" className="wb-wrong" role="alert">{say('detailsLong', over.toLocaleString('en'), longestNote.toLocaleString('en'))}</p> : <p id="wb-side-hint" className="wb-hint">{say('detailsHint')}</p>}
+    {over > 0 ? <p id="wb-side-long" className="wb-wrong" role="alert">{say(over === 1 ? 'detailsLongOne' : 'detailsLong', over.toLocaleString('en'), longestNote.toLocaleString('en'))}</p> : <p id="wb-side-hint" className="wb-hint">{say('detailsHint')}</p>}
     {details.behind && <>{changed(note)}{note && <div className="wb-side__now"><CardDescription body={note} c={words} /></div>}</>}
     {acts(saveNote, leave(details))}
    </div> : <>
