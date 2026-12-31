@@ -10,7 +10,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
 import { RoutineRun } from './routine-run';
-import { named } from '@/lib/bidi';
+import { namedTitle } from '@/lib/bidi';
 
 // One run of a Routine (#1825), opened from its row's last result: what the Routine asked, the steps the Agent took and
 // the text it ended with, read from the run's Engine session each time the page opens and kept nowhere. The session is
@@ -38,12 +38,13 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  const history=await readRoutineRuns(db,{company:reader.company.id,agent,routine:run.routine});
  // A history that could not be read says so.
  const earlier=history.state==='found'?{runs:history.runs,next:history.next}:history.state==='missing'||history.state==='invalid'?{runs:[],next:null}:null;
- return <Page title={t('routineRunTitle',run.routineName)}>
+ const shown=namedTitle(t,'routineRunTitle',run.routineName);
+ return <Page title={t('routineRunTitle',run.routineName)} shown={shown}>
   <main className="plan-run">
    <header className="plan-run-head">
     <AgentFace agent={run.agent} size={40}/>
     <div>
-     <h1 className="page-title">{named(t,'routineRunTitle',run.routineName)}</h1>
+     <h1 className="page-title">{shown}</h1>
      <p className="page-sub"><bdi>{run.agentName}</bdi></p>
     </div>
     <Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link>
