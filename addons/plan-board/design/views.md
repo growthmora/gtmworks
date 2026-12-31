@@ -132,6 +132,8 @@ The reviewer's feed of finished content (`public/page/content-feed.js`, `public/
 - Several pictures are a carousel that snaps, with the previous and next buttons and "2 of 6" under it; it runs left to right in every language, as the audience's does. A video has the browser's own player and never starts by itself.
 - The answers stand beside the piece from 861 px up and stay in view; on a phone they stay at the foot of the screen, in one row, under the reasons and the note. Accept is the one filled button; Reject the idea is `pb-text-danger` words without a fill, so it is not the loudest of the three.
 - The reasons are toggles, pressed ones on `pb-primary`. A line above them says they are optional: every answer is one press.
+- The note has the microphone of a board's other boxes (`public/page/dictation.js`) at the end of its label's row, 44 px on a phone, so its clock never narrows the note (#5809). The three answers are off while it records and while its words are being written, which a line under the note says.
+- Opened from a notification of one piece (`?piece=<submission>`), that piece is first while it waits (#5809).
 - A picture or a video that did not load says so in its place with "Try again", and Accept is off until it loads. A save that failed says so over the answers with "Try again".
 - With none left, the page says so and leads back to the board.
 

@@ -10,6 +10,9 @@ node_modules
 .work-sandbox-image
 backups
 prod.env
+# The Desktop program is built apart and is in no image (#5782, ADR 0115).
+desktop
+playwright.desktop.config.ts
 test-results
 playwright-report
 supabase/.temp

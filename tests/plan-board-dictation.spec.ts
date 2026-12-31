@@ -2,6 +2,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Locator } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 
 // #3421: a Plan board's text boxes take dictation. The page records with the browser's microphone (a fake device here),
@@ -475,4 +476,95 @@ test('with no speech provider the box says so, and one who may not write in a bo
    expect(fake.settings.transcriptions.length).toBe(heard);
   } finally { await observer.context.close(); }
  } finally { await one.context.close(); }
+});
+
+/** The Review content feed of a board whose reviewer is `reviewer`, with one card's content waiting: its note, microphone and answers. */
+async function feedWith(admin:APIRequestContext,name:string) {
+ const {board,card}=await boardWith(admin,name);
+ expect((await call(admin,'POST',`boards/${board}/members`,{person:reviewer,role:'member'})).status).toBe(201);
+ expect((await call(admin,'PUT',`boards/${board}/content-reviewer`,{person:reviewer})).status).toBe(200);
+ expect((await call(admin,'POST',`cards/${card}/content`,{channels:[{name:'Instagram',text:'Ready'}],checkedBy:'Sami'})).status).toBe(201);
+ const answered=async()=>((await call(admin,'GET',`cards/${card}/content`)).body.submissions as {answer:{answer:string,note:string|null}|null}[])[0].answer;
+ return {board,card,answered};
+}
+const feedIn=(inside:FrameLocator)=>({words:inside.locator('.content-words'),note:inside.locator('#content-note'),mic:inside.locator('.content-words .dictation-mic'),
+ accept:inside.locator('#content-accept'),request:inside.locator('#content-request'),reject:inside.locator('#content-reject')});
+
+for(const size of [desktop,phone]) {
+ test(`${size.name}: a reviewer speaks the note of an answer in Review content, edits the words, and Request changes is saved with exactly those (#5809)`,async({browser},testInfo)=>{
+  test.setTimeout(180000);
+  const admin=await signedIn(browser,'manager@example.com'), one=await signedIn(browser,'reviewer@example.com',size);
+  try {
+   const {board,answered}=await feedWith(admin.request,`Spoken review ${size.name}`);
+   await one.page.goto(`${frame}/b/${board}/content`);
+   const inside=one.page.frameLocator('iframe');
+   await settled(inside.locator('#content-feed'),'Review content');
+   const {words,note,mic,accept,request,reject}=feedIn(inside);
+   await expect(accept).toBeEnabled();
+   // Beside the note, a finger's target on a phone.
+   await expect(mic).toHaveAttribute('aria-label',en.dictationName);
+   if(size.touch) { const at=(await mic.boundingBox())!; expect(Math.min(at.width,at.height)).toBeGreaterThanOrEqual(44); expect(at.x+at.width).toBeLessThanOrEqual(size.viewport.width); }
+   // No answer is pressed while it records; Escape cancels, and the note is as it was.
+   await note.fill('Before Friday:');
+   await startRecording(words,note,mic,'mic');
+   for(const press of [accept,request,reject]) await expect(press).toBeDisabled();
+   await testInfo.attach(`review-note-recording-${size.name}`,{body:await one.page.screenshot({animations:'disabled'}),contentType:'image/png'});
+   await note.press('Escape');
+   for(const press of [accept,request,reject]) await expect(press).toBeEnabled();
+   await expect(note).toHaveValue('Before Friday:');
+   // The shortcut starts it and finishes it too; the words go in after what was typed, and are kept over a reload as typed ones are.
+   await startRecording(words,note,mic);
+   await note.press('Control+Shift+Space');
+   await expect(note).toHaveValue('Before Friday: Ship the launch post');
+   await one.page.reload();
+   await settled(inside.locator('#content-feed'),'Review content');
+   await expect(note).toHaveValue('Before Friday: Ship the launch post');
+   await note.fill('Before Friday: ship the launch post, calmer');
+   await request.click();
+   await expect(inside.locator('#content-none-left')).toBeVisible();
+   expect(await answered()).toMatchObject({answer:'changes',note:'Before Friday: ship the launch post, calmer'});
+  } finally { await admin.context.close(); await one.context.close(); }
+ });
+}
+
+test('in Review content, an answer pressed while the words are being written is not saved without them, and a recording that fails or holds no words frees the answers and leaves the note (#5809)',async({browser})=>{
+ test.setTimeout(180000);
+ const holds:Array<()=>void>=[], transcript=fake.settings.transcriptionTranscript, status=fake.settings.transcriptionStatus;
+ const admin=await signedIn(browser,'manager@example.com'), one=await signedIn(browser,'reviewer@example.com');
+ try {
+  const {board,answered}=await feedWith(admin.request,'Held review');
+  await one.page.goto(`${frame}/b/${board}/content`);
+  const inside=one.page.frameLocator('iframe');
+  await settled(inside.locator('#content-feed'),'Review content');
+  const {words,note,mic,accept,request,reject}=feedIn(inside);
+  await expect(accept).toBeEnabled();
+  await note.fill('Plan:');
+  // Nothing heard, then a failure: said under the note, which keeps what it held.
+  for(const [heard,code,said] of [['',200,en.dictationNothingHeard],[transcript,500,en.dictationFailed]] as const) {
+   fake.settings.transcriptionTranscript=heard; fake.settings.transcriptionStatus=code;
+   await startRecording(words,note,mic,'mic');
+   await mic.click();
+   await expect(words.locator('.dictation-said')).toHaveText(said);
+   await expect(note).toHaveValue('Plan:');
+   for(const press of [accept,request,reject]) await expect(press).toBeEnabled();
+  }
+  fake.settings.transcriptionTranscript=transcript; fake.settings.transcriptionStatus=status;
+  fake.settings.transcriptionHold=()=>new Promise<void>(resolve=>{ holds.push(resolve); });
+  await startRecording(words,note,mic,'mic');
+  await mic.click();
+  await expect(words.locator('.dictation-said')).toHaveText(en.dictationWriting);
+  await expect.poll(()=>holds.length).toBe(1);
+  for(const press of [accept,request,reject]) { await expect(press).toBeDisabled(); await press.click({force:true}); }
+  expect(await answered()).toBeNull();
+  holds.splice(0).forEach(release=>release());
+  await expect(note).toHaveValue('Plan: Ship the launch post');
+  await expect(words.locator('.dictation-said')).toHaveCount(0);
+  await request.click();
+  await expect(inside.locator('#content-none-left')).toBeVisible();
+  expect(await answered()).toMatchObject({answer:'changes',note:'Plan: Ship the launch post'});
+ } finally {
+  for(const release of holds.splice(0)) release();
+  fake.settings.transcriptionHold=null; fake.settings.transcriptionTranscript=transcript; fake.settings.transcriptionStatus=status;
+  await admin.context.close(); await one.context.close();
+ }
 });

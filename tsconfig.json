@@ -40,6 +40,7 @@
     "node_modules",
     "test-results",
     "playwright-report",
-    "ci-ledger"
+    "ci-ledger",
+    "desktop"
   ]
 }

@@ -1,0 +1,157 @@
+import { test, expect, chromium, type Page } from '@playwright/test';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import { addInstall, choose, drawn, freshComputer, pageAt, picture, startProgram } from './program';
+import { fakeHermes } from '../../tests/fake-hermes.mjs';
+import { closeLaneDb, laneRun } from '../../tests/lane-db.mjs';
+import { hermesHostOf, lane as laneOfWorker, originOf, seedSnapshotOf, serverLogOf } from '../../tests/lane.mjs';
+import { restoreSeed } from '../../tests/seed-restore';
+import { seededPassword } from '../../tests/sign-in';
+
+// The Desktop program against two whole test installs, lanes 0 and 1 (tests/lane.mjs), each with its own database, sign-in
+// service, web server and gateway. They stand on one host at two ports, where a browser would share their cookies.
+const [first, second] = [originOf(0), originOf(1)];
+const lanes: (ChildProcess | undefined)[] = [];
+
+/** Starts an install as the browser suite does (playwright.config.ts), from the build that is there; ends when it answers. */
+async function up(lane: number) {
+  mkdirSync('playwright-report', { recursive: true });
+  const log = openSync(serverLogOf(lane), 'a');
+  const started = spawn('bash', ['scripts/web.sh', 'production'], {
+    detached: true, stdio: ['ignore', log, log],
+    env: { ...process.env, LANE: String(lane), GTMWORKS_LANE_GATEWAY: 'true', GTMWORKS_WEB_PREBUILT: 'true', NO_COLOR: '1', KEEP_ALIVE_TIMEOUT: '0' },
+  });
+  closeSync(log);
+  lanes[lane] = started;
+  await expect(async () => {
+    if (started.exitCode !== null) throw new Error(`install ${lane} did not start; its log: ${serverLogOf(lane)}`);
+    expect((await fetch(`${originOf(lane)}/sign-in`)).status).toBe(200);
+  }).toPass({ timeout: 90000 });
+}
+/** Stops an install whole, its gateway included: nothing listens at its address. */
+async function stop(lane: number) {
+  const running = lanes[lane];
+  lanes[lane] = undefined;
+  if (!running || running.exitCode !== null) return;
+  const ended = once(running, 'exit');
+  process.kill(running.pid!, 'SIGTERM');
+  await ended;
+  await expect.poll(() => fetch(originOf(lane)).then(() => true, () => false), { timeout: 30000 }).toBe(false);
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(240000);
+  // The database helpers reach the lane of the worker's own number: this project runs alone (--project installs).
+  if (laneOfWorker) throw new Error('run the installs project by itself');
+  restoreSeed(readFileSync(seedSnapshotOf(0), 'utf8'));
+  await Promise.all([up(0), up(1)]);
+});
+test.afterAll(async () => { await Promise.all([stop(0), stop(1)]); await closeLaneDb(); });
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(seededPassword);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  // Asked of the address, never of the navigation: an install that has just started brings its Docker network with it, Chromium
+  // drops the page on its way as the network changes, and the program asks for it again.
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 30000 }).not.toMatch(/^\/sign-in/);
+  await page.waitForLoadState();
+}
+/** Opens Settings › Your account at an install, where its page names the person signed in. */
+async function shows(page: Page, origin: string, person: string) {
+  await expect(async () => {
+    await page.goto(`${origin}/c/pq-learning/settings?section=account`);
+    await expect(page.locator('.sov .panel-row__t bdi').first()).toHaveText(person);
+  }).toPass({ timeout: 40000 });
+}
+
+test('two installs keep two people apart, through a restart and one of them stopping', async () => {
+  const computer = freshComputer();
+  let program = await startProgram(computer);
+  await addInstall(program, first);
+  let one = await pageAt(program.app, first);
+  await signIn(one, 'omar@example.com');
+  await shows(one, first, 'Omar');
+  await one.goto(`${first}/c/pq-learning/home`);
+  await picture(program.app, 'one-install');
+  await choose(program.app, 'Installs', 'Add an install…');
+  await addInstall(program, second);
+  let two = await pageAt(program.app, second);
+  await signIn(two, 'viewer@example.com');
+  await shows(two, second, 'Vera');
+
+  // Named on this computer, and a third beside them for a while: this lane again, at another name of this computer.
+  const rename = async (name: string) => { await choose(program.app, 'Installs', 'Rename…'); await program.frame.getByLabel('Name').fill(name); await program.frame.getByRole('button', { name: 'Rename' }).click(); };
+  await rename('Harbour Foods');
+  await choose(program.app, 'Installs', 'Add an install…');
+  const third = first.replace('127.0.0.1', 'localhost');
+  await addInstall(program, third);
+  await expect.poll(() => drawn(program.app, third)).toBe(true);
+  await rename('Lumen');
+  await choose(program.app, 'Installs', '127.0.0.1:3000');
+  await rename('North Studio');
+  await one.goto(`${first}/c/pq-learning/home`);
+  await expect.poll(() => drawn(program.app, first)).toBe(true);
+  await expect(program.frame.getByRole('navigation', { name: 'Installs' }).getByRole('button')).toHaveText(['NS', 'HF', 'LU', '+']);
+  await picture(program.app, 'three-installs');
+  await choose(program.app, 'Installs', 'Lumen');
+  await choose(program.app, 'Installs', 'Remove…');
+  await picture(program.app, 'remove');
+  await program.frame.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(program.frame.getByRole('navigation', { name: 'Installs' }).getByRole('button')).toHaveText(['NS', 'HF', '+']);
+
+  // Neither reads the other's storage or cookies, and neither has anything of the computer.
+  await one.evaluate(() => { localStorage.setItem('mine', 'first'); document.cookie = 'mine=first; path=/; max-age=600'; });
+  expect(await two.evaluate(() => [localStorage.getItem('mine'), document.cookie.includes('mine=')])).toEqual([null, false]);
+  const cookies = (page: Page) => page.context().cookies(page.url());
+  expect((await cookies(two)).map(({ name }) => name)).not.toContain('mine');
+  for (const page of [one, two]) expect(await page.evaluate(() => [typeof Reflect.get(window, 'require'), typeof Reflect.get(window, 'process')])).toEqual(['undefined', 'undefined']);
+
+  await program.app.close();
+  program = await startProgram(computer);
+  one = await pageAt(program.app, first); two = await pageAt(program.app, second);
+  await shows(one, first, 'Omar');
+  await shows(two, second, 'Vera');
+
+  await stop(1);
+  await choose(program.app, 'View', 'Reload');
+  await expect(program.frame.getByRole('heading')).toHaveText('Harbour Foods does not answer');
+  await picture(program.app, 'install-stopped');
+  await choose(program.app, 'Installs', 'North Studio');
+  await expect.poll(() => drawn(program.app, first)).toBe(true);
+  await shows(one, first, 'Omar');
+  await up(1);
+  await choose(program.app, 'Installs', 'Harbour Foods');
+  await program.frame.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => drawn(program.app, second)).toBe(true);
+  await shows(two, second, 'Vera');
+  await program.app.close();
+});
+
+test('an App is signed in to in the person\'s browser, which was never signed in here, and the program says it is connected', async () => {
+  const company = '10000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`;
+  const engine = await fakeHermes({ host: hermesHostOf(0), port: 8642, managementPort: 9119, webhookPort: 8644 });
+  engine.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: engine.settings.key, config: {}, credentials: {} });
+  await laneRun(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Lead',true,'${profile}');
+    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true) on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;`);
+  const program = await startProgram(freshComputer()), browser = await chromium.launch();
+  try {
+    await addInstall(program, first);
+    const page = await pageAt(program.app, first);
+    await signIn(page, 'omar@example.com');
+    await page.goto(`${first}/c/pq-learning/settings?section=apps&app=canva`);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect.poll(program.outside).toHaveLength(1);
+    const vendor = new URL((await program.outside())[0]!);
+    expect(vendor.hostname).toMatch(/\.example$/);
+    await expect.poll(() => program.app.windows().length).toBe(2);
+    // The vendor sends the browser back to the install, as vendors do.
+    const back = await browser.newPage();
+    await back.goto(`${vendor.searchParams.get('redirect_uri')}?code=vendor-code&state=${vendor.searchParams.get('state')}`);
+    await signIn(back, 'omar@example.com');
+    await expect(back.locator('.sheet__meta .badge')).toHaveText('Connected');
+    await expect(page.locator('.sheet__meta .badge')).toHaveText('Connected', { timeout: 30000 });
+  } finally { await browser.close(); await program.app.close(); await engine.close(); }
+});

@@ -15,7 +15,7 @@ const {settingsSections}=await import('../lib/settings-sections.mjs');
 const {forgetKept,keepRead,keptKey}=await import('../lib/settings-part-kept.mjs');
 const {engineOf}=await import('../lib/company-engine.mjs');
 
-const place=await companyAsked(); const {company,agent,people,rows,down,functions,install,grants,engine}=place;
+const place=await companyAsked(); const {company,agent,people,rows,addons,down,functions,install,grants,engine}=place;
 after(()=>engine.close());
 const roles=['owner','manager','contributor','viewer'];
 const second=randomUUID(), secret='never-in-an-answer';
@@ -41,13 +41,13 @@ Object.assign(functions,{
  company_addable_people:()=>[{person_id:people.stranger,name:'Ivo Lund',company:'Elsewhere'}],
  company_outside_assistants:()=>[{person_id:people.viewer,person_name:'Omid Vale',client_id:'client-2',assistant_name:'Phone helper',granted_at:'2026-01-01T00:00:00Z',last_used_at:null}],
  company_addons:()=>[{addon:'plan-board',on:true,removed:false,erasing:false,version:'v9.9.9',state:'idle',changedAt:null}],
- addons_on:()=>['plan-board'],
  company_last_active:()=>[{person_id:people.manager,last_active_at:'2026-01-05T00:00:00Z'}],
  company_board_counts:()=>[{person_id:people.manager,boards:3}],
  agent_face_states:()=>[{agent:second,state:'stuck',working:false,waiting:false,failed_at:null,failed_conversation:null,last_work_at:null,created_at:null,woken_at:null}],
 });
 // So does every row a database function gives.
-for(const [name,rowsOf] of Object.entries(functions)) if(name!=='addons_on') functions[name]=(/** @type {any[]} */ ...given)=>{ const answer=rowsOf(...given); return Array.isArray(answer)?answer.map(row=>({...row,secret_hash:secret,key_encrypted:secret})):answer; };
+for(const [name,rowsOf] of Object.entries(functions)) functions[name]=(/** @type {any[]} */ ...given)=>{ const answer=rowsOf(...given); return Array.isArray(answer)?answer.map(row=>({...row,secret_hash:secret,key_encrypted:secret})):answer; };
+addons.push('plan-board');
 
 const query=(/** @type {Record<string,string>} */ values)=>`?${new URLSearchParams({slug:'saltmarsh',...values})}`;
 const frame=(/** @type {string|null} */ who,values={})=>place.ask(frameRoute,who,query(values));
