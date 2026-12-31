@@ -5,6 +5,7 @@ import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { ToastHost, toast } from '@/app/toast';
 import { SettingsFrame } from '@/app/settings-page-frame';
 import { ShellIcon } from '@/components/shell-icon';
+import { bringOver } from '@/lib/quiet-moment';
 import { untilDrawn } from './fake-clock';
 import { twoFrames } from './two-frames';
 import '@/app/settings.css';
@@ -357,4 +358,14 @@ test('on a phone, a short action stays whole beside a long line, and one that ho
   for (const line of lines()) { expect(line.left).toBeGreaterThanOrEqual(inner.left - 1); expect(line.right).toBeLessThanOrEqual(inner.right + 1); }
   expect(inner.width).toBeLessThanOrEqual(outer.width / 2);
  } finally { await page.viewport(width, height); }
+});
+
+// #5792: a page of the other door loads in this one's place, and what was said on the way there is said there.
+test('what a toast says goes over to a page that loads in this one\'s place, without the button whose act stays behind', async () => {
+ const said = () => { bringOver(document, location.href); return JSON.parse(sessionStorage.getItem('gtmworks:over-load')!).over[`${window.name}|toast`]; };
+ try {
+  await show(); expect(said()).toBeUndefined();
+  toast('Moved to Doing', { action: { label: 'Undo', run: () => {} } }); await onPage();
+  expect(said()).toEqual({ text: 'Moved to Doing', icon: 'check' });
+ } finally { sessionStorage.removeItem('gtmworks:over-load'); }
 });

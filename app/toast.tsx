@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { isolate } from '@/lib/bidi';
 import { isUndo } from '@/lib/composer-undo.mjs';
 import { leave } from '@/lib/motion';
+import { broughtOver, goesOver } from '@/lib/quiet-moment';
 import { topModal } from '@/lib/top-modal';
 
 // `undoes`: it takes back what the person just did, so Ctrl+Z, or ⌘Z, presses it too (#5296).
@@ -27,6 +28,11 @@ const listeners=new Set<()=>void>();
 // Toasts that wait for the one showing to leave (`inTurn`), oldest first.
 const queue:Toast[]=[];
 function show(next:ToastState) { const turn=next?undefined:queue.shift(); shown=turn?{toast:turn,leaving:false}:next; listeners.forEach(listener=>listener()); }
+// What was said as the page went to one of the other door's (#5792, lib/quiet-moment.ts) is still said there: its words, as what its
+// button does went with the page that made it.
+const said='toast';
+for(const [,{text,icon}] of broughtOver<Pick<Toast,'text'|'icon'>>(said)) shown={toast:{id:++count,text,icon},leaving:false};
+goesOver(over=>{ if(shown&&!shown.leaving) over[said]={text:shown.toast.text,icon:shown.toast.icon}; });
 function subscribe(listener:()=>void) { listeners.add(listener); return ()=>{ listeners.delete(listener); }; }
 
 // The polite live region stays one element for the whole visit, so a toast is announced as a change to it. A modal
