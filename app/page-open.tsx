@@ -36,8 +36,7 @@ export default function PageOpen({build=process.env.NEXT_DEPLOYMENT_ID,load=relo
    looking=setInterval(()=>{
     if(Date.now()<from) return;
     row=quiet()?row+1:0; if(row<inARow) return;
-    rest(); if(!firstFor(serves)) return;
-    bringOver(); load();
+    rest(); if(firstFor(serves)&&bringOver()) load();
    },looks);
   };
   const open=()=>{

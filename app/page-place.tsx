@@ -49,7 +49,8 @@ export function PagePlace() {
    const box=document.querySelector<HTMLElement>(place.box), now=performance.now();
    if(box&&box.scrollTop!==place.top) box.scrollTop=place.top;
    if(!box||Math.abs(box.scrollTop-place.top)>=2||box.querySelector('[aria-busy="true"]')) since=0; else since||=now;
-   if(since&&now-since>=stands||now>until) stop(); else frame=requestAnimationFrame(put);
+   // A list still read as far as it reached says so itself, however long that takes.
+   if(since&&now-since>=stands||now>until&&!box?.matches('[aria-busy="true"]')) stop(); else frame=requestAnimationFrame(put);
   };
   for(const act of acts) window.addEventListener(act,stop,{capture:true,passive:true});
   put();

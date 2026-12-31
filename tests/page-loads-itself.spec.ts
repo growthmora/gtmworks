@@ -64,6 +64,18 @@ test('a reply that runs is never cut: the page loads once it ended, and the repl
  await expect(page.locator('.msg[data-author=agent]').filter({ hasText: 'All three' })).toHaveCount(1);
 });
 
+test('answers chosen and written on a question\'s card, not confirmed yet, are on it after the load', async ({ page }) => {
+ test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(4)}`); await ready(page);
+ await box(page).fill('CALL clarify {"questions":[{"question":"Which plan?","choices":["Starter","Team"]},{"question":"Anything else?"}]}\nREPLY Noted.'); await box(page).press('Enter');
+ const card = page.locator('.reply-card--parts'); await expect(card.getByRole('status')).toHaveText('0 of 2 answered', { timeout: 20000 });
+ await card.getByRole('button', { name: 'Team' }).click(); await card.getByLabel('Your answer to: Anything else?').fill('Before Friday');
+ // The Turn waits on the person, for as long as they like: it does not hold the page.
+ await mark(page); await hide(page); await told(); await loaded(page);
+ await expect(card.getByRole('status')).toHaveText('2 of 2 answered', { timeout: 20000 });
+ await expect(card.getByRole('button', { name: 'Team' })).toHaveAttribute('aria-pressed', 'true'); await expect(card.getByLabel('Your answer to: Anything else?')).toHaveValue('Before Friday');
+ await card.getByRole('button', { name: 'Confirm and continue' }).click(); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Noted.', { timeout: 20000 });
+});
+
 test('the place in a long Conversation is the same, and one read at its end opens at its end', async ({ page }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 700 }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(1)}`); await ready(page);
  const view = page.locator('.transcript'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
@@ -76,12 +88,15 @@ test('the place in a long Conversation is the same, and one read at its end open
  await page.reload(); await expect(view.getByText('Answer 59.')).toBeInViewport({ timeout: 20000 });
 });
 
-test('the place in All conversations is the same, with the rows Show more added', async ({ page }) => {
+test('the place in All conversations is the same, with the rows Show more added', async ({ page, clientErrors }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 480 }); await signIn(page, 'omar@example.com', `${at}/conversations`);
  const rows = page.locator('.cv-list .cv-row'), down = () => page.locator('.cvp').evaluate(one => Math.round(one.scrollTop)); await expect(rows).toHaveCount(50, { timeout: 20000 });
  await page.getByRole('main').getByRole('button', { name: 'Show more' }).click(); await expect(rows).toHaveCount(70);
  await page.locator('.cvp').evaluate(one => { one.scrollTop = one.scrollHeight - one.clientHeight - 200; }); const left = await down(); expect(left).toBeGreaterThan(2000);
  await mark(page); await hide(page); await told(); await loaded(page); await expect(rows).toHaveCount(70, { timeout: 20000 }); await expect.poll(down).toBe(left);
+ // The list's own read lost on the way: it says so, and Try again reads as far as it reached.
+ clientErrors.expect({ source: 'server-action', message: 'Failed to fetch' }); let lost = 0; await page.route(url => url.pathname === `${at}/conversations`, route => route.request().method() === 'POST' && !lost++ ? route.abort('failed') : route.fallback());
+ await mark(page); await hide(page); await told(); await loaded(page); await page.getByRole('main').getByRole('button', { name: 'Try again' }).click({ timeout: 20000 }); await expect(rows).toHaveCount(70, { timeout: 20000 }); expect(lost).toBeGreaterThan(0);
 });
 
 test('a Settings field not saved holds the page, and the page loads once it is saved', async ({ page }) => {

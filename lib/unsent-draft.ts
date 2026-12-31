@@ -1,5 +1,5 @@
 import type { BoardCarried } from './carried-boards.mjs';
-import { keepsPage, wordsKept } from './quiet-moment';
+import { keepsPage } from './quiet-moment';
 
 // A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
 // Conversation by its id, a Team chat by its Company and Agent, a new chat by the page it is written on (#4239). Nothing of it reaches a table or another device (ADR
@@ -89,12 +89,12 @@ export function readDraft(person:string,place:string):KeptDraft|null {
 // opened on keeps nothing, and one with no box of its own to say it (a comment, an answer) keeps only what it holds.
 // `from` is the text a title, a description or a knowledge page opened on (#1746), so a save over a change made meanwhile
 // is refused as changed still after a reload (#1743, #1359); an empty one is a change too, a page cleared.
-export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[],from?:string,carries:readonly BoardCarried[]=[]) {
- if(!draftOwnedBy(person)) return;
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[],from?:string,carries:readonly BoardCarried[]=[]):boolean {
+ if(!draftOwnedBy(person)) return false;
  const entry=readEntry(person);
  const changed=typeof from==='string'&&from!==text;
  if(text||files.length||links.length||chats.length||carries.length||changed) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{}),...(carries.length?{carries:[...carries]}:{}),...(typeof from==='string'?{from}:{})}; else delete entry.drafts[place];
- if(writeEntry(entry)) wordsKept(text);
+ return writeEntry(entry);
 }
 
 // A message still on its way as its page closes (#4176): kept whole, with the key it went under, so the box can offer it
@@ -126,16 +126,17 @@ async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>ID
   step.oncomplete=()=>resolve(request.result); step.onerror=()=>reject(step.error); step.onabort=()=>reject(step.error);
  });
 }
-// The places whose attachments are not on the shelf, on their way there or refused by the browser: a load would lose them.
-const unshelved=new Set<string>(); keepsPage(()=>unshelved.size>0);
+// The places whose attachments are not on the shelf, on their way there or refused by the browser, each with its last write: a load
+// would lose them, and only that write says they are there.
+const unshelved=new Map<string,object>(); keepsPage(()=>unshelved.size>0);
 // The attachments themselves. Writing none takes the row away.
 export async function keepDraftFiles(person:string,place:string,files:readonly File[]):Promise<void> {
  if(!draftOwnedBy(person)) return;
- if(files.length) unshelved.add(place); else unshelved.delete(place);
+ const mine={}; if(files.length) unshelved.set(place,mine); else unshelved.delete(place);
  try {
   if(files.length) await onShelf('readwrite',store=>store.put({person,files:[...files]} satisfies Shelved,place));
   else await onShelf('readwrite',store=>store.delete(place));
-  unshelved.delete(place);
+  if(unshelved.get(place)===mine) unshelved.delete(place);
  } catch { /* the names stay, and say these could not be restored */ }
 }
 // The attachments kept for this place and this person; none when the browser holds none.

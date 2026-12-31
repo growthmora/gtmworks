@@ -64,6 +64,8 @@ export function FailureNotice() { const {t}=useI18n();
    try { response=await original.call(window,input,init); }
    catch(error) { if(error instanceof Error) unsent.add(error); if(action) setTimeout(()=>{ if(!leaving) { reportClientError('server-action',error); show('unsent'); } }); throw error; }
    finally { if(writes) sending--; }
+   // So does a file read whole on its way to the person's disk (an export).
+   const file=response.blob.bind(response); response.blob=()=>{ sending++; return file().finally(()=>{ sending--; }); };
    if(action&&response.status>=400) {
     const cause=await causeOf(response);
     reportClientError('server-action',reportOf(cause,response.status));

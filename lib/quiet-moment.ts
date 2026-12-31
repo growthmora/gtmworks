@@ -52,7 +52,7 @@ function holdsWords(page:Noting) {
 }
 /** Whether the keyboard is in a frame this page cannot read. */
 const inOther=(page:Document)=>{ const at=page.activeElement; return at?.tagName==='IFRAME'&&page.hasFocus()&&!pageIn(at); };
-const plays=(page:Document)=>[...page.querySelectorAll<HTMLMediaElement>('audio,video')].some(one=>!one.paused&&!one.ended&&!one.muted);
+const plays=(page:Document)=>[...page.querySelectorAll<HTMLMediaElement>('audio,video')].some(one=>!one.paused&&!one.ended&&(one.tagName==='VIDEO'||!one.muted));
 /** Whether a part of this page is busy, or would ask the person before they left. */
 function refuses(page:Document) {
  const view=page.defaultView; if(!view) return false;
@@ -72,18 +72,16 @@ export function keepsPage(busy:()=>boolean):()=>void {
  window.addEventListener(mayLoad,asked); return ()=>window.removeEventListener(mayLoad,asked);
 }
 export function useKeepsPage(busy:boolean) { useEffect(()=>busy?keepsPage(()=>true):undefined,[busy]); }
-/** `text` is kept in the browser, or asks before it is lost: the field it was just typed in holds the page no more. */
-export function wordsKept(text:string) {
- if(typeof document==='undefined') return;
- const field=document.activeElement; if(field&&!field.closest(windows)&&text.includes(wordsOf(field))) (document as Noting).gtmworksNoted?.typed.delete(field);
-}
+/** What `field` holds is kept, or asks before it is lost: it holds the page no more, until something else is typed in it. */
+export function wordsKept(field:Element|null) { if(field&&!field.closest(windows)) (document as Noting).gtmworksNoted?.typed.delete(field); }
 
 // What goes over a load, in the tab's own storage. Read as the page starts, and only that of a load just made: the person's own
-// reload, or a link opened later, begins as it always did.
-const overKey='gtmworks:over-load', overFor=60_000;
+// reload, or a link opened later, begins as it always did. Each name begins with the window's own: the page and the one in Lead's dock may show the same chat.
+const overKey='gtmworks:over-load', overFor=60_000, ownName=(view:Window)=>`${view.name}|`;
 type Over=Record<string,unknown>;
 const brought:Map<string,unknown>=(()=>{
- try { const {at,over}=JSON.parse(sessionStorage.getItem(overKey)??'null') as {at:number,over:Over}; return new Map(Object.entries(Date.now()-at<overFor?over:{})); } catch { return new Map(); }
+ try { const {at,over}=JSON.parse(sessionStorage.getItem(overKey)??'null') as {at:number,over:Over}; const own=ownName(window);
+  return new Map(Object.entries(Date.now()-at<overFor?over:{}).flatMap(([key,value])=>key.startsWith(own)?[[key.slice(own.length),value]]:[]));  } catch { return new Map(); }
 })();
 // Gone with the page that found it, so the person's own reload of that page begins as any other. The page in a frame reads it too.
 const forget=()=>{ try { sessionStorage.removeItem(overKey); } catch { /* none was kept */ } };
@@ -99,8 +97,9 @@ export function goesOver(give:(over:Over)=>void):()=>void {
  const asked=(event:Event)=>give((event as CustomEvent<Over>).detail);
  window.addEventListener(loads,asked); return ()=>window.removeEventListener(loads,asked);
 }
-/** Takes over what the parts of this page, and of the pages in its frames, give. */
-export function bringOver(page:Document=document) {
- const over:Over={}; const ask=(at:Document)=>{ at.defaultView?.dispatchEvent(new CustomEvent(loads,{detail:over})); framesOf(at).forEach(ask); };
- ask(page); window.removeEventListener('pagehide',forget); try { sessionStorage.setItem(overKey,JSON.stringify({at:Date.now(),over})); } catch { /* the page opens as any other */ }
+/** Takes over what the parts of this page, and of the pages in its frames, give; false when the browser refused to hold it. */
+export function bringOver(page:Document=document):boolean {
+ const over:Over={};
+ const ask=(at:Document)=>{ const view=at.defaultView; if(!view) return; const own:Over={}; view.dispatchEvent(new CustomEvent(loads,{detail:own})); for(const [key,value] of Object.entries(own)) over[ownName(view)+key]=value; framesOf(at).forEach(ask); };
+ ask(page); window.removeEventListener('pagehide',forget); try { sessionStorage.setItem(overKey,JSON.stringify({at:Date.now(),over})); return true; } catch { return false; }
 }

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import WebSocket from 'ws';
 import { pageOpenPath, pagesOpen } from '../lib/page-open.mjs';
 import { enter } from '../lib/holding.mjs';
-import { holdingAnswer } from '../lib/takeover.mjs';
+import { holdingAnswer, startsAs } from '../lib/takeover.mjs';
 import { ownerKey } from '../lib/open-turns-read.mjs';
 import { setWebPlace } from '../lib/web-place.mjs';
 
@@ -92,6 +92,10 @@ test('after the pages went back no page is told anything, whichever way the vers
   setWebPlace({as:'owner',holder:null,...place});
   assert.deepEqual([await (await pageAt(t,at('gA')))(),await (await pageAt(t,at('gBnew')))()],[[],[]]);
  }
+ // Both started again within the ten minutes, this one last: it holds, and the other's container is there still.
+ const other=createServer((request,response)=>{ response.end('{"phase":"page"}'); }); other.listen(0,'127.0.0.1'); await once(other,'listening'); t.after(()=>{ other.closeAllConnections(); other.close(); });
+ setWebPlace({as:'owner',holder:null,beside:null,from:`http://127.0.0.1:${/** @type {any} */(other.address()).port}`}); assert.equal(await startsAs(),'owner');
+ assert.deepEqual(await (await pageAt(t,at('gLongAgo')))(),[]);
  // Told before, by hand gone back after: the word is void from the moment this one begins to take back.
  enter('follower','http://new:3000'); await says({ask:'serves',build:'gBnew'});
  for(const next of /** @type {const} */(['taking','claiming','holder'])) { enter(next,next==='holder'?null:'http://new:3000'); assert.deepEqual(await (await pageAt(t,at('gA')))(),[],next); }

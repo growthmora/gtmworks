@@ -40,7 +40,7 @@ import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { useFitBox } from '@/lib/fit-box';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
-import { useKeepsPage } from '@/lib/quiet-moment';
+import { useKeepsPage, wordsKept } from '@/lib/quiet-moment';
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, keepSending, readDraft, readDraftFiles, type KeptDraft } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
@@ -492,7 +492,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // A send's end (`busy`) keeps it again: a message sent before the transcript was drawn stays in the box while it goes,
  // and the transcript drawn meanwhile ends `sending` with the box unchanged, so its refusal, which sets the refused
  // message's key and nothing the box shows, is kept with that key all the same (#3028).
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withAll(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withAll(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats,undefined,sending?[]:refusedKey(withAll(text),files)?carriesNow():things); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,things,carrying.board,cites,replyTo,people,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued&&keepDraft(keepPerson,keepPlace,sending?'':withAll(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withAll(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats,undefined,sending?[]:refusedKey(withAll(text),files)?carriesNow():things)) wordsKept(field.current); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,things,carrying.board,cites,replyTo,people,sending,busy,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with or as the send ends
  // The files of a message on its way stay on the shelf until it is answered: a page closed meanwhile still has them.
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued&&!busy) void keepDraftFiles(keepPerson,keepPlace,files); },[keepingFiles,keepPerson,keepPlace,files,busy,editingQueued]);
  // The message on its way (#4176): a page closed or reloaded before its answer cuts the request off, and the message, its
