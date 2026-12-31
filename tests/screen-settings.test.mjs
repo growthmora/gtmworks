@@ -211,6 +211,8 @@ test('a read that failed is 503, and a part the section says it could not read s
   const data=await opened('owner','members');
   assert.deepEqual([data.audit,data.assistants,data.candidates,data.members[1].boards,data.members[1].last_active_at],[{entries:null,count:0},{all:null},[],null,null]);
  });
+ // How many Members there are is unknown, never none (#5820).
+ await without(['count members'],async()=>assert.deepEqual((({solo,count,details})=>[solo,count,details.shortName])(await opened('owner','company')),[false,null,'Salt']));
  await without(['company_log'],async()=>assert.equal((await opened('owner','knowledge')).edit,false));
  await without(['company_addons'],async()=>assert.equal((await opened('owner','addons')).rows,null));
  await without(['provider_order'],async()=>assert.deepEqual((({names,order})=>[names,order])(await opened('owner','models')),[{},null]));

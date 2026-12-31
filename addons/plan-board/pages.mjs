@@ -59,8 +59,9 @@ const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" met
  +`<div class="search-suggestions" id="search-suggestions" hidden></div></form>`;
 /**
  * The app bar Trello draws (#2351) at the top of a page opened alone: the apps, logo and search at its start, its Create
- * button, and the information and account at its end. The notifications are gtmworks's own bell (#4131).
- * @param {(name:string,...values:string[])=>string} t
+ * button, and the information and account at its end. The notifications are gtmworks's own bell (#4131). Create is for
+ * whoever makes boards (makesBoards): a Viewer and a Guest make nothing from its menu, so they have no button.
+ * @param {(name:string,...values:string[])=>string} t @param {boolean} makes
  */
 const topbarIcons={
  apps:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/></svg>',
@@ -87,10 +88,10 @@ export const homeIcons={
  home:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
-const topBarOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
+const topBarOf=(t,makes)=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<button type="button" class="tb-icon" id="tb-apps" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</button>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
- +`<div class="tb-mid">${searchBoxOf(t)}<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button></div>`
+ +`<div class="tb-mid">${searchBoxOf(t)}${makes?`<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button>`:''}</div>`
  +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button>`
  +`<button type="button" class="tb-icon" id="tb-info" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
  +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
@@ -138,7 +139,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the top bar's in it on a person's page.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${makesBoards(at.role)?' data-makes-boards="true"':''}${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t)}${head}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${makesBoards(at.role)?' data-makes-boards="true"':''}${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t,makesBoards(at.role))}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`

@@ -46,6 +46,7 @@ button.view-bar-title:hover { background: var(--pb-hover); }
 .view-close:hover { background: var(--pb-hover); color: var(--pb-list-fg); }
 .view-close.inline, .view-bar .view-close { position: static; flex: none; }
 .view-select-wrap { position: relative; display: inline-flex; flex: none; }
+.cal-hit { display: contents; }
 .view-select { height: 32px; min-width: 98px; padding: 0 28px 0 8px; border: 0; border-radius: var(--pb-r-4); box-shadow: inset 0 0 0 1px var(--pb-divider); background-color: var(--pb-view-panel);
   color: var(--pb-list-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); appearance: none; cursor: pointer; }
 .view-select-wrap .select-chevron { position: absolute; inset-inline-end: 8px; inset-block-start: 50%; transform: translateY(-50%); pointer-events: none; color: var(--pb-list-fg-subtle); }
@@ -83,6 +84,8 @@ button.view-bar-title:hover { background: var(--pb-hover); }
   background: none; color: var(--pb-list-fg-subtle); opacity: 0; cursor: pointer; }
 tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked="true"] { opacity: 1; }
 .row-complete[aria-checked="true"] { color: var(--pb-done-icon); }
+/* No pointer rests on a finger's screen: the row's handle and box are always seen there. */
+@media (hover: none) { .row-handle, .row-complete { opacity: 1; } }
 .row-name { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: start; font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-list-fg);
   overflow-wrap: anywhere; cursor: pointer; }
 .row-name:hover { text-decoration: underline; }
@@ -189,7 +192,7 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .month-picker-grid button[aria-pressed="true"] { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
 
 /* ───────── the Timeline ───────── */
-.timeline { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.timeline { --tl-pitch: 40px; position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .tl-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .tl-inner { position: relative; width: calc(200px + var(--tl-w)); min-height: 100%; display: flex; flex-direction: column; }
 .tl-cols { position: absolute; inset-block-start: 40px; inset-block-end: 0; inset-inline-start: 200px; width: var(--tl-w); z-index: 0; }
@@ -211,10 +214,10 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .tl-unscheduled .view-button-ob { width: 24px; height: 24px; color: var(--pb-selected-fg); box-shadow: none; }
 .timeline-unscheduled-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .timeline-unscheduled-cards button { padding: 2px 6px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised); font-size: var(--pb-fs-12); }
-.tl-lane { flex: none; position: relative; z-index: 1; border-block-end: 1px solid var(--pb-divider); }
+.tl-lane { flex: none; position: relative; z-index: 1; min-height: max(57px, 16px + var(--lanes) * var(--tl-pitch)); border-block-end: 1px solid var(--pb-divider); }
 .tl-today { position: absolute; inset-block: 0; background: var(--pb-selected-bg); pointer-events: none; }
 .tl-none { margin: 8px 12px; }
-.timeline-bar { position: absolute; height: 32px; padding: 0 8px; border-radius: var(--pb-r-4); display: flex; align-items: center; gap: 6px; min-width: 24px;
+.timeline-bar { position: absolute; top: calc(8px + var(--lane) * var(--tl-pitch)); height: 32px; padding: 0 8px; border-radius: var(--pb-r-4); display: flex; align-items: center; gap: 6px; min-width: 24px;
   background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-raised); cursor: grab; touch-action: none; overflow: hidden; text-align: start; }
 .timeline-bar:hover { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .timeline-bar .tl-stripe { position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--stripe); }
@@ -305,13 +308,48 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
   .view-bar .view-close { order: -2; }
   .view-bar .grow { order: -1; flex: 1 0 100%; height: 0; }
   .view-bar .sep { display: none; }
-  /* A day is about 43 px wide: a card there is its name first, on two lines, then its box and its faces. */
-  .cal-card { margin: 0 1px; padding: 4px; }
+  /* A day is about 53 px wide: a card there, and a checklist's item, is its name first, whole, on as many lines as it
+     takes, then its box and its faces. The name and the box are each a finger's 44 px, and stay inside their day. */
+  .cal-card, .cal-item { margin: 0; padding: 4px 2px; }
+  .cal-item { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
   .cal-card-row { flex-wrap: wrap; }
-  .cal-card .cal-open { order: -1; flex: 1 0 100%; font-size: var(--pb-fs-2xs); line-height: 1.3; }
-  .table-scroll { padding: 0 8px 72px; }
+  .cal-card .cal-open, .cal-item .cal-open { order: -1; flex: 1 0 100%; min-width: 0; min-height: var(--pb-row-touch); justify-content: center; font-size: var(--pb-fs-2xs); line-height: 1.3; }
+  .cal-item-name, .cal-of { max-width: 100%; overflow-wrap: anywhere; }
+  .cal-of { font-size: var(--pb-fs-2xs); }
+  .cal-hit { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .day-add { inset-block-end: 0; height: var(--pb-row-touch); }
+  .day-more { min-height: var(--pb-row-touch); }
+  .month-picker-grid button, .month-picker-year .view-button-ob { min-width: var(--pb-row-touch); height: var(--pb-row-touch); }
   .cal-cell { min-height: 96px; }
-  .dash-scroll { padding: 40px 8px 80px; }
+  /* A view's Close and Add are a finger's 44 px. The Table's and the Dashboard's Close has a line of its own over what
+     scrolls, so it lies over no heading and no tile's menu. */
+  .view-close { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .view-fab { height: var(--pb-row-touch); }
+  .table-view > .view-close, .dashboard > .view-close { inset-block-start: 0; }
+  .table-scroll { margin-block-start: var(--pb-row-touch); padding: 0 8px 72px; }
+  .board-table { min-width: 800px; }
+  .board-table col.c-handle, .row-handle-cell, .row-handle { width: var(--pb-row-touch); }
+  .board-table thead :is(th, td), .table-th, .row-handle { height: var(--pb-row-touch); }
+  .board-table tbody :is(td, th) { height: 45px; }
+  .row-card { min-height: var(--pb-row-touch); padding-inline-start: 0; gap: 0; }
+  .row-complete { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .row-name, .table-cell { min-height: var(--pb-row-touch); }
+  .table-add-form :is(input, select, .view-button-ob), .timeline-adding :is(input, select, button), .tile-form :is(select, button) { height: var(--pb-row-touch); }
+  /* The Timeline's box and name are 44 px high about their 32 px bar, so its rows of bars stand 44 px apart. */
+  .timeline { --tl-pitch: var(--pb-row-touch); }
+  .timeline-bar { overflow: visible; }
+  .timeline-bar:not(.narrow) { padding: 0; gap: 0; }
+  .timeline-bar .tl-stripe { border-start-start-radius: var(--pb-r-4); border-end-start-radius: var(--pb-r-4); }
+  .timeline-complete { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .timeline-bar-name { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .timeline-unscheduled, .timeline-unscheduled-cards button { min-height: var(--pb-row-touch); }
+  .tl-unscheduled .view-button-ob { flex: none; width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .dash-scroll { margin-block-start: var(--pb-row-touch); padding: 4px 8px 80px; }
+  .tile-head { height: var(--pb-row-touch); margin-block-end: 4px; }
+  .tile-menu-button { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .tile-menu { inset-inline-end: 12px; inset-block-start: 56px; }
+  .tile-menu button { height: var(--pb-row-touch); }
+  .tile-chart-choice { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .dash-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .tile { padding: 12px; }
   /* A chart is drawn 600 wide and shrinks to the phone's width, its words with it: they are written larger there. */

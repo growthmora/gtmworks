@@ -1,0 +1,8 @@
+{
+  "issue": 5820,
+  "date": "2026-12-31",
+  "en": {
+    "title": "Settings › Company no longer says a team has 0 members when they could not be counted",
+    "body": "When the Members cannot be counted, the way of working line says the figure is unavailable and why, with Try again beside it."
+  }
+}

@@ -222,6 +222,10 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board .card { font-size: var(--pb-fs-base); }
   .board .card .front-edit { opacity: 1; pointer-events: auto; }
   /* The pencil a finger always sees has its own place at the end of the card's words, its labels' names too (#4911), never over them. */
-  .board .card :is(.card-name, .front-labels.named) { padding-inline-end: 24px; }
+  .board .card :is(.card-name, .front-labels.named) { padding-inline-end: 36px; }
+  /* A finger reaches it on 44 x 44 px of the card's own corner, past its 24 px drawing: the card is as tall as that, and
+     its words end before it. */
+  .board .card { min-height: 46px; }
+  .board .card .front-edit::after { content: ""; position: absolute; inset-block: -4px -16px; inset-inline: -16px -4px; }
   .board-head .board-name-input { flex: 1 1 0; width: 0; min-width: 0; }
 }
