@@ -11,6 +11,9 @@ import { AgentAboutsValue } from '@/app/agent-abouts';
 import { readyRoles } from '@/lib/ready-roles';
 import '@/app/globals.css';
 import '@/app/shell.css';
+// The chat loads the read of a picked Agent's details on the first pick (agent-chat.tsx). Loaded here, before any press:
+// on a busy runner that first load alone can outlast the second the read is waited for below.
+import '@/app/agent-details-actions';
 
 // An Agent's empty chat (#170): the main Agent's paragraph for its reader and its suggestions, a new Agent's state with
 // its sentence to try, and neither for a Viewer. A suggestion only fills the composer: nothing is sent.
