@@ -88,12 +88,19 @@ test('a Routine that failed is told until its next good run, or until it is paus
 });
 
 test('a Routine the Engine paused by itself is told, and one whose result could not be sent', async t => {
- const {pass,job}=await setUp(t);
+ const {db,pass,job}=await setUp(t);
  const paused={last_status:'error',enabled:false,state:'paused'};
  job('aaaa01',{...paused,paused_reason:'Auto-paused by scheduler: Cron job has nothing to run.'});
  job('bbbb02',{last_status:'delivery_failed'});
  job('cccc03',{...paused,paused_reason:'Waiting for the new list'});
- assert.deepEqual((await pass()).map(row=>row.slice(0,2)),[['routine',`${lead}/aaaa01`],['routine',`${lead}/bbbb02`]]);
+ // Each says which it was, for the bell's and the phone's words.
+ const told=[['routine',`${lead}/aaaa01`,'stopped'],['routine',`${lead}/bbbb02`,'unsent']];
+ assert.deepEqual((await pass()).map(row=>row.slice(0,3)),told);
+ // An alert raised as `failed` before these two reasons takes its own, and stays the one alert: nothing is raised again.
+ for(const row of db.open) row.reason='failed';
+ const ids=db.open.map(row=>row.id);
+ assert.deepEqual((await pass()).map(row=>row.slice(0,3)),told);
+ assert.deepEqual(db.open.map(row=>row.id),ids);
 });
 
 test('a Routine whose run failed is told though its next look at an App found nothing new', async t => {
