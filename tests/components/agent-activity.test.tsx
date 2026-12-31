@@ -20,7 +20,7 @@ const details = (props: Omit<Props, 'agent'>, drawn: string) => render(<>
  </SidebarLive>
 </>);
 const polls = (states: string[]) => { let n = 0; vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ agents: { lead: states[Math.min(n++, states.length - 1)] } }))); };
-const recent = <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">Omar added the agent</span></span></li>;
+const recent: Props['recent'] = [{ id: 1, at: '2026-12-05T10:00:00Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, act: ['logActAgentAdded'] }];
 
 test('the row drawn while a Run was open leaves when the Agent turns idle, and the rest of Activity stays', async () => {
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

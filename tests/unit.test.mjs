@@ -312,6 +312,11 @@ test('a failed server action writes one structured log line with its name and no
  assert.deepEqual([handled.action,handled.outcome,handled.company,handled.slug],['revokeAgentKey','returned','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','pq-learning']);
  const bad=new FormData(); bad.set('company','not-an-id'); bad.set('slug','Has Spaces and \n newline');
  assert.deepEqual(companyContext(bad),{company:null,slug:null});
+ // An action called with plain values (#5787) names its Company the same way, and nothing else it was sent.
+ const writeSkill=withActionLog('writeSkill',async()=>{ throw new Error('no answer'); },{write:line=>lines.push(line),env});
+ await assert.rejects(writeSkill({company:'0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90',slug:'pq-learning',content:'must-not-appear-in-the-log'}),/no answer/);
+ const plain=JSON.parse(lines[3]);
+ assert.deepEqual([plain.action,plain.company,plain.slug,lines[3].includes('must-not-appear')],['writeSkill','0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90','pq-learning',false]);
  const returned=JSON.parse(lines[1]);
  assert.deepEqual([returned.action,returned.outcome,returned.code,returned.message],['saveLanguage','returned','42501','permission denied']);
 });

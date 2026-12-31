@@ -141,7 +141,7 @@ test('a sentence that opens with an Arabic name keeps its order where a line tak
  const record = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mira', face: 'c-2' }, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
   messages: [{ id: 1, author: 'agent', author_name: 'Mira', created_at: at, body: `\`\`\`html ${arabicName.split(' ')[0]}.html\n<p>Mon</p>\n\`\`\`` }] } as unknown as ComponentProps<typeof ConversationTurns>['record'];
  const screen = await render(<div dir="ltr"><div className="gw" style={{ width: 900 }}>
-  <div className="ag-page"><AgentSettingsGroups t={i18n().t} slug="pq-learning" company="co-1" personName="Omar" agent={{ id: 'ag-1', connection_id: 'cn-1', name: arabicName, is_default: true }} readAt={0} owner canManage/></div>
+  <div className="ag-page"><AgentSettingsGroups t={i18n().t} slug="pq-learning" company="co-1" personName="Omar" agent={{ id: 'ag-1', name: arabicName, is_default: true }} readAt={0} owner canManage/></div>
   <main className="numbers-page"><AgentsWeek company="co-1" slug="pq-learning" role="owner" logged={[]}/></main>
   <ConversationTurns slug="pq-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div>);
  // Where a part of a line stands.
