@@ -62,9 +62,9 @@ Each was reproduced before it was fixed, and each fix has a test or a check in t
 - **A person's control of the Screen when gtmworks's web server dies.** The Agent waits until somebody opens the Screen, or two hours. gtmworks gives control back as the next person opens it.
 - **Some old Arabic PDF fonts** still swap the two letters of لا inside a word. Numbers and lines are right.
 
-## A question for Omar
+## A question that was answered
 
-- **A Skill that needs a key of its own cannot get it.** Hermes hands a Skill's key to the command that needs it. The sandbox takes no key but a command server's, as ADR 0018 says that it holds none. So such a Skill says that its key is missing, though it was saved. Should a Skill's key reach the one command that asks for it?
+- **A Skill that needs a key of its own could not get it.** Hermes hands a Skill's key to its Agent's commands; the sandbox took none, as ADR 0018 said that it holds no key. Asked here, and answered on 2026-12-31: pass it. #5770 does, and ADR 0114 records it. Every command of that Agent has the key once the Agent has opened the Skill, not only the Skill's script, as a command's text does not tell which one needs it. No other secret of the Agent's profile goes with it, whatever a Skill names.
 
 ## Security
 
