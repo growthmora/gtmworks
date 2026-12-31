@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { serverLogOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 
 // #1496: a live voice conversation with an Agent. "Talk with Lead" starts it in the person's own Conversation; the page
@@ -121,6 +122,7 @@ test('a spoken request is answered in voice, and both sides are in the Conversat
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveCount(0);
  await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
  await expect(panel(page).getByText('Talk. Lead answers when you pause.')).toBeVisible();
+ expect(await holdsPage(page),'a page that talks does not load itself (#5814)').toBe(true);
  // The person talks, then pauses: their turn ends, and its words go as the Conversation's message.
  await talk(page);
  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
@@ -138,6 +140,7 @@ test('a spoken request is answered in voice, and both sides are in the Conversat
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
  await expect(panel(page)).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Talk with Lead'})).toBeFocused();
+ await expect.poll(()=>holdsPage(page)).toBe(false);
  await expect(page.locator('[data-voice-line]')).toContainText(/Voice conversation · \d+:\d\d/);
  const order=await page.locator('.turns > li').evaluateAll(items=>items.map(item=>item.hasAttribute('data-voice-line')?'line':item.getAttribute('data-author')));
  expect(order.slice(order.indexOf('line'))).toEqual(['line','person','agent']);

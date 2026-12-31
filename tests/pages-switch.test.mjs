@@ -163,6 +163,31 @@ test('the version before goes only once nobody is connected to it, and is kept f
  assert.equal(m.one(next[0]).board,undefined); assert.deepEqual(m.read().broken,[]); assert.equal(existsSync(m.at('.gtmworks-switch/previous')),false);
 });
 
+test('its open pages are told of the new version once it cannot go back by itself, and it goes on the run after they loaded themselves',t=>{
+ const m=install(t); m.begin(); m.beside(); m.step('commit');
+ const of=(/** @type {string} */ name,/** @type {(one:any)=>void} */ by)=>m.change(world=>by(world.containers.find((/** @type {any} */ found)=>found.name===name)));
+ const told=()=>[old[0],next[0]].map(name=>m.one(name).serves);
+ of(old[0],one=>{ one.quiet=true; });
+ for(let minute=0;minute<3;minute++) assert.equal(m.step('tick',{GTMWORKS_SWITCH_KEEP:'600'}).status,0);
+ assert.deepEqual([told(),m.one(old[0]).open,m.phase()],[[undefined,undefined],3,'kept'],'the ten minutes in which the pages may go back');
+ // One that does not answer just now is no version to send a page to.
+ of(next[0],one=>{ one.hung=true; }); m.step('tick'); assert.deepEqual([told(),m.phase()],[[undefined,undefined],'kept']);
+ of(next[0],one=>{ one.hung=false; });
+ // Both are told: the one before for its own pages, the one that serves for a page of neither.
+ assert.equal(m.step('tick',{GTMWORKS_SWITCH_EMPTY:'120'}).status,0); assert.deepEqual(told(),['gapptwo','gapptwo']);
+ assert.equal(m.phase(),'kept','nobody, but only since a moment ago');
+ const state=m.at('.gtmworks-switch/state'); writeFileSync(state,readFileSync(state,'utf8').replace(/^empty=(\d+)$/m,(_,at)=>`empty=${Number(at)-121}`));
+ assert.equal(m.step('tick',{GTMWORKS_SWITCH_EMPTY:'120'}).status,0); assert.equal(m.phase(),null); assert.equal(m.one(old[0]),undefined);
+});
+
+test('after the pages went back nobody is told anything, and a version before of an older release that knows no such word changes nothing',t=>{
+ const m=install(t); m.begin(); m.beside(); m.step('commit');
+ m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).open=2; });
+ assert.equal(m.step('back').status,0); assert.equal(m.step('tick').status,0); assert.equal(m.phase(),'undone'); assert.ok(!m.read().log.some((/** @type {string} */ line)=>line.includes('"ask":"serves"')));
+ const older=install(t); older.begin(); older.beside(); older.step('commit');
+ assert.equal(older.step('tick',{FAIL:'"ask":"serves"'}).status,0); assert.equal(older.phase(),'kept');
+});
+
 test('moments written while the server\'s clock was ahead keep the version before for no longer than any other',t=>{
  const m=install(t); m.begin(); m.beside(); m.step('commit');
  m.change(world=>{ for(const one of world.containers) one.open=0; });

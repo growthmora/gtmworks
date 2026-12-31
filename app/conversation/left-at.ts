@@ -3,12 +3,14 @@ import { useSearchParams } from 'next/navigation';
 import { useAgentState, useSidebarChats, useSidebarTabs, useSidebarTeam } from '@/app/sidebar-live';
 import { standingOf, type Standing } from '@/lib/sidebar.mjs';
 import { heldFor, holdFor } from '@/app/visit-state';
+import { goesOver } from '@/lib/page-quiet';
 import { messageParam } from '@/lib/team-chat-sought';
 
 // Where a reader left each chat they were not at the end of (#5339), so that a look at another chat costs them nothing: it opens
 // there again, as a tab of Hermes Desktop stays as it was left. `message`: the first message that stood in view, and `gap`: how far
 // its top was from the view's; `newest`, `count` and `stands`: the chat's last message, how many were drawn and how the chat stood
-// for them, then. The open page's memory alone (app/visit-state.ts): a reload begins with none, and opens at the last message (#3891).
+// for them, then. The open page's memory alone (app/visit-state.ts): a reload begins with none, and opens
+// at the last message (#3891); only a load the page makes of itself, for a new version, brings them along (#5814).
 type Left={message:number,gap:number,newest:number|undefined,count:number,stands:Standing};
 const keyOf=(chat:string)=>`left:${chat}`;
 // How far a turn's top is from the view's: where it stands, not where it is drawn while it still rises into its place (lib/arrivals).
@@ -69,10 +71,11 @@ export function useLeftAt(chat:string|undefined,{count,newest,stands,read=true}:
   return 'there';
  },[count,newest,read]);
  const now=useRef({newest,count,stands}); useLayoutEffect(()=>{ now.current={newest,count,stands}; });
- useLayoutEffect(()=>()=>{
+ useLayoutEffect(()=>{
   // Gone again before the message was drawn: they left it where they had left it.
-  if(!chat||wait.current) return;
-  holdFor<Left>(keyOf(chat),place.current?{message:place.current.message,gap:place.current.gap,...now.current}:undefined);
+  const leave=(put:(key:string,left:Left|undefined)=>void)=>{ if(chat&&!wait.current) put(keyOf(chat),place.current?{message:place.current.message,gap:place.current.gap,...now.current}:undefined); };
+  const loads=goesOver(over=>leave((key,left)=>{ over[key]=left; }));
+  return ()=>{ loads(); leave(holdFor); };
  },[chat]);
  const waits=useCallback(()=>wait.current!==null,[]), drop=useCallback(()=>{ wait.current=null; kept.current=null; },[]);
  const went=useCallback((view:HTMLElement|null)=>{

@@ -1,24 +1,53 @@
 'use client';
 import { useEffect } from 'react';
+import { inDockFrame } from '@/lib/early-frame';
+import { bringOver, notePage, quiet } from '@/lib/page-quiet';
 
 // An open page's one socket to the web process of the build that drew it (#4495, lib/page-open.mjs): while it is open that
-// build keeps running, so a page from before a new version goes on working and never has to load again. The browser says
-// nothing on it. One that drops is opened again after a pause, longer each time.
+// build keeps running, so a page from before a new version goes on working. The browser says nothing on it. One that drops
+// is opened again after a pause, longer each time.
+//
+// What comes on it is the build that serves for good now, told to a page of another (#5814): the page loads itself, at the
+// address it is at, at its first quiet moment (lib/page-quiet.ts), so it does not hold the next version. It waits a random
+// part of a minute first, as every open page is told in the same second. Two looks in a row find the moment quiet, so what
+// one act hands to the next (a message sent, then its reply) is no moment between them. Only while its socket is open: the
+// server is there to load from. Once for a version: a page that comes back of the old build all the same stays as it is.
 const againAfter=[1000,3000,10000,30000];
-export default function PageOpen() {
+const spread=60_000, looks=1000, inARow=2;
+const loadedFor='gtmworks:loaded-for';
+/** Notes that the page loads itself for this version; false when it already did, or cannot note it. */
+function firstFor(serves:string) {
+ try { if(sessionStorage.getItem(loadedFor)===serves) return false; sessionStorage.setItem(loadedFor,serves); return true; } catch { return false; }
+}
+const reload=()=>location.reload();
+/** `build`: the one that drew this page (lib/build-identity.mjs), as Next tells the page's own code: it takes the attribute it
+ * wrote off the document as it starts. A development server has none. */
+export default function PageOpen({build=process.env.NEXT_DEPLOYMENT_ID,load=reload}:{build?:string,load?:()=>void}) {
  useEffect(()=>{
-  // The build that drew this page (lib/build-identity.mjs), as Next tells the page's own code: it takes the attribute it wrote
-  // off the document as it starts. A development server has none.
-  const build=process.env.NEXT_DEPLOYMENT_ID;
   if(!build) return;
+  notePage();
   let socket:WebSocket|null=null, timer:ReturnType<typeof setTimeout>|undefined, tries=0, over=false;
+  let looking:ReturnType<typeof setInterval>|undefined, told='';
+  const rest=()=>{ clearInterval(looking); told=''; };
+  const newer=(serves:string)=>{
+   // The page in Lead's dock is loaded with the one around it, which is told too.
+   if(serves===build||serves===told||inDockFrame()) return;
+   rest(); told=serves; const from=Date.now()+Math.random()*spread; let row=0;
+   looking=setInterval(()=>{
+    if(Date.now()<from) return;
+    row=quiet()?row+1:0; if(row<inARow) return;
+    rest(); if(!firstFor(serves)) return;
+    bringOver(); load();
+   },looks);
+  };
   const open=()=>{
    socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/api/page-open?dpl=${encodeURIComponent(build)}`);
    socket.addEventListener('open',()=>{ tries=0; });
-   socket.addEventListener('close',()=>{ if(!over) timer=setTimeout(open,againAfter[Math.min(tries++,againAfter.length-1)]); });
+   socket.addEventListener('message',event=>newer(String(event.data)));
+   socket.addEventListener('close',()=>{ rest(); if(!over) timer=setTimeout(open,againAfter[Math.min(tries++,againAfter.length-1)]); });
   };
   open();
-  return ()=>{ over=true; clearTimeout(timer); socket?.close(); };
- },[]);
+  return ()=>{ over=true; clearTimeout(timer); rest(); socket?.close(); };
+ },[build,load]);
  return null;
 }

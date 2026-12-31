@@ -2,6 +2,7 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Locator } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 
 // #3421: a Plan board's text boxes take dictation. The page records with the browser's microphone (a fake device here),
@@ -74,6 +75,7 @@ async function startRecording(editor:Locator,area:Locator,mic:Locator,how:'mic'|
  else { await area.focus(); await area.press('Control+Shift+Space'); }
  await expect(mic).toHaveAttribute('aria-pressed','true');
  await expect(editor.locator('.dictation-rec')).toContainText('0:01');
+ expect(await holdsPage(area.page()),'a page whose board records does not load itself (#5814)').toBe(true);
 }
 
 for(const size of [desktop,phone]) {

@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { noChange } from '@/lib/hydrated';
+import { keepsPage, useKeepsPage } from '@/lib/page-quiet';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { settingsHref } from '@/lib/settings-sections.mjs';
@@ -55,7 +56,7 @@ type KeptLine='chatDictationWaiting'|'chatDictationAway'|'chatDictationFailed';
 type Recording={id:number,blob:Blob,place:{target:DictationTarget,turn:number},line:KeptLine|null,nth:number,dropped:boolean,until:number,pause:number,timer?:ReturnType<typeof setTimeout>};
 type DictationAnswer={text?:unknown,state?:unknown,again?:unknown,owner?:unknown,slug?:unknown};
 // The kept recordings of boxes the person left, by each box's place, for when it opens again. In this page's memory only.
-const leftBehind=new Map<string,Recording>();
+const leftBehind=new Map<string,Recording>(); keepsPage(()=>leftBehind.size>0);
 // How many recordings each place has seen, and the box open at it now, which takes one that fails after its own box closed.
 const recorded=new Map<string,number>();
 const openAt=new Map<string,()=>void>();
@@ -86,6 +87,8 @@ export function useComposerDictation({target,keep='',insert,closed,field,holds,u
  const [opening,setOpening]=useState(false);
  const [error,setError]=useState('');
  const [unavailable,setUnavailable]=useState(false);
+ // A recording, its words on their way, or one that is not text yet: this page alone has it.
+ useKeepsPage(!!session||writing||(['chatDictationWaiting','chatDictationAway','chatDictationFailed'] satisfies KeptLine[] as string[]).includes(error));
  // Who reads the unavailable line (#430): an Owner is linked to the Company's speech-to-text setting, anyone else is told
  // the Owner sets it. The route says which, with the Company's address.
  const [noProvider,setNoProvider]=useState<{owner:boolean,slug:string}|null>(null);

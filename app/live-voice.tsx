@@ -19,6 +19,7 @@ import { isStopPhrase, turnDetector } from '@/lib/live-voice-turns.mjs';
 import { LiveSession } from '@/lib/voice-live-session';
 import { playThinkingSound } from '@/lib/thinking-sound';
 import { useZone } from '@/app/agent-made';
+import { keepsPage } from '@/lib/page-quiet';
 import { toast } from '@/app/toast';
 import { audioUrl, type DictationTarget } from './composer-mic';
 import { conversingIn, speakReply, stopReading, textOf, useReadAloudPlace, type Ended, type ReadAloudWhere } from './read-aloud';
@@ -43,6 +44,7 @@ const listeners=new Set<()=>void>();
 const put=(next:Partial<Store>)=>{ store={...store,...next}; listeners.forEach(listener=>listener()); };
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const useStore=()=>useSyncExternalStore(subscribe,()=>store,()=>store);
+keepsPage(()=>store.held!==null);
 /** The wake word heard its phrase in this Conversation: its live voice conversation starts, as "Talk with" would. */
 export function wakeHeard(conversation:string,phrase:string) { put({woke:{conversation,phrase,n:(store.woke?.n??0)+1}}); }
 /** The box dictates, or no longer does: the wake word pauses meanwhile. */

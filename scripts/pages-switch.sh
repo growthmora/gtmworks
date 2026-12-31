@@ -12,7 +12,8 @@
 #                                       commit    the installer finished: the version before is kept beside the new one
 #                                       watch <seconds>   goes back when the new version stops answering meanwhile
 #                                       tick      the updater's look each minute: an interrupted switch is undone, a fault goes
-#                                                 back, and the version kept beside is removed once nobody is connected to it
+#                                                 back, open pages are told of a version that is there to stay, and the one kept
+#                                                 beside is removed once nobody is connected to it
 #                                       settle    the version kept beside goes now (an update of everything, Update now)
 #
 # Both versions are containers of the install's own Compose services: a service scaled to two holds the old container, left
@@ -315,6 +316,7 @@ sw_hold_again() {
   fi
   for sr_try in 1 2 3 4 5 6; do [ "$(sw_holding "$sr_old")" != holder ] || return 0; sleep 1; done
   sw_place "$sr_old" "$sw_web_place" "role=owner
+beside=http://$sr_new:3000
 $( [ -z "$(sw_get old_board)" ] || printf 'plan-board=http://%s:8080\n' "$(sw_get old_board)")" && docker restart -t 30 "$sr_old" > /dev/null && sw_healthy "$sr_old" 120 \
     && [ "$(sw_holding "$sr_old")" = holder ]
 }
@@ -390,13 +392,14 @@ sw_fault() {
   for sa_try in 1 2 3; do ! sw_answers || return 1; [ "$sa_try" = 3 ] || sleep 2; done
   return 0
 }
-# 3: the new version was at fault, and the version before serves again.
+# 3: the new version was at fault, and the version before serves again. `sb_well` says it was seen to answer.
 sw_back_on_fault() {
+  sb_well=
   # Just after the server itself started again nothing answers yet, and that is no version's fault: the one before has not
   # run for two minutes either.
   sb_started=$(docker inspect -f '{{.State.StartedAt}}' "$(sw_get old_web)" 2> /dev/null) && sb_started=$(date -d "$sb_started" +%s 2> /dev/null) || sb_started=0
   [ "$(sw_age "$sb_started")" -ge 120 ] || return 0
-  sw_fault || return 0
+  sw_fault || { sb_well=yes; return 0; }
   if [ -z "${1:-}" ] || ! sw_can_go_back; then
     # The switch is long done, or a Company's Agents have moved on, so the version before only stands in: it held again when
     # the new app stopped, and the new one takes over once more now that Docker started it.
@@ -407,6 +410,11 @@ sw_back_on_fault() {
   sw_say 'The new version stopped answering: the visitors go back to the version before.' >&2
   sw_undo || return 1
   return 3
+}
+# The new version cannot go back by itself any more: each web process tells its open pages of another build, which load
+# themselves at a quiet moment (lib/page-open.mjs, #5814). One of a release from before #5814 knows no such word, and its pages stay.
+sw_tell() {
+  for st_web in "$(sw_get old_web)" "$(sw_get new_web)"; do sw_ask "$st_web" "{\"ask\":\"serves\",\"build\":\"$(sw_get new_build)\"}" > /dev/null || true; done
 }
 sw_watch() {
   sw_until=$(( $(date +%s) + $1 ))
@@ -427,6 +435,7 @@ sw_tick() {
     kept)
       if sw_is_new; then sw_back_on_fault back || return $?; return 0; fi
       sw_back_on_fault
+      [ -z "$sb_well" ] || sw_tell
       ! sw_gone || sw_say 'Nobody is connected to the version before: it is removed.';;
     retiring) sw_gone;;
     undone) ! sw_gone || sw_say 'Nobody is connected to the version that was taken back: it is removed.';;

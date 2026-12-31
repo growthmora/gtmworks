@@ -26,6 +26,10 @@ export async function secondWeb() {
   take:async()=>(await ask(at,{ask:'take',from:lane,me:at})).outcome as string,
   /** The lane's own takes back from this one. */
   giveBack:async()=>(await ask(lane,{ask:'take',from:at,me:lane})).outcome as string,
+  /** The updater's word to the lane's own web server: the open pages of another build are told that `build` serves (#5814). */
+  serves:async(build:string)=>{ await ask(lane,{ask:'serves',build}); },
+  /** The lane's own holds again, with nothing beside it, as a switch that is over leaves it. */
+  settle:async()=>{ await ask(lane,{ask:'take',from:at,me:lane}); await ask(lane,{ask:'settled'}); },
   phases:async()=>[(await ask(lane,{ask:'state'})).phase,(await ask(at,{ask:'state'})).phase] as string[],
   stop:async()=>{ child.kill('SIGTERM'); await ended; },
   said:()=>said,

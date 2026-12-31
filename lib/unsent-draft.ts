@@ -1,4 +1,5 @@
 import type { BoardCarried } from './carried-boards.mjs';
+import { keepsPage, wordsKept } from './page-quiet';
 
 // A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
 // Conversation by its id, a Team chat by its Company and Agent, a new chat by the page it is written on (#4239). Nothing of it reaches a table or another device (ADR
@@ -54,7 +55,7 @@ function readEntry(person:string):Entry {
  return claimed;
 }
 function writeEntry(entry:Entry) {
- try { localStorage.setItem(entryKey,JSON.stringify(entry)); } catch { /* not kept */ }
+ try { localStorage.setItem(entryKey,JSON.stringify(entry)); return true; } catch { return false; /* not kept */ }
 }
 function forget() {
  try { localStorage.removeItem(entryKey); } catch { /* blocked */ }
@@ -93,7 +94,7 @@ export function keepDraft(person:string,place:string,text:string,files:string[],
  const entry=readEntry(person);
  const changed=typeof from==='string'&&from!==text;
  if(text||files.length||links.length||chats.length||carries.length||changed) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{}),...(carries.length?{carries:[...carries]}:{}),...(typeof from==='string'?{from}:{})}; else delete entry.drafts[place];
- writeEntry(entry);
+ if(writeEntry(entry)) wordsKept(text);
 }
 
 // A message still on its way as its page closes (#4176): kept whole, with the key it went under, so the box can offer it
@@ -125,12 +126,16 @@ async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>ID
   step.oncomplete=()=>resolve(request.result); step.onerror=()=>reject(step.error); step.onabort=()=>reject(step.error);
  });
 }
+// The places whose attachments are not on the shelf, on their way there or refused by the browser: a load would lose them.
+const unshelved=new Set<string>(); keepsPage(()=>unshelved.size>0);
 // The attachments themselves. Writing none takes the row away.
 export async function keepDraftFiles(person:string,place:string,files:readonly File[]):Promise<void> {
  if(!draftOwnedBy(person)) return;
+ if(files.length) unshelved.add(place); else unshelved.delete(place);
  try {
   if(files.length) await onShelf('readwrite',store=>store.put({person,files:[...files]} satisfies Shelved,place));
   else await onShelf('readwrite',store=>store.delete(place));
+  unshelved.delete(place);
  } catch { /* the names stay, and say these could not be restored */ }
 }
 // The attachments kept for this place and this person; none when the browser holds none.

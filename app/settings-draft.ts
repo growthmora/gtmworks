@@ -1,5 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import { wordsKept } from '@/lib/page-quiet';
 import { toast } from './toast';
 
 // One draft for the Agent page in Settings (#161), shared by its fields and its save bar: every field the page edits is
@@ -73,6 +74,8 @@ export function changedValues(agent: string) {
 export function setDraftValue(agent: string, field: string, value: string) {
  if (!state || state.agent !== agent) { state = { agent, saved: {}, draft: {} }; generation += 1; }
  state = { ...state, draft: { ...state.draft, [field]: value } };
+ // While it differs, leaving the page asks (app/settings-agent-form.tsx); once saved, nothing is lost.
+ wordsKept(value);
  emit();
 }
 

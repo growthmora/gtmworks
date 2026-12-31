@@ -10,6 +10,7 @@ import { toast } from '@/app/toast';
 import type { AgentScreen as Screen } from '@/lib/agent-screen.mjs';
 import { useScreenLive } from '@/app/screen-live';
 import { typeInto } from '@/app/screen-typing';
+import { useKeepsPage } from '@/lib/page-quiet';
 
 // The "Agent's screen" card at the top of an Agent's details' Activity tab, and its large view (#712; design-reference:
 // screenSecHTML, scrStatusHTML, scrLine, scrScreenHTML, renderViewer, openViewer, scrWake, closeDlg, the viewer's close
@@ -223,6 +224,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  const mine=screen.control==='mine'; const other=screen.control==='other';
  useEffect(()=>{ onLive(screen.live); },[screen.live,onLive]);
  useEffect(()=>{ onControl(mine); },[mine,onControl]);
+ useKeepsPage(mine);
  // The view is modal, so the page behind it is inert; the keyboard starts on its first action (openViewer): Take control
  // for a Member who may take it, Wake it on an asleep Screen for one who may wake it, else the close button.
  useLayoutEffect(()=>{

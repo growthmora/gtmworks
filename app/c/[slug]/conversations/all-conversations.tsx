@@ -16,6 +16,7 @@ import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
 import { useConversationAddress } from '@/app/conversation-address';
 import { keepPageNarrowed, pageNarrowed } from '@/app/narrowed';
+import { broughtOver, goesOver } from '@/lib/page-quiet';
 import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
 import type { ConversationAsked, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
@@ -95,6 +96,8 @@ const narrowedHere=():Narrowed|null=>{
  const {statuses,agents,owners,everyone}=kept.filters??{};
  return {q:typeof kept.q==='string'?kept.q:'',filters:{statuses:strings(statuses).filter((one):one is ListFilters['statuses'][number]=>one in statusWords),agents:strings(agents),owners:strings(owners),everyone:everyone===true}};
 };
+// How far Show more took the list, over the load a page makes of itself (#5814): read as far again, so its reader finds their place.
+const reachOver='list-reach:'; let [[,reached]=['',0]]=broughtOver<number>(reachOver);
 const sameList=(a:Asked,b:Asked)=>a.show===b.show&&JSON.stringify(choicesOf(a))===JSON.stringify(choicesOf(b));
 export default function AllConversations({slug,company,person,tab,first,people,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,people?:People,conversationListPage:ListPageReader}) {
  const {t}=useI18n();
@@ -145,11 +148,13 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  // in it: drawn with its first page, unless the person asked for something else meanwhile.
  useEffect(()=>{
   if(back) return;
-  const kept=storedSort(person)??'updated', narrowed=narrowedHere(); if(kept==='updated'&&!narrowed) return;
+  const reach=reached; reached=0;
+  const kept=storedSort(person)??'updated', narrowed=narrowedHere(); if(kept==='updated'&&!narrowed&&!reach) return;
   const mine=++ask.current; const next:Asked={show:opened,filters:noFilters,q:'',...narrowed,sort:kept};
   // A read that failed leaves the server's page as it is, in Updated.
-  void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
+  void readThrough(conversationListPage,company,next,reach).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
  },[person,company,opened,back,conversationListPage]);
+ useEffect(()=>goesOver(over=>{ if(page?.extended) over[reachOver]=page.items.length; }),[page]);
  const [selected,setSelected]=useState<Set<string>|null>(null);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.

@@ -86,6 +86,8 @@ if(args[0]==='exec') {
  if(web.hung) end(1);
  if(asked.ask==='state') end(0,JSON.stringify({phase:web.phase}));
  if(asked.ask==='place') { web.board=asked.planBoard; end(0,'{}'); }
+ // Told what serves, a web process has its open pages load themselves (lib/page-open.mjs): `quiet` says they are at a quiet moment.
+ if(asked.ask==='serves') { web.serves=asked.build; if(web.quiet&&web.phase!=='holder') web.open=0; end(0,'{}'); }
  if(asked.ask==='settled') { delete web.board; end(web.phase==='holder'?0:1,'{}'); }
  if(asked.ask==='take') {
   if(web.phase==='holder') end(0,'{"outcome":"holds"}');

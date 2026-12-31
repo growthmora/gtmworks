@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { createHash, randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { holdsPage } from './held-page';
 import { signIn } from './sign-in';
 
 // #1482: a reply read aloud. Read aloud under a reply asks gtmworks for one part at a time, naming the Conversation, the
@@ -81,10 +82,12 @@ test('a reply is spoken by the Engine\'s speech route, Stop ends it at once, and
  await expect.poll(()=>sounds(page)).toEqual([{src:fake.settings.speakDataUrl,state:'playing'}]);
  await expect(page.locator('.vbar')).toContainText('Reading aloud');
  await expect(page.locator('.turn--agent .read-tag')).toHaveText('Reading aloud');
+ expect(await holdsPage(page),'a page that reads aloud does not load itself (#5814)').toBe(true);
  await page.locator('.vbar').getByRole('button',{name:'Stop'}).click();
  await expect.poll(()=>sounds(page)).toEqual([{src:fake.settings.speakDataUrl,state:'paused'}]);
  await expect(page.locator('.vbar')).toHaveCount(0);
  await expect(page.getByText('Stopped reading aloud')).toBeVisible();
+ await expect.poll(()=>holdsPage(page)).toBe(false);
  await expect(page.getByRole('button',{name:'Read aloud'})).toBeFocused();
  // Read again, it ends by itself.
  await page.getByRole('button',{name:'Read aloud'}).click();
