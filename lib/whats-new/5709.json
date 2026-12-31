@@ -1,0 +1,1 @@
+{"issue":5709,"date":"2026-12-31","en":{"title":"A chat’s row says when the Engine did not answer","body":"In an Agent’s Conversations, a chat whose options could not be read no longer says the Agent has no Engine profile: it says the Engine did not answer, and fills in by itself once it does."}}
