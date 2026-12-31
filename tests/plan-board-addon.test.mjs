@@ -1227,6 +1227,26 @@ test('Create new board offers library photos only while the install\'s photo key
  assert.match(homePage({...at,role:'owner',makesCompanies:true},[]),/id="create-workspace"[^]*gtmworks company add/);
 });
 
+test('Create is offered to whoever makes boards alone: nothing in its menu makes one for a Viewer',async()=>{
+ for(const [role,offered] of [['viewer',false],['contributor',true],['owner',true]]) {
+  const html=await (await ask('/',gate({'x-gtmworks-role':role}))).text();
+  assert.equal(/ id="tb-create"/.test(html),offered,role);
+ }
+});
+
+test('the Create board address opened as a page leads to the boards with the form open, not to the form alone; the page that draws the form over itself still gets it',async()=>{
+ const maker=gate({'x-gtmworks-role':'contributor'}), opens={accept:'text/html,application/xhtml+xml'};
+ for(const headers of [opens,{'sec-fetch-dest':'iframe'}]) {
+  const typed=await fetch(`http://127.0.0.1:${port}/create-board`,{headers:{...maker,...headers},redirect:'manual'});
+  assert.equal(typed.status,303);
+  assert.equal(typed.headers.get('location'),'/c/pq-learning/plan/addon/#board-name');
+ }
+ const drawn=await ask('/create-board',maker);
+ assert.equal(drawn.status,200);
+ assert.match(await drawn.text(),/id="create-board"/);
+ assert.equal((await ask('/create-board',{...gate(),...opens})).status,404);
+});
+
 // #4184: Guests, Reported content and Import opened without the navigation that led to them, with one link back.
 test('Guests, Reported content and Import keep the boards\' navigation, each marked in it, with the install owner\'s Create Workspace',async()=>{
  const {guestsPage,homePage,importPage}=await import('../addons/plan-board/pages.mjs');

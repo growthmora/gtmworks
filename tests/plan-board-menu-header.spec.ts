@@ -365,12 +365,10 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(inner.locator('#board-name')).toHaveText('December campaigns',{timeout:15000});
   await expect(inner.locator('.list .list-name').first()).toHaveText('Ideas',{timeout:15000});
   expect((await query(`select made_by from plan_board.boards where name='December campaigns' order by made_at desc limit 1`))).toBe(people.manager);
-  // The Viewer's Create menu, once open, offers no Create board with AI (#3074): the press waits for page/menus.js to wire
-  // the button (tests/wired.ts), and the menu is seen open before the missing item is read, so its absence proves it.
-  await seen.locator('#tb-create').click();
-  await expect(seen.locator('#menu-pop')).toBeVisible();
-  // The menu says its own name at its head, as every menu of the header does.
-  await expect(seen.locator('#menu-pop').getByRole('heading',{name:t.createBtn,exact:true})).toBeVisible();
+  // A Viewer is offered no Create at all: its menu made nothing for them. The information button drawn beside its place
+  // is seen first, so the absence is read on a drawn header.
+  await expect(seen.locator('#tb-info')).toBeVisible();
+  await expect(seen.locator('#tb-create')).toHaveCount(0);
   await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
   // Log out: gtmworks's sign-in, in the whole window; from the Add-on's top bar.
