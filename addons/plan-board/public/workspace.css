@@ -63,3 +63,9 @@
 }
 /* A template the category filter leaves out is hidden, over its tile's own display (#2458). */
 .tpl-tile[hidden] { display: none; }
+/* A finger's 44px on a phone: the export's choice of files, and a join page's way back and its ask. */
+@media (max-width: 760px) {
+  .export-files { min-height: var(--pb-row-touch); }
+  .home.closed a.button { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); }
+  .join-button { min-height: var(--pb-row-touch); }
+}

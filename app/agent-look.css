@@ -78,7 +78,7 @@
   .gw .lk-dlg[open] { animation: gw-sheet-up var(--gw-dur-slow) var(--gw-ease-out); }
   .gw .lk-dlg.is-closing { animation: gw-sheet-down 190ms var(--gw-ease-in) forwards; }
   .gw .lk-head { min-height: 56px; padding-inline: var(--s4) var(--s2); }
-  .gw .lk-x { min-width: 44px; height: 44px; }
+  .gw .lk-head .circle-btn.lk-x { min-width: 44px; height: 44px; }
   .gw .lk-stage { margin-inline: var(--s4); padding: var(--s6) 0 var(--s8); }
   .gw .lk-body { padding-inline: var(--s4); }
   .gw :is(.lk-foot, .ac-actions) .link-btn { min-height: 44px; }

@@ -304,6 +304,8 @@
    row, Listen keeps its own size beside it, and the playing hint takes the reference's quieter colour. */
 .gw :is(.sov, .ag-page) .vc-row { display: flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .vc-row .vc-select { flex: 1 1 0; min-width: 0; }
+/* A unit after a field ("days without activity") is read whole, never a word a line beside it. */
+.gw :is(.sov, .ag-page) .vc-row > .panel-row__d { white-space: nowrap; }
 .gw :is(.sov, .ag-page) .vc-select { cursor: pointer; }
 .gw :is(.sov, .ag-page) .vc-select:disabled { cursor: default; }
 .gw :is(.sov, .ag-page) .vc-play { flex: none; --od-icon-size: 14px; }
@@ -537,7 +539,7 @@
   /* 44px touch targets on a phone (PRODUCT.md): each control keeps the reference's size, and an invisible ring around
      it (inside the space the reference leaves around it) makes the tap area 44px. */
   .gw :is(.sov, .ag-page) .circle-btn { width: 36px; height: 36px; }
-  .gw :is(.sov, .apps-sheet) .circle-btn::before { content: ""; position: absolute; inset: -4px; }
+  .gw :is(.sov, .apps-sheet, .ag-page) .circle-btn::before { content: ""; position: absolute; inset: -4px; }
   .gw :is(.sov, .apps-sheet, .ag-page) :is(.circle-btn, .btn--sm, .link-btn, .segmented :is(button, a), .switch, .chip) { position: relative; }
   .gw :is(.sov, .apps-sheet) .chip::before { content: ""; position: absolute; inset: -5px 0; }
   .gw :is(.sov, .apps-sheet, .ag-page) .btn--sm::before { content: ""; position: absolute; inset: -7px 0; }
@@ -853,9 +855,8 @@
   .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) { flex-wrap: wrap; }
   .gw .sov .dp-id__role { min-height: 2lh; }
   .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, .vc-row, select) > .panel-row__text { flex-basis: 100%; }
-  /* A unit after a field ("days without activity") goes to a line of its own, whole, not a word a line beside it. */
+  /* A unit after a field goes to a line of its own where the field and it do not share one. */
   .gw :is(.sov, .ag-page) .vc-row:has(> .panel-row__d) { flex-wrap: wrap; }
-  .gw :is(.sov, .ag-page) .vc-row > .panel-row__d { white-space: nowrap; }
   .gw .sov .panel-row:not(.rt-row) > select.set-input { flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vc-card select.set-input.vsel, .gw :is(.sov, .ag-page) .vc-words { width: 100%; flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vctl { width: 100%; }
@@ -928,3 +929,7 @@
   .gw :is(.sov-head__row, .sov-apps .sheet__top) .info__btn { margin-block: -10px; }
   .gw :is(.sov, .ag-page) .quick-add > :is(input.set-input, .btn) { min-height: 44px; }
 }
+/* The choices' own line and the rows of Health's buttons take a finger. */
+@media (max-width: 767px) { .gw :is(.sov, .ag-page) .adv-choices summary { padding-block: 13px; } .gw :is(.sov, .ag-page) .engine-actions { row-gap: 14px; } }
+/* An Agent's name in the usage table opens its chat: a finger's 44px on a phone. */
+@media (max-width: 767px) { .gw :is(.sov, .ag-page) .usage-agent > a { display: inline-flex; align-items: center; min-height: 44px; } }
