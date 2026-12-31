@@ -1,0 +1,5 @@
+{
+ "issue": 5748,
+ "date": "2026-12-31",
+ "en": { "title": "A task says when no provider is connected", "body": "A task that failed because its Agent has no model provider now says so, with the way to Providers." }
+}

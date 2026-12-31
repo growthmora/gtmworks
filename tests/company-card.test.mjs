@@ -651,6 +651,34 @@ test('each failed Run says its cause, and no process id, path or account of its 
  } finally { await fake.close(); }
 });
 
+// A worker that broke inside itself leaves no reason in its Run (the pinned Engine, docs/engine-probes/stopped-work.md), so
+// gtmworks says of an Agent with no model provider what it knows by itself.
+test('a Run whose worker broke inside itself says that no provider is connected when its Agent has none now', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const ad=profileOf(ads);
+  const broke='pid 3472 exited with code 1 [managed worker lost: managed_worker_failed] Worker\'s last output: \'Kanban owner refused: Kanban execution unknown; retained by owner\'';
+  const id=kanban.task({title:'December ads',status:'blocked',assignee:ad,consecutive_failures:2}).id;
+  kanban.run(id,{profile:ad,status:'crashed',outcome:'crashed',error:'pid 3470 killed by signal 9',ended_at:1000});
+  kanban.run(id,{profile:ad,status:'crashed',outcome:'crashed',error:broke,ended_at:1001});
+  kanban.diagnostics.set(id,[{kind:'repeated_failures',severity:'error',title:'x',detail:'x',actions:[],count:2,data:{last_error:broke,most_recent_outcome:'crashed'}}]);
+  const profile={soul:'',model:'gpt-5',provider:'openai-codex',key:fake.settings.key,config:{},credentials:{}};
+  fake.settings.profiles.set(ad,profile);
+  fake.settings.defaultPool={};
+  const causes=async()=>{ const {card}=await readCompanyCard(reader(),{company,me:omar,card:id}); return [card.cause,card.runs.map(run=>run.cause),card.diagnostics[0].cause]; };
+  const gone=['noModel',['worker','noModel'],'noModel'], crashed=['worker',['worker','worker'],'worker'];
+  fake.settings.profilePools.set(ad,{'openai-codex':[{id:'a1',label:'a',auth_type:'oauth',source:'manual',priority:0,access_token:'t'}]});
+  assert.deepEqual(await causes(),crashed,'with an account left, a broken worker is a broken worker');
+  Object.assign(profile,{model:null,provider:null});
+  assert.deepEqual(await causes(),gone,'no model');
+  Object.assign(profile,{model:'gpt-5',provider:'openai-codex'});
+  fake.settings.profilePools.delete(ad);
+  assert.deepEqual(await causes(),gone,'its provider has no account or key left');
+  profile.config={fallback_providers:[{provider:'anthropic',model:'claude'}]};
+  assert.deepEqual(await causes(),crashed,'a Fallback model may take the work');
+ } finally { await fake.close(); }
+});
+
 test('a warning is sent as what it is, with its count and acts, and never the Engine\'s own words (#4908)', async () => {
  const fake=await engineServing(company);
  try {
