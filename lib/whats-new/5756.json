@@ -1,0 +1,8 @@
+{
+ "issue": 5756,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Enter saves a speech-to-text key once",
+  "body": "Pressing Enter after pasting the key no longer opens the key field again."
+ }
+}

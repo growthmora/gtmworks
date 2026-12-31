@@ -125,7 +125,7 @@ export function SpeechToText({company,owner,data,readAt}:{company:string,owner:b
    {owner&&open===id&&<div className="sub-step" id={`mdl-stt-${id}-form`}>
     <label className="set-label" htmlFor={`mdl-stt-${id}-value`}>{t('settingsModelsKeyValue')}</label>
     <input className="set-input" id={`mdl-stt-${id}-value`} type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={value}
-     onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') act(id,'set'); }}/>
+     onChange={event=>setValue(event.target.value)} onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); act(id,'set'); } }}/>
     <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--primary btn--sm" onClick={()=>act(id,'set')}>{t('settingsModelsKeySave')}</button></div>
    </div>}
   </div>; })}</div>
