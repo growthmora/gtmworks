@@ -176,6 +176,25 @@ for (const width of [390, 1440] as const) test(`what the Engine left out of ever
   await expect.poll(() => said('usage-models').length).toBe(15);
 });
 
+// Up to 999,999,999,999 tokens and $1,234,567.89: a figure is read whole, on one line and inside its tile.
+for (const width of [1280, 390, 360] as const) test(`no figure breaks inside its number or leaves its tile or its kind (${width})`, async () => {
+  await page.viewport(width, 900);
+  const most = 999_999_999_999, cost = 1_234_567.89;
+  const big: UsageRow = { ...rows[0], input: most - 34, sessions: 1234567, cost, actual: cost, apiCalls: most,
+    daily: [{ ...rows[0].daily![0], sessions: 1234567, cost, input: most, apiCalls: most }], models: [{ ...rows[0].models![0], input: most, output: most, cost }],
+    byKind: { conversations: most, teamChat: 0, tasks: most, routines: 0, other: 0 } };
+  await render(section([big]));
+  const walk = document.createTreeWalker(document.querySelector('.sov-page')!, NodeFilter.SHOW_TEXT);
+  const broken: string[] = [];
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) for (const found of node.textContent!.matchAll(/\$?\d[\d,.]*\d/g)) {
+    const range = document.createRange(); range.setStart(node, found.index); range.setEnd(node, found.index + found[0].length);
+    const box = node.parentElement!.closest('.kpi, .use-kinds__list li');
+    if (range.getClientRects().length > 1 || (box && range.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5)) broken.push(found[0]);
+  }
+  expect(broken).toEqual([]);
+  for (const tile of document.querySelectorAll('.use-kpis .kpi')) expect(tile.getBoundingClientRect().right).toBeLessThanOrEqual(width);
+});
+
 const long = 'Digital marketing, paid advertising and content assistant for every social platform we run';
 
 test('a long Agent name pushes neither the Per agent figures nor a head button off the screen', async () => {

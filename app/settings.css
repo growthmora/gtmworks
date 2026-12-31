@@ -319,9 +319,10 @@
 /* As many tiles in a row as leave each figure whole, and the last row filled: a word ("Unavailable"), a long count or an
    Agent's name is never cut. */
 .gw :is(.sov, .ag-page) .use-kpis { display: flex; flex-wrap: wrap; }
-.gw :is(.sov, .ag-page) .use-kpis .kpi { flex: 1 1 200px; align-content: start; }
-.gw :is(.sov, .ag-page) .use-kpis .kpi__val { white-space: normal; overflow-wrap: anywhere; }
-.gw :is(.sov, .ag-page) .use-kpis .kpi__val bdi { font-size: inherit; }
+.gw :is(.sov, .ag-page) .use-kpis .kpi { flex: 1 1 200px; min-width: min-content; align-content: start; }
+/* A number is never broken: its tile is as wide as it needs. Only the heaviest Agent's name wraps. */
+.gw :is(.sov, .ag-page) .use-kpis .kpi > .kpi__val { min-width: min-content; }
+.gw :is(.sov, .ag-page) .use-kpis .kpi__val bdi { white-space: normal; overflow-wrap: anywhere; font-size: inherit; }
 /* What is said of a figure, in its own tile (#3369): whose estimate the cost is, its actual figure, the days without a failed run. */
 .gw :is(.sov, .ag-page) .use-kpis .kpi__note { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .use-model-sum { margin-top: var(--s2); }
@@ -527,10 +528,11 @@
   .gw :is(.sov, .ag-page) .know-tabs { padding-block: 5px; margin-top: -3px; margin-bottom: calc(var(--s2) * -1 - 3px); }
   .gw :is(.sov, .ag-page) .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw :is(.sov, .ag-page) .kpi { padding: var(--s3); }
-  .gw :is(.sov, .ag-page) .use-kpis { display: grid; }
-  .gw :is(.sov, .ag-page) .use-kpis > .kpi:last-child { grid-column: 1 / -1; }
+  .gw :is(.sov, .ag-page) .use-kpis .kpi { flex-basis: calc(50% - var(--s3)); }
   .gw :is(.sov, .ag-page) .use-kinds__row { grid-template-columns: minmax(0, 1fr); }
-  .gw :is(.sov, .ag-page) .use-kinds__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Two kinds to a row, a long count taking a row of its own, never running into the kind beside it. */
+  .gw :is(.sov, .ag-page) .use-kinds__list { display: flex; flex-wrap: wrap; }
+  .gw :is(.sov, .ag-page) .use-kinds__list li { flex: 1 1 calc(50% - 6px); }
   .gw :is(.sov, .ag-page) .sov-ags .sov-ag { min-height: 88px; }
   /* 44px touch targets on a phone (PRODUCT.md): each control keeps the reference's size, and an invisible ring around
      it (inside the space the reference leaves around it) makes the tap area 44px. */
