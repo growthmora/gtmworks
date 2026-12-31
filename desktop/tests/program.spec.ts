@@ -180,6 +180,8 @@ test('the microphone and notifications are asked for once, in the install\'s nam
   expect(await mic(page)).toBe('given');
   expect(await mic(page.frames()[1]!)).toBe(refused);
   await answers(0);
+  // Electron knows given and refused alone, so a page reads "denied" until the person was asked.
+  expect(await page.evaluate(() => Notification.permission)).toBe('denied');
   expect(await page.evaluate(() => Notification.requestPermission())).toBe('granted');
   expect(await page.evaluate(() => Notification.permission)).toBe('granted');
   expect(await asked()).toEqual([`${name} wants to use the microphone`, `${name} wants to show notifications`]);
@@ -196,6 +198,9 @@ test('an install that stops says so in its own view, and Try again opens the pag
   await choose(app, 'View', 'Reload');
   await expect(frame.getByRole('heading')).toHaveText(`${new URL(second.origin).host} does not answer`);
   expect(await drawn(app, second.origin)).toBe(false);
+  // The keys go to what is seen: the button, not the page that is not.
+  await expect.poll(() => app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().startsWith('file:'))).toBe(true);
+  await expect(frame.getByRole('button', { name: 'Try again' })).toBeFocused();
   await frame.getByRole('button', { name: 'Try again' }).click();
   await expect(frame.getByRole('button', { name: 'Try again' })).toBeEnabled();
   await choose(app, 'Installs', new URL(first.origin).host);
@@ -273,4 +278,45 @@ test('the window\'s place, the zoom, a download and words not saved are kept as 
   expect(await back.evaluate(() => localStorage.getItem('left'))).toBe('half a thought');
   expect(await program.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]!.getBounds())).toMatchObject({ width: 900, height: 700 });
   expect(await program.app.evaluate(({ webContents }, origin) => webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.getZoomLevel(), at.origin)).toBe(0.5);
+});
+
+test('an address cancelled while it is asked is not added', async () => {
+  const { app, frame } = program;
+  const first = await install();
+  await added(first);
+  let asked = 0, go = () => {};
+  const slow = await install({ '/api/device/v1/install': (_request, response) => { asked++; go = () => response.end(JSON.stringify({ name: 'slow', release: 'source', contract: 1 })); } });
+  await choose(app, 'Installs', 'Add an install…'); await addInstall(program, slow.origin);
+  await expect.poll(() => asked).toBe(1);
+  await frame.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => drawn(app, first.origin)).toBe(true);
+  go();
+  // Another is added after it: had the first been kept, there would be three.
+  await added(await install());
+  await expect(frame.getByRole('navigation', { name: 'Installs' }).getByRole('button')).toHaveCount(3);
+});
+
+test('a window an install opened is its own to reload, holds the program open for words not saved, and goes with the install', async () => {
+  const { app, answers, asked } = program;
+  let read = 0;
+  const at = await install({ '/': '<a id="own" href="/own" target="_blank" rel="noopener">own</a>', '/own': (_request, response) => { read++; response.setHeader('content-type', 'text/html'); response.end('<textarea></textarea><script>addEventListener("beforeunload",event=>{if(document.querySelector("textarea").value)event.preventDefault()})</script>'); } });
+  const page = await added(at);
+  const openOwn = async () => { await page.evaluate(() => document.getElementById('own')!.click()); return pageAt(app, `${at.origin}/own`); };
+  const own = await openOwn();
+  await expect.poll(() => read).toBe(1);
+  await app.evaluate(({ BrowserWindow, Menu }) => {
+    const reload = Menu.getApplicationMenu()!.items[2]!.submenu!.items.find(item => item.label === 'Reload')!;
+    (reload.click as (event: unknown, window: Electron.BaseWindow) => void)({}, BrowserWindow.getAllWindows()[0]!);
+  });
+  await expect.poll(() => read).toBe(2);
+  await own.locator('textarea').pressSequentially('half a thought');
+  await answers(1);
+  await app.evaluate(({ BaseWindow, BrowserWindow }) => { BaseWindow.getAllWindows().find(window => !(window instanceof BrowserWindow))!.close(); });
+  await expect.poll(asked).toEqual(['Leave this page?']);
+  await expect(own.locator('textarea')).toHaveValue('half a thought');
+  await expect.poll(() => drawn(app, at.origin)).toBe(true);
+  await choose(app, 'Installs', 'Remove…');
+  await program.frame.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(() => app.windows().length).toBe(1);
+  await answers(0);
 });

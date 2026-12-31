@@ -11,10 +11,13 @@ draft and a cache are never shared, and it holds no gtmworks screen. The app's i
 | `src/address.mjs`, `src/ask-install.mjs` | an address as typed, and `GET /api/device/v1/install`, which the install answers from `lib/device-contract.mjs` |
 | `src/store.mjs` | the list of installs and the window's place, in the program's own folder |
 | `src/frame/` | the program's own page: the strip, and what it says in an install's place, on the tokens of `app/tokens.css` |
-| `src/words.en.json` | every word the program says |
+| `src/words.en.json`, `src/tokens.mjs` | every word the program says, and gtmworks's own colours and sizes |
 
 The contract with an install gains fields and never loses one, because a program and an install are each on a release of their own.
 The cookie that chooses the Device app is set once, when an install is added: the switch in Settings is the person's after that.
+
+A page may show a notification once the person allowed it, but no push service reaches an Electron program, so the notifications an
+install sends through one (Settings › Your account) do not arrive here. #5797 gives the program its own.
 
 ## Start it
 

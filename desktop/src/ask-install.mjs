@@ -3,7 +3,7 @@ import { net } from 'electron';
 import { installPath, installSaid, originOf } from './address.mjs';
 
 /** @typedef {{ origin: string, name: string, release: string, contract: number } | { problem: 'notHttps' | 'noAnswer' | 'certificate' | 'notGtmworks' }} Answer */
-const askFor = 10_000, mostSaid = 10_000;
+const waitMs = 10_000, mostSaid = 10_000;
 
 /**
  * Asks an address whether it is a gtmworks, through the computer's own proxy and certificates and with nobody's sign-in.
@@ -16,7 +16,7 @@ export function askInstall(origin) {
     let at = origin;
     const request = net.request({ url: origin + installPath, redirect: 'manual', credentials: 'omit', cache: 'no-store' });
     const end = (/** @type {Answer} */ answer) => { clearTimeout(late); resolve(answer); request.abort(); };
-    const late = setTimeout(() => end({ problem: 'noAnswer' }), askFor);
+    const late = setTimeout(() => end({ problem: 'noAnswer' }), waitMs);
     request.on('redirect', (_status, _method, url) => {
       const next = originOf(url);
       if ('problem' in next) return end({ problem: next.problem === 'notHttps' ? 'notHttps' : 'notGtmworks' });

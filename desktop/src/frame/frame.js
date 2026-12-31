@@ -1,8 +1,10 @@
 // The program's own page: the strip of installs, and what the program says in an install's place.
+import { fill } from './fill.js';
+
 const { ask, onState } = window.program;
 const strip = document.getElementById('strip'), page = document.getElementById('page');
 let words = {};
-const say = (key, ...named) => words[key].replace(/\{(\d)\}/g, (_, at) => named[Number(at)] ?? '');
+const say = (key, ...named) => fill(words[key], named);
 
 const el = (tag, about = {}, ...inside) => {
   const made = document.createElement(tag);

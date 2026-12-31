@@ -141,7 +141,7 @@ test('an App is signed in to in the person\'s browser, which was never signed in
     await expect.poll(program.outside).toHaveLength(1);
     const vendor = new URL((await program.outside())[0]!);
     expect(vendor.hostname).toMatch(/\.example$/);
-    expect(program.app.windows()).toHaveLength(2);
+    await expect.poll(() => program.app.windows().length).toBe(2);
     // The vendor sends the browser back to the install, as vendors do.
     const back = await browser.newPage();
     await back.goto(`${vendor.searchParams.get('redirect_uri')}?code=vendor-code&state=${vendor.searchParams.get('state')}`);

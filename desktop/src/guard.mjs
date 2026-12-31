@@ -1,6 +1,7 @@
 // @ts-check
 import { join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, Menu, shell } from 'electron';
+import { canvas } from './tokens.mjs';
 import { say } from './words.mjs';
 
 // What a page of an install may do in the program: what it may in a browser tab, and nothing of the computer's.
@@ -21,7 +22,7 @@ const outside = (/** @type {string} */ address) => {
 const asked = { media: 'microphone', notifications: 'notifications' };
 const silent = ['clipboard-sanitized-write', 'fullscreen'];
 /** What a page asks for in the person's words; undefined for a camera or anything else the program never gives. */
-const wants = (/** @type {string} */ permission, /** @type {string[]} */ kinds) => permission === 'media' && !kinds.every(kind => kind === 'audio') ? undefined : asked[permission];
+const wants = (/** @type {string} */ permission, /** @type {string[]} */ kinds) => permission === 'media' && !(kinds.length && kinds.every(kind => kind === 'audio')) ? undefined : asked[permission];
 
 /**
  * The rules of an install's own storage: who may use the microphone and show notifications, and where a file goes.
@@ -32,25 +33,25 @@ export function guardSession(session, install, { window, changed }) {
   const own = (/** @type {string} */ address) => originIn(address) === install.origin;
   session.setPermissionCheckHandler((_contents, permission, origin, details) => {
     if (silent.includes(permission)) return true;
-    const wanted = wants(permission, [details.mediaType ?? 'audio']);
+    const wanted = wants(permission, [details.mediaType ?? 'unknown']);
     return Boolean(wanted && own(origin) && install.allowed[wanted]);
   });
   /** @type {Map<string, Promise<boolean>>} a question open now, so two askers get the one answer */
-  const open = new Map();
+  const asking = new Map();
   const ask = (/** @type {'microphone' | 'notifications'} */ wanted) => {
     const question = dialog.showMessageBox(window(), {
-      type: 'question', message: say(wanted === 'microphone' ? 'askMicrophone' : 'askNotifications', install.name), detail: say('askDetail', install.origin),
+      type: 'question', message: say(`ask.${wanted}`, install.name), detail: say('askDetail', install.origin),
       buttons: [say('allow'), say('refuse')], defaultId: 0, cancelId: 1, noLink: true,
-    }).then(({ response }) => { install.allowed[wanted] = response === 0; changed(); return response === 0; }).finally(() => open.delete(wanted));
-    open.set(wanted, question);
+    }).then(({ response }) => { install.allowed[wanted] = response === 0; changed(); return response === 0; }).finally(() => asking.delete(wanted));
+    asking.set(wanted, question);
     return question;
   };
   session.setPermissionRequestHandler((_contents, permission, answer, details) => {
     if (silent.includes(permission)) return answer(true);
-    const wanted = wants(permission, 'mediaTypes' in details && details.mediaTypes || ['audio']);
+    const wanted = wants(permission, 'mediaTypes' in details && details.mediaTypes || []);
     if (!wanted || !own(details.requestingUrl)) return answer(false);
     if (wanted in install.allowed) return answer(install.allowed[wanted]);
-    void (open.get(wanted) ?? ask(wanted)).then(answer);
+    void (asking.get(wanted) ?? ask(wanted)).then(answer);
   });
   session.on('will-download', (_event, item, contents) => {
     // The person says where, starting in Downloads; a window that was opened for the file alone has nothing to show.
@@ -64,9 +65,9 @@ export function guardSession(session, install, { window, changed }) {
 /**
  * The rules of one page of an install, the view's or a window's it opened: another site is the browser's to open.
  * @param {import('electron').WebContents} contents @param {import('./store.mjs').Install} install
- * @param {{ window: () => import('electron').BaseWindow, zoom: (contents: import('electron').WebContents, by: 1 | -1) => void }} program
+ * @param {{ window: () => import('electron').BaseWindow, zoom: (contents: import('electron').WebContents, by: 1 | -1) => void, opened: (window: BrowserWindow) => void }} program
  */
-export function guardPage(contents, install, { window, zoom }) {
+export function guardPage(contents, install, { window, zoom, opened: added }) {
   const own = (/** @type {string} */ address) => originIn(address) === install.origin;
   contents.on('will-attach-webview', event => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
@@ -74,10 +75,11 @@ export function guardPage(contents, install, { window, zoom }) {
     // window waits unseen, and the address it is sent to goes to the browser below.
     const blank = url === '' || url === 'about:blank';
     if (!blank && !own(url)) { outside(url); return { action: 'deny' }; }
-    return { action: 'allow', overrideBrowserWindowOptions: { show: false, width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: '#121212', webPreferences: pageRules } };
+    return { action: 'allow', overrideBrowserWindowOptions: { show: false, width: 1100, height: 800, autoHideMenuBar: true, backgroundColor: canvas, webPreferences: pageRules } };
   });
   contents.on('did-create-window', opened => {
-    guardPage(opened.webContents, install, { window: () => opened, zoom });
+    guardPage(opened.webContents, install, { window: () => opened, zoom, opened: added });
+    added(opened);
     const leave = (/** @type {Electron.Event} */ event, /** @type {string} */ address) => { if (!own(address)) { event.preventDefault(); setImmediate(() => { if (!opened.isDestroyed()) opened.destroy(); }); } };
     opened.webContents.on('will-navigate', event => leave(event, event.url));
     opened.webContents.on('will-redirect', event => { if (event.isMainFrame) leave(event, event.url); });
