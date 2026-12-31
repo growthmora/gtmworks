@@ -1417,7 +1417,8 @@ next_release_lines() {
 }
 # The same question asked again by the update itself, right before its first migration, when only the database was copied
 # (GTMWORKS_DATABASE_COPY, scripts/get.sh): something of the Agents may have changed since the first asking. It stops with
-# 76, a wait and no failure (scripts/get.sh waits_status), and the next try takes the full backup.
+# 76, a wait and no failure (scripts/get.sh waits_status), and the next try takes the full backup: a person's update makes
+# that try at once (#5774).
 agents_still_left() {
   [ -n "${GTMWORKS_DATABASE_COPY:-}" ] || return 0
   as_plugin=$(docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/engine/plugin-package-write.mjs manifest /code/engine/gtmworks-plugin | plugin_revision_in)
@@ -1429,7 +1430,8 @@ agents_still_left() {
     next_release_lines "$PWD/.install-lock/next" "$as_plugin" "$(work_sandbox_ref)" || return 1
     as_why=$(agents_unchanged "$PWD/.install-lock/next-engines" "$PWD/.install-lock/next/agents-release") && return 0
   fi
-  echo "The automatic update waits: only the database was copied, and $as_why Nothing was migrated: the next try takes the full backup."
+  if [ -n "${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then echo "The automatic update waits: only the database was copied, and $as_why Nothing was migrated: the next try takes the full backup."
+  else echo "The update starts again with the full backup: only the database was copied, and $as_why Nothing was migrated."; fi
   return 76
 }
 # What the update did to the Agents, in its own words (#4490): read from the containers before the Engines' start and

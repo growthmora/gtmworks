@@ -134,6 +134,11 @@ function dragEntry(event, cards, chip) {
   const seen = datesOf(cards);
   whenHeld(event, touch => carryToDay(event, cards, chip, touch, seen));
 }
+/** The entry the Calendar shows now for these cards, found by their ids (ADR 0064): the same cards, in whatever order. */
+function chipOf(cards) {
+  const inOrder = ids => ids.sort().join(' '), wanted = inOrder(cards.map(card => card.id));
+  return [...canvas.querySelectorAll('.cal-card')].find(one => inOrder((one.dataset.cards ?? one.dataset.cardId).split(' ')) === wanted);
+}
 function carryToDay(event, cards, chip, touch, seen) {
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, over = null, at = { x: startX, y: startY }, stopScrolling = () => {};
@@ -146,7 +151,10 @@ function carryToDay(event, cards, chip, touch, seen) {
   const follow = moved => {
     if (moved.pointerId !== event.pointerId) return;
     if (!ghost) {
-      if ((!touch && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) || !chip.isConnected) return;
+      if (!touch && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+      // The board was drawn again since the press: the entry shown now is carried, and with none the press drags nothing (#5771).
+      if (!chip.isConnected) chip = chipOf(cards);
+      if (!chip) { stopFollowing(); return; }
       ghost = carriedCopy(chip);
       chip.classList.add('is-drag-src');
       document.body.classList.add('dragging');
@@ -159,11 +167,14 @@ function carryToDay(event, cards, chip, touch, seen) {
     ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;
     aim();
   };
-  const end = ended => {
-    if (ended.pointerId !== event.pointerId) return;
+  const stopFollowing = () => {
     window.removeEventListener('pointermove', follow);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
+  };
+  const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
+    stopFollowing();
     if (!ghost) return;
     stopScrolling();
     ghost.remove();

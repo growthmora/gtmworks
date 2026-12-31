@@ -231,3 +231,26 @@ test('at 390 a Card\'s .txt file opens in the Library\'s preview and reads its t
  await expect(windowOf(page).first()).toBeVisible();
  await expect(chip).toBeFocused();
 });
+
+// #5772: an Agent names files in its comment by their paths from the Company's shared folder, where the Agents work. Each
+// that is there is a chip under the comment, its name in the sentence; one that is not stays as written.
+for(const width of [1440,390]) test(`at ${width} the files an Agent's comment names by their paths in the shared folder open from under it`,async({page})=>{
+ await page.setViewportSize({width,height:width===390?844:900});
+ const shared=`/opt/data/work/cs-${pq.replaceAll('-','')}/design/brochure`;
+ fake.settings.files.set(shared,[{name:'december.pdf',size:12},{name:'notes.md',size:14}]);
+ fake.settings.fileBytes.set(`${shared}/december.pdf`,{body:'%PDF december',type:'application/pdf'});
+ fake.settings.fileBytes.set(`${shared}/notes.md`,{body:'Two pages.',type:'text/markdown'});
+ const kanban=fake.settings.kanban;
+ const card=kanban.task({title:'Check the brochure',status:'ready',assignee:adsProfile}).id;
+ kanban.comment(card,adsProfile,'Check `design/brochure/december.pdf`, and read `notes.md` in the same folder. The old one was `design/brochure/november.pdf`.');
+ await signIn(page,'viewer@example.com',`${board}?card=${card}`);
+ const comment=windowOf(page).first().locator('.lg-body');
+ await expect(comment.locator('.lg-note')).toHaveText('Check december.pdf, and read notes.md in the same folder. The old one was design/brochure/november.pdf.');
+ await expect(comment.locator('.cw-file bdi')).toHaveText(['december.pdf','notes.md']);
+ await expect(windowOf(page).first()).not.toContainText('can’t be downloaded');
+ const pdf=await page.request.get((await comment.getByRole('link',{name:'Download december.pdf'}).getAttribute('href'))!);
+ expect([pdf.status(),await pdf.text()]).toEqual([200,'%PDF december']);
+ await page.screenshot({path:`test-results/screenshots/card-comment-files-${width}.png`});
+ await comment.getByRole('button',{name:'Open notes.md'}).click();
+ await expect(page.getByRole('dialog',{name:'notes.md'})).toContainText('Two pages.');
+});

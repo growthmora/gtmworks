@@ -758,8 +758,8 @@ test('Update now writes its stages on the row while it runs, and a failure says 
  failing.clear(); failing.clearUpdates();
  assert.equal(failing.gtmworks(['updater'],{extra:{BACKUP_LEFT_STOPPED:'1'}}).status,1);
  assert.deepEqual(failing.outcomes(),['backup unconfirmed ']);
- // The new version fails after its migrations ran, and the update took no backup to put back (Update now always takes
- // one; here the archive it names is gone): the window is told the previous version cannot be confirmed.
+ // The new version fails after its migrations ran, and the update took no backup to put back (Update now takes
+ // one here; the archive it names is gone): the window is told the previous version cannot be confirmed.
  const lost=machine(t);
  ok(lost.line(['--version','v1.2.3']));
  lost.setRow('button=t auto=f state=requested used=');

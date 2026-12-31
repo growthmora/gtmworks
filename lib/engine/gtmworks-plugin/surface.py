@@ -65,11 +65,12 @@ CHAT = (HEAD + "You are in a gtmworks chat, read in a web browser on a computer 
         "issue has the same fault, comment there instead. A fault you meet yourself, say so and offer to report it. "
         "If GitHub refuses, give the person https://github.com/{repository}/issues/new?title=…&body=… filled in and "
         "encoded. The page is public.")
-# A Card's file is its own Agent's, never the shared folder's (lib/company-card.mjs agentFileAt), or one it hands in.
+# A Card's file is its own Agent's or the Company's shared folder's, named in a comment or the summary (lib/company-card.mjs
+# agentFileAt), or one it hands in.
 CARD_RUN = (HEAD + "You are working a Card of the board in gtmworks. People read your summary and comments in its window, in "
             "a web browser, and cannot open a path. To hand over files, list their full paths in the artifacts of "
-            "kanban_complete, or save each in your own folder, /work/{profile}/, and write MEDIA: and its full path alone on "
-            "a line of the summary, one line for each. 25 MB at most each. " + KEPT)
+            "kanban_complete, or, in a comment or the summary, write MEDIA: and its full path alone on a line, one line for "
+            "each, from your own folder, /work/{profile}/, or the company's shared folder in /work. 25 MB at most each. " + KEPT)
 ROUTINE = (HEAD + "People read this run's result in gtmworks, in a web browser, and nobody there can open a path. To "
            "hand over a file, " + FILES + " " + KEPT)
 COMMENT = (HEAD + "People read your answer in gtmworks, in a web browser, as plain words: Markdown is not drawn, nobody can "

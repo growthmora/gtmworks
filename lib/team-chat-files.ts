@@ -5,7 +5,8 @@ import { pictureType } from './file-preview.mjs';
 import { attachedFile } from './engine/handle.mjs';
 import type { MessageFile } from './conversations';
 import { inAttachments } from './reply-files.mjs';
-import { earlierFiles, filesNamed, heldFiles, listOnce, type FolderFiles, type Listings, type NamedFile } from './reply-message-files';
+import { heldFiles, listOnce, type FolderFiles, type Listings } from './held-files.mjs';
+import { earlierFiles, filesNamed, type NamedFile } from './reply-message-files';
 
 // The files an Agent's message in a Team chat hands over (#4445), read as a private Conversation's are
 // (lib/reply-message-files.ts), each message with the profile of the Agent that wrote it: another Agent's message names files

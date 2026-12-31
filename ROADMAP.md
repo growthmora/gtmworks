@@ -43,6 +43,8 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Safer failed updates.** An update that fails before its Engines start leaves the previous release's own Engine files on disk. [#554]
 - ✅ **A disk limit for each work sandbox.** Each Company's sandbox writes only to its own work disk of a fixed size (10 GB by default, `--disk` on `company add` and `company limits`), so one Company can no longer fill the install's disk. [#507, ADR 0032]
 - ⚪ **A Company is made inside gtmworks.** The install owner names it, says whether it takes the install's craft, and presses; the updater on the host makes it with the command that exists, which stays. It is built after "A Company's team, built from the craft" (area 2). [decision 0285, ADR 0110, #5537]
+- ⚪ **The screens run on the person's own device.** They open from files on the device and ask the install only for data, look as they do today, and move one at a time beside the pages that serve. [ADR 0115]
+- ⚪ **A Desktop program for one install or several.** One window, a sign-in for each install, and what waits on the person in all of them. [ADR 0115]
 
 ## 2. Team and Agents
 

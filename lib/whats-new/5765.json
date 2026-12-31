@@ -1,0 +1,5 @@
+{
+ "issue": 5765,
+ "date": "2026-12-31",
+ "en": { "title": "A drag and a tab are no longer lost to bad timing", "body": "On the Plan board, a list or a card you start dragging just as the board refreshes now comes with you, and a board you leave right after opening it keeps its tab." }
+}

@@ -63,7 +63,7 @@
   .gw .cw-head { padding: 4px; }
   .gw .cw-head .circle-btn { width: 44px; height: 44px; }
   .gw .cw-body, .gw .cw.is-full .cw-body { display: flex; padding: 16px 16px 24px; }
-  .gw .cw-side { margin-top: 0; padding: 0; border: 0; }
+  .gw .cw-side, .gw .cw.is-full .cw-side { position: static; align-self: stretch; margin-top: 0; padding: 0; border: 0; }
   /* 44px targets on a phone (the layout walk, #3705). `.cw.cw` outweighs app/board.css's `.board-view .segmented button`,
      which the window sits inside and which is loaded after this file. */
   .gw .cw.cw :is(button.cw-status, .cw-title-btn, .cw-empty, .cw-tab, .composer__send, .cwp__b) { min-height: 44px; min-width: 44px; }
@@ -72,10 +72,10 @@
 /* The details as the layout's property list (design-reference-layout: .props): each row's name before its value. The
    name is drawn for the eye only; each row already says it to assistive technology. */
 .gw .cw .cwp[data-label]::before { content: attr(data-label) / ""; flex: none; align-self: flex-start; width: 104px; min-height: var(--gw-row-now); display: inline-flex; align-items: center; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .cw .cwp--chips[data-label]::before { align-self: center; }
 .gw .cw .cwp[data-label] .cwp__ic:has(> .gw-icon) { display: none; }
 .gw .cw .cwp[data-label] > .cwp__ic { margin-inline-start: 0; }
 .gw .cw .cwp[data-label] .cwp__add { opacity: 1; color: var(--gw-text-3); }
-.gw .cw .cwp--chips > .cw-chips, .gw .cw .cwp--chips > .cw-fls { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 767px) { .gw .cw .cwp[data-label]::before { width: 88px; min-height: 44px; } }
 
 /* The window's buttons in the layout's size: small, filled, square-cornered (design-reference-layout: .btn-sm.btn-fill). */

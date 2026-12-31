@@ -140,7 +140,7 @@
   "cwFilePreview": "Open {0}",
   "cwFileReadOnly": "Read only. Download it to keep or change it.",
   "cwFileNotNow": "Can’t be read now: the work sandbox is stopped.",
-  "cwFileUnservable": "It isn’t in the Agent’s own folder, so it can’t be downloaded.",
+  "cwFileUnservable": "It isn’t in the Agent’s own folder or your company’s shared one, so it can’t be downloaded.",
   "cwFileTooLarge": "“{0}” wasn’t added: a task’s file can be at most {1} MB.",
   "cwFilesAddingOne": "Adding “{1}”…",
   "cwFilesAddingTwo": "Adding two files…",

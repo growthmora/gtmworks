@@ -4,6 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { later } from '@/lib/later';
 import type { CardFile } from '@/lib/company-card.mjs';
 import { boardChoice, boardQuery } from '@/app/board-read';
+import { useLong } from './card-chip';
 import './card-files.css';
 import { counted } from '@/lib/i18n.mjs';
 import { filePreviewKind } from '@/lib/file-preview.mjs';
@@ -31,10 +32,12 @@ type Say=(key:string,...values:unknown[])=>string;
 const opens=(file:CardFile)=>file.state==='ready'&&(!!file.image||previews(file.name));
 
 function FileChip({file,href,c,who,onOpen}:{file:CardFile,href:string,c:Say,who?:string,onOpen:()=>void}) {
- if(file.state!=='ready') return <span className="file-chip cw-file is-off" aria-disabled="true" title={who}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></span>;
- if(file.image) return <a className="file-chip cw-file" href={href} target="_blank" rel="noopener" aria-label={c('cwFilePreview',file.name)} title={who} onClick={event=>openHere(event,onOpen)}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></a>;
- if(opens(file)) return <button type="button" className="file-chip cw-file" aria-label={c('cwFilePreview',file.name)} title={who} onClick={onOpen}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></button>;
- return <a className="file-chip cw-file" href={href} download={file.name} aria-label={c('cwFileOpen',file.name)} title={who}><ShellIcon name="file"/><bdi dir="auto">{file.name}</bdi></a>;
+ const [measured,long]=useLong();
+ const look={className:'file-chip cw-file','data-long':long,title:who}; const named=<><ShellIcon name="file"/><bdi ref={measured} dir="auto">{file.name}</bdi></>;
+ if(file.state!=='ready') return <span {...look} className="file-chip cw-file is-off" aria-disabled="true">{named}</span>;
+ if(file.image) return <a {...look} href={href} target="_blank" rel="noopener" aria-label={c('cwFilePreview',file.name)} onClick={event=>openHere(event,onOpen)}>{named}</a>;
+ if(opens(file)) return <button {...look} type="button" aria-label={c('cwFilePreview',file.name)} onClick={onOpen}>{named}</button>;
+ return <a {...look} href={href} download={file.name} aria-label={c('cwFileOpen',file.name)}>{named}</a>;
 }
 const openHere=(event:MouseEvent,open:()=>void)=>{ if(!pressedHere(event)) return; event.preventDefault(); open(); };
 
@@ -101,10 +104,11 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  }
  const picker=<input ref={input} type="file" multiple hidden onChange={event=>{ const chosen=[...event.currentTarget.files??[]]; event.currentTarget.value=''; void add(chosen); }}/>;
  const addLabel=c('cwAddFiles');
- let row:ReactNode=null;
+ // A file a comment names again is in the list once, and under that comment too (#5772).
+ const listed=files.filter(file=>!file.again); let row:ReactNode=null;
  if(files.length) row=<div className="cwp cwp--chips cw-files-row" data-label={c('cwFiles')}><span className="cwp__ic" title={c('cwFiles')} aria-hidden="true"><ShellIcon name="clip"/></span><span className="sr-only">{c('cwFiles')}:</span>
-  <FileList className="cw-fls" files={files} href={href} c={c} whoOf={whoOf} removes={file=>writer&&file.from==='person'?()=>void remove(file):undefined}/>
-  {writer&&<button type="button" className="ib ib--sm" aria-label={addLabel} title={addLabel} disabled={adding} onClick={()=>input.current?.click()}><ShellIcon name="plus"/></button>}</div>;
+  {writer&&<button type="button" className="ib ib--sm" aria-label={addLabel} title={addLabel} disabled={adding} onClick={()=>input.current?.click()}><ShellIcon name="plus"/></button>}
+  <FileList className="cw-fls" files={listed} href={href} c={c} whoOf={whoOf} removes={file=>writer&&file.from==='person'?()=>void remove(file):undefined}/></div>;
  else if(writer) row=<div className="cwp cw-files-row" data-label={c('cwFiles')}><button type="button" className="cwp__b is-empty" aria-label={addLabel} title={c('cwFiles')} disabled={adding} onClick={()=>input.current?.click()}>
   <span className="cwp__ic"><ShellIcon name="clip"/></span><span className="cwp__add">{c('cwAdd')}</span></button></div>;
  return <>{row}{writer&&picker}{said&&<p className={`cw-said${said.bad?' is-bad':''}`} role={said.bad?'alert':'status'}>{said.text}</p>}</>;

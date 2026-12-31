@@ -1,0 +1,8 @@
+{
+  "issue": 5771,
+  "date": "2026-12-31",
+  "en": {
+    "title": "A card on the Plan board's Calendar drags every time",
+    "body": "A card pressed on the Calendar just as the Plan board updated could not be dragged to another day. It now is, and its due date moves with it."
+  }
+}

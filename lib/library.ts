@@ -3,7 +3,7 @@ import type { supabase } from './supabase';
 import { personConversations, type PersonConversation } from './conversation-list';
 import { filesOf, sessionFiles } from './conversation-messages';
 import { agentEngine, companyEngine, seenAgents } from './engine/handle.mjs';
-import type { Listings } from './reply-message-files';
+import type { Listings } from './held-files.mjs';
 import { readCompanyBoard } from './company-board.mjs';
 import { readTaskLibrary } from './company-card.mjs';
 import { orderAgents } from './sidebar.mjs';
