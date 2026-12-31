@@ -22,16 +22,16 @@ export function startDrag(event, source, kind) {
 }
 function carry(event, source, kind, touch) {
   const startX = event.clientX, startY = event.clientY;
+  // Where in it the person took hold, read at the press: the board drawn again since may show it elsewhere (#5765).
+  const grabbed = source.getBoundingClientRect(), offsetX = startX - grabbed.left, offsetY = startY - grabbed.top;
   const drawnNow = () => canvas.querySelector(kind === 'card' ? `[data-card="${source.dataset.card}"]` : `[data-list="${source.dataset.list}"]`);
-  let ghost = null, offsetX = 0, offsetY = 0, at = { x: startX, y: startY }, stopScrolling = () => {}, pickedFrom = null;
+  let ghost = null, at = { x: startX, y: startY }, stopScrolling = () => {}, pickedFrom = null;
   const begin = () => {
     // Where it was picked up: let go there again, nothing is saved (a hold that never moved keeps its place among cards
     // a filter hides).
     pickedFrom = { parent: source.parentElement, next: source.nextElementSibling };
-    const box = source.getBoundingClientRect();
-    offsetX = startX - box.left; offsetY = startY - box.top;
     ghost = carriedCopy(source);
-    if (kind === 'list') ghost.style.height = `${box.height}px`;
+    if (kind === 'list') ghost.style.height = `${source.getBoundingClientRect().height}px`;
     source.classList.add('is-drag-src');
     document.body.classList.add('dragging');
     held.dragging = true;

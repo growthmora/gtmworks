@@ -64,3 +64,12 @@ test('a Plan card pressed, and the board drawn again before the pointer moves, i
   dispatchEvent(pointer('pointerup', 400, 10));
   assert.equal(page.open('PATCH', 'cards/c1').length, 0);
 });
+
+test('a Plan card the board drew elsewhere since the press is carried under the pointer, where it was grabbed (#5765)', async () => {
+  await readAgain(); stand();
+  press(canvas.querySelector('[data-card="c1"]'), 100, 10);
+  await readAgain([list('l1', 16384, [card('c0', 8192), card('c1', 16384), card('c2', 32768)]), list('l2', 32768)]); stand();
+  dispatchEvent(pointer('pointermove', 120, 10));
+  assert.match(page.document.querySelector('.ghost').style.transform, /^translate\(20px, 0px\)/);
+  dispatchEvent(pointer('pointercancel', 120, 10));
+});
