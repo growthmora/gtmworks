@@ -77,5 +77,6 @@
   "agentImportUnreachable": "The agent engine could not be reached, so nothing was imported.",
   "agentImportFailed": "The Agent couldn’t be imported. Try again.",
   "agentsPlaceToolsWaiting": "Waiting on the Engine",
-  "agentImportTitleInto": "Import an Agent into {0}"
+  "agentImportTitleInto": "Import an Agent into {0}",
+  "agentsPlaceStoppedTask": "Stopped {0}’s current run. The task waits on the board until someone starts it again."
 }

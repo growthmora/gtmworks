@@ -25,6 +25,6 @@ export async function POST(request:NextRequest) {
   const stopped=await stopAgent(db,{company,agent,person:user.id,render:renderOf(request.headers)});
   if(stopped.state==='unreachable') return refuse('agentStopUnreachable',503);
   if(stopped.state==='failed') return refuse('agentStopFailed',502);
-  return reply({stopped:stopped.stopped});
+  return reply({stopped:stopped.stopped,...stopped.held?{held:true}:{}});
  } catch { return refuse('agentStopFailed',500); }
 }

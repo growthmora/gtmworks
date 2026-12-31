@@ -23,8 +23,8 @@ export function AgentStop({company,agent,name,state}:{company:string,agent:strin
   try {
    const response=await fetch('/api/agent-stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent}),cache:'no-store'});
    if(response.ok) {
-    const answer=await response.json().catch(()=>({})) as {stopped?:boolean};
-    if(answer.stopped) toast(t('agentsPlaceStopped',name),{icon:'stop'});
+    const answer=await response.json().catch(()=>({})) as {stopped?:boolean,held?:boolean};
+    if(answer.stopped) toast(t(answer.held?'agentsPlaceStoppedTask':'agentsPlaceStopped',name),{icon:'stop'});
     else toast(t('agentsPlaceNotRunning'));
    } else toast(t('agentsPlaceStopFailed'),{icon:'x'});
   } catch { toast(t('agentsPlaceStopFailed'),{icon:'x'}); }
