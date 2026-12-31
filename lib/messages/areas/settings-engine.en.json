@@ -36,5 +36,6 @@
   "engineCores": "{0} cores",
   "engineMemory": "Memory",
   "engineDisk": "Disk",
-  "engineUpSince": "Up since"
+  "engineUpSince": "Up since",
+  "engineHooksUnread": "The Engine’s hooks could not be read now."
 }

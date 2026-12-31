@@ -1,0 +1,5 @@
+{
+ "issue": 5707,
+ "date": "2026-12-31",
+ "en": { "title": "Engine hooks name their own failure", "body": "When the Engine's hooks cannot be read, Settings now says so instead of saying the logs could not be read." }
+}
