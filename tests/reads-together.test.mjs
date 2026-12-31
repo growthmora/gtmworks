@@ -30,7 +30,7 @@ function server({ roles={ [mine]:'manager' },signedIn=true,answers={} }={}) {
  const role=()=>{ const by={}; const at={ select:()=>at,is:()=>at,eq:(column,value)=>{ by[column]=value; return at; },maybeSingle:async()=>{ asked.roles.push(by.company_id); return { data:roles[by.company_id]?{ role:roles[by.company_id] }:null,error:null }; } }; return at; };
  const createServerClient=()=>{ asked.clients++; return { from:role,rpc:async()=>{ asked.agents++; return { data:[],error:null }; },auth:{ getUser:async()=>{ asked.person++; return { data:{ user:signedIn?{ id:person }:null } }; } } }; };
  const { supabase }=load('lib/supabase.ts',{ react:{ cache:make=>make },'@supabase/ssr':{ createServerClient },'next/headers':{ cookies:async()=>({ getAll:()=>[],set() {} }) },
-  './supabase-config':{ supabaseConfig:{} },'./session-token.mjs':{},'./one-request.mjs':{ oneClient },'./shared-reads.mjs':shared });
+  './supabase-config':{ supabaseConfig:{} },'./session-token.mjs':{},'./one-request.mjs':{ oneClient },'./shared-reads.mjs':shared,'./read-failed':{} });
  // A route of the app as each is: who is signed in, what their Role in that Company allows, the Agents they see.
  const route=path=>({ GET:async request=>{
   const db=await supabase(); const { data:{ user } }=await db.auth.getUser(); const company=request.nextUrl.searchParams.get('company');

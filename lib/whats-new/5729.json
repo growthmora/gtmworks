@@ -1,0 +1,8 @@
+{
+ "issue": 5729,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A database that does not answer no longer signs you out",
+  "body": "When gtmworks cannot reach its database, a page now says it could not be loaded, with Try again, instead of sending you to sign in."
+ }
+}
