@@ -56,8 +56,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
 - `"event":"settings_opened"`: one line per Settings page opened (`/c/<slug>/settings`, any section), written once its
   response has gone (#898), in the shape of `chat_opened`. Fields: `company`, `section` (the page's key: `agents`,
   `models` and so on), `render` (`open`, `prefetch` or `refresh`, as for `chat_opened`; moving to another section or
-  Agent is an `open`) and `ms`, each step's elapsed milliseconds from the layer's start: `frame` (sign-in, the Company
-  and the reader's Role), `reads` (the section's own database reads), `firstByte` (the page is drawn and its first bytes
+  Agent is an `open`) and `ms`, each step's elapsed milliseconds from the page's start: `frame` (sign-in, the Company,
+  the reader's Role and its Agents' looks), `reads` (the section's own database reads too, asked beside the frame's), `firstByte` (the page is drawn and its first bytes
   leave) and `done`. No step reads the Engine: each part it backs is its own request from the browser afterwards, at
   most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install.
 - `"event":"reads_together"`: one line per request that carried several of a page's reads (`GET /api/reads`, #4510), written

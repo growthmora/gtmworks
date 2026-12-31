@@ -90,3 +90,4 @@
   .gw.pal .pal__item { transition: none; }
   .gw.pal .pal__item:active { transform: none; }
 }
+@media (max-width: 767px) { .gw.pal :is(.pal__ask, .link-btn) { min-height: 44px; } }

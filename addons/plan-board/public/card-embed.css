@@ -7,3 +7,4 @@ body.card-embed { padding: var(--pb-space-md); }
 .card-embed-window .card-description { margin-block-start: var(--pb-space-md); }
 .card-embed-window .markdown { cursor: auto; }
 .card-embed-window #embed-open { margin-block-start: var(--pb-space-md); }
+@media (max-width: 760px) { .card-embed-window #embed-open { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); } }

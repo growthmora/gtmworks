@@ -25,3 +25,18 @@ test('on a phone these controls are a finger\u2019s 44px high', async () => {
   for (const id of ['sort', 'providers', 'memory', 'error', 'missing']) expect(document.getElementById(id)!.getBoundingClientRect().height, id).toBeGreaterThanOrEqual(44);
  } finally { await page.viewport(1280, 720); }
 });
+
+// A failed reply's line holds a link with a finger's band above and below it, and then Try again: the band lay over the
+// button, so a finger on the button opened the link.
+test('on a phone a finger on a failed line’s own button presses the button, not the link above it', async () => {
+ await page.viewport(390, 844);
+ try {
+  await render(<div className="gw"><p className="note convo-status" role="alert" style={{ width: 300, marginTop: 40 }}>
+   Lead could not reply: the model refused the key it was given. <a className="note__link" href="#providers">Check it in Providers</a> <button type="button" className="link-btn" id="again">Try again</button>
+  </p></div>);
+  const again = document.getElementById('again')!;
+  const box = again.getBoundingClientRect();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  for (const y of [box.top + 2, box.top + box.height / 2, box.bottom - 2]) expect(document.elementFromPoint(box.left + box.width / 2, y)).toBe(again);
+ } finally { await page.viewport(1280, 720); }
+});

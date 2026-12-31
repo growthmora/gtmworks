@@ -68,3 +68,26 @@ test('the Task a carried one would land above stays drawn whole, so its line sho
  const cut = (name: string) => getComputedStyle(screen.getByText(name).element()).contentVisibility;
  expect([cut('One'), cut('Two')]).toEqual(['auto', 'visible']);
 });
+
+// The bulk bar goes with the choice, and took a keyboard that stood on it to the page: the next Tab began at the top.
+test('the bulk bar that goes leaves the keyboard on the first Task that was chosen', async () => {
+ await page.viewport(1440, 900);
+ vi.stubGlobal('WebSocket', Socket);
+ const few = [task('t_a', 'Plan the spring launch', 'ready'), task('t_b', 'Write the brief', 'ready')];
+ vi.stubGlobal('fetch', async (url: string) => { const board = url.startsWith('/api/board?company='); return new Response(JSON.stringify(board ? { cards: few, main: null, lines: [], columns, manual: { read: true, dates: {} }, finishedAt: Date.now() } : {}),
+  { status: board ? 200 : 404, headers: { 'Content-Type': 'application/json' } }); });
+ await render(<LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
+  <PageFrame title="Kanban board" actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content" data-kanban><Board company={company} name="Nile" slug="nile" writer manager me="p-1"/></main></PageFrame>
+ </Frame></LooksProvider>);
+ await expect.poll(tiles).toBe(2);
+ const pick = () => tile('t_b').querySelector<HTMLInputElement>('.kt-pick')!;
+ for (const leave of ['{Enter}', '{Escape}']) {
+  pick().focus();
+  await userEvent.keyboard(' ');
+  await expect.poll(() => !!document.querySelector('.bbar')).toBe(true);
+  [...document.querySelectorAll<HTMLButtonElement>('.bbar button')].find(one => one.textContent === 'Clear')!.focus();
+  await userEvent.keyboard(leave);
+  await expect.poll(() => !!document.querySelector('.bbar')).toBe(false);
+  await expect.poll(() => document.activeElement).toBe(pick());
+ }
+});

@@ -17,3 +17,13 @@
 .plan-run-note { color: var(--gw-text-2); }
 .plan-run-earlier { display: grid; gap: var(--s2); }
 .plan-run-earlier .plan-run-who { margin: 0; }
+/* The page's own secondary button (Back to Routines): no section's button rules reach this page, and it read as bare text. */
+.gw .plan-run .btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 32px; padding: 0 12px; border-radius: var(--gw-r-full); background: var(--gw-btn2-bg); color: var(--gw-text-1); box-shadow: var(--gw-btn2-shadow); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
+@media (hover: hover) { .gw .plan-run .btn:hover { background: var(--gw-btn2-hover); text-decoration: none; } }
+@media (max-width: 767px) {
+  /* The way back takes a line of its own: beside the title it took the title's room, and a short one broke in two. */
+  .plan-run-head { flex-wrap: wrap; }
+  .gw .plan-run-head > .btn { flex-basis: 100%; }
+  .gw .plan-run .btn { min-height: 44px; }
+  .gw .plan-run .rt-result__open { display: inline-flex; align-items: center; min-height: 44px; }
+}

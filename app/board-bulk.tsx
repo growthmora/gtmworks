@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { movedByHand } from '@/lib/task-news';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -127,22 +127,26 @@ type Bar={company:string,count:number,/** The moves the Engine takes by hand for
  onAssign:(value:string,agent:string,reclaimFirst:boolean)=>void,onAll:()=>void,onClear:()=>void,
  /** Deleting for good (#2161, app/board-delete.tsx): given to an Administrator or a Manager alone, so for anyone else the bar has no Delete. */
  onDelete?:()=>void,deleteLabel?:string,
- /** How many of the chosen Tasks an Agent is working on, which completing does not stop. */working?:number};
+ /** How many of the chosen Tasks an Agent is working on, which completing does not stop. */working?:number,
+ /** The bar is going and the keyboard stands on it. */onGone?:()=>void};
 
 /** The bar above the columns while any Task is chosen (the Engine's own page: BulkActionBar). */
-export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel,working=0}:Bar) {
+export function BulkBar({company,count,moves,columnName,busy,onMove,onComplete,onArchive,onPriority,onAssign,onAll,onClear,onDelete,deleteLabel,working=0,onGone}:Bar) {
  const b=useBulkText(); const {t}=useI18n();
  const [priority,setPriority]=useState(''); const [agent,setAgent]=useState(''); const [reclaim,setReclaim]=useState(false);
  const [completing,setCompleting]=useState(false); const [summary,setSummary]=useState('');
  const [choices,setChoices]=useState<Choices|null>(null); const [reads]=useState(readOrder);
  useEffect(()=>reads.ask(signal=>fetch(`/api/board/cards?company=${encodeURIComponent(company)}`,{cache:'no-store',signal}).then(async response=>response.ok?await response.json() as Choices:null),setChoices),[company,reads]);
  const stuck=busy;
+ const root=useRef<HTMLDivElement>(null); const gone=useRef(onGone); useEffect(()=>{ gone.current=onGone; });
+ // Read before the bar leaves the page: the keyboard is then still on it, or on nothing, as an act disables the button pressed.
+ useLayoutEffect(()=>{ const bar=root.current; return ()=>{ const at=document.activeElement; if(at===document.body||bar?.contains(at)) gone.current?.(); }; },[]);
  const button=(key:string,label:ReactNode,act:()=>void,lead?:ReactNode)=><button key={key} data-bulk={key} type="button" className="btn btn--secondary btn--sm" disabled={stuck} onClick={act}>{lead}{label}</button>;
  const arrow=(column:string)=><span>{b('bulkTo',columnName(column))}</span>;
  const number=priority.trim()===''?null:Number(priority);
  // The note is optional (#2984): with none, the person's own line is the Engine's evidence.
  const complete=()=>{ onComplete(summary.trim()); setCompleting(false); setSummary(''); };
- return <div className="bbar" role="region" aria-label={b('bulkBar')}>
+ return <div ref={root} className="bbar" role="region" aria-label={b('bulkBar')}>
   <div className="bbar__row">
    <span className="bbar__n" aria-live="polite"><b className="num">{b('bulkSelected',count)}</b></span>
    {/* Beside the count, not at the row's end: on a phone the row is carried sideways, and the way out stays in reach. */}

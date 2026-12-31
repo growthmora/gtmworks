@@ -507,3 +507,5 @@
   .gw .bp .bp-row > .panel-row__text { flex-basis: calc(100% - 48px); }
   .gw .bp .bp-take { margin-inline-start: auto; }
 }
+/* Room between the rows of "In a chat" on a phone, for each button's own 44px. */
+@media (max-width: 767px) { .gw :is(.sov, .details, .ag-panel) .rt-chats__row { row-gap: 14px; } }

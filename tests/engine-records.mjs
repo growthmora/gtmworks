@@ -44,6 +44,10 @@ function awaitedRows(method,asked,body) {
  if(method==='PATCH') for(const row of found) Object.assign(row,body);
  return found.map(row=>({...row,hermes_agents:{profile:agentProfiles.get(row.agent_id)??null}}));
 }
+/** What the server's own client is answered by a database function a test names here (`undefined`: it does not answer); any
+ * other answers no row.
+ * @type {Map<string,(args:any)=>unknown>} */
+export const rpcAnswers=new Map();
 let reads=0;
 /** The database functions called since the file started, in order. @type {{name:string,args:any}[]} */
 export const rpcsAsked=[];
@@ -63,6 +67,10 @@ const server=createServer((request,response)=>{
    // Whoever wrote a message may still send (#4324).
    if(url.pathname.endsWith('/conversation_writer_may_send')) { response.writeHead(200,{'Content-Type':'application/json'}); response.end('true'); }
    else if(url.pathname.endsWith('/company_model_access')) { response.writeHead(200,{'Content-Type':'application/json'}); const {c}=JSON.parse(raw); response.end(JSON.stringify(modelAccess.has(c)?modelAccess.get(c):{profile:null,profiles:[],space:null,order:[]})); }
+   else if(rpcAnswers.has(url.pathname.slice('/rest/v1/rpc/'.length))) {
+    const {name,args}=/** @type {{name:string,args:any}} */(rpcsAsked.at(-1)); const answer=rpcAnswers.get(name)?.(args);
+    response.writeHead(answer===undefined?500:200,{'Content-Type':'application/json'}); response.end(JSON.stringify(answer===undefined?{message:'down'}:answer));
+   }
    else send([]);
   });
   return;

@@ -6,7 +6,7 @@ import { companyEffortOf, companyEfforts } from '@/lib/engine-effort.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Company's default thinking level for a new Agent (#3986): gtmworks keeps it itself, as the Engine has no setting
-// that gives a new profile a level. Any Member reads it with the Company's row (app/settings-page.tsx); only the Owner
+// that gives a new profile a level. Any Member reads it with the Company's row (app/c/[slug]/settings/screen-read.ts); only the Owner
 // changes it here, and set_company_default_effort checks that Role again. `savedAt` lets the settings row hold the new
 // level until the page is read again (app/settings-saved.ts, #661).
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
