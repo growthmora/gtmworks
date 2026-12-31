@@ -5,6 +5,7 @@ import { supabaseConfig } from './supabase-config';
 import { tokenClaims } from './session-token.mjs';
 import { oneClient } from './one-request.mjs';
 import { once } from './shared-reads.mjs';
+import { mustRead } from './read-failed';
 
 // One client per request (#771): React's cache keeps it for one server render, so a page and the helpers it calls share
 // it; a route handler makes one per call, as before, but for the reads answered in one request (app/api/reads, #4510), which
@@ -26,13 +27,15 @@ export const supabase=cache(()=>oneClient(async()=>{
 // still there and its person not shut out, as the auth server's own check did. The person is the database's answer, never
 // the token's unchecked claims: the client sends whichever token its session holds when the call goes out, so an answer
 // for another person than the one read is no one. One read, beside the page's first reads, where the auth server's
-// answer was a round of its own; nothing about the person is drawn until it answers, and no one or a failure is signed
-// out.
+// answer was a round of its own; nothing about the person is drawn until it answers. No one or a refusal is signed out;
+// a database that did not answer (no answer, a timeout, 5xx) is a read that failed, so the page says it could not be
+// read and a person signed in is never shown the sign-in form for it (lib/read-failed).
 export async function signedInUserWith(db: Awaited<ReturnType<typeof supabase>>):Promise<{data:{user:{id:string,email?:string}|null}}>{
   const {data:{session}}=await db.auth.getSession();
   const claims=tokenClaims(session?.access_token);
   if(!claims) return {data:{user:null}};
-  const {data,error}=await db.rpc('session_person');
+  const {data,error,status}=await db.rpc('session_person');
+  if(error&&(!status||status===408||status===429||status>=500)) mustRead({data,error},'session');
   const person=!error&&data&&typeof data==='object'?data as {id?:unknown,email?:unknown}:null;
   if(!person||person.id!==claims.sub) return {data:{user:null}};
   return {data:{user:{id:claims.sub,...(typeof person.email==='string'&&person.email?{email:person.email}:{})}}};

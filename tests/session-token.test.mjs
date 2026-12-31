@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { tokenClaims } from '../lib/session-token.mjs';
 
 // #3672, ADR 0069: a page's sign-in check reads who the session's token names before it asks the database whether the
@@ -37,4 +40,24 @@ test('a token naming no person or no session, or not a token, is refused (#3672)
   assert.equal(read(token({ session_id: undefined })), null);
   assert.equal(read(token({ session_id: '' })), null);
   for (const value of [undefined, null, '', 'a.b', `${b64({})}.${b64({})}.`, 'x.not-json.y', 42]) assert.equal(read(value), null, String(value));
+});
+
+// The page's check itself (lib/supabase signedInUserWith), run with only the database replaced.
+function checkOf(answer) {
+  const exports = {};
+  const { outputText } = ts.transpileModule(readFileSync('lib/supabase.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext } });
+  class ReadFailed extends Error {}
+  const imports = { react: { cache: read => read }, './session-token.mjs': { tokenClaims: () => ({ sub: person }) }, './read-failed': { mustRead: () => { throw new ReadFailed(); } } };
+  runInNewContext(outputText, { exports, require: name => imports[name] ?? {} });
+  const db = { auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) }, rpc: async () => answer };
+  return { asked: () => exports.signedInUserWith(db), ReadFailed };
+}
+
+test('a database that did not answer the check is a read that failed, never a person signed out; a refusal and no one are signed out', async () => {
+  for (const status of [0, 408, 429, 500, 503, 504]) {
+    const { asked, ReadFailed } = checkOf({ data: null, error: { code: '', message: 'no answer' }, status });
+    await assert.rejects(asked(), ReadFailed, `status ${status}`);
+  }
+  for (const answer of [{ data: null, error: null, status: 200 }, { data: null, error: { code: 'PGRST303' }, status: 401 }, { data: null, error: { code: '42501' }, status: 403 }, { data: { id: 'another' }, error: null, status: 200 }])
+    assert.equal(JSON.stringify(await checkOf(answer).asked()), '{"data":{"user":null}}');
 });
