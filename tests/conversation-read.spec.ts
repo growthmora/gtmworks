@@ -271,7 +271,7 @@ test('a long Conversation left partway up opens there again by its tab, by its r
  test.setTimeout(180000);
  const messages:Record<string,unknown>[]=[];
  for(let n=1;n<=60;n++) messages.push(user(n*2,`Message ${n}`),replied(n*2+1,`Reply ${n}\n\nWith a second paragraph.`));
- const {conversation}=await talk(messages); const {conversation:other}=await talk([user(1,'Only this'),replied(2,'And its answer')]);
+ const {conversation,session}=await talk(messages); const {conversation:other}=await talk([user(1,'Only this'),replied(2,'And its answer')]);
  await signIn(page,'omar@example.com','/c/pq-learning/home');
  await open(page,other); await expect(page.locator('.chat-tab')).toHaveCount(1,{timeout:20000}); await open(page,conversation);
  const view=page.locator('.transcript:not(.sk-hold):not(.transcript--first)'); const settled=()=>expect(view).toHaveAttribute('aria-busy','false',{timeout:20000});
@@ -289,7 +289,8 @@ test('a long Conversation left partway up opens there again by its tab, by its r
   ['its row',()=>page.locator(`.sidebar a[href$="${conversation}"]`).first().click()],['Back',()=>page.goBack()]];
  for(const [way,back] of ways) { await away(); await back(); await came(); await expect.poll(at,`by ${way}`).toEqual(left); }
  // Answered while they were away: it opens at its end, whether or not its tab has heard of it yet (the list is read again every 15 seconds).
- await away(); const now=Date.now()/1000+60; messages.push(user(now,'One more'),replied(now+1,'Said while they were away'));
+ // Pushed to the session's current list: the Engine's resume of the chat replaced the array it was given (#5712).
+ await away(); const now=Date.now()/1000+60; fake.settings.sessions.get(session)!.messages.push(user(now,'One more'),replied(now+1,'Said while they were away'));
  await tab(conversation).click(); await expect(view.getByText('Said while they were away')).toBeVisible({timeout:20000}); await expect.poll(fromEnd).toBeLessThan(2);
 });
 
