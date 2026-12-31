@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { hex, releases, mainHex, mainRef, machine, ok } from './get-machine.mjs';
 
-// The copy of the database before an automatic update, the nightly backup (#4493) and each Company's Agents that take a version by
+// The copy of the database before an update that leaves the Agents alone, the nightly backup (#4493) and each Company's Agents that take a version by
 // themselves (#4492), on the machine of tests/get-machine.mjs.
 
 // #4493 (ADR 0057): an automatic update that leaves the Agents alone copies the database alone, and only one of an install
@@ -65,7 +65,7 @@ test('an update that cannot copy the database, or read the copy back, updates no
  }
 });
 
-test('any other update takes the full backup: Agents changed, unknown, Update now, by hand, and an install on tagged releases', t => {
+test('any other automatic update takes the full backup: Agents changed, unknown, and an install on tagged releases', t => {
  const full=(setup,extra,args,why)=>{
   ok(setup.run(extra,args),why);
   assert.deepEqual(setup.m.steps(),['backup','update'],why);
@@ -80,10 +80,6 @@ test('any other update takes the full backup: Agents changed, unknown, Update no
  const template=join(older.m.env.FIXTURE,'template-install.sh');
  writeFileSync(template,readFileSync(template,'utf8').replaceAll('agents-follow','says-nothing'));
  full(older,{},undefined,'a release that cannot say');
- const asked=onMain(t);
- asked.m.setRow('button=t auto=t state=requested used=0');
- full(asked,{},undefined,'Update now');
- full(onMain(t),{},['update'],'a person\'s own update');
  // An install that follows tagged releases updates as it did.
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
@@ -524,16 +520,123 @@ test('an Agent at work holds neither the pages nor their way back, and a release
  assert.deepEqual(m.installer().filter(line=>line.endsWith(' update')||line==='pages alone'),[`${broken} update`,'pages alone',`${next} update`,'pages alone']);
 });
 
-test('Update now updates everything together, the Companies that wait for the release that runs included',t=>{
- const {m,tick,agents}=waitingAgents(t);
- const asked='button=t auto=t state=requested used=0', working={BUSY_ENGINES:'Engine gtmworks-engine-busy: 1 Agent working'};
- ok(tick({...working,MAIN_HEX:migratingMain,AGENTS_FOLLOW:'yes'},asked));
- assert.deepEqual([m.steps(),agents()],[['backup','update'],[]]);
- assert.ok(!m.installer().includes('pages alone'));
- // Nothing newer is out, and Agents still wait: the same release goes over the whole install.
- ok(tick({...working,MAIN_HEX:migratingMain},asked));
- assert.deepEqual(m.steps(),['backup','update']);
- for(const company of ['busy','idle']) writeFileSync(join(m.dir,`.engines/${company}/.env`),`ENGINE_NAME=gtmworks-engine-${company}\nENGINE_KEY=key\n${linesOf('new')}`);
- ok(tick({...working,MAIN_HEX:migratingMain},asked));
- assert.deepEqual(m.steps(),[],'none waits: already on the newest');
+// #5774: an update a person asks for copies the database alone too, when the release leaves the Agents alone and a full
+// backup is recent enough to hold their files. Both ways to ask: Update now, and gtmworks update typed on the server.
+const hour=3600, asking='button=t auto=t state=requested used=0';
+/** A person's update on an install whose last full backup was finished `age` seconds ago (null: there is none). */
+function byPerson(t,way,age=25*hour) {
+ const set=waitingAgents(t), {m,backedUp}=set;
+ if(age===null) rmSync(join(m.dir,'backups/gtmworks-20261223T110000Z-1.tgz')); else backedUp(m.now()-age);
+ const archives=()=>readdirSync(join(m.dir,'backups')).filter(name=>name.startsWith('gtmworks-')), before=archives();
+ const update=(extra={},args=['update'])=>{
+  m.setRow(asking); m.clear(); m.clearUpdates();
+  const run=m.gtmworks(way==='Update now'?['updater']:args,{extra:{MAIN_HEX:migratingMain,AGENTS_FOLLOW:'yes',TZ:'UTC',...extra}});
+  return {run,said:way==='Update now'?m.file('.gtmworks-updater.log'):run.stdout};
+ };
+ return {...set,update,archives,before};
+}
+/** The full backup and everything together, with the line that says why. */
+function tookAll({m,copies},{run,said},why) {
+ ok(run,why);
+ assert.deepEqual([m.steps(),copies()],[['backup','update'],[]],why);
+ assert.ok(!m.installer().includes('pages alone'),why);
+ assert.ok(said.split('\n').includes(`This update takes the full backup: ${why}`),`${why}\n${said}`);
+}
+for(const way of ['Update now','gtmworks update']) {
+ test(`${way} copies only the database when the release leaves the Agents alone, while an Agent works`,t=>{
+  const set=byPerson(t,way), {m,copies,agents,took,archives,before}=set;
+  const {run,said}=set.update({BUSY_ENGINES:'Engine gtmworks-engine-busy: 1 Agent working'});
+  ok(run);
+  assert.deepEqual([m.steps(),copies().length,archives()],[['update'],1,before],'no full archive is written');
+  assert.ok(m.installer().includes('pages alone'),'no Engine and no work sandbox is the installer\'s to touch');
+  assert.deepEqual([agents(),took('busy')],[[],false],'the Agent that works goes on');
+  assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,migratingMain)}\n`);
+  assert.match(said,/^This update leaves every Company's Agents running, so only the database is copied before it\./m);
+  assert.match(said,new RegExp(`^To go back to ${mainBefore}, with the database of the copy taken at 2026-12-23 12:00 UTC: gtmworks restore `,'m'));
+  // Each Company's Agents then take it by themselves, once they are idle.
+  m.tick(60); set.backedUp();
+  ok(set.tick({MAIN_HEX:migratingMain,BUSY_ONE:'gtmworks-engine-busy'}));
+  assert.deepEqual([agents(),took('busy'),took('idle')],[['idle 0'],false,true]);
+ });
+
+ test(`${way} takes the full backup in every other case, and says why`,t=>{
+  const none='there is no full backup from the last 26 hours.';
+  for(const age of [27*hour,26*hour+1,null]) { const set=byPerson(t,way,age); tookAll(set,set.update(),none); }
+  for(const says of ['it applies a cutover (20261231000000_x_cutover.sql).','it pins another Engine than gtmworks-engine-first runs.','it changes a service around the app, or one does not run as it was made.','its pages are not proven with the version gtmworks-engine-busy runs.','what the release changes could not be read.']) {
+   const set=byPerson(t,way); tookAll(set,set.update({AGENTS_FOLLOW:'',FOLLOW_SAYS:says}),says);
+  }
+  const older=byPerson(t,way), template=join(older.m.env.FIXTURE,'template-install.sh');
+  writeFileSync(template,readFileSync(template,'utf8').replaceAll('agents-follow','says-nothing'));
+  tookAll(older,older.update(),'the release does not say whether its pages can go first.');
+  const refused=byPerson(t,way);
+  writeFileSync(join(refused.m.dir,'.gtmworks-copy-refused'),'');
+  tookAll(refused,refused.update(),'the last one copied only the database, and then found that the Agents cannot take it later.');
+  assert.equal(existsSync(join(refused.m.dir,'.gtmworks-copy-refused')),false);
+  // An install that follows tagged releases, with a full backup as recent.
+  const m=machine(t);
+  ok(m.line(['--version','v1.2.3']));
+  mkdirSync(join(m.dir,'backups'),{recursive:true});
+  writeFileSync(join(m.dir,'backups/gtmworks-20261223T110000Z-1.tgz'),'a full backup');
+  m.setRow(asking); m.clear();
+  const run=m.gtmworks([way==='Update now'?'updater':'update'],{extra:{AGENTS_FOLLOW:'yes'}});
+  tookAll({m,copies:()=>[]},{run,said:way==='Update now'?m.file('.gtmworks-updater.log'):run.stdout},'this install does not follow the main channel.');
+ });
+
+ test(`${way} goes ahead on a disk with room for the database's copy and not for a full backup`,t=>{
+  const set=byPerson(t,way), {m,copies}=set, archive=join(m.dir,'backups/gtmworks-20261223T110000Z-1.tgz');
+  // 3 MB free: less than twice the last archive's 2 MB, and more than the database's 1 MB.
+  writeFileSync(archive,Buffer.alloc(2*1024*1024)); set.backedUp(m.now()-25*hour);
+  writeFileSync(join(m.root,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 1000000 1 3072 99%% /\\n"\n',{mode:0o755});
+  const {run}=set.update({DB_SIZE:String(1024*1024)});
+  ok(run);
+  assert.deepEqual([m.steps(),copies().length],[['update'],1]);
+  // The same disk stops the update that needs the full backup.
+  const next=hex('7');
+  writeFileSync(join(m.env.FIXTURE,'migrations',next),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n');
+  const full=set.update({MAIN_HEX:next,AGENTS_FOLLOW:'',DB_SIZE:String(1024*1024)});
+  assert.equal(full.run.status,1);
+  assert.match(full.said+full.run.stderr,/^Not enough free space in /m);
+ });
+
+ test(`${way} takes the full backup and goes on at once when the Agents changed after the database was copied`,t=>{
+  const set=byPerson(t,way), {m,copies}=set, {run,said}=set.update({AGENTS_CHANGED:'yes'});
+  ok(run);
+  assert.match(said,/^The update starts again with the full backup: only the database was copied, and it starts the Engine again\. Nothing was migrated\.$/m);
+  assert.deepEqual([m.steps(),copies()],[['update','update','backup','update'],[]],'stopped, the release from before put back, then everything together');
+  assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,migratingMain)}\n`);
+  assert.equal(readFileSync(m.env.DB_FILE,'utf8'),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n');
+  for(const left of ['.gtmworks-copy-refused','.gtmworks-auto-failed','.gtmworks-pending']) assert.equal(existsSync(join(m.dir,left)),false,left);
+ });
+}
+
+test('Update now that copied only the database and never comes up goes back by itself, and leaves the Agents alone',t=>{
+ const set=byPerson(t,'Update now'), {m,copies,archives,before}=set;
+ const {run}=set.update({FAIL_REF:mainRef.replace(mainHex,migratingMain),FAIL_AFTER_MIGRATE:'1'});
+ assert.equal(run.status,1);
+ assert.deepEqual(m.outcomes(),['install restored ']);
+ assert.match(run.stdout,new RegExp(`^The new version did not come up healthy: gtmworks ${mainBefore} is back, with the data from before the update\\.$`,'m'));
+ assert.deepEqual(m.installer().filter(line=>line.endsWith(' update')||line==='pages alone'),[`${migratingMain} update`,'pages alone',`${mainHex} update`,'pages alone']);
+ assert.equal(readFileSync(m.env.DB_FILE,'utf8'),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ assert.deepEqual([copies().length,archives()],[1,before]);
+});
+
+test('gtmworks update takes the full backup for a version named by hand, and where no updater would give the Agents theirs',t=>{
+ const named=byPerson(t,'gtmworks update');
+ writeFileSync(join(named.m.env.FIXTURE,'migrations',releases['v1.10.0'].hex),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n');
+ tookAll(named,named.update({},['update','--version','v1.10.0']),'it does not move to the newest version of the main channel.');
+ const alone=byPerson(t,'gtmworks update');
+ rmSync(join(alone.m.root,'bin/crontab'));
+ tookAll(alone,alone.update(),'the updater, which gives the Agents the version later, is not installed.');
+});
+
+test('an update a person asks for with nothing newer out brings the Companies that wait, all at once, with the full backup',t=>{
+ for(const way of ['Update now','gtmworks update']) {
+  const set=byPerson(t,way,hour), {m,agents}=set, working={BUSY_ENGINES:'Engine gtmworks-engine-busy: 1 Agent working',MAIN_HEX:mainHex};
+  tookAll(set,set.update(working),'it brings the Agents that still wait for the version that runs.');
+  assert.deepEqual(agents(),[]);
+  for(const company of ['busy','idle']) writeFileSync(join(m.dir,`.engines/${company}/.env`),`ENGINE_NAME=gtmworks-engine-${company}\nENGINE_KEY=key\n${linesOf('new')}`);
+  ok(set.update(working).run);
+  assert.deepEqual(m.steps(),[],'none waits: already on the newest');
+ }
 });

@@ -97,7 +97,7 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
   own backup (a release whose migrations drop tables, ADR 0036) takes it after that check; it serves while it copies,
   and a check inside the installer would need the Engines' busy read there too.
 
-## What is copied when (#4493, amended 2026-12-23)
+## What is copied when (#4493, amended 2026-12-23 and 2026-12-31)
 
 Every update used to take the full backup. On a large install it copies for about 20 minutes, any use of gtmworks in
 that time held the automatic update, and most of it is the Agents' own files, which most updates do not change. A copy
@@ -107,8 +107,9 @@ to a day of their work can be lost.
 | When | What is copied |
 | --- | --- |
 | An automatic update of an install on the main channel that moves the pages alone (#4492, ADR 0058) | the database alone |
+| Update now, or `gtmworks update` typed by a person, on the main channel, when the release's installer says the same and a full backup finished within 26 hours (#5774) | the database alone |
 | One Company's Agents taking the version the pages run (#4492) | nothing: the last full backup must have finished within 26 hours, or that Company waits |
-| Any other automatic update, Update now, `gtmworks update`, an install that follows tagged releases, a cutover that drops tables | the full backup, as above |
+| Any other update: an install that follows tagged releases and a cutover that drops tables included | the full backup, as above |
 | Every night, on every install with the updater | the full backup, as above |
 
 1. **The release's own installer says whether the database is enough** (`install.sh agents-follow`, since #4492; an
@@ -133,6 +134,16 @@ to a day of their work can be lost.
    both in one transaction. So a copy that fails changes nothing, and the server's roles and keys, which no copy of one
    database holds, are the ones there. An update that copied only the database and does not come up is put back this way
    with the release from before; no Engine is touched.
+
+7. **A person's update asks the same question** (#5774). It always took the full backup, so whoever asked got the slower
+   path, and the one a full disk stops, for a release that needed seconds. It now takes the full backup only when the
+   installer says no, a copy was refused since the last update, no full backup finished within 26 hours, the version it
+   moves to is not the newest of the main channel, no updater is installed to give the Agents the version later, or
+   nothing newer is out and it brings the Companies that wait. The line it prints says which. It still waits for nobody:
+   when the second asking of item 1 finds that the answer changed, it goes again at once with the full backup.
+   **Its price** is the automatic update's: a restore after it puts the database back to the moment of the update, and the
+   Agents' files back to the last nightly backup, so up to a day of the Agents' file work can be lost if those files are
+   damaged.
 
 Considered: a physical copy of the database's folder (it needs the held copy above, or a replication connection the
 install does not open, and a restore that replaces the volume); restoring over the serving database with

@@ -42,7 +42,7 @@ The install owner should take each new gtmworks version with one click, as T3 Co
     - An update that took its own backup, automatic or not, puts it back as before.
   - **An update that fails:** when the new version does not come up healthy, the update puts the previous release back itself if no migration ran; if one ran and the new version never recorded itself as running, the updater restores the update's backup with the previous version (`gtmworks restore <archive> --version <previous> --yes --no-backup`: that backup is the data from before, and the half-started install cannot be backed up again). The row then says `failed` with the version still running, and the app shows it.
 
-## Each Company's Agents update by themselves (#4492, amended 2026-12-23)
+## Each Company's Agents update by themselves (#4492, amended 2026-12-23 and 2026-12-31)
 
 One working Agent held the whole install's update, every Company's. On the main channel an automatic update now has two
 halves, and what holds each is its own:
@@ -54,9 +54,15 @@ halves, and what holds each is its own:
 
 - **What cannot be split keeps the path above, whole:** a cutover, a new pinned Engine, a change to the services around
   the app, pages the release does not name as proven with the plugin some Engine loaded (#4491), and anything the
-  release's installer cannot tell (`install.sh agents-follow`). So do Update now, a person's `gtmworks update`, an install
+  release's installer cannot tell (`install.sh agents-follow`). So do an install
   that follows tagged releases, and the finish of an update that did not finish. A release that said no while Agents
   worked is not asked again before the quiet hour (`.gtmworks-needs-quiet`).
+- **Update now and a person's `gtmworks update` take the two halves too** (#5774), at once and whoever works, when the
+  installer allows it, a full backup finished within 26 hours and the updater is there to finish the second half. They keep
+  the whole path in the cases above and in those of [ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md),
+  "What is copied when", item 7. The price: a restore after such an update puts the database back to the moment of the
+  update, and the Agents' files back to the last nightly backup, so up to a day of the Agents' file work can be lost if
+  those files are damaged.
 - **What the pages' half costs a working Agent.** Its Turn, Run or Card lives in the Engine and goes on; the app finds it
   again when it is back (ADR 0046). For the seconds the app restarts, a call an Agent makes to gtmworks itself (the Plan
   board's tools) is answered that gtmworks cannot be reached. Moving the pages with no such gap is #4495.
@@ -86,7 +92,8 @@ halves, and what holds each is its own:
   to five minutes while the running work finishes, since a look once a minute can always meet some. Work that goes on
   longer holds it, as it holds the fallback above.
 - **It finishes what an update began.** Companies that wait go on taking the release after automatic updates are turned
-  off, since the pages already run it; Update now, and `gtmworks update`, bring them all at once.
+  off, since the pages already run it; Update now, and `gtmworks update`, bring them all at once when nothing newer is out,
+  with the full backup.
 - **What the install owner sees** is one line in the updates window, naming each Company that waits and why, for them
   alone; `gtmworks status` says the same by the Engine's name. The updater writes it on its own row
   (`install_updates.agents_waiting`): why its last look left a Company, never what an Agent does.
