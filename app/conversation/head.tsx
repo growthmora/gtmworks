@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
@@ -15,6 +15,7 @@ import { useConversationArchive } from '@/app/conversation-archive';
 import { useConversationRename } from '@/app/conversation-rename';
 import { useConversationDelete } from '@/app/conversation-delete';
 import { toast } from '@/app/toast';
+import { focusBack } from '@/app/while-saving';
 import { writeClipboard } from '@/lib/clipboard';
 import { conversationSessionId } from '@/app/conversation-archive-actions';
 import { useRouter } from 'next/navigation';
@@ -70,7 +71,9 @@ export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed,mo
 export function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
  const read=useShownTitle(title,unnamed); const chat={id:conversation.id,title:useChatName(conversation.id,conversation.agent_name,read)};
- const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
+ const box=useRef<HTMLDivElement>(null);
+ // An Undo leaves with its toast: the keyboard comes back to the menu the archive was made from.
+ const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>{ changed(nowArchived); if(!nowArchived) focusBack(box.current?.querySelector('button')); });
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
  const copySession=async()=>{
@@ -80,7 +83,7 @@ export function ChatMore({slug,company,conversation,title,unnamed,archived,chang
   if(await writeClipboard(read.session)) toast(t('conversationSessionCopied'),{icon:'check'});
   else toast(t('conversationSessionNotCopied'),{icon:'x'});
  };
- return <div className="chat__start"><MoreMenu area=".chat__top"  label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
+ return <div className="chat__start" ref={box}><MoreMenu area=".chat__top"  label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
   :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},

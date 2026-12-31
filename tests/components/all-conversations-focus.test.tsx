@@ -47,3 +47,10 @@ test('All conversations: a row that leaves by its own act gives the keyboard to 
  await userEvent.click(screen.getByRole('dialog').getByRole('button', { name: /^Delete/ }));
  await expect.poll(() => document.activeElement === row('Ads for May')).toBe(true);
 });
+
+test('All conversations: Undo on the archive’s toast gives the keyboard to the row it brought back', async () => {
+ const screen = await all();
+ await press(screen.getByRole('button', { name: /Archive.*Ads for June|Ads for June.*[Aa]rchive/ }).element());
+ await press(screen.getByRole('button', { name: 'Undo' }).element());
+ await expect.poll(() => document.activeElement === screen.getByRole('link', { name: /Ads for June/ }).element()).toBe(true);
+});

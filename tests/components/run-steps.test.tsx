@@ -253,3 +253,29 @@ test('a Step whose read did not answer is read again when it is opened again', a
  await expect.poll(() => panel() ? names(panel()!) : []).toEqual(['Command', 'Output']);
  expect(tries).toBe(2);
 });
+
+// A file tool's subject is one path: the file name is read in its own direction, so its beginning shows and the cut comes
+// at its end, an Arabic name as an English one. A command keeps its one left-to-right line.
+test('a file Step\'s long name shows its beginning and is cut at its end, in Arabic as in English', async () => {
+ const names = ['Marketing plan final version for January and the months after.md', '\u0627\u0644\u0642\u0627\u062f\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0646\u0647\u0627\u0626\u064a\u0629 \u0644\u0644\u062e\u0637\u0629 \u0627\u0644\u062a\u0633\u0648\u064a\u0642\u064a\u0629 \u0644\u0634\u0647\u0631 \u064a\u0646\u0627\u064a\u0631 \u0648\u0645\u0627 \u0628\u0639\u062f\u0647.md', 'Marketing plan final version for February and the months after.md'];
+ const folders = ['drafts/', 'drafts/', '\u0645\u0633\u0648\u062f\u0627\u062a/'];
+ await render(<><div className="gw" style={{ width: 360 }}><div className="chat">
+  <ConversationTurns slug="pq-learning" company="co-1" record={record({ list: names.map((name, at) => ({ tool: 'read_file', preview: folders[at] + name, state: 'done' })), seconds: 4 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></>);
+ await openCard();
+ for (const [at, name] of names.entries()) {
+  const subject = rows()[at].querySelector<HTMLElement>('.step__subject')!;
+  expect(subject.textContent).toBe(folders[at] + name);
+  const box = subject.getBoundingClientRect();
+  const walker = document.createTreeWalker(subject, NodeFilter.SHOW_TEXT);
+  let shown = ''; let node; let before = subject.textContent!.indexOf(name);
+  while ((node = walker.nextNode())) for (let i = 0; i < node.textContent!.length; i++) {
+   if (before > 0) { before--; continue; }
+   const range = document.createRange(); range.setStart(node, i); range.setEnd(node, i + 1);
+   const clip = node.parentElement!.closest<HTMLElement>('.step__name') ?? subject; const glyph = range.getBoundingClientRect(), room = clip.getBoundingClientRect();
+   if (glyph.left >= Math.max(box.left, room.left) - 1 && glyph.right <= Math.min(box.right, room.right) + 1) shown += node.textContent![i];
+  }
+  expect(shown.startsWith(name.slice(0, 6)), `the beginning of ${name}: ${shown}`).toBe(true);
+  expect(shown.endsWith('.md'), 'the cut is at its end').toBe(false);
+  expect(rows()[at].scrollWidth).toBeLessThanOrEqual(rows()[at].clientWidth);
+ }
+});

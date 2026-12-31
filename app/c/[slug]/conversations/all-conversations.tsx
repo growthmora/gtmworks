@@ -224,9 +224,12 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  },[page,selected]);
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm,busy:archiving}=useConversationArchive(company,(ids,nowArchived)=>{
+  // An Undo leaves with its toast and has the keyboard on the page: it goes to the row brought back.
+  const undone=!nowArchived&&document.activeElement===document.body;
   setSelected(null);
   const now=latest.current, list=now.shownFor.show;
   leaving(ids,list==='both');
+  if(undone) after.current=ids[0];
   if(list!=='both'&&nowArchived!==(list==='archived')) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
   else load(now.asked);
  });

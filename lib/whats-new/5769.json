@@ -1,0 +1,8 @@
+{
+  "issue": 5769,
+  "date": "2026-12-31",
+  "en": {
+    "title": "The keyboard keeps its place, and Arabic file names show their beginning",
+    "body": "Pause, Resume and Run now for tidying Skills, snoozing a conversation and undoing an archive no longer send the keyboard back to the top of the page. A long Arabic file name in a reply's steps is now cut at its end, not its beginning."
+  }
+}

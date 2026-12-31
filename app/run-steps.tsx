@@ -10,7 +10,8 @@ import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
 import type { RunStep } from '@/lib/conversations';
 import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
-import { saysCode, stepWords } from '@/lib/step-words.mjs';
+import { saysCode, saysFile, stepWords } from '@/lib/step-words.mjs';
+import { directionOf } from '@/lib/bidi';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
 export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
@@ -84,7 +85,12 @@ export function Step({step,index,opening,working=false,used,c,cb}:{step:RunStep,
  const said=saidOf(step,c,!running);
  // Hermes's label of its tool search names what it searched for already.
  const subject=step.preview&&!step.label?.includes(step.preview)?step.preview:null; const code=saysCode(step.tool);
- const line=<><span className="step__label"><bdi className="step__said">{said}</bdi>{subject&&<>{' '}<bdi className={`step__subject${code?' step__subject--code':''}`} dir={code?'ltr':'auto'}>{subject}</bdi></>}</span>
+ // A file's path with right-to-left words in it: its folder and its name apart, so the name is read in its own direction and
+ // cut at its own end. Any other stays one run of text, and is read aloud with nothing put into it.
+ const path=subject&&saysFile(step.tool)?/^(.*\/)([^/]+)$/.exec(subject):null;
+ const file=path?.slice(1).some(part=>directionOf(part,'ltr')==='rtl')?path:null;
+ const line=<><span className="step__label"><bdi className="step__said">{said}</bdi>{subject&&<>{' '}{file?<span className="step__subject step__subject--file" dir="ltr"><bdi className="step__folder" dir="ltr">{file[1]}</bdi><bdi className="step__name" dir="auto">{file[2]}</bdi></span>
+  :<bdi className={`step__subject${code?' step__subject--code':''}`} dir={code?'ltr':'auto'}>{subject}</bdi>}</>}</span>
   {failed&&<>{' '}<span className="step__state step__state--fail">{c('stepFailed')}</span></>}</>;
  return <li className={`step step--${running?'run':step.state}`}>
   {opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}<ShellIcon name="chevronDown" className="chev"/></button>:<div className="step__line">{line}</div>}
