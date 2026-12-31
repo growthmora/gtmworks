@@ -360,6 +360,14 @@ test('Providers, speech to text: a press that takes its control away leaves the 
  (screen.getByRole('button', { name: 'Save key' }).element() as HTMLElement).focus();
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => document.activeElement).toBe(row('deepgram'));
+ // Enter in the field sends the key once: the same press must not go on to the button that takes the focus, which would
+ // open the form again.
+ await expect.poll(() => row('deepgram').textContent).toBe('Replace key');
+ row('deepgram').click();
+ await screen.getByLabelText('Paste the key').fill('deepgram-0987654321');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => document.activeElement).toBe(row('deepgram'));
+ expect(row('deepgram').getAttribute('aria-expanded')).toBe('false');
  // A held key put in use, then turned off or removed: each button leaves at its own press.
  for (const [button, id] of [['Use ElevenLabs with its saved key', 'elevenlabs'], ['Remove the ElevenLabs key', 'elevenlabs']] as const) {
   (screen.getByRole('button', { name: button }).element() as HTMLElement).focus();
