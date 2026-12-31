@@ -1,0 +1,8 @@
+{
+ "issue": 5736,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Choosing a setting by keyboard keeps your place",
+  "body": "In Settings, picking a model, a thinking level or another company-wide choice by keyboard no longer drops you back to the top of the page while it is applied."
+ }
+}
