@@ -19,7 +19,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
-| Steer: a person's words sent into the running Turn, with their images and files (#5168, prepared by `prepareAttachments` in `lib/conversation-references.mjs`), where each lands, or the next Turn (#1499) | `steer.mjs` |
+| Steer: a person's words sent into the running Turn, with their images and files (#5168, prepared by `prepareAttachments` in `lib/conversation-references.mjs`), where each lands, or the next Turn (#1499) | `steer.mjs`, `lib/engine/gtmworks-plugin/steers.py` (says when the Turn read it) |
 | The messages that waited together and the Engine runs as one Turn (#5168): they begin and end with it | `joined.mjs` |
 | The rate limit's retry at its reset (#1493), sent only while the message's writer may still send (#4324, `lib/conversation-writers.mjs` writerMaySend), whose record goes with the message to its new row (`moveConversationWriter`, #4482), on a Provider still switched on at that moment (#4988, `lib/provider-models.mjs` providerSwitchOff, `lib/conversation-start.mjs` offeredAtReset), and the press that arms one a day or more away (#2520) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |

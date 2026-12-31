@@ -343,3 +343,21 @@ test('a steer asked again under its key is the steer it was, also after its Turn
  assert.deepEqual(await steerTurn({conversation,turn:sent.turn,text:'too late',key:late}),{state:'notRunning'});
  assert.equal(steeredBefore(conversation,late),false);
 });
+
+test('a steer the Turn read after its last tool, before the model was asked again, lands there: no next Turn is waited for',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ let goOn; const held=new Promise(resolve=>{ fake.settings.chat.beforeAsking=()=>new Promise(release=>{ goOn=release; resolve(); }); });
+ const sent=await sendTurn({conversation,text:'CALL skills_list {}\nREPLY never seen'});
+ await held;
+ await until(()=>read(conversation).includes('skills_list done'),'the Step to end');
+ assert.equal((await steerTurn({conversation,turn:sent.turn,text:'REPLY steered'})).state,'steered');
+ goOn();
+ await ended(conversation);
+ assert.deepEqual(steers(conversation),['waiting REPLY steered','landed REPLY steered']);
+ assert.deepEqual(rows(session),['user REPLY never seen','assistant ','user(steer) REPLY steered','assistant steered']);
+ // The next message is its own Turn, under its own name.
+ const next=await sendTurn({conversation,text:'REPLY the next one'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'its own Turn to end');
+ assert.equal(openTurn(conversation),null);
+});

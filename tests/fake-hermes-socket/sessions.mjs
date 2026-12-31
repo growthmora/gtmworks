@@ -208,7 +208,7 @@ export function sessionsOf(ctx) {
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
-  steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),
+  steerLater:/** @type {null|((answer:()=>void)=>void)} */(null),steerTakenLate:/** @type {null|((answer:()=>void)=>void)} */(null),beforeAsking:/** @type {null|(()=>Promise<void>)} */(null),
   // Each steer asked, with every field it was sent with; and a session being compacted, from `compact(live id)` until
   // `compact(live id,false)`, as its status lines say it (kind `compacting`, then `compacted`).
   steered:/** @type {{live:string,text:string,params:any}[]} */([]),

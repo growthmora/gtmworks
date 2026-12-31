@@ -1,0 +1,5 @@
+{
+ "issue": 5695,
+ "date": "2026-12-31",
+ "en": { "title": "A late steer no longer leaves a chat stuck", "body": "A steer sent just as a step ended no longer leaves the chat waiting, or gives your next message's reply to it." }
+}
