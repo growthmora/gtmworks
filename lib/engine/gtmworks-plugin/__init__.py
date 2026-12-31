@@ -68,7 +68,8 @@ What Hermes tells an Agent to open on the Engine's own disk, a Skill's scripts o
 the work sandbox, at the same path, just before a tool call that names it runs (told_files.py).
 
 An Arabic PDF an Agent reads with ``read_file`` is read again in the work sandbox, as Hermes's own reader turns its numbers or
-its letters round (arabic_pdfs.py). An answer made while the sandbox was away says that (sandbox_away.py).
+its letters round (arabic_pdfs.py). An answer made while the sandbox was away says that (sandbox_away.py). A Skill that
+names what the sandbox sets itself takes it from no Agent (skill_keys.py).
 
 A patch of several files and a read name each file in full before they run, as Hermes does for a chat on its own machine
 (patch_paths.py).
@@ -145,6 +146,7 @@ from . import live_reply
 from . import colleagues
 from . import vault
 from . import sandbox_away
+from . import skill_keys
 from . import owned_commands
 from . import steers
 
@@ -1541,6 +1543,7 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     asked_calls.py)."""
     # What an execution prints in the work sandbox is not cut at Hermes's inline cap (code_output.py).
     code_output.ready(str(tool_name))
+    skill_keys.ready()
     said = _checked(tool_name=tool_name, args=args, session_id=session_id, **kwargs)
     action = (said or {}).get("action")
     if action != "block":

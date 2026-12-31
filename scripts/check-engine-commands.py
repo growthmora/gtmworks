@@ -363,6 +363,31 @@ def as_long_as_hermes_says() -> None:
     told("a command may take as long as its Agent is told", all(wait is None or wait > FOREGROUND_MAX_TIMEOUT for wait in waits), (FOREGROUND_MAX_TIMEOUT, waits))
 
 
+def a_skills_own_key() -> None:
+    """A key a Skill says it needs is there for its Agent's commands, and no other secret of the profile's is, whatever the
+    Skill says (scripts/engine-ssh.sh). The Engine's processes each serve every Agent, so a value is the profile's own."""
+    from agent.secret_scope import is_multiplex_active, set_multiplex_active, set_secret_scope
+    from terminal_backends.env_passthrough import clear_env_passthrough, register_env_passthrough
+    one = {"CHECK_SKILL_KEY": "a key, whole", "GTMW_KEY_CHECK__0a1b2c3d__KEY": "no", "MCP_CHECK_API_KEY": "no", "API_SERVER_KEY": "no"}
+    look = "printenv CHECK_SKILL_KEY GTMW_KEY_CHECK__0a1b2c3d__KEY MCP_CHECK_API_KEY API_SERVER_KEY; echo $PATH $HTTP_PROXY"
+    env, before = terminal("skill-key"), is_multiplex_active()
+    plain = env.execute(look)["output"]
+    set_multiplex_active(True)
+    try:
+        set_secret_scope(one)
+        register_env_passthrough([*one])
+        said = env.execute(look)["output"]
+        kept = env.execute(f"grep -l 'a key, w[h]ole' {env._snapshot_path} || echo nowhere")["output"].strip()
+        set_secret_scope({})
+        another = env.execute(look)["output"]
+    finally:
+        set_secret_scope(None)
+        set_multiplex_active(before)
+        clear_env_passthrough()
+    told("a Skill's own key reaches its Agent's commands, and nothing else does", said == f"a key, whole\n{plain}", said)
+    told("nor is it kept in the sandbox, or in another Agent's commands", kept == "nowhere" and another == plain, (kept, another))
+
+
 # A profile with no settings of its own: the managed ones are what every Agent has.
 set_terminal_scope(build_profile_terminal_scope(Path(tempfile.mkdtemp())))
 another_chat_closes()
@@ -381,4 +406,5 @@ a_background_command_after_a_restart()
 a_command_whose_engine_process_ends()
 two_chats_and_one_file()
 as_long_as_hermes_says()
+a_skills_own_key()
 sys.exit(1 if failed else 0)
