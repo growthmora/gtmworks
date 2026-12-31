@@ -151,8 +151,8 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
   <p className="panel-empty">{t('agentLibraryDeleteAsk',asking.name,name)}</p>
   {asking.error==='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setAsking(now=>now&&{...now,error:null})}/></p>:asking.error&&<p className="set-err" role="alert">{asking.error==='notEmpty'?t('agentLibraryDeleteNotEmpty',asking.name):asking.error==='stopped'?t('agentLibrarySandboxStopped'):t('agentLibraryDeleteFailed',asking.name)}</p>}
   <div className="panel-form__row panel-form__row--end">
-   <button ref={keepButton} type="button" className="btn btn--secondary" disabled={asking.pending} onClick={keep}>{t('cancel')}</button>
-   <button type="button" className="btn btn--primary" aria-busy={asking.pending} disabled={asking.pending} onClick={()=>void remove(asking.name)}>{t('agentLibraryDeleteConfirm')}</button>
+   <button ref={keepButton} type="button" className="btn btn--secondary" {...whileSaving(asking.pending)} onClick={()=>{ if(!asking.pending) keep(); }}>{t('cancel')}</button>
+   <button type="button" className="btn btn--primary" aria-busy={asking.pending} {...whileSaving(asking.pending)} onClick={()=>{ if(!asking.pending) void remove(asking.name); }}>{t('agentLibraryDeleteConfirm')}</button>
   </div></div>:null;
 
  // The work folder's own writes (#1263): an upload of one or several files, one after another, and a new folder. Each
@@ -208,7 +208,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  const writable=root==='work';
  const tools=writable?<div className="lib-tools">
   <input ref={picker} type="file" multiple hidden onChange={picked}/>
-  <button ref={uploadButton} type="button" className="link-btn" aria-busy={uploading} disabled={uploading} onClick={()=>picker.current?.click()}>{t('agentLibraryUpload')}</button>
+  <button ref={uploadButton} type="button" className="link-btn tap44" aria-busy={uploading} {...whileSaving(uploading)} onClick={()=>{ if(!uploading) picker.current?.click(); }}>{t('agentLibraryUpload')}</button>
   <button ref={newFolderButton} type="button" className="link-btn" aria-expanded={making?.at===key} {...whileSaving(!!making?.pending)}
    onClick={()=>{ if(making?.pending) return; setAsking(null); setRefused(null); setMaking({at:key,name:'',pending:false,error:null}); }}>{t('agentLibraryNewFolder')}</button>
   <span className="lib-tools__hint">{t('agentLibraryUploadHint',limit)}</span>

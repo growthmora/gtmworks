@@ -378,14 +378,14 @@ test('an upload that is never answered has the time its bytes take, says the fil
  await untilDrawn(() => says('brief.md'), 'the Library');
  // 3,200,000 bytes are 100 seconds of a weak phone line.
  pick(screen, new File([new Uint8Array(3_200_000)], 'film.mp4'));
- await untilDrawn(() => acts.length === 1 && button('Add').disabled, 'the upload');
+ await untilDrawn(() => acts.length === 1 && button('Add').getAttribute('aria-disabled') === 'true', 'the upload');
  await vi.advanceTimersByTimeAsync(249_000);
  expect(acts[0].signal?.aborted, 'a slow line is still waited for').toBe(false);
  lists[''] = [file('brief.md'), file('film.mp4')];
  await vi.advanceTimersByTimeAsync(1000);
  await untilDrawn(() => alertSays('“film.mp4” may be uploaded') && !!button('Delete film.mp4'), 'what became of the upload, over the folder read again');
  expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
- expect(button('Add').disabled).toBe(false);
+ expect(button('Add').hasAttribute('aria-disabled')).toBe(false);
  pick(screen, new File(['x'], 'next.md'));
  await untilDrawn(() => acts.length === 2, 'the next upload');
  expect(alertSays('may be uploaded')).toBe(false);
@@ -424,6 +424,25 @@ test('a new folder’s name keeps the keyboard while it is made, and once made t
  acts[0].answer(Response.json({}));
  await expect.poll(() => document.querySelector('.lib-confirm')).toBeNull();
  await expect.poll(() => document.activeElement?.textContent).toBe('New folder');
+ await screen.unmount();
+});
+
+test('Add and the delete question keep the keyboard while their act is out, and a refused delete leaves it on its button', async () => {
+ const lists: Record<string, Row[]> = { '': [file('brief.md')] }; const { acts } = heldActs(lists);
+ const screen = await drawn();
+ await expect.poll(() => says('brief.md')).toBe(true);
+ button('Add').focus(); pick(screen, new File(['x'], 'next.md'));
+ await expect.poll(() => acts.length).toBe(1);
+ expect(document.activeElement).toBe(button('Add'));
+ acts[0].answer(Response.json({}));
+ await expect.poll(() => button('Add').hasAttribute('aria-disabled')).toBe(false);
+ expect(document.activeElement).toBe(button('Add'));
+ button('Delete brief.md').click(); await expect.poll(() => !!button('Delete')).toBe(true);
+ button('Delete').focus(); await userEvent.keyboard('{Enter}'); await expect.poll(() => acts.length).toBe(2);
+ expect(document.activeElement).toBe(button('Delete'));
+ acts[1].answer(Response.json({ error: 'agentLibraryNotEmpty' }, { status: 409 }));
+ await expect.poll(() => !!document.querySelector('.lib-confirm [role=alert]')).toBe(true);
+ expect(document.activeElement).toBe(button('Delete'));
  await screen.unmount();
 });
 
