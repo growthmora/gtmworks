@@ -1787,11 +1787,14 @@ ROW
       else automatic='on, waiting to finish an update that did not finish'; fi
     fi
     say "Update now button: $( [ "$button" = t ] && echo on || echo off). Automatic updates: $automatic."
-    [ "$auto" = t ] || ! unfinished || say 'An update did not finish: Update now finishes it, or run gtmworks install.'
+    if [ "$auto" != t ] && unfinished; then
+      if [ -n "$(updater_kind)" ]; then say 'An update did not finish: the updater finishes it in the next quiet hour. To finish it now: Update now, or gtmworks install.'
+      else say 'An update did not finish: run gtmworks install to finish it.'; fi
+    fi
     ! unfinished || say_way_back
     # Why it waits, as the updater last wrote it (#3096): a person's use, an Engine's live work, an Engine that could not
     # be checked, or the rest of the quiet hour, with any signals that disagree.
-    if [ "$auto" = t ] && [ -f .gtmworks-auto-due ]; then
+    if [ -f .gtmworks-auto-due ] && { [ "$auto" = t ] || unfinished; }; then
       reason=$(sed -n 's/^The automatic update waits for a quiet hour: //p; s/^The automatic update waits: //p' .gtmworks-updater.log 2> /dev/null | tail -n 1)
       [ -z "$reason" ] || say "Why it waits: $reason"
     fi
@@ -2125,7 +2128,7 @@ nightly_failed() {
 # once the update is finished, which ends the notice.
 nightly_held() {
   [ -z "$(find "$dir/.gtmworks-backup-failed" -mmin -1200 2> /dev/null)" ] || return 0
-  ( umask 077; echo 'No nightly backup was made: an update did not finish, and none is taken until it has. Finish it with Update now, or with: gtmworks install' > "$dir/.gtmworks-backup.log" )
+  ( umask 077; echo 'No nightly backup was made: an update did not finish, and none is taken until it has. The updater finishes it in the next quiet hour. To finish it now: Update now, or gtmworks install' > "$dir/.gtmworks-backup.log" )
   nightly_failed
   say 'The nightly backup waits for the update that did not finish.' >&2
 }
@@ -3418,7 +3421,7 @@ ROW
   # read above is as old as the backup was long, so an update is looked at on the next run.
   # An update that did not finish is finished first: no backup runs with its files, and the backup stays due.
   if [ "$state" != requested ] && ! unfinished && nightly_due && nightly_backup; then return 0; fi
-  # With automatic updates off nothing finishes it until a person does, and a night without a backup is said meanwhile.
+  # Until a quiet hour comes, or while finishing it fails, a night without a backup is said.
   if [ "$state" != requested ] && unfinished && nightly_due && [ "$nightly_since" -ge 10800 ]; then nightly_held; fi
   # The Companies whose Agents wait for the release that runs (#4492) are looked at before a newer one, under the update
   # lock. Update now is a person's own choice, so it does not wait for them.
@@ -3428,7 +3431,9 @@ ROW
     [ "$followed" -ne 0 ] || return 0
   fi
   if [ "$state" = requested ]; then why=request
-  elif [ "$auto" = t ]; then why=auto
+  # An update that did not finish is finished whether automatic updates are on or off: someone asked for it, and until it is
+  # there is no nightly backup. With them off it brings nothing newer, as only the release it began is installed.
+  elif [ "$auto" = t ] || unfinished; then why=auto
   else rm -f "$due_file" "$busy_file"; return 0; fi
   # An update that did not finish (#3411): gtmworks update refuses it until gtmworks install finishes it, so the updater
   # runs that instead, under the same rules: an automatic one in a quiet hour, Update now at once. One passing Docker
@@ -3580,7 +3585,7 @@ ROW
     # failure is then recorded with no reason rather than lost.
     updates failed "$(running_version)" "$failed_stage" "$recovery" "$reason" "$attempt" > /dev/null 2>&1 \
       || updates failed "$(running_version)" "$failed_stage" "$recovery" '' "$attempt" > /dev/null || true
-    say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour with automatic updates on, or when Update now is pressed. See $log." >&2
+    say "The update did not finish; gtmworks $(running_version | grep . || echo '(unrecorded)') stays on its files. The updater finishes it in the next quiet hour, or when Update now is pressed. See $log." >&2
     return 1
   fi
   if [ -n "$after" ] && [ "$after" = "$before" ]; then

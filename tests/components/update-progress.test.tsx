@@ -154,7 +154,7 @@ test('a failure keeps its dot until the window was opened, and says where it sto
    ['It stopped at: Checking it is ready.', 'The update stopped before it finished', 'Whether gtmworks v1.3.1 is running again could not be confirmed.', 'then gtmworks install if gtmworks does not answer.']],
   // #3411: an update that stayed on its new release's files is finished by the updater, with no command on the server.
   [failed({ stage: { name: 'install', done: null, total: null, unit: null, at }, recovery: 'unconfirmed', reason: 'unfinished' }),
-   ['It stopped at: Installing.', 'The new version is half installed', 'it finishes by itself in the next quiet hour']],
+   ['It stopped at: Installing.', 'The new version is half installed', 'It finishes by itself in the next quiet hour']],
   // An older host says nothing of how it ended: no stage, no reason, and no claim that the previous version is back.
   [{ button: true, state: 'failed', version: 'v1.3.1', changedAt: at },
    ['The server did not say why.', 'Whether gtmworks v1.3.1 is running again could not be confirmed.']],

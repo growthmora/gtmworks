@@ -115,7 +115,7 @@ export function InboxMarkAll({slug,plan}:{slug:string,plan:boolean}) {
  }}><ShellIcon name="check"/><span>{t('inboxMarkAll')}</span></button>;
 }
 
-/** Mentions or Board updates: the person's notifications of those kinds, newest first, each opening its card. */
+/** Mentions or Board updates: the person's notifications of those kinds, newest first, each opening its card, its board, or the piece in Review content it asks an answer to (#5809). */
 export function InboxNotes({slug,plan,view}:{slug:string,plan:string,view:Exclude<InboxView,'waiting'|'done'>}) {
  const {t}=useI18n();
  const {held,reread,next}=usePlanNotes(slug,view==='mentions'?'mentions':'',false);
@@ -136,7 +136,7 @@ export function InboxNotes({slug,plan,view}:{slug:string,plan:string,view:Exclud
    <div className="inbox-card__body">
     <p className="inbox-card__t">{words.said(note)}</p>
     <p className="inbox-card__sub"><bdi dir="auto">{note.board.name}</bdi></p>
-    <div className="inbox-card__acts"><Link className="btn btn--secondary btn--sm" href={noteHref(slug,plan,note)} onClick={()=>open(note)}>{t(note.card?'inboxOpenCard':'inboxOpenBoard')}</Link></div>
+    <div className="inbox-card__acts"><Link className="btn btn--secondary btn--sm" href={noteHref(slug,plan,note)} onClick={()=>open(note)}>{t(note.kind==='contentSubmitted'?'inboxOpenReview':note.card?'inboxOpenCard':'inboxOpenBoard')}</Link></div>
    </div>
    <time className="inbox-card__at" dateTime={note.at}>{noteWhen(note.at,t)}</time>
   </article>)}

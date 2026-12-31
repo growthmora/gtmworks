@@ -1,7 +1,6 @@
 import { readOrder } from './read-order.js';
 import { api, boardPage, el, t } from './shared.js';
 import { icon } from './plan-icons.js';
-import { boardId } from './board.js';
 import { held as page } from './state.js';
 
 // Dictation in a board's text boxes (#3421, spec #3414 "Dictation"): the Add-on's own microphone, drawn and pressed as the
@@ -9,7 +8,11 @@ import { held as page } from './state.js';
 // or ⌘+Shift+Space in the box that holds the focus does both, a breathing dot and a clock while it records). The
 // recording goes through gtmworks's gate to the Company's Engine, which turns it into words on the main Agent's profile
 // in its listening language (lib/plan-board-dictation.mjs); the gate first asks the Add-on whether the person may write
-// in that box on this board. The words go in at the caret, as typing them would. Nothing keeps the recording.
+// in that box on this board. The words go in at the caret, as typing them would. Nothing keeps the recording. The
+// reviewer's feed (content-feed.js) is a page of its own with no board drawn on it, whose note takes dictation too (#5809).
+/** The page the boxes are on, a board's or its reviewer's feed, which names the board. */
+const pageHere = boardPage ?? document.getElementById('content-feed');
+const boardId = pageHere?.dataset.board;
 const isMac = () => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent || '');
 const isShortcut = event => event.code === 'Space' && event.shiftKey && !event.altKey && (isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -92,7 +95,8 @@ function drawMic(area) {
 const limitReads = readOrder();
 /** Start recording into a box. @param {HTMLTextAreaElement|HTMLInputElement} area */
 export async function startDictation(area) {
-  if (recording) return;
+  // A box whose words are being saved takes none.
+  if (recording || area.readOnly) return;
   const box = boxOf(area);
   sayUnder(area, '');
   const held = recording = { area, box, card: page.opened, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, stopped: null, timer: 0 };
@@ -204,7 +208,7 @@ document.addEventListener('keydown', event => {
   if (isShortcut(event)) {
     const area = recording?.area ?? document.activeElement;
     if (!area?.matches?.('textarea, input') || !['textarea', 'text', 'search'].includes(area.type)) return;
-    if (!boardPage?.contains(area) && !recording) return;
+    if (!pageHere?.contains(area) && !recording) return;
     event.preventDefault();
     if (recording) stopDictation(true); else startDictation(area);
   } else if (event.key === 'Escape' && recording) {

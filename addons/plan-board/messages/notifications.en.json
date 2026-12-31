@@ -39,5 +39,10 @@
   "noteBoardVisibility": "{0} changed who sees the board {1}: {2}",
   "noteAgentFor": "{0} (for {1})",
   "noteAgentAnswered": "{0} answered you on {1}",
+  "noteContentSubmitted": "{0} submitted {1} for your review",
+  "noteContentAnswered": "{0} reviewed the content of {1}: {2}",
+  "contentStateAccepted": "Accepted",
+  "contentStateChanges": "Changes requested",
+  "contentStateRejected": "Idea rejected",
   "pushNeutral": "New activity on the Plan board"
 }
