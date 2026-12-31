@@ -163,7 +163,7 @@
   "boardArchive": "Archive board",
   "boardArchiveAsk": "Archive “{0}”",
   "boardArchiveTitle": "Archive “{0}”?",
-  "boardArchiveWhat": "It leaves gtmworks with its tasks, and an Agent working on one of them is stopped. Its files stay on the server, and only whoever runs the server can bring it back.",
+  "boardArchiveWhat": "It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.",
   "boardArchiveGo": "Archive",
   "boardIcon": "Icon (an emoji)",
   "boardDescription": "Description",

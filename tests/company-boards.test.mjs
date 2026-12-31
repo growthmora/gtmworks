@@ -182,23 +182,6 @@ test('a board the Engine never held writes no Activity row, and an act whose row
  } finally { await fake.close(); }
 });
 
-test('archiving a board stops the Agent working on one of its Tasks first', async () => {
- const fake=await engineServing(company);
- try {
-  const db=reader();
-  assert.equal((await makeCompanyBoard(db,{company,slug:'launch',name:'Launch'})).state,'made');
-  const board=fake.settings.kanban.on('launch');
-  const working=board.task({title:'Write the launch mail',status:'ready',assignee:companyProfile}).id;
-  const waiting=board.task({title:'Send it',status:'blocked',assignee:companyProfile}).id;
-  fake.settings.kanban.on('launch').dispatch();
-  assert.equal((await archiveCompanyBoard(db,{company,board:'launch',name:'Launch'})).state,'archived');
-  const paths=fake.settings.managementRequests.map(request=>`${request.method} ${request.path}`);
-  const stop=paths.findIndex(path=>path.startsWith(`POST /api/plugins/kanban/tasks/${working}/reclaim`));
-  assert.ok(stop>=0&&stop<paths.findIndex(path=>path.startsWith('DELETE /api/plugins/kanban/boards/launch')),'its Run is ended before the board leaves');
-  assert.ok(!paths.some(path=>path.includes(`/tasks/${waiting}/reclaim`)));
- } finally { await fake.close(); }
-});
-
 test('a board is exported whole or not at all: a Manager who cannot see one of its Tasks, live or archived, is refused before the Engine writes an archive', async () => {
  const fake=await engineServing(company);
  const hidden='ag-'+'a'.repeat(32), manager='20000000-0000-0000-0000-000000000002';

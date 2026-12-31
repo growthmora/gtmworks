@@ -110,7 +110,7 @@ test('an Administrator makes, changes, exports, archives and imports a board, ea
  expect(archive).toBeTruthy();
  // Archive it once the one question says what becomes of it: the Engine is asked to archive, never to delete.
  await boards(page).getByRole('button',{name:'Archive “Launch plan”'}).click();
- await expect(boards(page).getByText('It leaves gtmworks with its tasks, and an Agent working on one of them is stopped. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
+ await expect(boards(page).getByText('It leaves gtmworks with its tasks. Its files stay on the server, and only whoever runs the server can bring it back.')).toBeVisible();
  await boards(page).getByRole('button',{name:'Archive',exact:true}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toHaveCount(0);
  await expect.poll(()=>fake.settings.managementRequests.filter(request=>request.method==='DELETE').map(request=>String(request.path)).filter(path=>path.includes('/kanban/boards/'))).toEqual(['/api/plugins/kanban/boards/product-launch']);
