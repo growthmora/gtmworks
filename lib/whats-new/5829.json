@@ -1,0 +1,8 @@
+{
+  "issue": 5829,
+  "date": "2026-12-31",
+  "en": {
+    "title": "Small controls are easier to press on a phone, and the keyboard keeps its place",
+    "body": "Many small buttons and fields now take a finger on a phone, and a failed reply's Try again is no longer covered by the link beside it. Adding a quick command, changing a chat's model, using the labels window and clearing chosen Tasks no longer send the keyboard to the top of the page. Long card names in a Plan board Table are shown whole."
+  }
+}
