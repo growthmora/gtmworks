@@ -1,7 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { companyAsked } from './screen-asked.mjs';
+import { companyAsked, provesScreen } from './screen-asked.mjs';
 
 // #5787: what the Agents, an Agent's page, Skills and the Library are each drawn from is one read, which the page calls and
 // GET /api/screens/<screen> answers.
@@ -9,17 +9,19 @@ const {GET:agentsRoute}=await import('../app/api/screens/agents/route.ts');
 const {GET:agentRoute}=await import('../app/api/screens/agent/route.ts');
 const {GET:skillsRoute}=await import('../app/api/screens/skills/route.ts');
 const {GET:libraryRoute}=await import('../app/api/screens/library/route.ts');
+const {agentScreen,agentsScreen}=await import('../app/c/[slug]/agents/[[...rest]]/screen-read.ts');
+const {skillsScreen}=await import('../app/c/[slug]/[[...section]]/skills-read.ts');
+const {libraryScreen}=await import('../app/c/[slug]/[[...section]]/library-read.ts');
 const {agentPageTabs}=await import('../lib/agent-page.mjs');
-const {routePermissions}=await import('../lib/route-permissions.mjs');
 
-const place=await companyAsked(); const {company,agent,people,rows,down,engine}=place;
+const place=await companyAsked(); const {company,agent,profile,people,rows,functions,down,engine}=place;
 after(()=>engine.close());
 // A second Agent, with a profile of its own, made at the Manager's request and not opened by them yet.
-const writer=randomUUID(), own=`ag-${writer.replaceAll('-','')}`, made='2026-01-05T09:00:00.000Z', chat=randomUUID();
-rows.hermes_agents.unshift({...rows.hermes_agents[0],id:writer,name:'Basil',is_default:false,created_at:made,requested_by:people.manager,requester:{name:'Sam Reed'},profile:own,own:true});
-engine.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:engine.settings.key,config:{},credentials:{}});
+const {agent:writer,profile:own}=place.ownAgent('Basil'), made='2026-01-05T09:00:00.000Z', chat=randomUUID();
+Object.assign(rows.hermes_agents[1],{created_at:made,requested_by:people.manager,requester:{name:'Sam Reed'}});
 engine.settings.skills.set(own,new Map([['weekly-recap','---\nname: weekly-recap\ndescription: Sums up the week\ntitle: The weekly recap\n---\nWrite it.']]));
-rows.agent_faces.push({agent:writer,state:'asleep',working:false,waiting:false,failed_at:null,failed_conversation:null,last_work_at:null,created_at:made,woken_at:null});
+functions.agent_face_states=()=>[{agent:writer,state:'asleep',working:false,waiting:false,failed_at:null,failed_conversation:null,last_work_at:null,created_at:made,woken_at:null}];
+functions.company_engine_target=()=>[{profile,profiles:[profile,own]}];
 rows.conversations.push({id:chat,company_id:company,agent_id:writer,person_id:people.contributor,last_message_at:made});
 // What the log holds of it, newest first: a line of this week that names what it changed, one of who left, and one gtmworks wrote.
 const entry=(/** @type {number} */ id,/** @type {string} */ at,/** @type {object} */ said)=>({id,created_at:at,company_id:company,actor_kind:'person',actor_id:people.owner,actor_name:null,subject:'agent',agent_id:writer,person_id:null,card_id:null,
@@ -30,51 +32,19 @@ rows.company_log.push(entry(3,new Date().toISOString(),{action:'agent_setting_ch
 
 const roles=['owner','manager','contributor','viewer'];
 const agentQuery=(tab='',id=writer)=>`?slug=saltmarsh&agent=${id}${tab&&`&tab=${tab}`}`;
-/** Each screen's route, its query, the address its page has, and the reads whose failure it cannot be drawn without.
- * @type {[string,(request:any)=>Promise<Response>,string,string,string[]][]} */
-const screens=[
- ['agents',agentsRoute,'?slug=saltmarsh','/c/saltmarsh/agents',['hermes_agents']],
- ['agent',agentRoute,agentQuery('log'),`/c/saltmarsh/agents/${writer}/log`,['hermes_agents','company_log']],
- ['skills',skillsRoute,'?slug=saltmarsh','/c/saltmarsh/skills',[]],
- ['library',libraryRoute,'?slug=saltmarsh','/c/saltmarsh/library',[]],
-];
 const data=async(/** @type {(request:any)=>Promise<Response>} */ route,/** @type {string|null} */ who,/** @type {string} */ query)=>{
  const {status,cache,body}=await place.ask(route,who,query);
  assert.deepEqual([status,cache,body.kind,body.person],[200,'no-store','screen',who&&people[who]],`${who} ${query}`);
  return body.data;
 };
 
-for(const [name,route,query,address,needed] of screens) {
- test(`${name}: the route is in the permission table`,()=>assert.deepEqual(routePermissions[`app/api/screens/${name}/route.ts`],{GET:'public'}));
-
- test(`${name}: signed out is sent to sign in and back, a removed Member where they are told so, and anyone else finds nothing`,async()=>{
-  const answer=(/** @type {string|null} */ who,asked=query)=>place.ask(route,who,asked).then(({status,body})=>[status,body]);
-  assert.deepEqual(await answer(null),[200,{kind:'go',to:`/sign-in?next=${encodeURIComponent(address)}`}]);
-  assert.deepEqual(await answer('left'),[200,{kind:'go',to:'/no-company?removed=Saltmarsh'}]);
-  assert.deepEqual(await answer('stranger'),[200,{kind:'missing'}]);
-  assert.deepEqual(await answer('owner',query.replace('saltmarsh','nowhere')),[200,{kind:'missing'}]);
- });
-
- test(`${name}: a read that failed is 503, and never signed out or "not found"`,async t=>{
-  t.mock.method(console,'error',()=>{});
-  for(const part of ['session_person','companies','members',...needed]) {
-   down.add(part);
-   try { assert.deepEqual(await place.ask(route,'owner',query),{status:503,cache:'no-store',body:{error:'screenUnread'}},part); } finally { down.delete(part); }
-  }
- });
-}
-
-test('every value of each read is one JSON carries unchanged',async()=>{
- const {agentScreen,agentsScreen}=await import('../app/c/[slug]/agents/[[...rest]]/screen-read.ts');
- const {libraryScreen,skillsScreen}=await import('../app/c/[slug]/[[...section]]/screen-read.ts');
- const slug='saltmarsh';
- const reads=/** @type {[string,()=>Promise<unknown>][]} */([['agents',()=>agentsScreen({slug})],['library',()=>libraryScreen({slug})],['skills',()=>skillsScreen({slug,add:false})],['add',()=>skillsScreen({slug,add:true})],
-  ...[agent,writer].flatMap(id=>agentPageTabs.map((/** @type {string} */ tab)=>[`${id} ${tab}`,()=>agentScreen({slug,parts:[id,tab],view:'advanced'})]))]);
- for(const who of [...roles,'left','stranger',null]) for(const [name,ask] of reads) {
-  const read=await place.as(who,ask);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(read)),read,`${who} ${name}`);
- }
-});
+const slug='saltmarsh', asked={tab:'kept',app:undefined};
+provesScreen(place,{screen:'agents',GET:agentsRoute,query:'',back:'/c/saltmarsh/agents',reads:[()=>agentsScreen({slug})],unread:['hermes_agents']});
+// The Log tab: a log that could not be read is no empty one.
+provesScreen(place,{screen:'agent',GET:agentRoute,query:`&agent=${writer}&tab=log`,back:`/c/saltmarsh/agents/${writer}/log`,unread:['hermes_agents','company_log'],
+ reads:[agent,writer].flatMap(id=>agentPageTabs.map((/** @type {string} */ tab)=>()=>agentScreen({slug,parts:[id,tab],view:'advanced'})))});
+provesScreen(place,{screen:'skills',GET:skillsRoute,query:'&tab=kept&message=saved',back:'/c/saltmarsh/skills?tab=kept',reads:[false,true].map(add=>()=>skillsScreen({slug,add,asked}))});
+provesScreen(place,{screen:'library',GET:libraryRoute,query:'&tab=kept',back:'/c/saltmarsh/library?tab=kept',reads:[()=>libraryScreen({slug,asked})]});
 
 test('the Agents: the main one first, each with its state for the reader',async()=>{
  for(const role of roles) assert.deepEqual(await data(agentsRoute,role,'?slug=saltmarsh'),
@@ -99,14 +69,12 @@ test('its Activity and its Log are the lines as they read, with no more of a row
  for(const role of ['owner','viewer']) {
   const {activity,log}=await data(agentRoute,role,agentQuery('activity'));
   assert.equal(log,null);
-  assert.deepEqual([activity.run,activity.recent.map((/** @type {any} */ said)=>[said.id,said.by,said.to])],[null,[[3,'Nour Adel','Basil']]]);
-  // The name it had is the Log's to say.
-  assert.equal(JSON.stringify(activity).includes('Bay'),false);
+  assert.deepEqual([activity.run,activity.recent.map((/** @type {any} */ entry)=>[entry.id,entry.who.name,entry.to])],[null,[[3,'Nour Adel',{text:'Basil'}]]]);
   const shown=await data(agentRoute,role,agentQuery('log'));
   assert.equal(shown.activity,null);
   assert.equal(shown.log.count,3);
-  assert.deepEqual(shown.log.entries.map((/** @type {any} */ said)=>[said.id,said.who.kind,said.who.name,said.from,said.to,said.note,said.obj]),[
-   [3,'person','Nour Adel','Bay','Basil',null,null],[2,'person','Tess Moor','B','Bay','Shorter',null],[1,'system','gtmworks',null,null,null,'orders']]);
+  assert.deepEqual(shown.log.entries.map((/** @type {any} */ entry)=>[entry.id,entry.who.kind,entry.who.name,entry.from?.text,entry.to?.text,entry.note,entry.obj]),[
+   [3,'person','Nour Adel','Bay','Basil',undefined,undefined],[2,'person','Tess Moor','B','Bay','Shorter',undefined],[1,'system','gtmworks',undefined,undefined,undefined,'orders']]);
   assert.equal(JSON.stringify(shown).includes('not on the page'),false);
  }
 });

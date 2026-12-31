@@ -4,10 +4,10 @@ import { useI18n } from '@/lib/i18n-client';
 import { useAgentState } from '@/app/sidebar-live';
 import { useChatKnows } from '@/lib/live-runs';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import type { EntrySaid, FeedSaid } from '@/lib/activity-log-read';
+import type { LogEntryData } from '@/lib/log-entry';
 import type { OpenRun } from '@/lib/agent-details-read';
 import { FeedWhen, LogDays } from '@/app/c/[slug]/log/log-client';
-import { EntryDrawn, FeedDrawn } from '@/app/c/[slug]/log/entry-drawn';
+import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
 import { Empty } from '@/app/agent-details-tabs';
 
 // The details' "Latest activity" (design-reference: activityHTML): the "Working now" row (dp-now), then what the Agent
@@ -16,7 +16,7 @@ import { Empty } from '@/app/agent-details-tabs';
 // once a Run ends or begins while the panel stays open (#1606). The server's Run gives the row its start and says
 // whether it is a teammate's; once the Agent has stopped working, a later Run's row says neither, which the server
 // did not read; a Run the server draws later says both again.
-export function AgentActivity({agent,state,run,recent=[]}:{agent:string,state:AgentFaceState,run?:OpenRun|null,recent?:FeedSaid[]}) {
+export function AgentActivity({agent,state,run,recent=[],slug,role}:{agent:string,state:AgentFaceState,run?:OpenRun|null,recent?:LogEntryData[],slug?:string,role?:string}) {
  const {t}=useI18n();
  const working=useAgentState(agent,state)==='working';
  // A Run the open chat sees waiting out the Engine's retry of a provider's usage limit is not worked on now (#3194): the
@@ -36,15 +36,15 @@ export function AgentActivity({agent,state,run,recent=[]}:{agent:string,state:Ag
    {serverRun&&!serverRun.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
    {serverRun?.startedAt&&<FeedWhen value={serverRun.startedAt} className="panel-row__d"/>}
   </span></li>}
-  {recent.map(said=><li key={said.id} className="panel-row"><span className="panel-row__text">
-   <span className="panel-row__t"><FeedDrawn said={said}/></span>
-   <FeedWhen value={said.at} className="panel-row__d"/>
+  {recent.map(entry=><li key={entry.id} className="panel-row"><span className="panel-row__text">
+   <span className="panel-row__t"><FeedText entry={entry} t={t} slug={slug} role={role}/></span>
+   <FeedWhen value={entry.at} className="panel-row__d"/>
   </span></li>)}
  </ul>;
 }
 
 /** The details' log: the Agent's newest lines by day. */
-export function AgentLogLines({entries,me}:{entries:EntrySaid[],me:string}) {
+export function AgentLogLines({entries,me,slug,role}:{entries:LogEntryData[],me:string,slug:string,role:string}) {
  const {t}=useI18n();
- return <div className="lg-wrap"><LogDays items={entries.map(said=>({id:said.id,at:said.at,node:<EntryDrawn said={said} me={me} t={t} faceSize={24}/>}))}/></div>;
+ return <div className="lg-wrap"><LogDays items={entries.map(entry=>({id:entry.id,at:entry.at,node:<LogEntry entry={entry} me={me} t={t} faceSize={24} slug={slug} role={role}/>}))}/></div>;
 }

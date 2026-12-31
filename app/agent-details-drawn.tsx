@@ -32,7 +32,7 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   usage:<AgentUsagePart key={`usage-${agent}`} company={company} agent={agent} asked={asked}/>,
   conversations:<AgentConversations key={`conversations-${agent}-${conversation??''}`} company={company} agent={agent} agentName={name} slug={slug} writer={writer} asked={asked} ownChat={own?conversation:undefined}/>,
   // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
-  activity:<AgentActivity agent={agent} state={state} run={run} recent={recent}/>,
+  activity:<AgentActivity agent={agent} state={state} run={run} recent={recent} slug={slug} role={role}/>,
   tools:<ConnectedTools company={company} agent={agent} owner={owner} tests={tests===true} slug={appLinks?slug:undefined} canOpen={writer}/>,
   // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
   routines:<AgentRoutines key={agent} company={company} person={me} agent={agent} name={name} canManage={manager} canWrite={writer}/>,
@@ -48,5 +48,5 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   // Engine session, as the thread's own files are (#880).
   files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
   memory:<AgentMemoryPart key={agent} company={company} person={me} agent={{id:agent,name}} canReset={owner} canEdit={manager} canForget={owner} knowledgeHref={companyKnowledgeHref(slug,role)} introAsHelp={memoryAsHelp}/>,
-  log:log?.entries.length?<AgentLogLines entries={log.entries} me={me}/>:undefined,logCount:log?.count??0};
+  log:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:log?.count??0};
 }

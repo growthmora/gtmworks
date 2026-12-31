@@ -16,9 +16,9 @@ export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<D
 // (the chat does) and they are awaited with the first of them.
 type DetailsAsk=Omit<DetailsOf,'name'|'role'>&{name:string|PromiseLike<string>,role:string|PromiseLike<string>,tab?:string};
 export async function agentDetails(db:Db,{name:named,role:roled,tab,...ask}:DetailsAsk):Promise<AgentDetailsView> {
- const {company,agent,slug,me}=ask;
+ const {company,agent,me}=ask;
  const [read,faces,name,role]=await Promise.all([
-  agentDetailsRead(db,{company,agent,slug,me,role:roled}),
+  agentDetailsRead(db,{company,agent,me}),
   // The Agent's state for the reader (#699), the sidebar's own read; its open Turn says only what it is doing.
   headers().then(given=>agentFaceStates(db,company,undefined,renderOf(given))),
   named,roled]);

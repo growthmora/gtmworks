@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
 import { supabase } from '@/lib/supabase';
 import { mustRead, ReadFailed } from '@/lib/read-failed';
-import { screenReader, type ScreenRead } from '@/lib/screen-read';
+import type { ScreenRead } from '@/lib/screen-read';
+import { screenReader } from '@/lib/screen-reader';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
@@ -29,9 +30,9 @@ export type AgentsScreen={company:string,role:string,agents:(Agent&{state:AgentF
 
 /** All that the list of the Agents is drawn from. */
 export async function agentsScreen({slug}:{slug:string}):Promise<ScreenRead<AgentsScreen>> {
- const found=await screenReader(slug,agentPageHref(slug));
- if(found.kind!=='reader') return found;
- const {user,company,role}=found;
+ const {reader,ends}=await screenReader(slug,agentPageHref(slug));
+ if(ends) return ends;
+ const {user,company,role}=reader;
  const {agents,stateOf}=await agentsSeen(company.id);
  return {kind:'screen',person:user.id,data:{company:company.id,role,agents:agents.map(({id,name,is_default})=>({id,name,is_default,state:stateOf(id)}))}};
 }
@@ -57,16 +58,16 @@ export async function agentScreen({slug,parts,view}:{slug:string,parts:string[],
  const address=agentPageAddress(parts);
  if(!address?.agent) return {kind:'missing'};
  const {tab}=address;
- const found=await screenReader(slug,agentPageHref(slug,address.agent,tab));
- if(found.kind!=='reader') return found;
- const {user,person,company,role}=found;
+ const {reader,ends}=await screenReader(slug,agentPageHref(slug,address.agent,tab));
+ if(ends) return ends;
+ const {user,person,company,role}=reader;
  const {db,agents,stateOf}=await agentsSeen(company.id);
  const agent=agents.find(one=>one.id===address.agent);
  if(!agent) return {kind:'missing'};
  const {id,name,is_default}=agent;
  // What the browser reads of the Engine after the page is drawn (ADR 0030) is no part of it.
  const [details,lastChat]=await Promise.all([
-  tab==='activity'||tab==='log'?agentDetailsRead(db,{company:company.id,agent:id,slug,me:user.id,role}):null,
+  tab==='activity'||tab==='log'?agentDetailsRead(db,{company:company.id,agent:id,me:user.id}):null,
   // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
   tab==='learning'&&roleAtLeast(role,'contributor')?lastChatWith(db,{company:company.id,agent:id,person:user.id}):null,
  ]);

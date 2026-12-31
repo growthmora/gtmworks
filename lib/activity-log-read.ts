@@ -1,10 +1,10 @@
 import { agentLogFilter } from '@/lib/agent-details.mjs';
-import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type LogValue, type Who as Filter } from '@/lib/activity-log.mjs';
+import { automaticLineKey, describeEntry, logCursor, logPageSize, type LogLink, type LogRow, type Who as Filter } from '@/lib/activity-log.mjs';
+import { entryWords, type LogEntryData, type Who } from '@/lib/log-entry';
 import type { I18n } from '@/lib/i18n.mjs';
 import type { supabase } from '@/lib/supabase';
 import { formerMembers } from '@/lib/former-members';
 import { membersToldApart } from '@/lib/same-name.mjs';
-import { activityLogHref, learningSkillHref } from '@/lib/settings-sections.mjs';
 
 // How the Company's Activity log is read, by the page (app/c/[slug]/log/page.tsx) and by the Outside assistant's tool
 // (app/mcp/route.ts, #2139) alike: the same filters, the same cursor, fifty rows at a time, read as the signed-in person
@@ -12,10 +12,6 @@ import { activityLogHref, learningSkillHref } from '@/lib/settings-sections.mjs'
 // shows them. Neither reader keeps a copy of what it read.
 type Db = Awaited<ReturnType<typeof supabase>>;
 export const logColumns = 'id,created_at,actor_kind,actor_id,actor_name,subject,card_id,person_id,agent_id,action,details,body,source,source_id,via';
-// face: the id a Company Agent's face is asked for by (components/agent-face); its look outlives the Agent, so a removed
-// Agent's line keeps its face. A person, and an old row a legacy role agent wrote (spec #695), show their name's first
-// letter.
-export type Who = { kind: 'person' | 'agent' | 'system', id: string | null, name: string, face?: string };
 export type LogPeople = Awaited<ReturnType<typeof logPeople>>;
 
 // The names and faces a log line needs, read as the signed-in person: the Company's Members, removed ones too (the
@@ -86,41 +82,26 @@ function livingLink(link: LogLink | undefined, people: LogPeople, routines?: Liv
 
 // What one row says (design-reference: entryHTML): the act, the object it names, the change from → to, a note, and — for
 // an automatic line — the plain words that say whether the reader must act (#3370). A link is kept only while the thing
-// the reader would open still exists for them. The page draws these as a line; the Outside assistant's tool joins them.
-export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
+// the reader would open still exists for them.
+function lineOf(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
  const nameOf = (id: string) => people.members.find(member => member.person_id === id)?.people?.name;
  const agentName = (id: string) => people.agents.find(agent => agent.id === id)?.name;
  const line = describeEntry(row, { name: nameOf, agentName, withheld: t('logWithheld') });
- const value = (v: LogValue): string => 'text' in v ? v.text : t(v.key, ...(v.values || []).map(arg => typeof arg === 'string' ? arg : value(arg)));
- const [key, ...args] = line.act;
- const act = t(key, ...args.map(arg => { const text = value(arg); return 'key' in arg && !arg.proper ? text.toLowerCase() : text; }));
- return { ...line, link: livingLink(line.link, people, routines, tasks), act, from: line.from && value(line.from), to: line.to && value(line.to),
-  auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
+ return { ...line, link: livingLink(line.link, people, routines, tasks), auto: row.actor_kind === 'system' ? automaticLineKey(row.action) : undefined };
 }
 
-/** What one row says, as plain values (#5787): what a screen's read answers of it and its component draws
- * (app/c/[slug]/log/entry-drawn.tsx), so the browser gets the line and never the rows, nor the rules that read them. */
-export type EntrySaid = {
- id: number, at: string, who: Omit<Who, 'face'> & { face: string | null }, act: string,
- // The page the row's object opens; `inAct`: the words inside the act that open it, when the object is named there.
- href: string | null, inAct: string | null,
- obj: string | null, from: string | null, to: string | null, note: string | null, via: string | null,
- // The key of an automatic line's plain words, and the text before and after an edit of the Company knowledge.
- auto: string | null, knowledge: NonNullable<LogRow['knowledge']> | null,
-};
-/** What a feed draws of a row: the sentence and when, and nothing else of it. */
-export type FeedSaid = Pick<EntrySaid, 'id' | 'at' | 'act' | 'href' | 'inAct' | 'obj' | 'to'> & { by: string };
-export const feedSaid = ({ id, at, act, href, inAct, obj, to, who }: EntrySaid): FeedSaid => ({ id, at, act, href, inAct, obj, to, by: who.name });
-// What the row is about opens its page (#2066, #3370): a learned or improved Skill's, for a reader whose Role may read it, an App, a
-// Routine, an Agent's settings, a Member or a Task.
-export function entrySaid(row: LogRow, people: LogPeople, t: I18n['t'], { slug = '', role = '', routines, tasks }: { slug?: string, role?: string, routines?: LiveRoutines, tasks?: SeenTasks } = {}): EntrySaid {
- const who = whoOf(row, people, t), line = entryLine(row, people, t, routines, tasks);
- const href = (line.skill && slug && role ? learningSkillHref(slug, role, line.skill) : undefined) ?? activityLogHref(slug, role, line.link);
- return { id: row.id, at: row.created_at, who: { ...who, face: who.face ?? null }, act: line.act, href: href ?? null, inAct: line.link?.inAct || null,
-  obj: line.obj || null, from: line.from ?? null, to: line.to ?? null, via: row.via || null, auto: line.auto ?? null,
-  // A Member's note on an old Card (#22) is its text, as it was written: the old board is switched off (#846), so it is no longer edited here.
-  note: line.note ?? (row.actor_kind === 'person' && row.body ? row.body : null),
-  knowledge: row.action === 'company_knowledge_changed' && row.knowledge || null };
+/** The line in words, as the Outside assistant's tool gives it. */
+export function entryLine(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks) {
+ const line = lineOf(row, people, t, routines, tasks);
+ return { ...line, ...entryWords(line, t) };
+}
+
+/** The row as a screen draws it (lib/log-entry.ts, #5790): plain data, with nothing `undefined` in it. */
+export function entryOf(row: LogRow, people: LogPeople, t: I18n['t'], routines?: LiveRoutines, tasks?: SeenTasks): LogEntryData {
+ const line = lineOf(row, people, t, routines, tasks);
+ return JSON.parse(JSON.stringify({ ...line, id: row.id, at: row.created_at, who: whoOf(row, people, t), via: row.via || undefined,
+  note: line.note ?? (row.actor_kind === 'person' && row.body ? row.body : undefined),
+  knowledge: row.action === 'company_knowledge_changed' ? row.knowledge : undefined }));
 }
 
 /** One page of the Company's log, newest first, below `before` when it names a cursor: the rows, how many rows match

@@ -5,7 +5,7 @@ import { listWordKeys } from '@/lib/skills-page.mjs';
 import en from '@/lib/messages/skills.en.json';
 import SkillWrite from './skill-write';
 import SkillsList from './skills-list';
-import type { SkillsScreen } from './screen-read';
+import type { SkillsScreen } from './skills-read';
 import '@/app/skills-page.css';
 import dynamic from 'next/dynamic';
 // The hub (#1259) is an Administrator's alone, so its code loads only when it is drawn (DESIGN.md: a part of one section loads on demand).

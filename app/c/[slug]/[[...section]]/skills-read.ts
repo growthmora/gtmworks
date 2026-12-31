@@ -1,7 +1,9 @@
-import { screenReader, type ScreenRead } from '@/lib/screen-read';
+import type { ScreenRead } from '@/lib/screen-read';
+import { screenReader } from '@/lib/screen-reader';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import { skillsModel, type PageAgent, type PageSkill } from '@/lib/skills-page.mjs';
+import { sectionBack, type Asked } from './section-read';
 
 export type SkillsScreen={
  company:string,
@@ -15,20 +17,14 @@ export type SkillsScreen={
 
 /** All that Skills is drawn from (#2039): its list, or Add a skill (`add`) for a person who may add one, which reads no
  * Agent's Skills. */
-export async function skillsScreen({slug,add}:{slug:string,add:boolean}):Promise<ScreenRead<SkillsScreen>> {
- const found=await screenReader(slug,`/c/${slug}/skills`);
- if(found.kind!=='reader') return found;
- const {user,company,role}=found;
+export async function skillsScreen({slug,add,asked}:{slug:string,add:boolean,asked:Asked}):Promise<ScreenRead<SkillsScreen>> {
+ const {reader,ends}=await screenReader(slug,sectionBack(slug,'skills',asked));
+ if(ends) return ends;
+ const {user,company,role}=reader;
  // Written by an Owner or a Manager into an Agent's own profile; the hub is an Administrator's.
  const manage=roleAtLeast(role,'manager'), hub=roleAtLeast(role,'owner');
  const writers=manage?await companySkillWriters(company.id):[];
  const canAdd=writers.length>0||hub, adding=add&&canAdd;
  const agents=adding?null:await companySkillsPage(company.id);
  return {kind:'screen',person:user.id,data:{company:company.id,manage,canAdd,adding:adding?{writers,hub}:null,skills:agents&&skillsModel(agents)}};
-}
-
-/** All that the Library is drawn from: its files are the Engine's, read by the browser (./library.tsx). */
-export async function libraryScreen({slug}:{slug:string}):Promise<ScreenRead<{company:string}>> {
- const found=await screenReader(slug,`/c/${slug}/library`);
- return found.kind==='reader'?{kind:'screen',person:found.user.id,data:{company:found.company.id}}:found;
 }

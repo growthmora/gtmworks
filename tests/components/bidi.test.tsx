@@ -7,6 +7,7 @@ import { MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { directionOf, OwnWords } from '@/lib/bidi';
 import { LogEntry } from '@/app/c/[slug]/log/entries';
+import { entryOf } from '@/lib/activity-log-read';
 import { WaitsStrip } from '@/app/board-attention';
 import { Turn } from '@/app/conversation/turn';
 import { RoutineRow } from '@/app/settings-routines';
@@ -169,7 +170,7 @@ test('the marks around a quoted Arabic title open on its left and close on its r
  const title = 'تقرير الصباح';
  const row = { id: 1, created_at: '2026-06-10T09:41:00Z', actor_kind: 'agent', actor_id: 'ag-1', actor_name: 'Mira', subject: 'agent', agent_id: 'ag-1', action: 'agent_skill_learned', details: { agent_name: 'Mira', skill: title }, body: null, source: 'hermes_agent_audit', source_id: 1 };
  const waiting = [{ id: 't1', title, status: 'blocked', block_kind: 'needs_input', block_reason: 'Which one?', assignee: null, latest_summary: null, age: {}, waits: { mine: true } }] as unknown as ComponentProps<typeof WaitsStrip>['cards'];
- const screen = await render(<div className="gw" style={{ width: 900 }}><div className="lg-row"><LogEntry row={row as never} people={{ members: [], agents: [] }} me="" t={i18n().t}/></div><WaitsStrip cards={waiting} onOpen={() => {}}/></div>);
+ const screen = await render(<div className="gw" style={{ width: 900 }}><div className="lg-row"><LogEntry entry={entryOf(row as never, { members: [], agents: [] }, i18n().t)} me="" t={i18n().t}/></div><WaitsStrip cards={waiting} onOpen={() => {}}/></div>);
  for (const line of ['.lg-obj', '.waits-strip__t']) {
   const [open, name, close] = ['“', title, '”'].map(part => {
    const walker = document.createTreeWalker(screen.container.querySelector(line)!, NodeFilter.SHOW_TEXT), range = document.createRange();
