@@ -624,7 +624,7 @@ function kanbanState(slug='default') {
 // names another board with `settings.kanban.makeBoard({slug,name})` and `settings.kanban.on(slug)`.
 /** @returns {ReturnType<typeof kanbanState>&{
  *  on:(slug:string)=>ReturnType<typeof kanbanState>|null,
- *  list:()=>{slug:string,name:string,total:number,archived:boolean,is_current:boolean}[],
+ *  list:()=>{slug:string,name:string,total:number,counts:Record<string,number>,archived:boolean,is_current:boolean}[],
  *  makeBoard:(made:{slug:string,name?:string,description?:string,icon?:string,default_workdir?:string,project_id?:string})=>{code:number,detail?:string,board?:{slug:string,name:string}},
  *  editBoard:(slug:string,fields?:Record<string,any>)=>{code:number,detail?:string,board?:{slug:string,name:string}},
  *  folders:Set<string>,importWarnings:string[],
@@ -657,7 +657,7 @@ function kanbanBoard() {
    * `settings.kanban` (a lost answer, an after-reclaim tick) reaches the route that serves the default board. */
   on(slug) { return slug==='default'?root:archivedBoards.has(slug)?null:states.get(slug)??null; },
   /** The Engine's GET /boards answer: every board, the default first. */
-  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({...metaOf(state.slug),total:state.tasks.filter(task=>task.status!=='archived').length,archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
+  list(includeArchived=false) { return [...states.values()].filter(state=>includeArchived||!archivedBoards.has(state.slug)).map(state=>({...metaOf(state.slug),total:state.tasks.filter(task=>task.status!=='archived').length,counts:Object.fromEntries(state.tasks.map(task=>[task.status,state.tasks.filter(other=>other.status===task.status).length])),archived:archivedBoards.has(state.slug),is_current:state.slug==='default'})); },
   folders,projects,config,
   /** What a test says the next import warns about (kanban_transfer.py _relocate_imported_rows). @type {string[]} */
   importWarnings:[],
@@ -4854,6 +4854,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      ||whole.events.some((/** @type {any} */ event)=>['completed','review_requested'].includes(event.kind)&&event.payload?.artifacts)||whole.attachments.some((/** @type {any} */ file)=>/^(ag|co)-/.test(file.uploaded_by??''));
    })});
    if(url.pathname==='/api/plugins/kanban/workflow'&&request.method==='GET') return send(response,200,state.workflow);
+   // list_active_workers: each open Run of a `running` Task (the fake's Runs carry no worker process to ask for).
+   if(url.pathname==='/api/plugins/kanban/workers/active'&&request.method==='GET') {
+    const workers=state.runs.flatMap((/** @type {any} */ run)=>{ const task=state.tasks.find((/** @type {any} */ found)=>found.id===run.task_id&&found.status==='running'); return task&&run.ended_at==null?[{run_id:run.id,task_id:task.id,task_status:task.status,task_assignee:task.assignee,profile:run.profile,started_at:run.started_at}]:[]; });
+    return send(response,200,{workers,count:workers.length});
+   }
    // A test's own: an answer with the archive that is no board, as one gtmworks cannot read.
    if(url.pathname==='/api/plugins/kanban/board'&&settings.kanban.archiveUnread&&url.searchParams.get('include_archived')==='true') return send(response,200,{});
    if(url.pathname==='/api/plugins/kanban/board'&&request.method==='GET') return send(response,200,state.board({archived:url.searchParams.get('include_archived')==='true'}));

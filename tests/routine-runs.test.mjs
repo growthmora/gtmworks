@@ -59,6 +59,25 @@ test('the Engine names each Routine of a profile it runs now, with its run\'s st
  } finally { await fake.close(); }
 });
 
+test('a Task an Agent works on is its work too, on any board, however long it has run', async () => {
+ const fake=await engine();
+ try {
+  const kanban=fake.settings.kanban;
+  kanban.makeBoard({slug:'ads'});
+  const long=Math.floor((Date.now()-7*3_600_000)/1000);
+  const busy=kanban.on('ads').task({title:'December ads',status:'running',assignee:adsProfile}).id;
+  kanban.on('ads').run(busy,{profile:adsProfile,started_at:long});
+  // Handed in: its Run is over, and it is no work of its Agent's.
+  const done=kanban.task({title:'Weekly report',status:'done',assignee:leadProfile}).id;
+  kanban.run(done,{profile:leadProfile,ended_at:long,outcome:'completed'});
+  const read=await readCompanyRoutines(company,{db:service()});
+  assert.deepEqual(read[adsProfile].runs,[{task_id:busy,started_at:new Date(long*1000).toISOString()}]);
+  assert.deepEqual(read[leadProfile].runs,[]);
+  forgetRunningRoutines(); beginRoutinesRead(company); endRoutinesRead(company,read);
+  assert.deepEqual(Object.keys(heldRoutines(company)),[ads],'a Task is not dropped as a lost Routine run is after six hours');
+ } finally { await fake.close(); forgetRunningRoutines(); }
+});
+
 test('the web read names what each Agent\'s own profile runs now, once for a profile two Agents share, and nothing another Company runs', async () => {
  const fake=await engine();
  try {
@@ -129,7 +148,8 @@ test('what every Agent runs now is one call to the Engine, and an Engine whose p
   fake.settings.managed.length=0;
   const read=await readCompanyRoutines(company,{db:service(),now:when});
   assert.deepEqual(Object.values(read).map(({runs})=>runs.length),[1,1]);
-  assert.deepEqual([fake.settings.batches.length,fake.settings.managed.length],[1,1],'one call, the batch');
+  assert.deepEqual([fake.settings.batches.length,fake.settings.managed.length],[1,2],'the Routines in one call, the batch, however many Agents');
+  assert.equal(fake.settings.managed.filter(request=>request.path==='/api/plugins/kanban/boards').length,1,'and the Kanban boards once, for the Tasks that run');
   fake.settings.pluginRouteGone=true;
   assert.deepEqual(await readCompanyRoutines(company,{db:service(),now:when}),read);
  } finally { await fake.close(); }
