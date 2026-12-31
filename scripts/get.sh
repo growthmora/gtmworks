@@ -315,7 +315,7 @@ restore_marker=
 # What a copy of the database being put back stopped for its last step (restore_database): it runs again, on the database
 # from before, however that step is cut off.
 copy_stopped=
-# Whether this automatic update moves the pages alone (#4492): the updater says so when Agents work (GTMWORKS_PAGES_ALONE),
+# Whether this update moves the pages alone (#4492): the updater says so when Agents work (GTMWORKS_PAGES_ALONE),
 # and update_to when the release allows it.
 pages_alone=${GTMWORKS_PAGES_ALONE:-}
 resume_stopped() {
@@ -1059,12 +1059,15 @@ release_images() {
   done
 }
 # Whether this update can move the pages alone, with no more than a copy of the database before it (#4492, #4493, ADR 0057):
-# an automatic update of an install on the main channel whose release applies no cutover, changes no service around the app,
+# one of an install on the main channel whose release applies no cutover, changes no service around the app,
 # pins the Engine that runs and names the plugin each Engine loaded as one its pages work with. No Engine and no work sandbox
 # is touched: a Company whose Agents the release changes takes it by itself, once they have finished (follow_agents). The
 # release's own installer says so, against what runs (install.sh agents-follow). Any other answer, one that cannot be read
-# included, is a full backup and everything together, and the line it prints says why. Update now, a person's own update and
-# an install that follows tagged releases always take that path.
+# included, is a full backup and everything together, and the line it prints says why. An install that follows tagged
+# releases always takes that path.
+# Update now and a person's own update ask the same (#5774), with more that must hold first: a full backup from the last 26
+# hours, as nothing newer holds the Agents' files; an updater, which gives each Company's Agents the release later; and a
+# newer build of main to move to, as one that runs already is asked for again only to bring the Companies that wait for it.
 # Written when an update that copied only the database found, right before it migrated, that the Agents cannot follow: until
 # an update is installed, each try takes the full backup, so two answers that differ never hold updates for good.
 copy_refused=.gtmworks-copy-refused
@@ -1072,8 +1075,14 @@ copy_refused=.gtmworks-copy-refused
 together_file=.gtmworks-needs-quiet
 agents_follow_release() {
   follow_status=1
-  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*) return 1;; esac
-  [ "$previous" = main ] || return 1
+  if [ "$previous" != main ]; then why_full='this install does not follow the main channel.'; return 1; fi
+  case "${GTMWORKS_AUTOMATIC_UPDATE:-}" in ''|*[!0-9]*)
+    if [ "$target" != main ]; then why_full='it does not move to the newest version of the main channel.'
+    elif [ "$release_ref" = "$running" ]; then why_full='it brings the Agents that still wait for the version that runs.'
+    elif [ -z "$(updater_kind)" ]; then why_full='the updater, which gives the Agents the version later, is not installed.'
+    elif ! recent_full_backup; then why_full='there is no full backup from the last 26 hours.'; fi
+    [ -z "$why_full" ] || return 1;;
+  esac
   if [ -f "$dir/$copy_refused" ]; then why_full='the last one copied only the database, and then found that the Agents cannot take it later.'
   # A release from before #4492 has no answer.
   elif ! grep -q 'agents-follow' "$stage/install.sh"; then why_full='the release does not say whether its pages can go first.'
@@ -1207,6 +1216,7 @@ update_to() {
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
       # Its migrations rolled back, so the previous release's files go back with the schema it was serving on.
+      [ "$status" -ne "$waits_status" ] || cp docker-compose.install.yml install.sh "$stage/"
       previous_files_back
       [ "$status" -ne 75 ] || exec 6>&-
       returned=0
@@ -1220,6 +1230,12 @@ update_to() {
         # Nothing was migrated and the next try takes its own copy, so this one goes.
         [ "$status" -ne "$waits_status" ] || : > "$copy_refused"
         case "$status" in 75|"$waits_status") [ -z "$copy" ] || { rm -f -- "$copy"; copy=; };; esac
+        # A person's update waits for no next try (#5774): it goes again at once, with the full backup $copy_refused asks for.
+        if [ "$status" -eq "$waits_status" ] && [ -z "${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then
+          pages_alone=
+          update_to
+          return
+        fi
       elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
         cat "$stage/return.log" >&2
         say "The previous release's files are back; another install step holds the install lock again. Run gtmworks update again once it finishes." >&2
@@ -1937,7 +1953,7 @@ update public.install_updates set state='failed', version=nullif(:'version',''),
     -v "stage=$v_stage" -v "recovery=$v_recovery" -v "reason=$v_reason" -v "done=$v_done" -v "total=$v_total" -v "unit=$v_unit" \
     -v "attempt=$v_attempt" -v "generation=$v_generation" -v "disk=$v_disk" -v "good=$v_good" -v "agents=$v_agents"
 }
-# One Company's Agents at a time (#4492, ADR 0058). An automatic update on the main channel moves the pages and leaves every
+# One Company's Agents at a time (#4492, ADR 0058). An update on the main channel can move the pages and leave every
 # Engine and work sandbox running. Each Company whose Agents the release changes then takes it by itself, at the first run of
 # this updater that finds them idle; a Company that is busy keeps what it runs and holds nobody else.
 #
@@ -1974,6 +1990,11 @@ last_full_backup() {
   newest=$(backup_archives "$dir/backups" | head -n 1)
   [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
 }
+# Whether that one is recent enough to be the way back for the Agents' own files.
+recent_full_backup() {
+  backup_done=$(last_full_backup)
+  [ -n "$backup_done" ] && [ $(( $(date +%s) - backup_done )) -le "$agents_backup_age" ]
+}
 # Why a Company waits, as gtmworks status says it.
 agents_why() {
   case "$1" in
@@ -2006,9 +2027,8 @@ LINES
     [ "$since_at" -le "$now" ] || since_at=$now
     [ "$failed_at" -le "$now" ] || failed_at=0
     why= hold=0
-    backup_done=$(last_full_backup)
     if [ $((now - failed_at)) -lt 3600 ]; then why=failed
-    elif [ -z "$backup_done" ] || [ $((now - backup_done)) -gt "$agents_backup_age" ]; then why=backup
+    elif ! recent_full_backup; then why=backup
     else
       engines_look "$engine"
       if [ -n "$busy" ]; then why=working; elif [ -n "$unverified" ]; then why=unread; fi

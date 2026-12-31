@@ -201,7 +201,7 @@ test('a Plan board migration the version before is not said to run on holds the 
   for (const env of [{ BOARD_FAILS: '1' }, { NO_BOARD: '' }]) assert.deepEqual(asked(board(adds), env), [1, "what the release changes in the Plan board's tables could not be read."]);
 });
 test('the pages\' own update asks once more before its first migration, and waits when the Agents cannot follow any more', t => {
-  const asked = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AGENTS_FOLLOW: 'yes' } };
+  const asked = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AGENTS_FOLLOW: 'yes', GTMWORKS_AUTOMATIC_UPDATE: '1' } };
   const placed = at => { later(at); at.write('install/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:1\n'); };
   assert.deepEqual([ask(t, placed, asked).status, ask(t, placed, asked).said], [0, '']);
   const run = ask(t, at => { placed(at); own('second', { revision: 'cccccccccccc' })(at); }, asked);
@@ -210,13 +210,16 @@ test('the pages\' own update asks once more before its first migration, and wait
 });
 
 // The update's own asking, right before its first migration: a wait (76), so the next try takes the full backup.
-const late = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump' } };
+const late = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AUTOMATIC_UPDATE: '1' } };
 test('an update with only the database copied stops before it migrates when it would start an Agent\'s Engine again', t => {
   const still = ask(t, undefined, late);
   assert.deepEqual([still.status, still.said], [0, '']);
   const run = ask(t, ({ write }) => write('install/containers/engine-second', 'engine-older'), late);
   assert.equal(run.status, 76);
   assert.equal(run.said, `The automatic update waits: only the database was copied, and ${again('second')} Nothing was migrated: the next try takes the full backup.`);
+  // A person's update makes the next try itself (#5774).
+  assert.equal(ask(t, ({ write }) => write('install/containers/engine-second', 'engine-older'), { ...late, env: { ...late.env, GTMWORKS_AUTOMATIC_UPDATE: '' } }).said,
+    `The update starts again with the full backup: only the database was copied, and ${again('second')} Nothing was migrated.`);
   // Any other update took its full backup and is not asked.
   assert.equal(ask(t, ({ write }) => write('release/plugin.yaml', yaml(next)), { ...late, env: { GTMWORKS_DATABASE_COPY: '' } }).status, 0);
   const at = text => { const index = install.indexOf(text); assert.ok(index > 0, text); return index; };
