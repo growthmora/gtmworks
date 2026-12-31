@@ -6,7 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 
-// #343: skills live only in Hermes. RS Learning runs on its own profile in a fake Engine; Lead, its main Agent, keeps
+// #343: skills live only in Hermes. PQ Learning runs on its own profile in a fake Engine; Lead, its main Agent, keeps
 // that profile, which reads the Company's shared folder (company-knowledge). The skills screen lists Lead's skills from the
 // Engine, the shared one marked, and an Owner writes a SKILL.md into Lead's profile, which the Engine then holds; each
 // change is a line of the Company log. Since #2039 the page lists every Agent's Skills by plain name with their switches,
@@ -40,7 +40,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.skillsOff.add(`${adsProfile}:humanizer`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const connection=randomUUID();
   await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
@@ -54,15 +54,15 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('the skills screen lists and changes the skills in the agent\'s Hermes profile', async ({page}) => {
  await mkdir('test-results/screenshots',{recursive:true});
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  // #2039: the list comes first, each Skill by its plain name in its group; adding one waits behind Add a skill.
  await expect(page.getByRole('banner').getByRole('heading',{name:'Skills'})).toBeVisible();
  const knowledge=page.getByRole('region',{name:/^Company knowledge/});
  await expect(knowledge.getByText('Company knowledge',{exact:true}).last()).toBeVisible();
  await expect(page.getByLabel(/^Skill text \(SKILL\.md\)/)).toHaveCount(0);
  await page.getByRole('banner').getByRole('link',{name:'Add a skill'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/skills\?add=1$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/skills\?add=1$/);
  await expect(page.getByRole('banner').getByRole('navigation').getByText('Add a skill')).toBeVisible();
  // #1360: the box starts from a SKILL.md's header.
  const box=page.getByLabel(/^Skill text \(SKILL\.md\)/);
@@ -132,7 +132,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  // The page at phone and desktop width, dark whatever the device asks (ADR 0070).
  for(const scheme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:scheme});
-  await page.goto('/c/rs-learning/skills');
+  await page.goto('/c/pq-learning/skills');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   await expect(page.getByRole('banner').getByRole('heading',{name:'Skills'})).toBeVisible();
   await expect(page.getByRole('banner').getByRole('link',{name:'Add a skill'})).toBeVisible();
@@ -147,8 +147,8 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
 // #4174: a `<form action>` is reset by React once its action answers, which put the select back on the first Agent while the
 // page still held the one chosen, so the corrected Skill went to the wrong Agent's profile.
 test('a Skill refused, then corrected, is written into the Agent chosen, not the first one', async ({page}) => {
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills?add=1');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills?add=1');
  const form=page.locator('form',{has:page.getByLabel(/^Skill text \(SKILL\.md\)/)});
  const agent=form.getByRole('combobox',{name:'Agent'}); const text=form.getByRole('textbox');
  const first=await agent.inputValue(); const chosen=first===ads?{id:lead,name:'Lead',profile}:{id:ads,name:'Ads',profile:adsProfile};
@@ -170,6 +170,9 @@ test('a Skill refused, then corrected, is written into the Agent chosen, not the
  expect(fake.settings.skills.get(other)?.has('month-recap')).toBe(false);
  // The upload's form keeps its Agent the same way, and takes the file out for the corrected one to be picked.
  const upload=page.locator('form',{has:page.locator('input[type=file]')}); const file=(content:string)=>({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(content)});
+ // The upload's Agent, file and button stand on one line (a wide screen).
+ const line=await Promise.all([upload.getByRole('combobox',{name:'Agent'}),upload.locator('input[type=file]'),upload.getByRole('button',{name:'Install skill'})].map(async one=>{ const box=(await one.boundingBox())!; return [box.y,box.y+box.height]; }));
+ for(const edge of [0,1]) expect(Math.max(...line.map(one=>one[edge]))-Math.min(...line.map(one=>one[edge]))).toBeLessThan(2);
  await upload.getByRole('combobox',{name:'Agent'}).selectOption(chosen.id);
  await upload.locator('input[type=file]').setInputFiles(file('No header.'));
  await upload.getByRole('button',{name:'Install skill'}).click();
@@ -187,8 +190,8 @@ test('a Skill refused, then corrected, is written into the Agent chosen, not the
 test('a Skill under a name the Agent already has asks before it replaces the old one, for the Agent chosen',async({page})=>{
  const old=written.replace('weekly-recap','quarter-recap'), fresh=old.replace('three lines','four lines');
  for(const at of [profile,adsProfile]) fake.settings.skills.get(at)!.set('quarter-recap',old);
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills?add=1');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills?add=1');
  const upload=page.locator('form',{has:page.locator('input[type=file]')}); const question=page.locator('section[role=alert]');
  const pick=(content:string)=>upload.locator('input[type=file]').setInputFiles({name:'SKILL.md',mimeType:'text/markdown',buffer:Buffer.from(content)});
  await upload.getByRole('combobox',{name:'Agent'}).selectOption(ads);
@@ -227,8 +230,8 @@ test('a Skill under a name the Agent already has asks before it replaces the old
 // it stands on the Skills the Engine holds before any test runs.
 test('a Skill is switched off for one Agent from the Skills page in at most 3 presses at 390', async ({page}) => {
  await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  let presses=0;
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click(); presses++;
  const toggle=page.getByRole('switch',{name:'Write like a person for Lead'});
@@ -243,8 +246,8 @@ test('a Skill is switched off for one Agent from the Skills page in at most 3 pr
 });
 
 test('a Skill switched off is still off when the person comes back to the Skills page from another one', async ({page}) => {
- await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills');
+ await signIn(page,'omar@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  const toggle=page.getByRole('switch',{name:'Write like a person for Lead'}); const lead=page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'});
  await lead.click(); await toggle.click();
  await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:humanizer`)).toBe(true);
@@ -260,8 +263,8 @@ test('a Skill switched off is still off when the person comes back to the Skills
 });
 
 test('a Viewer reads an agent\'s skills and is offered no change', async ({page}) => {
- await signIn(page,'viewer@example.com','/c/rs-learning/skills');
- await page.goto('/c/rs-learning/skills');
+ await signIn(page,'viewer@example.com','/c/pq-learning/skills');
+ await page.goto('/c/pq-learning/skills');
  await expect(page.getByRole('region',{name:/^Installed by the team/}).getByText('Weekly recap',{exact:true})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();
  const recap=page.getByRole('region',{name:/^Installed by the team/}).getByRole('listitem').filter({hasText:'Weekly recap'});
@@ -271,7 +274,7 @@ test('a Viewer reads an agent\'s skills and is offered no change', async ({page}
  await expect(page.getByRole('switch')).toHaveCount(0);
  await expect(page.getByRole('link',{name:'Add a skill'})).toHaveCount(0);
  // Add a skill's own address shows a Viewer the list, with nothing to write.
- await page.goto('/c/rs-learning/skills?add=1');
+ await page.goto('/c/pq-learning/skills?add=1');
  await expect(page.getByRole('button',{name:/Save skill|Install skill/})).toHaveCount(0);
  await expect(page.getByRole('region',{name:/^Installed by the team/})).toBeVisible();
 });

@@ -43,7 +43,7 @@ function FirstMessages({read}:{read:EngineRead}) {
    return message.author==='person'
    ?<li key={message.id} className="turn turn--user msg" data-author="person">{showNames&&<div className="sender"><PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/><bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi></div>}<CiteCards cites={cites}/>{!!words.trim()&&<div className="bubble-row"><div className="bubble bubble--user" dir={dir}>{dir==='auto'?words:isolate(words,dir==='rtl')}</div></div>}</li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
-    {(!!message.thoughts?.length||!!message.steps?.list.length)&&<TurnWork thoughts={message.thoughts} steps={message.steps??{list:[],seconds:null}} c={c} cb={cb}/>}
+    {(!!message.thoughts?.length||!!message.steps?.list.length)&&<TurnWork thoughts={message.thoughts} steps={message.steps?.list??[]} c={c} cb={cb}/>}
     {!!message.body.trim()&&<div className="bubble bubble--agent md" dir={dir}>{message.body.split(/\n{2,}/).map((part,at)=>{ const own=lineDirection(part)||dir; return <p key={at} dir={own}>{own==='auto'?part:isolate(part,own==='rtl')}</p>; })}</div>}</li>;
   })}</ol>
  </div></div>;

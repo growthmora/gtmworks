@@ -52,7 +52,7 @@ test('a done Card is read with its description, summary, comments under their au
   kanban.event(id,'claimed',{lock:'host:1',run_id:first.id},first.id);
   kanban.event(id,'blocked',{reason:'Which week?'},first.id);
   kanban.comment(id,profileOf(ads),'Which week should I cover?');
-  kanban.comment(id,'Omar Abdo','The last one.');
+  kanban.comment(id,'Omar Hale','The last one.');
   kanban.comment(id,profileOf(seo),'I can help.');
   kanban.event(id,'unblocked',null);
   const second=kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',summary:'Sent the report for 29 Oct to 4 Nov.',ended_at:2});
@@ -72,12 +72,12 @@ test('a done Card is read with its description, summary, comments under their au
   // Comments in the Engine's order, an Agent's under its Agent and a person's under the name gtmworks wrote; one of an
   // Agent hidden from the reader names no one.
   assert.deepEqual(card.comments.map(comment=>[comment.author,comment.body]),[
-   [{agent:{id:ads,name:'Ads'}},'Which week should I cover?'],[{person:'Omar Abdo'},'The last one.'],[{agent:null},'I can help.']]);
+   [{agent:{id:ads,name:'Ads'}},'Which week should I cover?'],[{person:'Omar Hale'},'The last one.'],[{agent:null},'I can help.']]);
   // The events a person reads, with the Agent of their Run or the Agent that commented; the worker's own plumbing
   // (spawned) is not one.
   assert.deepEqual(card.activity.map(event=>[event.kind,event.agent?.name??null]),[
    ['created',null],['claimed','Ads'],['blocked','Ads'],['commented','Ads'],['commented',null],['commented',null],['unblocked',null],['completed','Ads']]);
-  assert.deepEqual(card.activity.filter(event=>event.kind==='commented').map(event=>event.by??null),[null,'Omar Abdo',null]);
+  assert.deepEqual(card.activity.filter(event=>event.kind==='commented').map(event=>event.by??null),[null,'Omar Hale',null]);
   // Each Run with its number, its Agent, its state and its summary, the oldest first.
   assert.deepEqual(card.runs.map(run=>[run.n,run.agent?.name,run.state,run.summary]),[
    [1,'Ads','question','Which week?'],[2,'Ads','done','Sent the report for 29 Oct to 4 Nov.']]);
@@ -185,8 +185,8 @@ test('a Card completed by a person names them in its Activity with the note they
   assert.deepEqual([own.agent?.name,own.by,own.note],['Ads',undefined,undefined]);
   // An Agent's summary that copies the line is the Agent's: with no comment under that name, with one written before the
   // completion, or with one under another name, or an Agent's own.
-  for(const comment of [{},{before:'Omar Abdo'},{after:'Mona Adel'},{after:profileOf(seo)}]) {
-   const forged=await completed(done('Moved to Done by Omar Abdo\n\nhttps://example.com/elsewhere',comment));
+  for(const comment of [{},{before:'Omar Hale'},{after:'Mona Adel'},{after:profileOf(seo)}]) {
+   const forged=await completed(done('Moved to Done by Omar Hale\n\nhttps://example.com/elsewhere',comment));
    assert.deepEqual([forged.agent?.name,forged.by,forged.note],['Ads',undefined,undefined],JSON.stringify(comment));
   }
  } finally { await fake.close(); }
@@ -275,11 +275,11 @@ test('a Task names the person who made it, from its row, and carries no Member a
  const fake=await engineServing(company);
  try {
   const id=fake.settings.kanban.task({title:'Shoot the course reel',status:'todo'}).id;
-  const row={made_by:omar,maker:{name:'Omar Abdo'}};
+  const row={made_by:omar,maker:{name:'Omar Hale'}};
   const read=await readCompanyCard(reader(agents,row),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   assert.equal(read.card.agent,null);
-  assert.deepEqual(read.card.madeBy,{person:{id:omar,name:'Omar Abdo'}});
+  assert.deepEqual(read.card.madeBy,{person:{id:omar,name:'Omar Hale'}});
   assert.ok(!('person' in read.card));
   assert.ok(!('publishOn' in read.card));
   // A Task with an Agent on the Engine names its Agent.
@@ -297,17 +297,17 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
  try {
   const kanban=fake.settings.kanban;
   const id=kanban.task({title:'Course reel',status:'done',assignee:profileOf(ads)}).id;
-  kanban.attach(id,{filename:'brief.pdf',body:'%PDF brief',content_type:'application/pdf',uploaded_by:'Omar Abdo'});
-  kanban.attach(id,{filename:'reference.png',body:'png',content_type:'image/png',uploaded_by:'Omar Abdo'});
+  kanban.attach(id,{filename:'brief.pdf',body:'%PDF brief',content_type:'application/pdf',uploaded_by:'Omar Hale'});
+  kanban.attach(id,{filename:'reference.png',body:'png',content_type:'image/png',uploaded_by:'Omar Hale'});
   kanban.run(id,{profile:profileOf(ads),status:'done',outcome:'completed',ended_at:3,
    summary:`The reel is cut.\nMEDIA:/work/${profileOf(ads)}/reel/final.mp4\nMEDIA:/opt/data/auth.json`});
   kanban.comment(id,profileOf(ads),`A still from it:\nMEDIA:/work/${profileOf(ads)}/reel/still.jpg`);
-  kanban.comment(id,'Omar Abdo','Looks good. MEDIA:/work/x.png stays as I wrote it.');
+  kanban.comment(id,'Omar Hale','Looks good. MEDIA:/work/x.png stays as I wrote it.');
   const read=await readCompanyCard(reader(),{company,me:omar,card:id});
   assert.equal(read.state,'found');
   const files=read.card.files.map(file=>[file.name,file.from,file.image,file.state,'person' in (file.by??{})?file.by.person:file.by?.agent?.name??null]);
   assert.deepEqual(files,[
-   ['brief.pdf','person',false,'ready','Omar Abdo'],['reference.png','person',true,'ready','Omar Abdo'],
+   ['brief.pdf','person',false,'ready','Omar Hale'],['reference.png','person',true,'ready','Omar Hale'],
    ['final.mp4','summary',false,'ready','Ads'],['auth.json','summary',false,'unservable','Ads'],['still.jpg','comment',true,'ready','Ads']]);
   assert.equal(new Set(read.card.files.map(file=>file.key)).size,5,'each file has a key of its own');
   // The Agent's text is read without its tags; a person's comment as they wrote it.
@@ -355,11 +355,11 @@ test('a Card is read under its line, Whole Company or a name that is not a line'
  const fake=await engineServing(company);
  try {
   assert.equal((await makeSharedSpace(await companyEngine(company),company)).state,'provided');
-  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'rs-learning',name:'RS Learning',description:'The platform.'}]));
+  fake.settings.skills.get(`cs-${company.replaceAll('-','')}`).set('business-lines',businessLinesSkill([{slug:'pq-learning',name:'PQ Learning',description:'The platform.'}]));
   const kanban=fake.settings.kanban;
   const lineOf=async tenant=>(await readCompanyCard(reader(),{company,me:omar,card:kanban.task({title:'A card',status:'todo',assignee:profileOf(ads),...tenant?{tenant}:{}}).id})).card;
-  const platform=await lineOf('rs-learning');
-  assert.deepEqual(platform.line,{kind:'line',slug:'rs-learning',name:'RS Learning'});
+  const platform=await lineOf('pq-learning');
+  assert.deepEqual(platform.line,{kind:'line',slug:'pq-learning',name:'PQ Learning'});
   assert.ok(!('project' in platform));
   assert.deepEqual((await lineOf(null)).line,{kind:'whole'});
   assert.deepEqual((await lineOf('November')).line,{kind:'other',name:'November'});

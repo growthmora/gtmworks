@@ -66,12 +66,12 @@ test.afterAll(async()=>{ await fake?.close(); await new Promise(done=>openCode?.
 
 // Each section, what gtmworks stores that it draws at once, and what fills in from the Engine.
 const sections:{name:string,address:string,stored:string,filled:string}[]=[
- {name:'Models',address:'/c/rs-learning/settings?section=models',stored:'#sov-h',filled:'#md-voice-head'},
- {name:'Apps',address:'/c/rs-learning/settings?section=apps',stored:'#sov-h',filled:'#apps-q'},
- {name:'Company',address:'/c/rs-learning/settings?section=company',stored:'#co-name',filled:'#co-tools'},
- {name:'Learning',address:'/c/rs-learning/settings?section=learning',stored:'#sov-h',filled:'section[aria-labelledby="ln-h-rules"]'},
- {name:'Routines',address:'/c/rs-learning/settings?section=routines',stored:'#sov-h',filled:'#sov-h'},
- {name:'Company knowledge',address:'/c/rs-learning/settings?section=knowledge',stored:'#know-tab-voice',filled:'#know-h'},
+ {name:'Models',address:'/c/pq-learning/settings?section=models',stored:'#sov-h',filled:'#md-voice-head'},
+ {name:'Apps',address:'/c/pq-learning/settings?section=apps',stored:'#sov-h',filled:'#apps-q'},
+ {name:'Company',address:'/c/pq-learning/settings?section=company',stored:'#co-name',filled:'#co-tools'},
+ {name:'Learning',address:'/c/pq-learning/settings?section=learning',stored:'#sov-h',filled:'section[aria-labelledby="ln-h-rules"]'},
+ {name:'Routines',address:'/c/pq-learning/settings?section=routines',stored:'#sov-h',filled:'#sov-h'},
+ {name:'Company knowledge',address:'/c/pq-learning/settings?section=knowledge',stored:'#know-tab-voice',filled:'#know-h'},
 ];
 
 // Nothing on Settings › Providers shows the Company's apps, so it never asks for them: the Shell read the list on every page
@@ -80,13 +80,13 @@ const sections:{name:string,address:string,stored:string,filled:string}[]=[
 // It runs first: no part of Providers, whose Agents no reader has read before, is kept by the web process yet.
 test('Settings › Providers asks for the keys and the sign-ins and never for the apps, which the More menu asks for as it opens',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  fake.settings.managedDelay=()=>150;
  const apps:string[]=[]; const read=new Set<string|null>();
  const partRead=(url:string)=>{ const at=new URL(url); return at.pathname==='/api/settings-parts'&&!at.searchParams.has('kept')?at.searchParams.get('part'):null; };
  page.on('request',request=>{ if(new URL(request.url()).pathname==='/api/company-apps') apps.push(request.url()); });
  page.on('requestfinished',request=>{ read.add(partRead(request.url())); });
- await page.goto('/c/rs-learning/settings?section=models');
+ await page.goto('/c/pq-learning/settings?section=models');
  await expect.poll(()=>['keys','signIns'].every(part=>read.has(part)),{message:'the parts a person waits on are read',timeout:30000}).toBe(true);
  await expect.poll(()=>page.evaluate(()=>document.querySelector('[data-workspace]')!==null)).toBe(true);
  expect(apps,'nothing of the apps is asked').toEqual([]);
@@ -98,7 +98,7 @@ test('Settings › Providers asks for the keys and the sign-ins and never for th
 test(`with every Engine call taking 150 ms, each Settings section of a Company of ${AGENTS} Agents has nothing left to read a second after its page drew`,async({page})=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  // A part that shows nothing while it reads (the work sandbox's note) has no "Reading…" to wait for: its request is what is
  // waited for. Every Engine-backed read of a section goes to one of these routes.
@@ -200,7 +200,7 @@ test(`with every Engine call taking 150 ms, each Settings section of a Company o
 test('Providers shows its real controls within a second of drawing on a cold visit and on one that kept the models but not the keys or sign-ins',async({page},testInfo)=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
- const address='/c/rs-learning/settings?section=models';
+ const address='/c/pq-learning/settings?section=models';
  const partReads=await pageRequests(page,url=>url.pathname==='/api/settings-parts');
  // A page left open still reads its parts, one behind another: a read of it sent after the save, or after the count began,
  // was counted as the next page's (#4422). So it ends its reads and is left before either.

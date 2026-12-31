@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { settingLog } from './setting-log.mjs';
+import { engineName } from './ui-words.mjs';
 import { readFileSync } from 'node:fs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
 import { engineSettings, engineOwnsSetting, settingsSchemaProblems, readSettings, writeSetting, writeSettings, readAgentSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
@@ -102,7 +103,7 @@ test('every listed setting has its label in the catalogue, without the Engine\'s
   for(const [language,catalogue] of [['en',en]]) {
    const label=catalogue[entry.label];
    assert.ok(typeof label==='string'&&label,`${entry.key} has an ${language} label`);
-   assert.doesNotMatch(label,/hermes|هيرمس|هرمس/i,`${entry.key}'s ${language} label names no engine`);
+   assert.doesNotMatch(label,engineName,`${entry.key}'s ${language} label names no engine`);
    if(entry.key.includes('.')) assert.ok(!label.includes(entry.key),`${entry.key}'s ${language} label holds no config key`);
    assert.ok(!/(^|[\s“"«(])[a-z]+_[a-z_]+/.test(label),`${entry.key}'s ${language} label holds no key fragment`);
   }

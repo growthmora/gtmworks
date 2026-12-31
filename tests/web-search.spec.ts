@@ -39,7 +39,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const searchOf=(profile:string)=>fake.settings.profiles.get(profile)?.config?.web?.search_backend??null;
 
 test('an Administrator applies what every Agent searches with, from the backends the Engine can use now, and each Agent written is logged',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=tools');
  const uses=page.getByRole('combobox',{name:'Web search uses'});
  // An Engine none of whose keyless backends answers falls back to Firecrawl, which nothing makes ready: the picker names it
  // as not offered, so the Administrator sees a search would fail until one is picked (docs/engine-probes/tools-safety.md T3).
@@ -79,7 +79,7 @@ test('an Administrator applies what every Agent searches with, from the backends
 });
 
 test('a Manager is offered no web search picker, and the route refuses their read and their apply',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=tools');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=tools');
  await expect(page.getByRole('combobox',{name:'Web search uses'})).toHaveCount(0);
  expect((await page.request.get(`/api/settings-parts?company=${company}&part=webSearch`)).status()).toBe(403);
  expect((await page.request.post('/api/web-search',{data:{company,value:'exa'}})).status()).toBe(403);

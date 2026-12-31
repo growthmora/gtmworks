@@ -17,7 +17,7 @@ const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const en=catalogues.en;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
@@ -134,7 +134,7 @@ test('through the gate, every role on a board is refused what it may not do, and
   }
   expect((await visitor.get(`${addon}/`)).status()).toBe(404);
   // A Company the Add-on is not on has no public board either.
-  expect((await visitor.get(`/c/aleem/plan/addon/api/boards/${board}`)).status()).toBe(404);
+  expect((await visitor.get(`/c/alder/plan/addon/api/boards/${board}`)).status()).toBe(404);
  } finally {
   await Promise.all([admin,member,observer,viewer,owner,outsider].map(one=>one.context.close()));
   await visitor.dispose();
@@ -227,12 +227,12 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   const board=(await call(admin.request,'POST','boards',{name:'People',visibility:'private'})).body.id as string;
   // Looking for people: by a part of their name, or by their whole email, never by part of it; nobody on the board yet.
   const names=async(q:string)=>(await call(admin.request,'GET',`boards/${board}/people?q=${encodeURIComponent(q)}`)).body.map((one:{name:string})=>one.name);
-  expect(await names('مدي')).toEqual(['مدير']);
-  expect(await names('manager@example.com')).toEqual(['مدير']);
+  expect(await names('Mart')).toEqual(['Marta']);
+  expect(await names('manager@example.com')).toEqual(['Marta']);
   expect(await names('manager@')).toEqual([]);
-  expect(await names('مراجع')).toEqual([]);
-  const found=(await call(admin.request,'GET',`boards/${board}/people?q=${encodeURIComponent('مشاهد')}`)).body;
-  expect(found).toEqual([{id:people.viewer,name:'مشاهد',companyRole:'viewer'}]);
+  expect(await names('Rita')).toEqual([]);
+  const found=(await call(admin.request,'GET',`boards/${board}/people?q=${encodeURIComponent('Vera')}`)).body;
+  expect(found).toEqual([{id:people.viewer,name:'Vera',companyRole:'viewer'}]);
   expect(JSON.stringify(found)).not.toContain('@');
   // Everyone a name fits is offered, not the first ten of them.
   await query(`with made as (insert into auth.users(id,email) select gen_random_uuid(),'hassan'||n||'@example.com' from generate_series(1,14) n returning id), named as (insert into public.people(id,name,language) select id,'Hassan','en' from made returning id)
@@ -246,7 +246,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   await query(`update public.people set name='إسراء احمد' where id=(select id from auth.users where email='hassan3@example.com')`);
   expect(await names('أحمد')).toEqual(['احمد سعيد','أحمد عبدالله','إسراء احمد']);
   // Invited by name (its id) and by email; a person of no Company of theirs, or already on it, is refused.
-  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).body).toEqual({id:people.manager,name:'مدير',role:'admin',companyRole:'manager'});
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'admin'})).body).toEqual({id:people.manager,name:'Marta',role:'admin',companyRole:'manager'});
   expect((await call(admin.request,'POST',`boards/${board}/members`,{email:'nobody@example.com',role:'member'})).body).toEqual({error:'noSuchPerson'});
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).body).toEqual({error:'alreadyMember'});
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.agent1,role:'owner'})).body).toEqual({error:'roleInvalid'});
@@ -290,7 +290,7 @@ test('through the gate, an Admin invites by name or email, changes roles, remove
   expect((await call(manager.request,'POST',`boards/${board}/requests`)).body).toEqual({error:'alreadyMember'});
   expect((await call(manager.request,'GET',`boards/${board}/members`)).body.requests).toBeUndefined();
   const requests=(await call(admin.request,'GET',`boards/${board}/members`)).body.requests;
-  expect(requests.map((one:{id:string,name:string})=>[one.id,one.name])).toEqual([[people.agent1,'وكيل المحتوى']]);
+  expect(requests.map((one:{id:string,name:string})=>[one.id,one.name])).toEqual([[people.agent1,'Cora']]);
   expect((await call(admin.request,'PUT',`boards/${board}/requests/${people.agent1}`,{role:'observer'})).body).toMatchObject({id:people.agent1,role:'observer'});
   expect((await call(outsider.request,'GET',`boards/${board}`)).body.you).toEqual({role:'observer',member:true,starred:false,watching:false,view:'board',mayComment:false,mayAdd:false});
   expect((await call(admin.request,'PUT',`boards/${board}/requests/${people.agent1}`,{role:'observer'})).status).toBe(404);
@@ -356,15 +356,15 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   await board.getByRole('button',{name:en.share,exact:true}).first().click();
   const dialog=board.getByRole('dialog',{name:en.shareTitle});
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('مدي');
-  await dialog.getByRole('option',{name:'مدير'}).click();
+  await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('Mart');
+  await dialog.getByRole('option',{name:'Marta'}).click();
   await dialog.getByLabel(en.role,{exact:true}).selectOption('member');
   await dialog.locator('#invite-button').click();
-  await expect(dialog.locator('[data-member]',{hasText:'مدير'})).toBeVisible();
+  await expect(dialog.locator('[data-member]',{hasText:'Marta'})).toBeVisible();
   // A Viewer of the Company is offered Observer alone.
   await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('viewer@example.com');
-  await expect(dialog.getByRole('option',{name:/مشاهد/})).toContainText(en.viewerObserverOnly);
-  await dialog.getByRole('option',{name:/مشاهد/}).click();
+  await expect(dialog.getByRole('option',{name:/Vera/})).toContainText(en.viewerObserverOnly);
+  await dialog.getByRole('option',{name:/Vera/}).click();
   await expect(dialog.getByLabel(en.role,{exact:true}).locator('option')).toHaveText([en.roleObserver]);
   await dialog.getByRole('textbox',{name:en.nameOrEmail}).fill('');
   // An invite link, joining as an Observer.
@@ -395,14 +395,14 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   await admin.page.reload();
   await board.getByRole('button',{name:en.share,exact:true}).first().click();
   await dialog.getByRole('tab',{name:new RegExp(en.joinRequests)}).click();
-  const request=dialog.locator('[data-request]',{hasText:'وكيل المحتوى'});
-  await request.getByLabel(fill(en.approveAs,'وكيل المحتوى')).selectOption('member');
+  const request=dialog.locator('[data-request]',{hasText:'Cora'});
+  await request.getByLabel(fill(en.approveAs,'Cora')).selectOption('member');
   await request.getByRole('button',{name:en.approve}).click();
   await expect(dialog.getByText(en.noJoinRequests)).toBeVisible();
   await dialog.getByRole('tab',{name:new RegExp(en.boardMembers)}).click();
   await expect(dialog.locator('[data-member]')).toHaveCount(4);
   // The Admin changes the Member's role, then makes the board public.
-  await dialog.getByLabel(fill(en.roleOf,'مدير')).selectOption('observer');
+  await dialog.getByLabel(fill(en.roleOf,'Marta')).selectOption('observer');
   await expect.poll(async ()=>(await laneRowsAsync(`select role from plan_board.members where board_id='${boardId}' and person_id='${people.manager}'`))).toEqual([{role:'observer'}]);
   await dialog.getByRole('button',{name:en.close}).click();
   await expect(dialog).toBeHidden();
@@ -491,14 +491,14 @@ test('someone signed out, or no Member of the Company, opens a public board\'s c
   // Someone signed in who is no Member of the Company is a visitor too: the public card is theirs to read, and any
   // other board's card is the missing page.
   const left=await signedIn(browser,'viewer@example.com');
-  await query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+  await query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='pq-learning')`);
   try {
    await left.page.goto(`${frame}/c/${shared.card}`);
    await expect(inside(left.page).getByRole('dialog',{name:'Launch post'})).toBeVisible();
    await expect(inside(left.page).getByText(en.publicReadOnly)).toBeVisible();
    for(const {card} of [kept,company]) expect((await left.page.goto(`${frame}/c/${card}`))?.status(),card).toBe(404);
   } finally {
-   await query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+   await query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='pq-learning')`);
    await left.context.close();
   }
   // Made private, the public card's address is no longer read by its visitor.

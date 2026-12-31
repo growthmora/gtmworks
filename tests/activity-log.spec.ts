@@ -14,8 +14,8 @@ const writer='30000000-0000-0000-0000-000000000001';
 const {t}=i18n();
 
 test('the Activity log filters by who, and a filter no row matches offers everything back',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/log');
- await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
+ await signIn(page,'manager@example.com','/c/pq-learning/log');
+ await expect(page).toHaveURL(/\/c\/pq-learning\/log$/);
  await expect(page.getByRole('heading',{level:1,name:t('activityLog')})).toBeVisible();
  // Its entry in the rail's More is marked as the page open (#3701).
  await openMore(page);
@@ -29,7 +29,7 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
 
  // One person: only their own rows remain, and the address carries the filter.
  await page.locator('#lg-who').selectOption(`p:${writer}`);
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=p%3A${writer}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/log\\?who=p%3A${writer}$`));
  // The address turns before the rows do: the log still shows everyone's until the filtered page is drawn.
  const names=page.locator('.lgp-body .lg-row .lg-name');
  await expect.poll(async()=>new Set(await names.allInnerTexts()).size).toBe(1);
@@ -38,16 +38,16 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
 
  // A filter no row matches, on a log that has rows: the page reads the Company's whole log, so it says nothing
  // matches and its own link offers everything back (review of #279: the page, not the component, picks the note).
- await page.goto('/c/rs-learning/log?who=a:ffffffff-ffff-ffff-ffff-ffffffffffff');
+ await page.goto('/c/pq-learning/log?who=a:ffffffff-ffff-ffff-ffff-ffffffffffff');
  const empty=page.locator('.lgp-body .lgp-empty');
  await expect(empty).toContainText(t('logNoMatch'));
- await expect(empty.getByRole('link',{name:t('logShowAll')})).toHaveAttribute('href','/c/rs-learning/log');
+ await expect(empty.getByRole('link',{name:t('logShowAll')})).toHaveAttribute('href','/c/pq-learning/log');
 });
 
 // #3384: the Who select is not mounted anew for each filter it picks, so the keyboard keeps its place: each arrow key is
 // a filter of its own and the select still holds the focus once the page is drawn again.
 test('the Who select keeps the keyboard through each arrow key\'s filter',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/log');
+ await signIn(page,'manager@example.com','/c/pq-learning/log');
  const who=page.locator('#lg-who');
  await expect(who).toBeVisible();
  const second=await who.locator('option').nth(2).getAttribute('value');
@@ -103,21 +103,21 @@ test('older rows are reached page by page in a stable order, each row once',asyn
 // one row it wrote and two a person wrote about it, written and taken away by this test with triggers off (the log keeps
 // every row otherwise).
 test('Who set to an Agent counts only its own acts, and About it counts what was done to it too',async({page})=>{
- const rs='10000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-0000000032a4', manager='20000000-0000-0000-0000-000000000002';
+ const pq='10000000-0000-0000-0000-000000000001', agent='6c000000-0000-0000-0000-0000000032a4', manager='20000000-0000-0000-0000-000000000002';
  const source=328400;
- await asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${rs}','Doer','doer-3284');
+ await asAdmin(`insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${pq}','Doer','doer-3284');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
-   ('${rs}','${agent}','agent','Doer','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source},now()-interval '3 hours'),
-   ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+1},now()-interval '2 hours'),
-   ('${rs}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+2},now()-interval '1 hour');`);
+   ('${pq}','${agent}','agent','Doer','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source},now()-interval '3 hours'),
+   ('${pq}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+1},now()-interval '2 hours'),
+   ('${pq}','${manager}','person','Manager','agent','${agent}','agent_changed','{"agent_name":"Doer"}','hermes_agent_audit',${source+2},now()-interval '1 hour');`);
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/log?who=a:${agent}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/log?who=a:${agent}`);
   const entries=page.locator('.lgp-body .lg-row');
   await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',1)));
   await expect(entries).toHaveCount(1);
   await expect(entries.locator('.lg-name')).toHaveText(['Doer']);
   await page.locator('#lg-who').selectOption(`t:${agent}`);
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/log\\?who=t%3A${agent}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/pq-learning/log\\?who=t%3A${agent}$`));
   await expect(page.locator('#lg-who option:checked')).toHaveText(t('logAboutAgent','Doer'));
   await expect(page.locator('.lgp-count')).toHaveText(t(...counted('logEntries',3)));
   await expect(entries).toHaveCount(3);
@@ -135,12 +135,12 @@ test('the log keeps a period and a kind with Who and Older entries, at 390 and 1
  const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','${slug}') returning id) insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
  await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${manager}','manager');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
-   select '${company}','${manager}','person','مدير','company','kanban_card_changed',
+   select '${company}','${manager}','person','Marta','company','kanban_card_changed',
     jsonb_build_object('card','t_${stamp}','agent_name','Lead'),'work_activity',${source}+g,now()-interval '1 day' from generate_series(1,55) g;
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at) values
-   ('${company}','${manager}','person','مدير','company','app_connected','{"app":"airtable"}','work_activity',${source}+101,now()-interval '3 days'),
-   ('${company}','${manager}','person','مدير','member','member_changed','{"person_name":"مدير","old_role":"manager","new_role":"manager"}','work_activity',${source}+102,now()-interval '2 days'),
-   ('${company}','${manager}','person','مدير','company','app_connected','{"app":"notion"}','work_activity',${source}+103,now()-interval '20 days');`);
+   ('${company}','${manager}','person','Marta','company','app_connected','{"app":"airtable"}','work_activity',${source}+101,now()-interval '3 days'),
+   ('${company}','${manager}','person','Marta','member','member_changed','{"person_name":"Marta","old_role":"manager","new_role":"manager"}','work_activity',${source}+102,now()-interval '2 days'),
+   ('${company}','${manager}','person','Marta','company','app_connected','{"app":"notion"}','work_activity',${source}+103,now()-interval '20 days');`);
  try {
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'manager@example.com',`/c/${slug}/log?who=p:${manager}`);
@@ -197,7 +197,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
  // A Company of its own, so its rows and its Agents weigh on no other test. Its Engine record is the lane's own: the fake
  // Hermes's address and the key encrypted as the app reads it (scripts/local-db.sh), copied from a seeded Company's.
  const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) select address,key_encrypted from public.company_engines
-   where id=(select engine_id from public.companies where slug='rs-learning') returning id)
+   where id=(select engine_id from public.companies where slug='pq-learning') returning id)
   insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
  // Each Agent on its own `ag-` profile (lib/agent-routines.mjs ownedBy), where the Engine keeps its Routines.
  const own=(id:string)=>`ag-${id.replaceAll('-','')}`, fake=await laneHermes();
@@ -214,11 +214,11 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   insert into public.hermes_agents(id,company_id,name,profile) values ('${agent}','${company}','Logs Desk','${own(agent)}'),('${other}','${company}','Other Desk','${own(other)}');
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}'),('${other}','${company}');
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,agent_id,person_id,details,source,source_id,created_at) values
-   ('${company}','${owner}','person','عمر','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
-   ('${company}','${owner}','person','عمر','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report","routine_id":"aa00000000b1"}','work_activity',${source}+2,now()-interval '6 minutes'),
-   ('${company}','${owner}','person','عمر','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
-   ('${company}','${owner}','person','عمر','member','member_changed',null,'${owner}','{"person_name":"عمر","old_role":"owner","new_role":"owner"}','work_activity',${source}+4,now()-interval '4 minutes'),
-   ('${company}','${owner}','person','عمر','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
+   ('${company}','${owner}','person','Omar','company','app_connected',null,null,'{"app":"airtable"}','work_activity',${source}+1,now()-interval '7 minutes'),
+   ('${company}','${owner}','person','Omar','agent','routine_changed','${agent}',null,'{"agent_name":"Logs Desk","routine":"Weekly report","routine_id":"aa00000000b1"}','work_activity',${source}+2,now()-interval '6 minutes'),
+   ('${company}','${owner}','person','Omar','agent','agent_setting_changed','${agent}',null,'{"agent_name":"Logs Desk","field":"about"}','work_activity',${source}+3,now()-interval '5 minutes'),
+   ('${company}','${owner}','person','Omar','member','member_changed',null,'${owner}','{"person_name":"Omar","old_role":"owner","new_role":"owner"}','work_activity',${source}+4,now()-interval '4 minutes'),
+   ('${company}','${owner}','person','Omar','agent','routine_deleted','${agent}',null,'{"agent_name":"Logs Desk","routine":"Old report"}','work_activity',${source}+5,now()-interval '3 minutes');`);
  try {
   const log=`/c/${slug}/log?who=p:${owner}`;
   await signIn(page,'omar@example.com',log);
@@ -256,7 +256,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   await rows.getByRole('link',{name:'Logs Desk',exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/agents/${agent}/settings$`));
   await page.goto(log);
-  await rows.getByRole('link',{name:/عمر/}).click();
+  await rows.getByRole('link',{name:/Omar/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=members#member-${owner}$`));
   await expect(page.locator(`#member-${owner}`)).toBeVisible();
   // The deleted Routine's line says it was deleted and offers no link to it.
@@ -277,13 +277,13 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
 test('an Activity log line about a Task opens it on its board',async({page})=>{
  const owner='20000000-0000-0000-0000-000000000001', source=337000002000, stamp=Date.now(), slug=`log-tasks-${stamp}`, board=`log-${stamp}`;
  const company=await laneRunAsync(`with engine as (insert into public.company_engines(address,key_encrypted) select address,key_encrypted from public.company_engines
-   where id=(select engine_id from public.companies where slug='rs-learning') returning id)
+   where id=(select engine_id from public.companies where slug='pq-learning') returning id)
   insert into public.companies(id,slug,name,engine_id) select gen_random_uuid(),'${slug}','Log ${stamp}',id from engine returning id`);
  const fake=await laneHermes(); const {kanban}=fake.settings;
  kanban.makeBoard({slug:board,name:'Launch'});
  const launch=kanban.on(board)!;
  const live=launch.task({title:'Launch post',status:'todo'}).id, archived=launch.task({title:'Set budgets for Q4 social ads',status:'archived'}).id;
- const row=(n:number,action:string,details:Record<string,string>)=>`('${company}','${owner}','person','عمر','company','${action}','${JSON.stringify(details)}','work_activity',${source+n},now()-interval '${n} minutes')`;
+ const row=(n:number,action:string,details:Record<string,string>)=>`('${company}','${owner}','person','Omar','company','${action}','${JSON.stringify(details)}','work_activity',${source+n},now()-interval '${n} minutes')`;
  await asAdmin(`insert into public.members(company_id,person_id,role) values ('${company}','${owner}','owner');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true) on conflict (company_id) do nothing;
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at) values
@@ -315,7 +315,7 @@ test('an Activity log line about a Task opens it on its board',async({page})=>{
 test('while the log is slow the page keeps its head and draws its loading frame', async ({page}) => {
  const placeholders = await watchPlaceholders(page);
  await unprefetched(page);
- await signIn(page, 'manager@example.com', '/c/rs-learning/home');
+ await signIn(page, 'manager@example.com', '/c/pq-learning/home');
  let holds: Awaited<ReturnType<typeof holdReads>> | undefined;
  try {
   holds = await holdReads('company_log');
@@ -329,7 +329,7 @@ test('while the log is slow the page keeps its head and draws its loading frame'
   await expect(frame).toHaveText(t('logLoading'));
   await expect(frame.locator('.sk').first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: t('activityLog') })).toBeVisible();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
+  await expect(page).toHaveURL(/\/c\/pq-learning\/log$/);
   holds.letGo();
   await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
   await expect(frame).toHaveCount(0);

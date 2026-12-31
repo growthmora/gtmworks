@@ -28,15 +28,15 @@ async function expectConcise(page: Page, catalogue: Record<string, string>) {
 const shown = (info: Locator) => info.locator('.info__pop');
 
 test('every Settings page names itself without a paragraph under it', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings');
  for (const section of sections) {
-  await page.goto(`/c/rs-learning/settings?section=${section}`);
+  await page.goto(`/c/pq-learning/settings?section=${section}`);
   await expectConcise(page, en);
  }
 });
 
 test('the help opens on a resting mouse and the keyboard, and Escape closes it without closing Settings', async ({ page }) => {
- await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=models');
+ await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=models');
  const overlay = overlayOf(page);
  const info = overlay.locator('.sov-head .info');
  const button = info.getByRole('button', { name: `More about ${en.settingsModels}` });
@@ -71,9 +71,9 @@ test('on a phone a tap opens the help inside the screen and a tap elsewhere clos
  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
  const page = await context.newPage();
  try {
-  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=account');
+  await signIn(page, 'omar@example.com', '/c/pq-learning/settings?section=account');
   for (const section of ['company', 'models', 'learning']) {
-   await page.goto(`/c/rs-learning/settings?section=${section}`);
+   await page.goto(`/c/pq-learning/settings?section=${section}`);
    const info = overlayOf(page).locator('.sov-head .info');
    const button = info.getByRole('button');
    await button.tap();

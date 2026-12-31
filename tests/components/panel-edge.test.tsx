@@ -11,7 +11,7 @@ import { keptWidths, panelParts, type PanelPart } from '@/lib/panel-cookies';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs/home', useSelectedLayoutSegments: () => ['home'], useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {}, replace: () => {}, prefetch: () => {} }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/pq/home', useSelectedLayoutSegments: () => ['home'], useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {}, replace: () => {}, prefetch: () => {} }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 document.head.insertAdjacentHTML('beforeend', '<style>*,::before,::after{box-sizing:border-box}</style>');
 
@@ -117,7 +117,7 @@ function Page() {
  const panel = useDetailsPanel('nadia'); const { setDock } = useShellFrame();
  return <main className="convo-page h-full"><div className="convo"><div className="chat"><button type="button" onClick={() => setDock(true)}>Ask Lead</button>
    <MadeArea chat="c" texts={[]} files={[]} c={key => key}><OpenPage/></MadeArea><textarea aria-label="Message"/></div>
-  <AgentDetails panel={panel} agent={{ id: 'nadia', name: 'Nadia', connection_id: 'c-1', main: false }} details={{ status: 'idle', tab: 'activity', tabs }} slug="rs"/></div></main>;
+  <AgentDetails panel={panel} agent={{ id: 'nadia', name: 'Nadia', connection_id: 'c-1', main: false }} details={{ status: 'idle', tab: 'activity', tabs }} slug="pq"/></div></main>;
 }
 type EndPart = Exclude<PanelPart, 'side'>;
 const parts: Record<EndPart, { name: string, at: string, open?: string }> = {
@@ -127,7 +127,7 @@ const size = (selector: string) => place(selector).offsetWidth;
 async function beside(part: EndPart, width: number, own: number | null = null) {
  forget(); await page.viewport(width, 800);
  const screen = await render(<Frame kept={{ rest: true, work: false, widths: { [part]: own } }} rail={<nav className="shell-rail" aria-label="Places"/>} agentStrip={<div className="astrip"/>} sidebar={<p>Chats</p>}
-  dock={<LeadDock slug="rs" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={false} face={null}/>}><PageFrame title="Chat"><Page/></PageFrame></Frame>);
+  dock={<LeadDock slug="pq" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={false} face={null}/>}><PageFrame title="Chat"><Page/></PageFrame></Frame>);
  const { name, at, open } = parts[part];
  if (open) await screen.getByRole('button', { name: open }).click();
  // The pane's code is asked for as it is opened.

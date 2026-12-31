@@ -17,7 +17,7 @@ import '@/app/shell.css';
 
 // #1585: words past the limit of one message (lib/message-length.mjs) say so under the box before anything is sent, with
 // the limit; Send is off and the words stay. The Conversation's box, the Agent's empty chat and the Team chat share it.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const fetches = vi.fn();
@@ -26,7 +26,7 @@ beforeEach(() => { fetches.mockReset(); fetches.mockImplementation(async () => n
 afterEach(() => { drawn.splice(0).forEach(screen => screen.unmount()); vi.unstubAllGlobals(); });
 const keep = <T extends { unmount: () => void }>(screen: T) => { drawn.push(screen); return screen; };
 
-const words = (count: number) => 'ملاحظات اجتماع Excel meeting notes - '.repeat(Math.ceil(count / 36)).slice(0, count);
+const words = (count: number) => 'Łódź a meeting Excel meeting notes - '.repeat(Math.ceil(count / 36)).slice(0, count);
 const sendButton = () => ({ name: en.conversationSend, exact: true });
 
 test('the line names the limit the rule holds', () => {
@@ -70,7 +70,7 @@ test('a route\'s too-long refusal reads its own line, never "Could not send the 
 test('the Agent\'s empty chat says it before sending, and sends nothing', async () => {
  const lead = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
  const screen = keep(await render(<div className="gw"><>
-  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'main', reader: 'owner', owners: [] }}/>
+  <AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'main', reader: 'owner', owners: [] }}/>
  </></div>));
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill(words(messageChars + 1));
@@ -85,7 +85,7 @@ test('the Agent\'s empty chat says it before sending, and sends nothing', async 
 test('the Team chat\'s box says it before sending, and sends nothing', async () => {
  const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
  const screen = keep(await render(<div className="gw"><>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer writing={false} more={false} nextOffset={0}/>
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer writing={false} more={false} nextOffset={0}/>
  </></div>));
  const field = screen.getByRole('textbox');
  await field.fill(words(messageChars + 1));

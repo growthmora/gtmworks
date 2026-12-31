@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // #4452: a Guest's board read names its members (`people`), the only ones they may choose, and apart from them (`named`)
 // those the board already holds. Their page draws both, offers the first alone, and reads the board again for a change
 // that brings a name it was not told. The board's page in node.
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'guest', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'guest', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }));
 const { held } = await page.module('state');
 const board = await page.module('board');

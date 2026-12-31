@@ -12,31 +12,31 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings', useParams: () => ({ slug: 'rs-learning' }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings', useParams: () => ({ slug: 'pq-learning' }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { document.documentElement.dir = ''; await page.viewport(1440, 900); });
 
 // #3369: the Usage section's total, its per-day and its per-model cost, each Agent's way to its chat, and the line that
 // says why the Per model table adds up to more than the totals. Two profiles of one company: the Lead's and the Writer's.
 const rows: UsageRow[] = [
-  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5,
+  { company_id: 'pq', company_name: 'PQ Learning', company_slug: 'pq-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5,
     daily: [{ day: '2026-12-14', sessions: 2, cost: 0.77, input: 1200, output: 34, apiCalls: 5 }], models: [{ model: 'anthropic/claude-opus-4.6', input: 1200, output: 34, sessions: 2, cost: 0.77 }],
     skills: [{ skill: 'Brand voice', views: 3, edits: 1, total: 4, lastUsed: '2026-12-14T10:00:00.000Z' }],
     tools: [{ tool: 'web_search', count: 8, percentage: 80 }, { tool: 'read_file', count: 2, percentage: 20 }],
     byKind: { conversations: 800, teamChat: 0, tasks: 434, routines: 0, other: 0 }, hours: [0, 1, ...Array(22).fill(0)], streak: 4, failedRun: true },
-  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0, apiCalls: 2,
+  { company_id: 'pq', company_name: 'PQ Learning', company_slug: 'pq-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0, apiCalls: 2,
     daily: [{ day: '2026-12-13', sessions: 1, cost: 3.14, input: 5000, output: 60, apiCalls: 2 }], models: [{ model: 'openai/gpt-5.5', input: 5000, output: 60, sessions: 1, cost: 3.14 }],
     skills: [{ skill: 'Brand voice', views: 1, edits: 0, total: 1, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [],
     byKind: { conversations: 1000, teamChat: 2000, tasks: 2000, routines: 60, other: 0 }, hours: [...Array(24).fill(0)], streak: null, failedRun: false },
   // A second Company the reader manages: its Agent's link carries its own Company, not the one Settings was opened in.
-  { company_id: 'aleem', company_name: 'Aleem', company_slug: 'aleem', agents: [{ id: 'a-aleem', name: 'Aleem Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0, apiCalls: 0,
+  { company_id: 'alder', company_name: 'Alder', company_slug: 'alder', agents: [{ id: 'a-alder', name: 'Alder Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0, apiCalls: 0,
     daily: [{ day: '2026-12-13', sessions: 0, cost: 0, input: 0, output: 0, apiCalls: 0 }], models: [{ model: 'openai/gpt-5.5', input: 0, output: 0, sessions: 0, cost: 0 }],
     skills: [], tools: [], byKind: { conversations: 0, teamChat: 0, tasks: 0, routines: 0, other: 0 }, hours: [...Array(24).fill(0)], streak: null, failedRun: false },
 ];
 const draw = () => {
   const { t } = i18n();
   return <><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage">
-    <UsageSection t={t} locale={locale} company="rs" rows={rows}/>
+    <UsageSection t={t} locale={locale} company="pq" rows={rows}/>
   </div></div></div></>;
 };
 const values = () => [...document.querySelectorAll('.use-kpis .kpi__val')].map(node => node.textContent);
@@ -49,9 +49,9 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   await expect.element(screen.getByText('Actual cost: $0.60', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('The Engine’s estimate, from known model prices', { exact: true })).toBeVisible();
   // Each Per agent row opens that Agent's conversations: each name is its own way there, a shared profile included.
-  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', '/c/rs-learning/chat/a-lead');
-  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', '/c/rs-learning/chat/a-writer');
-  await expect.element(screen.getByRole('link', { name: 'Aleem Lead' })).toHaveAttribute('href', '/c/aleem/chat/a-aleem');
+  await expect.element(screen.getByRole('link', { name: 'Lead' })).toHaveAttribute('href', '/c/pq-learning/chat/a-lead');
+  await expect.element(screen.getByRole('link', { name: 'Writer' })).toHaveAttribute('href', '/c/pq-learning/chat/a-writer');
+  await expect.element(screen.getByRole('link', { name: 'Alder Lead' })).toHaveAttribute('href', '/c/alder/chat/a-alder');
   // Per day: the Engine's own calendar days, newest first, each with its sessions and estimate.
   const days = [...document.querySelectorAll('.usage-days tbody tr')].map(row => row.textContent);
   expect(days).toHaveLength(2);
@@ -95,7 +95,7 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
 for (const [which, known] of [['one', rows.slice(0, 1)], ['every', []]] as const) test(`with the use of ${which} Agent unknown, no figure of the Company is a number`, async () => {
   const { t } = i18n();
   const lost = rows.slice(known.length, 2).map(row => ({ ...row, input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null, hours: null, streak: null, failedRun: null })) as unknown as UsageRow[];
-  await render(<div className="gw"><UsageSection t={t} locale={locale} company="rs" rows={[...known, ...lost]}/></div>);
+  await render(<div className="gw"><UsageSection t={t} locale={locale} company="pq" rows={[...known, ...lost]}/></div>);
   expect(values()).toEqual(['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable', '—']);
 });
 
@@ -128,11 +128,11 @@ for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} wi
 // so it is never called "Conversations": 47 Task runs and 16 Conversations read as 63 Runs and chats.
 test('a period of 47 Task runs and 16 Conversations is never labelled 63 Conversations', async () => {
   await page.viewport(1440, 900);
-  const lead: UsageRow = { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0, apiCalls: 40,
+  const lead: UsageRow = { company_id: 'pq', company_name: 'PQ Learning', company_slug: 'pq-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0, apiCalls: 40,
     daily: [{ day: '2026-12-14', sessions: 63, cost: 1, input: 900, output: 90, apiCalls: 40 }], models: [], skills: [], tools: [], byKind: null, hours: [...Array(24).fill(0)], streak: null, failedRun: false };
   {
     const { t } = i18n();
-    const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="rs" rows={[lead]}/></div></div></div></>);
+    const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="pq" rows={[lead]}/></div></div></div></>);
     const label = [...document.querySelectorAll('.use-kpis .kpi')].find(node => node.querySelector('.kpi__val')?.textContent === '63')?.querySelector('.kpi__label')?.textContent;
     expect(label).toBe(t('usageSessions'));
     expect(label).not.toMatch(/conversation/i);
@@ -144,7 +144,7 @@ test('a period of 47 Task runs and 16 Conversations is never labelled 63 Convers
 
 // #3996: a profile whose tokens the Engine did not separate says so, never guessing a kind; when it separated none, that is
 // said once for all of them (#4463).
-const section = (shown: UsageRow[]) => <div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={i18n().t} locale={locale} company="rs" rows={shown}/></div></div></div>;
+const section = (shown: UsageRow[]) => <div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={i18n().t} locale={locale} company="pq" rows={shown}/></div></div></div>;
 test('a profile whose tokens the Engine did not separate says so, and said of every one it is said once', async () => {
   await page.viewport(1440, 900);
   const { t } = i18n();

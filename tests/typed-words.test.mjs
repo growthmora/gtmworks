@@ -16,7 +16,7 @@ import re
 quoted = r'(?:${'`'}[^${'`'}\n]+${'`'}|"[^"\n]+"|\'[^\'\n]+\')'
 pattern = re.compile(rf"(?<![\w/])@(?:(?P<simple>diff|staged)\b|(?P<kind>file|folder|git|url):(?P<value>{quoted}(?::\d+(?:-\d+)?)?|\S+))")
 print(json.dumps([[found.group(0) for found in pattern.finditer(text)] for text in given]))`;
-const typed=['look at @file:report.md','@folder:/anywhere/else please','"@file:`a b.txt`"','(@git:3) and @diff, @staged.','اقرأ @file:تقرير.pdf','one\n@file:x\n@file:y','@@file:x'];
+const typed=['look at @file:report.md','@folder:/anywhere/else please','"@file:`a b.txt`"','(@git:3) and @diff, @staged.','Read @file:dvořák.pdf','one\n@file:x\n@file:y','@@file:x'];
 const untouched=['write to mona@staged.example','see https://example.com/@file:x','@different ideas','read @url:https://example.com','@file and @folder','@Mona, hello'];
 
 test('no reference a person types in a Team chat is one the Engine reads from its disk, and other words are not touched',()=>{

@@ -1,6 +1,7 @@
+import { handOver } from '@/lib/hand-over-ask';
 import { levels, type Level } from '@/lib/whiteboards/levels.mjs';
 import { say } from '../../words';
-import { mapOnly, type Action, type PanelProps } from '../action';
+import { chosenOf, mapOnly, type Action, type PanelProps } from '../action';
 import { Icon } from '../line-icon';
 import { LevelIcon } from '../level-mark';
 import type { View } from '../store';
@@ -20,7 +21,9 @@ function Levels({ map, close }: PanelProps) {
  </div>;
 }
 
+/** A phone's bar holds eight buttons (#5239). Beside Hand to an Agent this one leaves it, the node's panel holding it. */
 export const level: Action = {
  key: 'level', label: (_, words) => words('level'), shown: view => mapOnly(view) || view.state.board.edits && nodesOf(view).length > 0, off: view => !nodesOf(view).length, Panel: Levels,
+ roomy: view => Boolean(handOver() && chosenOf(view)),
  icon: view => { const own = nodesOf(view).length ? shared(view) : null; return own ? <LevelIcon level={own} /> : <Icon><path d="M4 18.5h5v-5h5v-5h6" /><path d="M17 5.5l3 3-3 3" /></Icon>; },
 };

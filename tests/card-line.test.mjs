@@ -27,17 +27,17 @@ test('a person changes a Card\'s line to a slug and to Whole Company, and each c
   const card=made.card.id;
   const comments=async()=>(await engine.board.task(card)).card.comments.map(one=>[one.author,one.body]);
 
-  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'changed',old:null,line:'rs-learning'});
-  assert.equal((await engine.board.task(card)).card.tenant,'rs-learning');
-  assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> rs-learning, by Omar Abdo']]);
+  assert.deepEqual(await engine.board.changeLine({card,line:'pq-learning',person:'Omar Hale'}),{state:'changed',old:null,line:'pq-learning'});
+  assert.equal((await engine.board.task(card)).card.tenant,'pq-learning');
+  assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> pq-learning, by Omar Hale']]);
 
   // The same line again is no change, and leaves no comment, so every comment counted is one real change.
-  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'unchanged',old:'rs-learning',line:'rs-learning'});
+  assert.deepEqual(await engine.board.changeLine({card,line:'pq-learning',person:'Omar Hale'}),{state:'unchanged',old:'pq-learning',line:'pq-learning'});
   assert.equal((await comments()).length,1);
 
-  assert.deepEqual(await engine.board.changeLine({card,line:null,person:'Mona  Said'}),{state:'changed',old:'rs-learning',line:null});
+  assert.deepEqual(await engine.board.changeLine({card,line:null,person:'Mona  Said'}),{state:'changed',old:'pq-learning',line:null});
   assert.equal((await engine.board.task(card)).card.tenant,null);
-  assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> rs-learning, by Omar Abdo'],['gtmworks','Line changed: rs-learning -> none, by Mona Said']]);
+  assert.deepEqual(await comments(),[['gtmworks','Line changed: none -> pq-learning, by Omar Hale'],['gtmworks','Line changed: pq-learning -> none, by Mona Said']]);
 
   // Counting corrections is a plain search of the comments.
   assert.equal((await comments()).filter(([author,body])=>author==='gtmworks'&&body.startsWith('Line changed: ')).length,2);
@@ -51,21 +51,21 @@ test('the route refuses a call with no key or a wrong key, an unknown Card with 
   const engine=await companyEngine(company);
   const card=(await engine.board.make({title:'Workshop poster',body:'',assignee:null,key:'card-line-2'})).card.id;
   const path=`${fake.managementAddress}/api/plugins/gtmworks/card-lines?profile=default`;
-  const post=headers=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({card,line:'rs-learning',person:'Intruder'})});
+  const post=headers=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify({card,line:'pq-learning',person:'Intruder'})});
   assert.equal((await post({})).status,401);
   assert.equal((await post({Authorization:'Bearer wrong-key'})).status,401);
-  assert.deepEqual(await changeCardLine({...install(fake),key:'wrong-key'},{card,line:'rs-learning',person:'Intruder'}),{state:'refused'});
+  assert.deepEqual(await changeCardLine({...install(fake),key:'wrong-key'},{card,line:'pq-learning',person:'Intruder'}),{state:'refused'});
 
-  const unknown=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer test-only-key'},body:JSON.stringify({card:'t_00000000',line:'rs-learning',person:'Omar Abdo'})});
+  const unknown=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer test-only-key'},body:JSON.stringify({card:'t_00000000',line:'pq-learning',person:'Omar Hale'})});
   assert.equal(unknown.status,404);
   assert.deepEqual(await unknown.json(),{detail:'Card t_00000000 not found'});
-  assert.deepEqual(await engine.board.changeLine({card:'t_00000000',line:'rs-learning',person:'Omar Abdo'}),{state:'missing'});
+  assert.deepEqual(await engine.board.changeLine({card:'t_00000000',line:'pq-learning',person:'Omar Hale'}),{state:'missing'});
 
-  for(const line of ['none','RS Learning','rs--learning','']) assert.deepEqual(await engine.board.changeLine({card,line,person:'Omar Abdo'}),{state:'failed'},line);
-  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'  '}),{state:'failed'});
+  for(const line of ['none','PQ Learning','pq--learning','']) assert.deepEqual(await engine.board.changeLine({card,line,person:'Omar Hale'}),{state:'failed'},line);
+  assert.deepEqual(await engine.board.changeLine({card,line:'pq-learning',person:'  '}),{state:'failed'});
 
   fake.settings.kanban.tasks.find(one=>one.id===card).status='archived';
-  assert.deepEqual(await engine.board.changeLine({card,line:'rs-learning',person:'Omar Abdo'}),{state:'archived'});
+  assert.deepEqual(await engine.board.changeLine({card,line:'pq-learning',person:'Omar Hale'}),{state:'archived'});
   assert.equal(fake.settings.kanban.tasks.find(one=>one.id===card).tenant,null);
   assert.equal(fake.settings.kanban.comments.filter(one=>one.task_id===card).length,0,'no refused call left a comment');
  } finally { await fake.close(); }
@@ -112,23 +112,23 @@ kanban = types.SimpleNamespace(connect=connect, write_txn=write_txn, add_comment
                                notify_task_updated=lambda conn, task, fields: notified.append([task, list(fields)]))
 
 conn = connect()
-conn.execute("INSERT INTO tasks VALUES ('t_a', NULL, 'todo'), ('t_old', 'RS Learning Q1', 'todo'), ('t_gone', 'x', 'archived')")
+conn.execute("INSERT INTO tasks VALUES ('t_a', NULL, 'todo'), ('t_old', 'PQ Learning Q1', 'todo'), ('t_gone', 'x', 'archived')")
 out = {}
-out['to_slug'] = lines.change('t_a', 'rs-learning', 'Omar Abdo', kanban=kanban)
-out['same'] = lines.change('t_a', 'rs-learning', 'Omar Abdo', kanban=kanban)
+out['to_slug'] = lines.change('t_a', 'pq-learning', 'Omar Hale', kanban=kanban)
+out['same'] = lines.change('t_a', 'pq-learning', 'Omar Hale', kanban=kanban)
 out['to_none'] = lines.change('t_a', None, 'Mona\n Said', kanban=kanban)
-out['from_old_name'] = lines.change('t_old', 'rs-learning', 'Omar Abdo', kanban=kanban)
+out['from_old_name'] = lines.change('t_old', 'pq-learning', 'Omar Hale', kanban=kanban)
 failing['comment'] = True
 try:
-    lines.change('t_a', 'workshops', 'Omar Abdo', kanban=kanban)
+    lines.change('t_a', 'workshops', 'Omar Hale', kanban=kanban)
 except RuntimeError as error:
     out['comment_failed'] = str(error)
 failing['comment'] = False
-for name, call in (('unknown', lambda: lines.change('t_nope', 'rs-learning', 'Omar', kanban=kanban)),
-                   ('archived', lambda: lines.change('t_gone', 'rs-learning', 'Omar', kanban=kanban)),
+for name, call in (('unknown', lambda: lines.change('t_nope', 'pq-learning', 'Omar', kanban=kanban)),
+                   ('archived', lambda: lines.change('t_gone', 'pq-learning', 'Omar', kanban=kanban)),
                    ('none_slug', lambda: lines.change('t_a', 'none', 'Omar', kanban=kanban)),
-                   ('bad_slug', lambda: lines.change('t_a', 'RS Learning', 'Omar', kanban=kanban)),
-                   ('no_person', lambda: lines.change('t_a', 'rs-learning', ' ', kanban=kanban))):
+                   ('bad_slug', lambda: lines.change('t_a', 'PQ Learning', 'Omar', kanban=kanban)),
+                   ('no_person', lambda: lines.change('t_a', 'pq-learning', ' ', kanban=kanban))):
     try:
         call()
         out[name] = 'accepted'
@@ -147,14 +147,14 @@ test('the plugin sets the tenant and adds the comment in one step, in the form t
   const ran=spawnSync('python3',['-c',script,plugin,folder],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
   const out=JSON.parse(ran.stdout);
-  assert.deepEqual(out.to_slug,{card:'t_a',old:null,new:'rs-learning',changed:true,comment:{id:1,author:'gtmworks',body:'Line changed: none -> rs-learning, by Omar Abdo'}});
-  assert.deepEqual(out.same,{card:'t_a',old:'rs-learning',new:'rs-learning',changed:false,comment:null});
-  assert.equal(out.to_none.comment.body,'Line changed: rs-learning -> none, by Mona Said');
+  assert.deepEqual(out.to_slug,{card:'t_a',old:null,new:'pq-learning',changed:true,comment:{id:1,author:'gtmworks',body:'Line changed: none -> pq-learning, by Omar Hale'}});
+  assert.deepEqual(out.same,{card:'t_a',old:'pq-learning',new:'pq-learning',changed:false,comment:null});
+  assert.equal(out.to_none.comment.body,'Line changed: pq-learning -> none, by Mona Said');
   // A Card that carried a name from before lines names it as it was.
-  assert.equal(out.from_old_name.comment.body,'Line changed: RS Learning Q1 -> rs-learning, by Omar Abdo');
+  assert.equal(out.from_old_name.comment.body,'Line changed: PQ Learning Q1 -> pq-learning, by Omar Hale');
   // A comment that cannot be written leaves the line as it was: the two are one step.
   assert.equal(out.comment_failed,'disk full');
-  assert.deepEqual(out.tenants,{t_a:null,t_old:'rs-learning',t_gone:'x'});
+  assert.deepEqual(out.tenants,{t_a:null,t_old:'pq-learning',t_gone:'x'});
   assert.deepEqual([out.unknown,out.archived,out.none_slug,out.bad_slug,out.no_person],['Unknown','Archived','ValueError','ValueError','ValueError']);
   assert.deepEqual(out.comments.map(([,author])=>author),['gtmworks','gtmworks','gtmworks']);
   for(const [,,body] of out.comments) assert.match(body,form);

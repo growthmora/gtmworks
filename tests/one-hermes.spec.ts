@@ -21,7 +21,7 @@ test('a conversation starts its Turn on the Company\'s own profile of the bundle
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false,skills_shared=true;
  end $$;`);
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   const talk=await page.request.post('/api/conversations',{data:{company,conversation:randomUUID(),sendKey:randomUUID(),agent:lead,message:'Plan the launch week'}});
   expect(talk.status()).toBe(200);
   await expect.poll(()=>fake.settings.chat.prompts,{timeout:30000}).toEqual(['Plan the launch week']);

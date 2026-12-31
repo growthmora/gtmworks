@@ -40,9 +40,9 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 type Chat={name:string,path:string};
 const chats=():Chat[]=>[
- {name:'a private Conversation',path:`/c/rs-learning/conversations/${conversation}`},
- {name:'a new chat',path:`/c/rs-learning/chat/${mona}`},
- {name:'the Team chat',path:`/c/rs-learning/team/${mona}`},
+ {name:'a private Conversation',path:`/c/pq-learning/conversations/${conversation}`},
+ {name:'a new chat',path:`/c/pq-learning/chat/${mona}`},
+ {name:'the Team chat',path:`/c/pq-learning/team/${mona}`},
 ];
 const details=(page:Page,name='Mona')=>page.getByRole('complementary',{name:`Details: ${name}`,exact:true});
 const button=(page:Page,name:'Show details'|'Hide details')=>page.locator('.shell-top').getByRole('button',{name,exact:true});
@@ -94,7 +94,7 @@ test('at 1440 px the last button of the top bar hides the panel in each of the t
   await expect(panel).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(chat.path);
  }
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await expect(page.locator('.shell-top')).toBeVisible();
  await expect(page.locator('#btn-details')).toHaveCount(0);
 });
@@ -119,14 +119,14 @@ test('at 1440 px the face of the Agent whose chat is open shows and hides its pa
   await expect(page.locator('.astrip-card')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(chat.path);
   // What the card offers for another Agent is on this one's panel or its chat's head, one press away.
-  await expect(panel.getByRole('link',{name:'Open its page',exact:true})).toHaveAttribute('href',`/c/rs-learning/agents/${mona}`);
+  await expect(panel.getByRole('link',{name:'Open its page',exact:true})).toHaveAttribute('href',`/c/pq-learning/agents/${mona}`);
   await expect(panel.getByRole('heading',{name:'Agent’s screen'})).toBeVisible();
   if(chat.name!=='a new chat') await expect(page.locator('.convo').getByRole('link',{name:'New private conversation with Mona',exact:true})).toHaveCount(1);
  }
  await expect(face(page,'Nour')).not.toHaveAttribute('aria-current');
  await face(page,'Nour').click();
  await expect(page.getByRole('dialog',{name:'Nour',exact:true})).toBeVisible();
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await face(page,'Mona').click();
  await expect(page.getByRole('dialog',{name:'Mona',exact:true})).toBeVisible();
 });
@@ -134,7 +134,7 @@ test('at 1440 px the face of the Agent whose chat is open shows and hides its pa
 test('at 1440 px the wide choice is kept across reloads and another Agent\'s chat, with the server\'s first paint right',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const panel=details(page);
  await expect(panel).toBeVisible({timeout:20000});
  await button(page,'Hide details').click();
@@ -146,7 +146,7 @@ test('at 1440 px the wide choice is kept across reloads and another Agent\'s cha
  await expect(details(page),`still closed after reload`).not.toBeVisible();
  await expect(button(page,'Show details')).toBeVisible();
  // Another Agent's chat keeps the same choice.
- await page.goto(`/c/rs-learning/chat/${nour}`);
+ await page.goto(`/c/pq-learning/chat/${nour}`);
  const other=details(page,'Nour');
  await expect(other,`another Agent's chat stays closed`).not.toBeVisible({timeout:20000});
  await button(page,'Show details').click();
@@ -161,7 +161,7 @@ test('at 1440 px the wide choice is kept across reloads and another Agent\'s cha
 // The server draws the top bar before it knows the page under it: with no code running, what it drew is already right.
 test('the first paint shows the button as the panel is, with a chat\'s head and never without one',async({page,browser,baseURL})=>{
  test.setTimeout(180000);
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const storageState=await page.context().storageState();
  for(const [width,kept] of [[1440,'1'],[1440,'0'],[900,'1'],[390,'1']] as const) {
   const context=await browser.newContext({baseURL,storageState,javaScriptEnabled:false,viewport:{width,height:900}});
@@ -234,7 +234,7 @@ for(const [width,height] of [[900,900],[390,844]] as const) test(`at ${width} px
 test('at 1440 px the wide choice holds in a chat opened before it was made, reached again without a reload',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${mona}`);
  await expect(details(page)).toBeVisible({timeout:20000});
  const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
  await tile('Nour').click();
@@ -253,20 +253,20 @@ test('the Team chat panel shows a Member and a Viewer none of another person\'s 
  test.setTimeout(180000);
  const memberContext=await browser.newContext({viewport:{width:1440,height:900}});
  const member=await memberContext.newPage();
- await signIn(member,'manager@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(member,'manager@example.com',`/c/pq-learning/team/${mona}`);
  const memberPanel=details(member);
  await expect(memberPanel).toBeVisible({timeout:30000});
  const memberConvos=memberPanel.getByRole('region',{name:'Conversations'});
  await expect(memberConvos).not.toHaveAttribute('aria-busy','true',{timeout:20000});
  await expect(memberConvos.locator(`[data-conversation="${conversation}"]`)).toHaveCount(0);
- await expect(memberConvos.locator(`a[href="/c/rs-learning/conversations/${conversation}"]`)).toHaveCount(0);
+ await expect(memberConvos.locator(`a[href="/c/pq-learning/conversations/${conversation}"]`)).toHaveCount(0);
  await memberPanel.getByRole('tab',{name:'Files',exact:true}).click();
  await expect(memberPanel.locator('#dp-files-h')).toContainText('Files 0');
  await expect(memberPanel.locator(`a[href*="/conversations/${conversation}/"]`)).toHaveCount(0);
 
  const viewerContext=await browser.newContext({viewport:{width:1440,height:900}});
  const viewer=await viewerContext.newPage();
- await signIn(viewer,'viewer@example.com',`/c/rs-learning/team/${mona}`);
+ await signIn(viewer,'viewer@example.com',`/c/pq-learning/team/${mona}`);
  const viewerPanel=details(viewer);
  await expect(viewerPanel).toBeVisible({timeout:30000});
  const viewerConvos=viewerPanel.getByRole('region',{name:'Conversations'});
@@ -287,7 +287,7 @@ test('the Team chat panel shows a Member and a Viewer none of another person\'s 
 for(const width of [390,900,1440]) test(`the chat head with a long title passes the layout walk at ${width} px, and has the details button on a phone alone`,async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width,height:width===390?844:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${longConversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${longConversation}`);
  await expect(page.locator('.chat__top .head-pill__title')).toHaveText(longTitle);
  await expect(page.locator('.chat__top .dp-toggle')).toBeVisible({visible:width===390});
  expect(faultsIn(await measure(page,'.chat__top')),`the chat head at ${width}`).toEqual([]);
@@ -302,7 +302,7 @@ for(const width of [390,900,1440]) test(`the chat head with a long title passes 
 test('the top bar holds the button beside Lead\'s dock, the notes and the bell from 768 to 1920 px, and each still works',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${longConversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${longConversation}`);
  await expect(page.locator('#btn-details')).toBeWired();
  const bar=page.locator('.shell-top');
  for(const width of [768,900,1024,1366,1440,1920]) {

@@ -8,9 +8,9 @@ insert into public.company_engines (id,address,key_encrypted) values
 insert into public.company_engines (address,key_encrypted)
 select 'http://127.0.0.1:8642','seed' from generate_series(1,20);
 insert into public.companies (id,slug,name,engine_id) values
-('10000000-0000-0000-0000-000000000001','rs-learning','RS Learning','e3800000-0000-4000-8000-000000000001'),
-('10000000-0000-0000-0000-000000000002','rs-consultations','R&S Consultations','e3800000-0000-4000-8000-000000000002'),
-('10000000-0000-0000-0000-000000000003','aleem','Aleem','e3800000-0000-4000-8000-000000000003');
+('10000000-0000-0000-0000-000000000001','pq-learning','PQ Learning','e3800000-0000-4000-8000-000000000001'),
+('10000000-0000-0000-0000-000000000002','pq-consultations','P&Q Consultations','e3800000-0000-4000-8000-000000000002'),
+('10000000-0000-0000-0000-000000000003','alder','Alder','e3800000-0000-4000-8000-000000000003');
 -- The three seeded Companies are an install that already ran (#1091): the general Channel stays the row it wrote. A
 -- Company made now gets none.
 insert into public.channels (company_id,kind) select id,'general' from public.companies;
@@ -22,11 +22,11 @@ insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000004','authenticated','authenticated','viewer@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','',''),
 ('00000000-0000-0000-0000-000000000000','20000000-0000-0000-0000-000000000005','authenticated','authenticated','multi@example.com',now(),now(),now(),'{"provider":"email","providers":["email"]}','{}','','','','');
 insert into auth.identities (id,user_id,identity_data,provider,provider_id,last_sign_in_at,created_at,updated_at) select id,id,jsonb_build_object('sub',id::text,'email',email),'email',email,now(),now(),now() from auth.users where id::text like '20000000-%';
-insert into public.people (id,name) values ('20000000-0000-0000-0000-000000000001','عمر'),('20000000-0000-0000-0000-000000000002','مدير'),('20000000-0000-0000-0000-000000000003','مراجع'),('20000000-0000-0000-0000-000000000004','مشاهد'),('20000000-0000-0000-0000-000000000005','عضو');
+insert into public.people (id,name) values ('20000000-0000-0000-0000-000000000001','Omar'),('20000000-0000-0000-0000-000000000002','Marta'),('20000000-0000-0000-0000-000000000003','Rita'),('20000000-0000-0000-0000-000000000004','Vera'),('20000000-0000-0000-0000-000000000005','Milo');
 insert into public.members (company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) select id,'20000000-0000-0000-0000-000000000001','owner',true,true,true from public.companies;
 -- Omar made the install at first-run, so he is its install owner (#915); multi@example.com is never one.
 insert into public.install_owner (person_id) values ('20000000-0000-0000-0000-000000000001');
--- The Plan board Add-on (#1367): installed on the local install, as scripts/web.sh runs it beside the app, and on for RS
+-- The Plan board Add-on (#1367): installed on the local install, as scripts/web.sh runs it beside the app, and on for PQ
 -- Learning only, so its pages open there and another Company shows how an Administrator installs it.
 insert into public.install_addons (addon,version,state) values ('plan-board','0.13.0','idle');
 insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('10000000-0000-0000-0000-000000000001','plan-board',true,'20000000-0000-0000-0000-000000000001');
@@ -45,7 +45,7 @@ insert into auth.users (instance_id,id,aud,role,email,email_confirmed_at,created
 -- Every local demo account signs in with one known password (tests/sign-in.ts). The install never
 -- applies this seed.
 update auth.users set encrypted_password=extensions.crypt('local-seed-password',extensions.gen_salt('bf')) where id::text like '20000000-%' or id::text like '30000000-%';
-insert into public.people(id,name) select ('30000000-0000-0000-0000-00000000000'||n)::uuid, name from unnest(array['وكيل المحتوى','المصمم','الناقد','وكيل الإعلانات','ليلى']) with ordinality x(name,n);
+insert into public.people(id,name) select ('30000000-0000-0000-0000-00000000000'||n)::uuid, name from unnest(array['Cora','Elio','Hugo','Otto','Layla']) with ordinality x(name,n);
 -- Five more Contributors. Their names were the four legacy role agents' and one more (spec #695 made them people).
 insert into public.members(company_id,person_id,role) select '10000000-0000-0000-0000-000000000001',p.id,'contributor' from generate_series(1,5) x(n) join public.people p on p.id=('30000000-0000-0000-0000-00000000000'||x.n)::uuid;
 -- The old board's Cards are gone (#1296), but the Activity log keeps what that install's Contributors did on them, as an
@@ -53,11 +53,11 @@ insert into public.members(company_id,person_id,role) select '10000000-0000-0000
 insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at)
  select '10000000-0000-0000-0000-000000000001',('30000000-0000-0000-0000-00000000000'||x.actor)::uuid,'person',p.name,'card',x.card,x.action,x.details::jsonb,'work_activity',x.source,now()
  from (values
-  (1,1,'card_created','{"id":1,"title":"أفكار لمحتوى الشهر","channel":"Instagram","format":"بوست"}',1),
-  (1,2,'card_created','{"id":2,"title":"دليلك لاختيار المسار المناسب","channel":"Facebook","format":"كاروسيل"}',2),
-  (1,3,'card_created','{"id":3,"title":"نصائح للمتعلّمين الجدد","channel":"Instagram","format":"ريل"}',3),
-  (1,4,'card_created','{"id":4,"title":"رحلة التعلّم تبدأ هنا","channel":"Instagram","format":"بوست"}',4),
-  (1,5,'card_created','{"id":5,"title":"إعلان البرنامج القادم","channel":"Facebook","format":"كاروسيل"}',5),
+  (1,1,'card_created','{"id":1,"title":"Ideas for the month","channel":"Instagram","format":"Post"}',1),
+  (1,2,'card_created','{"id":2,"title":"Your guide to the right track","channel":"Facebook","format":"Carousel"}',2),
+  (1,3,'card_created','{"id":3,"title":"Tips for new learners","channel":"Instagram","format":"Reel"}',3),
+  (1,4,'card_created','{"id":4,"title":"Learning starts here","channel":"Instagram","format":"Post"}',4),
+  (1,5,'card_created','{"id":5,"title":"The next programme","channel":"Facebook","format":"Carousel"}',5),
   (1,1,'assignee_changed','{"id":1,"card_id":1,"person_id":"30000000-0000-0000-0000-000000000001"}',6),
   (1,1,'checklist_changed','{"id":1,"card_id":1,"title":"Caption Written","done":true}',7),
   (1,1,'label_changed','{"id":1,"card_id":1,"label_id":1}',8),

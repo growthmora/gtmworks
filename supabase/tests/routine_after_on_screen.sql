@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(8);
 -- #5426: what a Routine starts after is an Administrator's to set or remove on the screen, and each change is one row naming who, the
--- Agent and the Routine, never a source. RS Learning: 1 Administrator, 2 Manager, 3 Contributor.
+-- Agent and the Routine, never a source. PQ Learning: 1 Administrator, 2 Manager, 3 Contributor.
 insert into public.agent_profiles(agent_id,company_id) values ('e1000000-0000-0000-0000-000000005426','10000000-0000-0000-0000-000000000001');
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('e1000000-0000-0000-0000-000000005426','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000005426','Ads',false,'ag-e1000000000000000000000000005426');
 

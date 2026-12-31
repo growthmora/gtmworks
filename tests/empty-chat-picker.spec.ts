@@ -54,7 +54,7 @@ const chips=(page:Page)=>page.locator('.agent-picker .chip');
 const field=(page:Page)=>page.getByRole('textbox',{name:'Message'});
 
 test('an Agent the Member writes to offers one chip for every Agent they see, the main Agent first, the opened one pressed and the hidden one absent',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat h2')).toHaveText('What should we work on today?');
  await expect(page.locator('.empty-chat__faces .face')).toHaveCount(1);
  await expect(page.getByRole('group',{name:'Pick an agent'})).toBeVisible();
@@ -67,9 +67,9 @@ test('an Agent the Member writes to offers one chip for every Agent they see, th
 });
 
 test('picking a chip turns the page into that Agent\'s empty chat with no navigation, the chip pressed and focused, and the title, the details and the placeholder follow it',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${ads}`);
  await chips(page).filter({hasText:'Copy'}).click();
- await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
+ await expect(page).toHaveURL(`/c/pq-learning/chat/${ads}`);
  await expect(chips(page).filter({hasText:'Copy'})).toHaveAttribute('aria-pressed','true');
  await expect(chips(page).filter({hasText:'Copy'})).toBeFocused();
  await expect(page.getByRole('button',{name:'New chat · Details: Copy'})).toBeVisible();
@@ -78,10 +78,10 @@ test('picking a chip turns the page into that Agent\'s empty chat with no naviga
  // The picked Agent's own suggestions follow it, and one fills the composer without sending anything.
  await page.getByRole('button',{name:'What can you do',exact:false}).click();
  await expect(field(page)).toHaveValue('What can you do, and which tools do you need?');
- await expect(page).toHaveURL(`/c/rs-learning/chat/${ads}`);
- // The main Agent's chip shows its own state, with no picker; the line names the Company's Owner, whom the seed calls عمر.
+ await expect(page).toHaveURL(`/c/pq-learning/chat/${ads}`);
+ // The main Agent's chip shows its own state, with no picker; the line names the Company's Owner, whom the seed calls Omar.
  await page.getByRole('button',{name:'Lead',exact:true}).click();
- await expect(page.getByText('Need a new agent? Ask عمر.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Need a new agent? Ask Omar.',{exact:true})).toBeVisible();
  await expect(field(page)).toHaveAttribute('placeholder','Write to Lead…');
  await expect(page.locator('.empty-chat h2')).toBeFocused();
  await expect(page.locator('.agent-picker')).toHaveCount(0);
@@ -90,7 +90,7 @@ test('picking a chip turns the page into that Agent\'s empty chat with no naviga
 // Analyst is shown to the Member, the Viewer and the Owner, not to the Manager or the other Contributors: the Member
 // reads that it works with part of the team, though they cannot read the others' access (#1455).
 test('picking an Agent not written to yet shows the new Agent\'s empty chat',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${ads}`);
  await chips(page).filter({hasText:'Analyst'}).click();
  await expect(page.locator('.empty-chat h2')).toHaveText('Analyst');
  await expect(page.getByText('Reads the numbers. · Works with part of the team',{exact:true})).toBeVisible();
@@ -101,16 +101,16 @@ test('picking an Agent not written to yet shows the new Agent\'s empty chat',asy
 
 // #3706: a first contact with a specialist has no picker, and its head still goes back to Chats (the main Agent's Team chat).
 test('an Agent not written to yet, opened directly, has no picker and its head goes back to the main Agent\'s Team chat',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${analyst}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${analyst}`);
  await expect(page.locator('.empty-chat h2')).toHaveText('Analyst');
  await expect(page.locator('.agent-picker')).toHaveCount(0);
- await expect(page.getByRole('link',{name:'Back to Chats'})).toHaveAttribute('href',`/c/rs-learning/team/${lead}`);
+ await expect(page.getByRole('link',{name:'Back to Chats'})).toHaveAttribute('href',`/c/pq-learning/team/${lead}`);
 });
 
 test('a Viewer sees the faces, the line and the picker, and no suggestions',async({browser})=>{
  const context=await browser.newContext(); const seen=await context.newPage();
  try {
-  await signIn(seen,'viewer@example.com',`/c/rs-learning/chat/${ads}`);
+  await signIn(seen,'viewer@example.com',`/c/pq-learning/chat/${ads}`);
   await expect(seen.locator('.empty-chat h2')).toHaveText('What should we work on today?');
   await expect(seen.locator('.agent-picker .chip')).toHaveCount(4);
   await expect(seen.locator('.suggest')).toHaveCount(0);
@@ -119,11 +119,11 @@ test('a Viewer sees the faces, the line and the picker, and no suggestions',asyn
 });
 
 test('a message sent after picking starts the Conversation with the picked Agent',async({page})=>{
- await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${ads}`);
+ await signIn(page,'reviewer@example.com',`/c/pq-learning/chat/${ads}`);
  await chips(page).filter({hasText:'Analyst'}).click();
  await field(page).fill(`Who is waiting on what today ${randomUUID()}`);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  const started=page.url().split('/').pop()!;
  expect(await laneRowsAsync(`select agent_id from public.conversations where id='${started}'`)).toEqual([{agent_id:analyst}]);
 });

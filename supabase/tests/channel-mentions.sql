@@ -27,15 +27,15 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 
 -- One message names a Manager and a Viewer.
-insert into sent values ('two',public.post_channel_message((select id from general),'c2000000-0000-0000-0000-000000000002','@مدير و @مشاهد شوفوا ده'));
-insert into sent values ('self',public.post_channel_message((select id from general),gen_random_uuid(),'@عمر فاكر نفسي'));
-insert into sent values ('agent',public.post_channel_message((select id from general),gen_random_uuid(),'@Sara Adel خدي بالك'));
-insert into sent values ('invitee',public.post_channel_message((select id from general),gen_random_uuid(),'@Delivery صباح الخير'));
+insert into sent values ('two',public.post_channel_message((select id from general),'c2000000-0000-0000-0000-000000000002','@Marta and @Vera look at this'));
+insert into sent values ('self',public.post_channel_message((select id from general),gen_random_uuid(),'@Omar a note to myself'));
+insert into sent values ('agent',public.post_channel_message((select id from general),gen_random_uuid(),'@Sara Adel take care'));
+insert into sent values ('invitee',public.post_channel_message((select id from general),gen_random_uuid(),'@Delivery good morning'));
 -- The same message again, under the same send key, is the same message.
-insert into sent values ('again',public.post_channel_message((select id from general),'c2000000-0000-0000-0000-000000000002','@مدير و @مشاهد شوفوا ده'));
+insert into sent values ('again',public.post_channel_message((select id from general),'c2000000-0000-0000-0000-000000000002','@Marta and @Vera look at this'));
 -- A team channel holds one Member, and the Owner names them beside a Member outside it.
-insert into team select public.create_channel('10000000-0000-0000-0000-000000000001',gen_random_uuid(),'نشر',array['20000000-0000-0000-0000-000000000003']::uuid[],null);
-insert into sent select 'team',public.post_channel_message((select id from team),gen_random_uuid(),'يا @مدير و @مراجع');
+insert into team select public.create_channel('10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Publishing',array['20000000-0000-0000-0000-000000000003']::uuid[],null);
+insert into sent select 'team',public.post_channel_message((select id from team),gen_random_uuid(),'Hey @Marta and @Rita');
 reset role;
 
 select is((select count(*)::int from public.waiting_items where kind='channel_mention' and channel_message_id=(select id from sent where label='two')),2,
@@ -44,9 +44,9 @@ select is((select array_agg(person_id::text order by person_id) from public.wait
  array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004'],
  'for the Manager and the Viewer it names, and nobody else');
 select is((select array_agg(kind||':'||title||':'||asked_by order by person_id) from public.waiting_items where channel_message_id=(select id from sent where label='two')),
- array['channel_mention:general:عمر','channel_mention:general:عمر'],
+ array['channel_mention:general:Omar','channel_mention:general:Omar'],
  'each names its kind, the general channel and the Member who wrote it');
-select is((select left(body,40) from public.waiting_items where kind='channel_mention' and person_id='20000000-0000-0000-0000-000000000002'),'@مدير و @مشاهد شوفوا ده',
+select is((select left(body,40) from public.waiting_items where kind='channel_mention' and person_id='20000000-0000-0000-0000-000000000002'),'@Marta and @Vera look at this',
  'and carries the message itself');
 select is((select count(*)::int from public.channel_runs where message_id=(select id from sent where label='two')),0,'a mention starts no Run');
 select is((select count(*)::int from public.company_log where id>(select at from logged)),0,'and writes no log row');
@@ -61,7 +61,7 @@ select is((select count(*)::int from public.waiting_items where channel_message_
  'a team channel''s message names the Member in it');
 select is((select array_agg(person_id::text) from public.waiting_items where channel_message_id=(select id from sent where label='team')),
  array['20000000-0000-0000-0000-000000000003'],'and never a Member outside that channel');
-select is((select title from public.waiting_items where channel_message_id=(select id from sent where label='team')),'نشر','the item names its team channel');
+select is((select title from public.waiting_items where channel_message_id=(select id from sent where label='team')),'Publishing','the item names its team channel');
 
 -- The mentioned Member reads their item, and only them.
 set local role authenticated;

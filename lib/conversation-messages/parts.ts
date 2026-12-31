@@ -1,5 +1,5 @@
 import type { SessionMessage } from '../engine.mjs';
-import { engineImagePath, imageHintLine, imageRefLine, pastedContent, referencePattern, referenceValue, screenshotLine } from '../attachments.mjs';
+import { engineImagePath, imagesAfter, pastedContent, referencePattern, referenceValue } from '../attachments.mjs';
 import { carriedOf, type BoardCarried } from '../carried-boards.mjs';
 import type { MessageFile } from '../conversations';
 import { linkedSession } from '../conversation-links.mjs';
@@ -24,25 +24,19 @@ export function textOf(content:unknown) {
 // The words of a stored message as a person reads them, and what it carries (#880). An Agent's: a tool block gtmworks
 // wrote into an old reply is not words, so it is taken out here; this is the display's own removal, never a call read
 // back (#1059). Then each MEDIA: tag (ADR 0028) is taken out and kept as the path of a file it names, each path once, and
-// a bare path in the Agent's own work folder (#1319) is a file it names, as a tag is. A person's (#1316): the pinned
-// release keeps a Run's input as text (agent/session_persistence.py _durable_content), the images after the words: a blank line, one `[Image attached at: <path>]` line per image naming the file it committed
-// (gateway/session_api_media.py restore_api_images), then one `[screenshot]` line per image. Those lines are taken out
-// and each path kept, in order, for its image to be read from (lib/engine/files.mjs readPersonImage); the person never
-// reads one. A message whose lines are not that whole shape, a `[screenshot]` line for each image line, is words alone,
-// so words typed in that shape with no image are never read as one (the Engine pairs the two the same way,
-// agent/image_replay.py _split_rebuilt_row). The Engine puts its own question in place of words a
-// message with images alone has none of; that question is not the person's.
-// The lines are lib/attachments.mjs's, which also refuses a send whose words would read back as them (#1632,
-// imageMarkerWords), so a marker in a row written from then on is the Engine's own.
+// a bare path in the Agent's own work folder (#1319) is a file it names, as a tag is. A person's (#1316): the lines the Engine
+// writes after the words for its images are taken out, in either shape it writes them (imagesAfter, lib/attachments.mjs, #5653), and
+// each path kept, in order, for its image to be read from (lib/engine/files.mjs readPersonImage); the person never reads one. The
+// Engine puts its own question in place of words a message with images alone has none of; that question is not the person's.
+// lib/attachments.mjs also refuses a send whose words would read back as those lines (#1632, imageMarkerWords), so a marker in a row
+// written from then on is the Engine's own.
 // shortcut: a person who types exactly the Engine's question with an image reads no words; upgrade if the Engine ever
 // marks the question as its own.
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 18) keeps the person's row as it
-// was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
-// image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
-// staged (engineImagePath). Those lines are taken
-// out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
+// was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words. Those lines are taken
+// out: a file and a link are named under the message. Only a whole head
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a later message joined into the
 // row has a head of its own (messagesOf).
 // A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
@@ -107,12 +101,12 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
  const press=marked?null:pressOf(text);
  if(press) text=press.text;
  const from:{via?:string,pressed?:string,carries?:BoardCarried[]}={...(marked?{via:marked.assistant}:{}),...(press?{pressed:press.page}:{})};
- const taken=(path:string)=>engineImagePath(path)&&(!images||images.has(path));
- const lines=text.split('\n'); const shown:string[]=[];
- for(let found=imageRefLine.exec(lines.at(-1)??'');found&&taken(unquoted(found[1]));found=imageRefLine.exec(lines.at(-1)??'')) { shown.unshift(unquoted(found[1])); lines.pop(); }
+ // In a Conversation imported from another app (#2009) only an image a Turn of its own staged is one: every other line is the log's words.
+ const staged=(path:string)=>!images||images.has(path);
+ const found=imagesAfter(text,{turns:path=>engineImagePath(path)&&staged(path),runs:staged}); const shown=found?.images??[];
  // Once the Turn begins, the Engine writes what it read of each reference after the words, in the row itself (#4633,
  // agent/context_references.py): a file's text or its place on the Engine's disk, never the person's words.
- const whole=lines.join('\n'); const written=whole.search(/\n\n--- (?:Attached Context|Context Warnings) ---\n/);
+ const whole=found?.words??text; const written=whole.search(/\n\n--- (?:Attached Context|Context Warnings) ---\n/);
  const sent=written<0?whole:withoutAttachedContext(whole,referencesIn(whole.slice(0,written)).map(reference=>reference.raw));
  // What it carries is read once what the Engine wrote after it is off: no file's text says what a message carries.
  const {words:own,carries}=carriedOf(sent);
@@ -130,23 +124,15 @@ function socketParts(text:string,images:ReadonlySet<string>|undefined,waits:bool
  return {body:body===engineQuestion&&(shown.length||copies.length)?'':body,images:shown,refs,...(copies.length?{copies}:{}),...from};
 }
 /** @param {SessionMessage} [message] */
-// A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511; a
-// row a Run wrote before, with no such head, is read as the Run wrote it. What the person sent is read, never the Engine's line of the Agent's
+// A person's row is read as a Turn on the Engine's socket keeps it (#1494), every private Conversation's since #1511, and a
+// row a Run wrote before the same way. What the person sent is read, never the Engine's line of the Agent's
 // Screen after it (#5400, lib/sent-ask.mjs).
 export function messageParts(message:SessionMessage|undefined,profile:string,images?:ReadonlySet<string>,held?:ReadonlySet<string>):{body:string,paths:string[],beside:string[],images:string[],refs:MessageRef[],copies?:string[],via?:string,pressed?:string,carries?:BoardCarried[]} {
  const text=sentText(message,textOf(message?.content));
  if(message?.role==='assistant') return {...replyFileTags(spokenReply(text.replace(oldToolBlock,'')),[profile],held),images:[],refs:[]};
  const sent=socketParts(text,images,queuedRow(message));
  if(sent) return {body:sent.body,paths:[],beside:[],images:sent.images,refs:sent.refs,...(sent.copies?{copies:sent.copies}:{}),...(sent.via?{via:sent.via}:{}),...(sent.pressed?{pressed:sent.pressed}:{}),...(sent.carries?{carries:sent.carries}:{})};
- // A Conversation imported from another app (#2009) has no Run's row: the shapes a Run writes are the log's words.
- if(images) return {body:text,paths:[],beside:[],images:[],refs:[]};
- const lines=text.split('\n'); let markers=0; const found:string[]=[];
- while(lines.length&&screenshotLine.test(lines.at(-1)!)) { lines.pop(); markers++; }
- for(let hint=imageHintLine.exec(lines.at(-1)??'');hint;hint=imageHintLine.exec(lines.at(-1)??'')) { found.unshift(hint[1]); lines.pop(); }
- if(!found.length||markers!==found.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],beside:[],images:[],refs:[]};
- lines.pop();
- const body=lines.join('\n');
- return {body:body===engineQuestion?'':body,paths:[],beside:[],images:found,refs:[]};
+ return {body:text,paths:[],beside:[],images:[],refs:[]};
 }
 
 /** The files a person's words carried, as they are named under them: an image by the key it is read by. A Turn's file and link (#1494)

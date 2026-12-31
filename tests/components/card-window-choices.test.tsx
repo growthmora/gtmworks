@@ -9,7 +9,7 @@ import '@/app/card-window.css';
 
 // #4210: an Agent or a Business line chosen in the Task window shows at once, and gives way to what the Task has: once the
 // choice is saved, a read asked after it is believed, though someone else chose again before that read.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/work/kanban' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 class Socket extends EventTarget { readyState = 0; close() { this.readyState = 3; } }
 afterEach(() => { vi.unstubAllGlobals(); });
 

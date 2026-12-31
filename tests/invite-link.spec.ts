@@ -70,7 +70,7 @@ const refusedPage='This link no longer works. If you joined with it, sign in. If
 
 test('the Administrator makes an Invite link, a preview leaves it unused, and the new Person joins once, seeing only the chosen Agents',async({page,browser,context})=>{
  await context.grantPermissions(['clipboard-read','clipboard-write']);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make an invite link'}).click();
  await expect(dialog.getByLabel('Role').last()).toHaveValue('contributor');
@@ -105,17 +105,17 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  const requests:string[]=[];
  person.on('request',request=>requests.push(request.url()));
  await person.goto(link);
- await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
- await expect(person.getByText('عمر invited you.')).toBeVisible();
+ await expect(person.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
+ await expect(person.getByText('Omar invited you.')).toBeVisible();
  await expect(person.getByText('Agents you’ll see: SEO.')).toBeVisible();
  await expect(person.getByLabel('Your name')).toHaveValue(joiner.name);
  await expect(person.getByText('Use at least 10 characters.')).toBeVisible();
  expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  // The landing is Lead's Team chat (#3701), which these Agents, rows with no Engine behind them, cannot open: the panel
  // is read on All conversations, a page drawn without the Engine.
- await person.goto('/c/rs-learning/conversations');
+ await person.goto('/c/pq-learning/conversations');
  await expect(names(person)).toHaveText(['Lead','SEO']);
  // No request address ever carried the secret.
  expect(requests.filter(url=>url.includes(secret))).toEqual([]);
@@ -124,7 +124,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  expect((await laneRowsAsync(`select used_by from public.company_links`))).toEqual([{used_by:member.person_id}]);
  expect((await laneRowsAsync(`select actor_id,person_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_used'`))).toEqual([{actor_id:member.person_id,person_id:member.person_id,label:joiner.name,agents:[seo]}]);
  // The Activity log names the Agent the link gives after its Role, on the line for the link and the one for the join.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  for(const act of ['made an invite link for','joined with the invite link for'])
   await expect(page.locator('.lg-body').filter({has:page.locator('.lg-act',{hasText:act})}).locator('.lg-change')).toHaveText('Viewer · sees SEO');
 
@@ -132,7 +132,7 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await person.goto(link);
  await expect(person.getByText('You already joined with this link.')).toBeVisible();
  await person.getByRole('link',{name:'Home'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\//);
+ await expect(person).toHaveURL(/\/c\/pq-learning\//);
 
  // The same link a second time is refused, opened or sent, and makes nobody.
  const late=await (await browser.newContext()).newPage();
@@ -157,13 +157,13 @@ test('a Person with an account signs in on the link page, joins with the link’
  const person=await fresh.newPage();
  try {
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+  await expect(person.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
   await person.getByRole('button',{name:'I already have an account'}).click();
   await person.getByLabel('Email',{exact:true}).fill(existing.email);
   await person.getByLabel('Password',{exact:true}).fill(existing.password);
   await person.getByRole('button',{name:'Sign in and join'}).click();
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
-  await person.goto('/c/rs-learning/conversations');
+  await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await person.goto('/c/pq-learning/conversations');
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${existing.email}'`)))
    .toMatchObject([{role:'viewer',name:existing.name}]);
@@ -184,7 +184,7 @@ test('an existing Member who opens a link keeps their Role and Agents, and the l
  const person=await fresh.newPage();
  try {
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  await expect(person.getByText('You’re joining PQ Learning as Contributor.')).toBeVisible();
   await person.getByRole('button',{name:'I already have an account'}).click();
   await person.getByLabel('Email',{exact:true}).fill('manager@example.com');
   await person.getByLabel('Password',{exact:true}).fill(seededPassword);
@@ -214,7 +214,7 @@ test('two sends of one link at the same moment: one Person joins and the other i
 
 test('pending links list their label, Role, maker and end; Cancel stops one at once; a cancelled or ended link opens the clear page; a new link for the same Person after one is cancelled joins',async({page,browser})=>{
  const mona={name:'Mona Adel',email:'mona-951@example.test',password:'mona-adel-password'};
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
  // The table lists every link still waiting, each under its label: after the earlier tests, the one the existing Member
  // opened and left unused. The table is drawn only once its read answers, so the count is taken after it: a count taken
@@ -222,7 +222,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(dialog.getByRole('table')).toBeVisible();
  const waiting=(await laneRowsAsync(`select label from public.company_links where company_id='${company}' and kind='invite' and used_at is null and cancelled_at is null and ends_at>now()`)).map(link=>String(link.label));
  // The rows say what they are once, above the first of them, with who made them (#4462).
- if(waiting.length) await expect(dialog.getByRole('row',{name:'Invite links · Made by عمر'})).toHaveCount(1);
+ if(waiting.length) await expect(dialog.getByRole('row',{name:'Invite links · Made by Omar'})).toHaveCount(1);
  await expect(dialog.getByRole('button',{name:/^Cancel .+ invite link$/})).toHaveCount(waiting.length);
  for(const label of waiting) await expect(dialog.getByRole('button',{name:`Cancel ${label}’s invite link`})).toBeVisible();
  const first=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
@@ -233,7 +233,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(row).toContainText('Viewer');
  await expect(row).toContainText('Agents: SEO');
  await expect(row).toContainText(/Ends \w{3} \d{1,2}/);
- await expect(dialog.getByRole('row',{name:'Invite links · Made by عمر'})).toHaveCount(1);
+ await expect(dialog.getByRole('row',{name:'Invite links · Made by Omar'})).toHaveCount(1);
  // Cancel stops it at once, takes it out of the table and is written in the Company log.
  await row.getByRole('button',{name:'Cancel Mona Adel’s invite link'}).click();
  await expect(page.getByText('The invite link for Mona Adel was cancelled.')).toBeVisible();
@@ -258,6 +258,12 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const late=await dead.request.post('/join/submit',{form:{code:ended,name:'Mona',email:`late-${mona.email}`,password:mona.password,confirm:mona.password},maxRedirects:0});
  expect(late.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-${mona.email}'`))).toEqual([{n:0}]);
+ // An old email invitation's link ends on the same signed-out page, with its name.
+ await dead.goto('/auth/accept?token_hash=ended&type=invite');
+ await expect(dead).toHaveTitle(/Join your team/);
+ await expect(dead.getByRole('main').getByRole('heading',{name:'Join your team'})).toBeVisible();
+ await expect(dead.getByRole('main').getByRole('alert')).toHaveText(refusedPage);
+ await expect(dead.getByRole('link',{name:'Back to sign in'})).toBeVisible();
  // The Administrator makes a new link for the same Person after the cancelled one, and it works.
  const second=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  expect(second).not.toBe(first);
@@ -269,12 +275,12 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
  await person.goto(second);
- await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect(person.getByText('You’re joining PQ Learning as Viewer.')).toBeVisible();
  await join(person,mona);
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  // The landing is Lead's Team chat (#3701), which these Agents, rows with no Engine behind them, cannot open: the panel
  // is read on All conversations, a page drawn without the Engine.
- await person.goto('/c/rs-learning/conversations');
+ await person.goto('/c/pq-learning/conversations');
  await expect(names(person)).toHaveText(['Lead','SEO']);
  await fresh.close();
  // #3401: the Administrator's table, still open, lists the link she has just used. Cancel on it says she already joined,
@@ -298,7 +304,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
 });
 
 test('a Company worked alone lists its pending Invite link in Members settings, cancels it there, and a link made in settings joins the list at once',async({page})=>{
- const soloCompany='10000000-0000-0000-0000-000000000002', solo='rs-consultations';
+ const soloCompany='10000000-0000-0000-0000-000000000002', solo='pq-consultations';
  await query(`insert into public.member_invitations(company_id,email,role,created_at,ended_at) values ('${soloCompany}','ended-953@example.test','viewer',now()-interval '2 days',now()-interval '1 day')`);
  await query(`do $$ begin
    update public.companies set work_mode='alone' where id='${soloCompany}';
@@ -318,7 +324,7 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  await expect(list).toHaveCount(1);
  await expect(list).toContainText('Solo Person');
  await expect(list).toContainText('Agents: SEO');
- await expect(dialog.getByText('Made by عمر')).toBeVisible();
+ await expect(dialog.getByText('Made by Omar')).toBeVisible();
  await list.getByRole('button',{name:'Cancel Solo Person’s invite link'}).click();
  await expect(page.getByText('The invite link for Solo Person was cancelled.')).toBeVisible();
  await expect(dialog.getByRole('list',{name:'Invite links'})).toHaveCount(0);
@@ -408,10 +414,10 @@ test('an ended email invitee joins with the same email through an Invite link, t
  const person=await fresh.newPage();
  try {
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  await expect(person.getByText('You’re joining PQ Learning as Contributor.')).toBeVisible();
   await join(person,shell);
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
-  await person.goto('/c/rs-learning/conversations');
+  await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await person.goto('/c/pq-learning/conversations');
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`)))
    .toEqual([{id:shell.id,confirmed:true,has_password:true,signed_in:true}]);
@@ -425,8 +431,8 @@ test('an ended email invitee joins with the same email through an Invite link, t
  } finally { await fresh.close(); }
  // The password they chose signs them in again.
  const again=await (await browser.newContext()).newPage();
- await signIn(again,shell.email,'/c/rs-learning/home',shell.password);
- await expect(again).toHaveURL(/\/c\/rs-learning\/home$/);
+ await signIn(again,shell.email,'/c/pq-learning/home',shell.password);
+ await expect(again).toHaveURL(/\/c\/pq-learning\/home$/);
 });
 
 // #3466: a refused send keeps the name and email the person typed, and never the password.
@@ -437,7 +443,7 @@ test('the join form keeps the typed name and email after the email is taken, the
  const person=await fresh.newPage();
  try {
   await person.goto(`/join#code=${secret}`);
-  await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
+  await expect(person.getByText('You’re joining PQ Learning as Contributor.')).toBeVisible();
   for(const [typed,refusal] of [
    [{name:'Hana Adel',email:existing.email,password:'hana-adel-password'},'This email already has an account. Sign in with it, or use another email.'],
    [{name:'Hana Adel',email:'hana-3466@example.test',password:'nine-char'},'Use at least 10 characters.'],
@@ -457,7 +463,7 @@ test('the join form keeps the typed name and email after the email is taken, the
 // #3993: an open Members table shows a join without a reload, and tells the Administrator who made the link.
 test('an open Members table shows a join without a reload and tells the Administrator who made the link',async({page,browser})=>{
  const stamp=Date.now(), label=`Live Join ${stamp}`, email=`live-${stamp}@example.test`;
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
  const overlay=page.getByRole('main',{name:'Settings'});
  const link=await makeLink(page,overlay,label,'viewer','SEO');
  await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
@@ -470,7 +476,7 @@ test('an open Members table shows a join without a reload and tells the Administ
   await person.goto(link);
   await expect(person.getByLabel('Your name')).toHaveValue(label);
   await join(person,{name:label,email,password:'live-join-password'});
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(person).toHaveURL(/\/c\/pq-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  } finally { await fresh.close(); }
 
  await expect(page.locator('.toast')).toHaveText(`${label} joined as Viewer.`,{timeout:20000});
@@ -485,7 +491,7 @@ test('a link whose answer was lost is shown when it is made again, and is made o
  clientErrors.expect({source:'server-action'}); // the action whose answer is dropped here
  const label='Lost Answer';
  const made=async()=>(await laneRowsAsync(`select role,secret_hash from public.company_links where label='${label}'`));
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const dialog=await openTeam(page);
  await dialog.getByRole('button',{name:'Make an invite link'}).click();
  await page.locator('#lnk-label').fill(label);

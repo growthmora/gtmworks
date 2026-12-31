@@ -25,7 +25,7 @@ test.beforeAll(async({browser},testInfo)=>{
   display_name:'Lead',description:'Runs the team.',description_auto:false,bot_title:'Marketing lead'});
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -42,9 +42,9 @@ function silence(seconds:number) {
  file.writeUInt32LE(8000,24); file.writeUInt32LE(8000,28); file.writeUInt16LE(1,32); file.writeUInt16LE(8,34); file.write('data',36); file.writeUInt32LE(size,40);
  return `data:audio/wav;base64,${file.toString('base64')}`;
 }
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
-// The sample Listen speaks carries the reader's own first name as the database holds it (the seed's Omar is «عمر»).
-const sample='Hi عمر, I finished the December campaign analysis and I have three new angles.';
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/settings`);
+// The sample Listen speaks carries the reader's own first name as the database holds it.
+const sample='Hi Omar, I finished the December campaign analysis and I have three new angles.';
 
 test('the Owner changes the speed, saves, and the Engine and the log hold it; Listen plays the saved voice',async({page})=>{
  await agentPage('omar@example.com',page);
@@ -62,7 +62,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  // Listen asks the Engine for the sample with the reader's own first name and plays it; the button reads Stop.
  await overlay.getByRole('button',{name:'Listen',exact:true}).click();
  await expect(overlay.getByRole('button',{name:'Stop',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(overlay.locator('#set-voice-hint')).toContainText('Hi عمر, I finished the December campaign analysis');
+ await expect(overlay.locator('#set-voice-hint')).toContainText('Hi Omar, I finished the December campaign analysis');
  await overlay.getByRole('button',{name:'Stop',exact:true}).click();
  await expect(overlay.getByRole('button',{name:'Listen',exact:true})).toHaveAttribute('aria-pressed','false');
  // The Engine was given the server's own sentence, the reader's first name in English, not anything the browser chose.
@@ -70,7 +70,7 @@ test('the Owner changes the speed, saves, and the Engine and the log hold it; Li
  expect(spoken()?.body).toEqual({text:sample});
  const direct=await page.request.post('/api/agent-speak',{data:{company,agent:lead,text:'Say something else entirely.'}});
  expect(direct.ok()).toBe(true);
- expect(spoken()?.body.text).toContain('Hi عمر, I finished');
+ expect(spoken()?.body.text).toContain('Hi Omar, I finished');
  expect(spoken()?.body.text).not.toContain('Say something else entirely.');
  // A change of speed (in More since #615, named Advanced until #1211), saved with the bar; Listen is off while it is unsaved.
  await overlay.getByText('More',{exact:true}).click();

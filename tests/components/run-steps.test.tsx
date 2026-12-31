@@ -1,16 +1,16 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { userEvent } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { RunStep, RunSteps } from '@/lib/conversations';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // design-reference: threads['th-meta'] m3, its four steps in 41 seconds, the third one skipped there; here each is a
 // tool's name and the Engine's preview, and that one a call the Engine reported failed (#1640).
@@ -30,106 +30,62 @@ const record = (steps?: RunSteps): ConversationRecord => ({
  usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false
 });
 const drawn = (steps?: RunSteps) => render(<><div><div className="gw" style={{ background: 'var(--gw-bg-chrome)' }}><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record(steps)} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></>);
-const listOf = (button: Element) => document.getElementById(button.getAttribute('aria-controls') ?? '')!;
-const words = { en: { done: 'Done', failed: 'Failed' } };
-// WCAG's contrast from the colours the browser draws with: a failed Step's danger text must keep 4.5:1 in both themes.
+ <ConversationTurns slug="pq-learning" company="co-1" record={record(steps)} writer asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></div></div></>);
+const lineOf = () => document.querySelector<HTMLButtonElement>('.steps__toggle')!;
+const card = () => document.getElementById(lineOf().getAttribute('aria-controls') ?? '')!;
+const openCard = async () => { await expect.poll(lineOf).toBeTruthy(); lineOf().click(); await expect.poll(() => card().querySelector('li')).not.toBeNull(); };
+const rows = () => [...card().querySelectorAll<HTMLElement>('.step')];
+// WCAG's contrast from the colours the browser draws with: a failed Step's danger text must keep 4.5:1.
 const rgba = (css: string) => (css.match(/[\d.]+/g) ?? []).map(Number);
 const luminance = (color: number[]) => { const [r, g, b] = color.slice(0, 3).map(value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const contrast = (color: string, background: string) => { const [x, y] = [luminance(rgba(color)), luminance(rgba(background))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
-test.each([
- ['en', 1, 'Used 1 tool · 41 sec'], ['en', 2, 'Used 2 tools · 41 sec'], ['en', 4, 'Used 4 tools · 41 sec']
-] as const)('in the %s interface, a reply with %i steps shows "%s" under the sender line, and pressing it opens and closes the list', async (language, count, line) => {
- const steps = four.slice(0, count);
- const screen = await drawn({ list: steps, seconds: 41 });
- const button = screen.getByRole('button', { name: line, exact: true });
+test('a reply\'s line stands under its sender line and over its words, and pressing it opens and closes its card, a row for each call', async () => {
+ const screen = await drawn({ list: four, seconds: 41 });
+ const button = screen.getByRole('button', { name: 'Used 4 tools, 1 failed', exact: true });
  await expect.element(button).toBeVisible();
- const turn = button.element().closest('li')!;
- expect(button.element().closest('.work')?.previousElementSibling?.className, 'right after the sender line').toBe('sender');
- expect(button.element().closest('.work')?.nextElementSibling?.className, 'and before the bubble').toContain('bubble--agent');
- const list = listOf(button.element());
- expect(turn.contains(list)).toBe(true);
+ expect(button.element().closest('.steps')?.previousElementSibling?.className, 'right after the sender line').toBe('sender');
+ expect(button.element().closest('.steps')?.nextElementSibling?.className, 'and before the bubble').toContain('bubble--agent');
  await expect.element(button).toHaveAttribute('aria-expanded', 'false');
- expect(list.hidden).toBe(true);
-
+ expect(card().hidden).toBe(true);
  await button.click();
  await expect.element(button).toHaveAttribute('aria-expanded', 'true');
- expect(list.hidden).toBe(false);
- const lines = [...list.querySelectorAll('.step')];
- expect(lines.map(item => item.querySelector('.step__label')?.textContent)).toEqual(steps.map(step => step.preview ? `${step.tool} · ${step.preview}` : step.tool));
- expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual(steps.map(step => step.state === 'done' ? words.en.done : words.en.failed));
+ expect(card().hidden).toBe(false);
+ expect(rows().map(item => item.querySelector('.step__label')?.textContent)).toEqual(four.map(step => step.preview ? `${step.tool} ${step.preview}` : step.tool));
+ expect(rows().map(item => item.querySelector('.step__state')?.textContent ?? null), 'a call that went well says no state').toEqual([null, null, 'Failed', null]);
  expect(document.activeElement).toBe(button.element());
-
  await button.click();
  await expect.element(button).toHaveAttribute('aria-expanded', 'false');
- expect(list.hidden).toBe(true);
+ expect(card().hidden).toBe(true);
 });
 
-test('a failed call reads Failed with its alert and danger colour, and no check', async () => {
- const screen = await drawn({ list: four, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const failed = screen.getByText(words.en.failed, { exact: true });
- await expect.element(failed).toBeVisible();
- const line = failed.element().closest('.step')!;
- expect(line.classList.contains('step--failed')).toBe(true);
- expect(line.querySelector('.step__state--fail .gw-icon'), 'the alert icon').not.toBeNull();
- expect(line.querySelector('.step__ck')).toBeNull();
- expect(getComputedStyle(line.querySelector('.step__dot')!).backgroundColor).not.toBe(getComputedStyle(document.querySelector('.step--done .step__dot')!).backgroundColor);
- expect([...document.querySelectorAll('.step--done')].every(done => done.querySelector('.step__ck'))).toBe(true);
-});
-
-// #1640: the first line of the Engine's error shows under a failed row without opening it; since #2742 it wraps inside the column, never cut;
-// a failed call the Engine gave no error for shows Failed and no line, never an empty one.
-test('the first line of a failed call\'s error shows under its row without opening it and wraps inside the column, a path breaking anywhere', async () => {
+// #1640, #5660: a failed call says so in its row, and its error once it is opened.
+test('a failed Step\'s "Failed" and its error keep WCAG AA\'s 4.5:1 on the chat, and the error wraps inside the column', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"notNow"}', { status: 503 })));
  const error = 'sandbox returned non-image data for \'/opt/data/work/course.png\'';
- const steps: RunStep[] = [
-  { tool: 'meta_ads', preview: 'campaign results August to October', state: 'done' },
-  { tool: 'vision_analyze', preview: null, state: 'failed', error },
-  { tool: 'ga4', preview: null, state: 'failed' }
- ];
- const screen = await drawn({ list: steps, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const lines = [...document.querySelectorAll('.steps__list .step')];
- const shown = lines[1].querySelector<HTMLElement>('.step__error');
- expect(shown?.textContent).toBe(error);
- expect(shown?.getAttribute('dir')).toBe('auto');
- const style = getComputedStyle(shown!);
- expect([style.whiteSpace, style.textOverflow, style.overflowWrap]).toEqual(['normal', 'clip', 'anywhere']);
- expect(lines[1].querySelector('.sdet'), 'not opened').toBeNull();
- expect(lines[2].querySelector('.step__error'), 'a failed call with no error text shows no line').toBeNull();
- expect(lines[1].querySelector('.step__state')?.textContent).toBe(words.en.failed);
- expect(lines[2].querySelector('.step__state')?.textContent).toBe(words.en.failed);
+ await drawn({ list: [{ tool: 'vision_analyze', preview: null, state: 'failed', error }], seconds: 41 });
+ await openCard();
+ expect(card().textContent, 'not said before it is opened').toBe('Looked at an image Failed');
+ rows()[0].querySelector('button')!.click();
+ await expect.poll(() => rows()[0].querySelector('.sdet__sum--fail')?.textContent).toBe(error);
+ const background = getComputedStyle(document.querySelector('.gw')!).backgroundColor;
+ for (const selector of ['.step__state--fail', '.sdet__sum--fail']) expect(contrast(getComputedStyle(document.querySelector(selector)!).color, background), selector).toBeGreaterThanOrEqual(4.5);
+ const shown = rows()[0].querySelector<HTMLElement>('.sdet__sum--fail span')!;
+ expect([shown.dir, getComputedStyle(shown).overflowWrap]).toEqual(['auto', 'anywhere']);
 });
 
-test.each(['light', 'dark'] as const)('a failed Step\'s "Failed" and its error keep WCAG AA\'s 4.5:1 on the chat in the %s theme', async theme => {
- document.documentElement.dataset.theme = theme;
- try {
-  const screen = await drawn({ list: [{ tool: 'vision_analyze', preview: null, state: 'failed', error: 'sandbox returned non-image data' }], seconds: 41 });
-  await screen.getByRole('button', { expanded: false }).click();
-  const background = getComputedStyle(document.querySelector('.gw')!).backgroundColor;
-  for (const selector of ['.step__state--fail', '.step__error']) {
-   const color = getComputedStyle(document.querySelector(selector)!).color;
-   expect(contrast(color, background), `${selector} in ${theme}`).toBeGreaterThanOrEqual(4.5);
-  }
- } finally { delete document.documentElement.dataset.theme; }
-});
-
-test('the list opens and closes by keyboard, Enter and Space alike, and the focus stays on the button', async () => {
+test('the card opens and closes by keyboard, Enter and Space alike, and the focus stays on the line', async () => {
  const screen = await drawn({ list: four, seconds: 41 });
- const button = screen.getByRole('button', { name: 'Used 4 tools · 41 sec' });
- // From the person's message's Copy (#1477), the next stop is the reply's steps.
+ const button = screen.getByRole('button', { name: 'Used 4 tools, 1 failed' });
+ // From the person's message's Copy (#1477), the next stop is the reply's line.
  (screen.getByRole('toolbar', { name: /your/ }).getByRole('button').element() as HTMLElement).focus();
  await userEvent.keyboard('{Tab}');
  expect(document.activeElement).toBe(button.element());
- await userEvent.keyboard('{Enter}');
- await expect.element(button).toHaveAttribute('aria-expanded', 'true');
- expect(listOf(button.element()).hidden).toBe(false);
- await userEvent.keyboard(' ');
- await expect.element(button).toHaveAttribute('aria-expanded', 'false');
- expect(listOf(button.element()).hidden).toBe(true);
- await userEvent.keyboard(' ');
- await expect.element(button).toHaveAttribute('aria-expanded', 'true');
+ for (const [key, open] of [['{Enter}', true], [' ', false], [' ', true]] as const) {
+  await userEvent.keyboard(key);
+  await expect.element(button).toHaveAttribute('aria-expanded', String(open));
+  expect(card().hidden).toBe(!open);
+ }
  expect(document.activeElement).toBe(button.element());
 });
 
@@ -141,78 +97,39 @@ test.each<[string, RunSteps | undefined]>([['no steps', undefined], ['a Run that
  expect(screen.getByRole('button').elements().filter(button => !button.closest('[role=toolbar]'))).toEqual([]);
 });
 
-test.each([
- [59, 'Used 4 tools · 59 sec'], [60, 'Used 4 tools · 1 min'], [135, 'Used 4 tools · 2 min 15 sec'], [null, 'Used 4 tools']
-] as const)('a Run of %s seconds reads "%s"', async (seconds, line) => {
- const screen = await drawn({ list: four, seconds });
- await expect.element(screen.getByRole('button', { name: line, exact: true })).toBeVisible();
+test('a step whose end the Engine never reported shows its row with no state', async () => {
+ await drawn({ list: [{ tool: 'terminal', preview: null, state: 'started' }, four[0]], seconds: 41 });
+ await openCard();
+ expect(rows().map(row => row.textContent)).toEqual(['Ran a command', 'meta_ads campaign results August to October']);
 });
 
-// One tool is singular; every other count is plural.
-test.each([
- [1, 'Used 1 tool'], [3, 'Used 3 tools'], [11, 'Used 11 tools'], [100, 'Used 100 tools']
-] as const)('a reply with %i steps reads "%s"', async (count, line) => {
- const list = Array.from({ length: count }, (_, index) => ({ tool: `tool_${index}`, preview: null, state: 'done' as const }));
- const screen = await drawn({ list, seconds: null });
- await expect.element(screen.getByRole('button', { name: line, exact: true })).toBeVisible();
-});
-
-test('a step whose end the Engine never reported shows its line with no state', async () => {
- const screen = await drawn({ list: [{ tool: 'terminal', preview: null, state: 'started' }, four[0]], seconds: 41 });
- await screen.getByRole('button', { name: 'Used 2 tools · 41 sec' }).click();
- const lines = [...document.querySelectorAll('.step')];
- expect(lines.map(line => [line.querySelector('.step__label')?.textContent, line.querySelector('.step__state')?.textContent ?? null])).toEqual([['terminal', null], ['meta_ads · campaign results August to October', 'Done']]);
-});
-
-test('the steps rise and their checks draw only for the moment after the list opens', async () => {
- vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
- const screen = await drawn({ list: four, seconds: 41 });
- const button = screen.getByRole('button', { name: 'Used 4 tools · 41 sec' });
- await button.click();
- await expect.element(button).toHaveAttribute('aria-expanded', 'true');
- const list = listOf(button.element());
- expect(list.classList.contains('is-just')).toBe(true);
- expect([...list.querySelectorAll('.step')].map(line => (line as HTMLElement).style.getPropertyValue('--i'))).toEqual(['0', '1', '2', '3']);
- await vi.advanceTimersByTimeAsync(700);
- await expect.element(page.elementLocator(list)).not.toHaveClass('is-just');
- await button.click();
- await expect.element(button).toHaveAttribute('aria-expanded', 'false');
- await button.click();
- await expect.element(button).toHaveAttribute('aria-expanded', 'true');
- expect(list.classList.contains('is-just'), 'opened again').toBe(true);
-});
-
-// #1329: a call Hermes labelled reads as its label, in Hermes's own words in either interface; pressing it shows the raw
-// detail beneath (the tool and the Engine's preview, the line a call with no label reads as), and pressing again folds
-// it. Its state stays as it was. #1475: in a person's own Conversation every Step opens, to what the session holds of it;
+// #1329: a call Hermes labelled reads as its label, in Hermes's own words; pressing it shows the raw
+// detail beneath (the tool and the Engine's preview), and pressing again folds
+// it. #1475: in a person's own Conversation every Step opens, to what the session holds of it;
 // while that cannot be read it opens to its raw line alone, as #1329 drew it.
 test('a labelled step reads Hermes\'s label and opens to its raw detail', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"notNow"}', { status: 503 })));
  const labelled: RunStep[] = [
   { tool: 'connectors__gmail__send_email', preview: 'Hello Mona', state: 'done', label: 'Gmail · send email' },
-  { tool: 'web_search', preview: 'Excel courses', state: 'failed', label: 'يدوّر في الويب' },
+  { tool: 'web_search', preview: 'Excel courses', state: 'failed', label: 'Searching the web' },
+  { tool: 'tool_search', preview: 'schedule', state: 'done', label: 'Searching tools · schedule' },
   { tool: 'terminal', preview: 'whoami + 2 commands', state: 'done' }
  ];
  const screen = await drawn({ list: labelled, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const lines = [...document.querySelectorAll('.steps__list .step')];
+ await openCard();
  const raw = (item: Element) => item.querySelector<HTMLElement>('.sdet');
- expect(lines.map(item => item.querySelector('.step__open')?.textContent ?? null)).toEqual(['Gmail · send email', 'يدوّر في الويب', 'terminal · whoami + 2 commands']);
- expect(lines.map(item => raw(item))).toEqual([null, null, null]);
- expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual([words.en.done, words.en.failed, words.en.done]);
- const open = screen.getByRole('button', { name: 'Gmail · send email', exact: true });
+ expect(rows().map(item => item.querySelector('.step__open')?.textContent), 'what a label says already is not said again').toEqual(['Gmail · send email Hello Mona', 'Searching the web Excel courses Failed', 'Searching tools · schedule', 'Ran a command whoami + 2 commands']);
+ expect(rows().map(raw)).toEqual([null, null, null, null]);
+ const open = screen.getByRole('button', { name: 'Gmail · send email Hello Mona', exact: true });
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
  await open.click();
  await expect.element(open).toHaveAttribute('aria-expanded', 'true');
- await expect.poll(() => raw(lines[0])?.textContent).toBe('connectors__gmail__send_email · Hello Mona');
- expect(document.getElementById(open.element().getAttribute('aria-controls') ?? '')).toBe(raw(lines[0]));
- expect(raw(lines[1]), 'the others stay folded').toBeNull();
+ await expect.poll(() => raw(rows()[0])?.textContent).toBe('connectors__gmail__send_email · Hello Mona');
+ expect(document.getElementById(open.element().getAttribute('aria-controls') ?? '')).toBe(raw(rows()[0]));
+ expect(raw(rows()[1]), 'the others stay folded').toBeNull();
  await userEvent.keyboard('{Enter}');
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
- expect(raw(lines[0])).toBeNull();
- // The label is the step's line, drawn as a name is: no button look of its own.
- const button = getComputedStyle(open.element());
- expect([button.borderTopWidth, button.paddingTop, button.backgroundColor]).toEqual(['0px', '0px', 'rgba(0, 0, 0, 0)']);
+ expect(raw(rows()[0])).toBeNull();
 });
 
 // #1475 (spec #1460 B6; design-reference-conversation 5-reading-a-reply.html "Steps"): a Step of a reply opens to what the
@@ -259,8 +176,8 @@ test.each([
 ] as const)('in the %s interface, a search Step opens to its query and links, each copied exactly, its raw call one press away', async (language, fields, rawWords, rawFields, copy, copied) => {
  const asked = reading(); clipboard();
  const screen = await drawn({ list: opened, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const panel = await press(screen, 'Searched the web');
+ await openCard();
+ const panel = await press(screen, 'Searched the web accounting courses Cairo');
  expect(asked).toEqual(['/api/conversation-step?company=co-1&conversation=cv-1&reply=2&step=0']);
  expect(names(panel)).toEqual(fields);
  expect(panel.querySelector('.fld .code')?.textContent).toBe('accounting courses Cairo');
@@ -280,14 +197,14 @@ test.each([
  expect([...raw.querySelectorAll('.fld__n')].map(name => name.textContent)).toEqual(rawFields);
  (raw.querySelectorAll<HTMLButtonElement>('.copy')[0]).click();
  await expect.poll(() => copies.at(-1)).toBe('{\n  "query": "accounting courses Cairo"\n}');
- expect(panel.querySelector('.sdet__meta')?.textContent).toBe('web_search · accounting courses Cairo · 2 sec');
+ expect(panel.querySelector('.sdet__meta')?.textContent).toBe('Searched the web · accounting courses Cairo · 2 sec');
 });
 
 test('a command opens to its command and its output, each copied exactly; a call with nothing else to its arguments and raw answer at once', async () => {
  reading(); clipboard();
  const screen = await drawn({ list: opened, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const command = await press(screen, 'terminal · ls -la /work');
+ await openCard();
+ const command = await press(screen, 'Ran a command ls -la /work');
  expect(names(command)).toEqual(['Command', 'Output']);
  await screen.getByRole('button', { name: 'Copy the output', exact: true }).click();
  await screen.getByRole('button', { name: 'Copy the command', exact: true }).click();
@@ -301,8 +218,8 @@ test('a command opens to its command and its output, each copied exactly; a call
 test('a failed Step shows the error it answered', async () => {
  reading();
  const screen = await drawn({ list: opened, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const panel = await press(screen, 'web_extract');
+ await openCard();
+ const panel = await press(screen, 'Read a page Failed');
  expect(panel.querySelector('.sdet__sum--fail')?.textContent).toBe('404 Not Found');
  expect(panel.closest('.step')?.querySelector('.step__state')?.textContent).toBe('Failed');
 });
@@ -312,9 +229,9 @@ test('a Step of a Team chat\'s reply opens from the Team chat\'s own read, never
   : String(url).includes('/api/team-chat-step') ? Response.json({ state: 'found', detail: detail(1) }) : new Response('{}', { status: 404 }));
  vi.stubGlobal('fetch', fetched);
  const screen = await render(<><div className="gw"><div className="chat">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
- await screen.getByRole('button', { expanded: false }).click();
- expect(names(await press(screen, 'terminal · ls -la /work'))).toEqual(['Command', 'Output']);
+  <ConversationTurns slug="pq-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
+ await openCard();
+ expect(names(await press(screen, 'Ran a command ls -la /work'))).toEqual(['Command', 'Output']);
  expect(fetched.mock.calls.map(([url]) => String(url)).filter(url => url.includes('-step'))).toEqual([`/api/team-chat-step?company=co-1&agent=cv-1&reply=2&step=${opened.length - 2}`]);
  expect(document.querySelector('.steps__note')).toBeNull();
 });
@@ -325,12 +242,12 @@ test('a Step whose read did not answer is read again when it is opened again', a
   : ++tries === 1 ? new Response('{"state":"notNow"}', { status: 503 })
   : new Response(JSON.stringify({ state: 'found', detail: detail(1) }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
  const screen = await drawn({ list: opened, seconds: 41 });
- await screen.getByRole('button', { expanded: false }).click();
- const button = screen.getByRole('button', { name: 'terminal · ls -la /work', exact: true });
+ await openCard();
+ const button = screen.getByRole('button', { name: 'Ran a command ls -la /work', exact: true });
  await button.click();
  const panel = () => document.getElementById(button.element().getAttribute('aria-controls') ?? '');
  await expect.poll(() => tries).toBe(1);
- await expect.poll(() => panel()?.textContent).toBe('terminal · ls -la /work');
+ await expect.poll(() => panel()?.textContent).toBe('Ran a command · ls -la /work');
  await button.click();
  await button.click();
  await expect.poll(() => panel() ? names(panel()!) : []).toEqual(['Command', 'Output']);

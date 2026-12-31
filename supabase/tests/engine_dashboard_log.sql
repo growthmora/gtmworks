@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(26);
 
 set local role authenticated;
--- omar@example.com: Owner of rs-learning.
+-- omar@example.com: Owner of pq-learning.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select lives_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-000000000001','opened',null,null)$$,'an Owner opening the dashboard is logged');
 select lives_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-000000000001','opened',null,null)$$,'and opening it again soon after is the same visit');
@@ -26,7 +26,7 @@ select throws_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-0
 select throws_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-000000000001','refused','OPENROUTER_API_KEY=sk','engineKey')$$,'22023',null,'and so does a refused action''s page');
 select throws_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-000000000001','opened','keys',null)$$,'22023',null,'a visit names no page');
 
--- manager@example.com: Manager of rs-learning.
+-- manager@example.com: Manager of pq-learning.
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select public.log_engine_dashboard('10000000-0000-0000-0000-000000000001','opened',null,null)$$,'42501',null,'a Manager writes no dashboard line');
 select is((select count(*)::int from public.company_log where source='engine_dashboard'),0,'nor reads one');
@@ -49,7 +49,7 @@ select is((select details-'private' from public.company_log where source='engine
 select is((select actor_id from public.company_log where source='engine_dashboard' and action='engine_dashboard_rejected'),
  '20000000-0000-0000-0000-000000000001'::uuid,'naming who asked for it');
 
--- A visit thirty minutes past the last is a new one: the Owner's last opening line in rs-consultations is 31 minutes old.
+-- A visit thirty minutes past the last is a new one: the Owner's last opening line in pq-consultations is 31 minutes old.
 insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
  values('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','person','Omar','company','engine_dashboard_opened',
   '{"private":"owners"}','engine_dashboard',nextval('public.engine_dashboard_log_ids'),now()-interval '31 minutes');

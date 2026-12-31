@@ -28,7 +28,7 @@ test.beforeAll(async({browser},testInfo)=>{
  await laneRunAsync(`update public.people set language='en' where id in ('${people.omar}','${people.manager}')`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),('${ads}','${company}','${randomUUID()}','Meta Ads',false,'lists-ads');
@@ -58,21 +58,21 @@ async function another(browser:Browser,email:string,path:string) {
 const leaveBehind=(page:Page)=>page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
 
 test('Members are searched, sorted by Role and filtered by Role, with the count heard and one line when nothing matches',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- // The seed's ten Members of RS Learning: an Administrator, a Manager, seven Contributors and a Viewer.
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
+ // The seed's ten Members of PQ Learning: an Administrator, a Manager, seven Contributors and a Viewer.
  await expect(memberNames(page)).toHaveCount(10);
  const search=settingsOf(page).getByRole('searchbox',{name:'Search members'});
  await search.fill('Viewer');
- await expect(memberNames(page)).toHaveText(['مشاهد']);
+ await expect(memberNames(page)).toHaveText(['Vera']);
  await expect(settingsOf(page).locator('#members-count')).toHaveText('1 of 10 shown');
  await search.fill('');
  await choose(page,'Sort: Name','Role');
- await expect(memberNames(page).first()).toHaveText('عمر');
- await expect(memberNames(page).nth(1)).toHaveText('مدير');
- await expect(memberNames(page).last()).toHaveText('مشاهد');
+ await expect(memberNames(page).first()).toHaveText('Omar');
+ await expect(memberNames(page).nth(1)).toHaveText('Marta');
+ await expect(memberNames(page).last()).toHaveText('Vera');
  await expect(settingsOf(page).getByRole('button',{name:'Sort: Role'})).toBeFocused();
  await choose(page,'Filter: All','Manager');
- await expect(memberNames(page)).toHaveText(['مدير']);
+ await expect(memberNames(page)).toHaveText(['Marta']);
  await search.fill('nobody');
  await expect(settingsOf(page).getByText('Nothing matches.')).toBeVisible();
  await settingsOf(page).getByRole('button',{name:'Clear',exact:true}).click();
@@ -87,7 +87,7 @@ test('Members are searched, sorted by Role and filtered by Role, with the count 
 // #4068: Sort and Filter wrap under the search on a phone, and a menu that opened from its button's far end left the
 // window, its words cut: every choice is reached at both widths.
 test('every choice of Sort and Filter opens inside the window, on a phone too',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
  await expect(memberNames(page)).toHaveCount(10);
  for(const size of [{width:390,height:844},{width:1440,height:900}]) {
   await page.setViewportSize(size);
@@ -105,7 +105,7 @@ test('every choice of Sort and Filter opens inside the window, on a phone too',a
 test('Apps are filtered to the connected or not and sorted by name in one list',async({page})=>{
  fake.settings.profiles.get(profile)!.config.mcp_servers={klaviyo:installed('klaviyo'),notion:installed('notion')};
  fake.settings.appTokens.add(`${profile}:klaviyo`);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=apps');
  await expect(page.locator('#apps-h-on')).toHaveText('Connected 1');
  const names=page.locator('.sov .app-card .app__name');
  const all=await names.count();
@@ -124,12 +124,12 @@ test('Apps are filtered to the connected or not and sorted by name in one list',
 });
 
 test('a Manager\'s own row shows their Agents as words, and the database refuses them their own switch',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=members');
- const own=await openedMember(settingsOf(page),'مدير');
- await openedMember(settingsOf(page),'مراجع');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=members');
+ const own=await openedMember(settingsOf(page),'Marta');
+ await openedMember(settingsOf(page),'Rita');
  await expect(own.getByText('Shown',{exact:true})).toBeVisible();
  await expect(own.getByRole('switch')).toHaveCount(0);
- await expect(rowOf(page,'مراجع').getByRole('switch',{name:'مراجع · Meta Ads'})).toBeVisible();
+ await expect(rowOf(page,'Rita').getByRole('switch',{name:'Rita · Meta Ads'})).toBeVisible();
  const manager=await memberSession('manager@example.com');
  const {error}=await manager.rpc('set_agent_visible',{c:company,person:people.manager,agent:ads,visible:false});
  expect(error?.message).toBe('ownAgentsUnchangeable');
@@ -138,36 +138,36 @@ test('a Manager\'s own row shows their Agents as words, and the database refuses
 
 test('a Manager lowered in another tab is told their Role changed and loses the controls; a Save with no connection says so',async({page,browser,clientErrors})=>{
  clientErrors.expect({source:'server-action',message:'Failed to fetch'}); // the Save sent while the connection is off
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=members');
- await openedMember(settingsOf(page),'مشاهد');
- const role=settingsOf(page).getByRole('combobox',{name:'Member role · مشاهد'});
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=members');
+ await openedMember(settingsOf(page),'Vera');
+ const role=settingsOf(page).getByRole('combobox',{name:'Member role · Vera'});
  await expect(role).toBeVisible();
  // The connection cut: the Save never reaches the server.
  await page.context().setOffline(true);
  await role.selectOption('contributor');
- await settingsOf(page).getByRole('button',{name:'Save · مشاهد'}).click();
- await expect(rowOf(page,'مشاهد').getByRole('alert')).toHaveText('Not saved: no connection. Try again.');
+ await settingsOf(page).getByRole('button',{name:'Save · Vera'}).click();
+ await expect(rowOf(page,'Vera').getByRole('alert')).toHaveText('Not saved: no connection. Try again.');
  await page.context().setOffline(false);
  await leaveBehind(page);
- const omar=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
+ const omar=await another(browser,'omar@example.com','/c/pq-learning/settings?section=members');
  try {
-  await openedMember(settingsOf(omar.page),'مدير');
-  await settingsOf(omar.page).getByRole('combobox',{name:'Member role · مدير'}).selectOption('contributor');
-  await settingsOf(omar.page).getByRole('button',{name:'Save · مدير'}).click();
-  await expect(rowOf(omar.page,'مدير').locator('.ta-role')).toHaveText('Contributor');
+  await openedMember(settingsOf(omar.page),'Marta');
+  await settingsOf(omar.page).getByRole('combobox',{name:'Member role · Marta'}).selectOption('contributor');
+  await settingsOf(omar.page).getByRole('button',{name:'Save · Marta'}).click();
+  await expect(rowOf(omar.page,'Marta').locator('.ta-role')).toHaveText('Contributor');
  } finally { await omar.close(); }
- await settingsOf(page).getByRole('button',{name:'Save · مشاهد'}).click();
- await expect(page.getByText('Your Role no longer lets you change مشاهد. Ask an Administrator.')).toBeVisible();
+ await settingsOf(page).getByRole('button',{name:'Save · Vera'}).click();
+ await expect(page.getByText('Your Role no longer lets you change Vera. Ask an Administrator.')).toBeVisible();
  await expect(settingsOf(page).getByRole('combobox')).toHaveCount(0);
  expect(await laneRowsAsync(`select role::text from public.members where company_id='${company}' and person_id='${people.viewer}'`)).toEqual([{role:'viewer'}]);
 });
 
 test('a Member removed in another tab is said to be gone on a Save, a switch and a password link, and their row leaves',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=members');
  await expect(memberNames(page)).toHaveCount(10);
  await leaveBehind(page);
  const remove=async(name:string)=>{
-  const other=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
+  const other=await another(browser,'omar@example.com','/c/pq-learning/settings?section=members');
   try {
    await openedMember(settingsOf(other.page),name);
    await settingsOf(other.page).getByRole('button',{name:`Remove · ${name}`}).click();
@@ -182,12 +182,12 @@ test('a Member removed in another tab is said to be gone on a Save, a switch and
   await expect(page.getByText(`${name} is no longer in the team. The list is up to date now.`)).toBeVisible();
   await expect(rowOf(page,name)).toHaveCount(0);
  };
- await gone('مشاهد',async()=>{
-  await settingsOf(page).getByRole('combobox',{name:'Member role · مشاهد'}).selectOption('manager');
-  await settingsOf(page).getByRole('button',{name:'Save · مشاهد'}).click();
+ await gone('Vera',async()=>{
+  await settingsOf(page).getByRole('combobox',{name:'Member role · Vera'}).selectOption('manager');
+  await settingsOf(page).getByRole('button',{name:'Save · Vera'}).click();
  });
- await gone('مراجع',()=>rowOf(page,'مراجع').getByRole('switch',{name:'مراجع · Meta Ads'}).click());
- await gone('مدير',()=>settingsOf(page).getByRole('button',{name:'Make a password link for مدير'}).click());
+ await gone('Rita',()=>rowOf(page,'Rita').getByRole('switch',{name:'Rita · Meta Ads'}).click());
+ await gone('Marta',()=>settingsOf(page).getByRole('button',{name:'Make a password link for Marta'}).click());
  expect(await laneRowsAsync(`select count(*)::int as n from public.company_links where kind='password' and person_id='${people.manager}'`)).toEqual([{n:0}]);
 });
 

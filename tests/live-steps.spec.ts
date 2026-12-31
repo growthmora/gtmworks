@@ -34,16 +34,16 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  // web_search asks the Engine's approval first, so the Turn waits on it as a step made now; read_file fails.
  fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
  fake.settings.chat.tools.set('read_file',{run:()=>({success:false,error:'not found'})});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
  const words=`Plan the Meta campaign ${Date.now()}`;
  // Long enough to fill the reading width of the panel the running Step opens in (#4474).
  const filter='courses.filter(course => course.city === home && course.price < budget).sort((one, other) => one.price - other.price).slice(0, 20)';
- // A path is never shown: read_file's preview is the work folder's path.
+ // A path on the Engine's own disk is never shown: it is in the Engine's preview of read_file, not in what the call was given.
  const text=[words,'DELAY 60',`CALL web_search {"query":"accounting courses Cairo","context":"accounting courses Cairo","code":"${filter}"}`,
   'CALL read_file {"path":"campaigns.csv","context":"/opt/data/work/campaigns.csv"}','HOLD'].join('\n');
  await page.getByLabel('Message',{exact:true}).fill(text);
  await page.getByRole('button',{name:'Send',exact:true}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ await expect(page).toHaveURL(/\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
  // The Turn is held working on the Conversation's Engine session (#883) until it is let go.
  type LiveChat={live:string,stored:string,profile:string,running:boolean,pending:Map<string,{settle:(answer:object,how:string)=>void}>};
  const turn=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.running);
@@ -51,16 +51,19 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  const chat=turn()!;
  const line=page.locator('.activity');
  const now=line.locator('.activity__t');
- // The Turn has made no call yet.
- await expect(now).toHaveText('Thinking…',{timeout:20000});
- await expect(line.locator('.activity__who')).toHaveText('Lead');
+ const live=page.locator('li[data-live]'); const said=live.locator('.steps__said');
+ // The Turn has made no call yet: the line in its reply says so, and no other does.
+ await expect(said).toHaveText('Thinking',{timeout:20000});
+ await expect(live.locator('.sender')).toContainText('Lead');
+ await expect(line).toHaveCount(0);
  // The Engine sums up the earlier Conversation first (#5481): the line says so, a reload says it too, and it goes as the Turn goes on.
  fake.settings.chat.compact(chat.live);
  await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
  await page.reload();
  await expect(now).toHaveText('Summing up the earlier conversation first…',{timeout:20000});
+ await expect(line.locator('.activity__who')).toHaveText('Lead');
  fake.settings.chat.compact(chat.live,false);
- await expect(now).toHaveText('Thinking…');
+ await expect(said).toHaveText('Thinking'); await expect(line).toHaveCount(0);
  fake.settings.chat.compact(chat.live);
  await expect(now).toHaveText('Summing up the earlier conversation first…');
  fake.settings.chat.release(chat.live);
@@ -68,39 +71,40 @@ test('while Lead works, its step now and its steps so far are on screen live, a 
  await expect(now).toHaveText('Waiting for your answer',{timeout:20000});
  await expect(line).not.toContainText(/web_search|\d:\d\d/);
  await expect.poll(()=>chat.pending.size,{timeout:20000}).toBe(1);
- // The Step running now opens beneath its name, as a finished one does (#4474).
+ // The Step running now opens beneath its name, as a finished one does (#4474); the card is closed until the person opens it.
  const steps=page.locator('li[data-live] .steps__toggle');
- await expect(steps).toHaveAttribute('aria-expanded','true');
- await expect(page.locator('li[data-live] .step--run')).toContainText('web_search');
+ await expect(steps).toHaveAttribute('aria-expanded','false');
+ await expect(steps).toHaveText('Searching the web');
+ await steps.click();
+ await expect(page.locator('li[data-live] .step--run')).toContainText('Searching the web');
  await opensBeneath(page,page.locator('li[data-live] .step--run'));
  for(const pending of [...chat.pending.values()]) pending.settle({choice:'once'},'resolved');
  // Both calls ended, the second failed, and the Turn holds before its reply.
- const live=page.locator('li[data-live]');
- await expect(live.locator('.steps__toggle')).toHaveText('Used 2 tools',{timeout:20000});
- await expect(now).toHaveText('Writing the reply…');
- // Opened again mid-Turn: the steps so far and the line, not an empty line, the failed call with its error under it.
+ const done=['Searched the web accounting courses Cairo','Read a file campaigns.csv Failed'];
+ await expect(live.locator('.steps__list .step .step__open')).toHaveText(done,{timeout:20000});
+ await expect(said).toHaveText('Thinking');
+ // Opened again mid-Turn: the line and the steps so far, not an empty line.
  await page.reload();
- await expect(now).toHaveText('Writing the reply…',{timeout:20000});
- // The newest group stands open by itself while Lead works (#5523).
- await expect(live.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
- await expect(live.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_fileFailednot found']);
- // The reply lands with the steps drawn once where the live list was, still open: the reader opened it again, so it is theirs.
- for(const open of ['false','true']) { await live.locator('.steps__toggle').click(); await expect(live.locator('.steps__toggle')).toHaveAttribute('aria-expanded',open); }
+ await expect(said).toHaveText('Thinking',{timeout:20000});
+ await expect(steps).toHaveAttribute('aria-expanded','false');
+ // The reply lands with the steps drawn once where the live card was, still open as the reader left it.
+ await steps.click();
+ await expect(live.locator('.steps__list .step')).toHaveText(done);
  fake.settings.chat.release(chat.live);
  const reply=page.locator('.turn--agent').filter({hasText:`Reply to: ${words}`});
  await expect(reply).toBeVisible({timeout:30000});
  await expect(live).toHaveCount(0);
  await expect(line).toHaveCount(0);
  await expect(page.locator('.steps')).toHaveCount(1);
- await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 2 tools\b/);
+ await expect(reply.locator('.steps__toggle')).toHaveText('Searched the web, read a file, 1 failed');
  await expect(reply.locator('.steps__toggle')).toHaveAttribute('aria-expanded','true');
- await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
+ await expect(reply.locator('.steps__list .step')).toHaveText(done);
  await expect(reply.locator('.steps__list')).not.toContainText('/opt/data');
  // Read again from the session, the turn's two calls are the reply's list.
  await page.reload();
- await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 2 tools\b/,{timeout:20000});
+ await expect(reply.locator('.steps__toggle')).toHaveText('Searched the web, read a file, 1 failed',{timeout:20000});
  if(await reply.locator('.steps__toggle').getAttribute('aria-expanded')!=='true') await reply.locator('.steps__toggle').click();
- await expect(reply.locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone','read_file · campaigns.csvFailednot found']);
+ await expect(reply.locator('.steps__list .step')).toHaveText(done);
  // One message was one Turn, on the profile of the Agent the Conversation is with, and no Run (#1511).
  expect(fake.settings.chat.prompts).toEqual([text]);
  expect(chat.profile,'on the profile the Conversation\'s Agent is on').toBe(profile);

@@ -28,7 +28,7 @@ test('closing one chat\'s terminal lets the commands of the others end, and ever
  // tools/environments/ssh.py cleanup() of the pinned Engine.
  assert.deepEqual(given(t,[...socket,'-O','exit','pn@sandbox']),[...socket,'-O','stop','pn@sandbox']);
  assert.deepEqual(given(t,[...socket,'-O','check','pn@sandbox']),[...socket,'-O','check','pn@sandbox']);
- const command=[...socket,'-p','2222','pn@sandbox','bash','-c',"echo 'a  b' \"$HOME\"\nexit 3 # * تقرير",'exit',''];
+ const command=[...socket,'-p','2222','pn@sandbox','bash','-c',"echo 'a  b' \"$HOME\"\nexit 3 # * dvořák",'exit',''];
  assert.deepEqual(given(t,command),command);
 });
 

@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(13);
 -- #4202: one layout of Numbers for the Company. An Administrator and a Manager read it and keep it over the revision they made
 -- theirs on; a Contributor and a Viewer neither read nor write it, and nobody writes the table by hand.
--- RS Learning (1): …01 is its Administrator, …02 a Manager, …03 a Contributor, …04 a Viewer.
+-- PQ Learning (1): …01 is its Administrator, …02 a Manager, …03 a Contributor, …04 a Viewer.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.set_numbers_layout('10000000-0000-0000-0000-000000000001',array['campaigns','spend'],array['spend'],0),1::bigint,'the Administrator keeps the first layout changed');

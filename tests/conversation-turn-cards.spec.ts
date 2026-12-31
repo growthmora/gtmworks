@@ -37,7 +37,7 @@ const fresh=async(session:string|null=null)=>{
  return conversation;
 };
 const opened=async(page:Page,conversation:string)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -63,14 +63,14 @@ test('a Turn that hands work to a sub-agent shows its card, which fills live as 
  await expect(card.locator('.tcard__m')).toHaveText('Sub-agent for Ads');
  await expect(card.locator('.tcard__task')).toHaveText('from the launch report');
  await expect(card.locator('.tcard__end')).toHaveText('Working');
- // Its Steps so far, the newest with the caret.
+ // Its Steps so far in the page's words (#5660), the newest as it runs, with the caret.
  const relay=card.locator('.relay li');
- await expect(relay).toHaveText(['read_file · report','web_search · stockists'],{timeout:20000});
+ await expect(relay).toHaveText(['Read a file · report','Searching the web · stockists'],{timeout:20000});
  await expect(relay.last()).toHaveClass('is-now');
  const id=String(await card.getAttribute('data-subagent'));
  // It goes on while the page watches: the newest three show, the rest one press away.
  await release(id);
- await expect(relay).toHaveText(['web_search · stockists','web_search · reels','write_file · ideas'],{timeout:20000});
+ await expect(relay).toHaveText(['Searched the web · stockists','Searched the web · reels','Writing a file · ideas'],{timeout:20000});
  await expect(card.locator('.tcard__end')).toHaveText('Working');
  await card.getByRole('button',{name:'Show all 4 lines'}).click();
  await expect(relay).toHaveCount(4);
@@ -97,7 +97,7 @@ test('a Turn that hands work to a sub-agent shows its card, which fills live as 
  await expect(again.locator('.tcard__end')).toHaveText(/^Done · \d+ sec$/);
  await expect(again.locator('.tcard__out')).toHaveText('Three ideas are in week-2-ideas.md.');
  await again.getByRole('button',{name:'What it did'}).click();
- await expect(again.locator('.relay li')).toHaveText(['read_file · report','web_search · stockists','web_search · reels','write_file · ideas']);
+ await expect(again.locator('.relay li')).toHaveText(['Read a file · report','Searched the web · stockists','Searched the web · reels','Wrote a file · ideas']);
 });
 
 test('a Turn that wrote two files ends with 2 files changed naming them, and each opens as the Agent\'s file does',async({page,browser})=>{
@@ -126,7 +126,7 @@ test('a Turn that wrote two files ends with 2 files changed naming them, and eac
  // No path of the Engine's is drawn.
  expect(await card.innerHTML()).not.toMatch(/\/work\/|co-/);
  const href=String(await rows.first().locator('a').getAttribute('href'));
- expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/c\\d+-0$`));
+ expect(href).toMatch(new RegExp(`^/c/pq-learning/files/conversation/${conversation}/c\\d+-0$`));
  expect(await (await page.request.get(href)).text()).toBe('# Report\none\ntwo\n');
  expect((await page.request.get(href.replace(/-0$/,'-5'))).status(),'a row has only the files its diff names').toBe(404);
 
@@ -178,7 +178,7 @@ test('a Turn that wrote two files ends with 2 files changed naming them, and eac
  // Another Member of the Company, and one signed out, get nothing from the read.
  for(const [email,status] of [['manager@example.com',404],[null,401]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
-  if(email) await signIn(other,email,'/c/rs-learning/home');
+  if(email) await signIn(other,email,'/c/pq-learning/home');
   const refused=await other.request.get(address);
   expect(refused.status()).toBe(status);
   expect(await refused.json()).toEqual({state:'missing'});

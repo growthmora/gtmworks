@@ -34,7 +34,7 @@ function reader({role='owner',logFails=false}={}) {
   if(name==='log_board_task') { logs.push(args); return logFails?{data:null,error:{message:'down'}}:{data:null,error:null}; }
   return {data:null,error:{message:`unexpected ${name}`}};
  },from:table=>{
-  if(table==='people') { const who={select:()=>who,eq:()=>who,maybeSingle:async()=>({data:{name:'Omar Abdo'},error:null})}; return who; }
+  if(table==='people') { const who={select:()=>who,eq:()=>who,maybeSingle:async()=>({data:{name:'Omar Hale'},error:null})}; return who; }
   if(table==='members') { const member={select:()=>member,eq:()=>member,is:()=>member,maybeSingle:async()=>({data:role?{role}:null,error:null})}; return member; }
   assert.equal(table,'kanban_cards');
   const chain={select:()=>chain,eq:()=>chain,then:(done,failed)=>Promise.resolve({data:[],error:null}).then(done,failed)};
@@ -57,9 +57,9 @@ test('Specify and Decompose call the Engine on a Task in Triage with the person\
   const task=kanban.tasks.find(row=>row.id===rough);
   assert.deepEqual([task.status,task.title],['todo','Plan the December launch']);
   const specify=fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/specify'));
-  assert.deepEqual(specify.body,{author:'Omar Abdo'});
+  assert.deepEqual(specify.body,{author:'Omar Hale'});
   assert.equal(new URL(String(specify.path),'http://engine').searchParams.get('board'),'default');
-  assert.equal(kanban.comments.at(-1).author,'Omar Abdo');
+  assert.equal(kanban.comments.at(-1).author,'Omar Hale');
   // A Task no longer in Triage is not asked of the Engine.
   const before=writes(fake).length;
   assert.deepEqual(await triageCard(db,{...ask(db,rough),act:'specify'}),{state:'notTriage'});
@@ -68,7 +68,7 @@ test('Specify and Decompose call the Engine on a Task in Triage with the person\
   const big=kanban.task({title:'Launch the course',status:'triage'}).id;
   kanban.aux.decompose={children:['Write the emails','Design the ads']};
   assert.deepEqual(await triageCard(db,{...ask(db,big),act:'decompose'}),{state:'done',title:null,children:2});
-  assert.equal(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith('/decompose')).at(-1).body.author,'Omar Abdo');
+  assert.equal(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith('/decompose')).at(-1).body.author,'Omar Hale');
   assert.equal(kanban.links.filter(link=>link.parent_id===big).length,2);
   // A model that does not answer well is not an HTTP error: the Task stays in Triage and the Engine's reason is returned.
   const again=kanban.task({title:'Another idea',status:'triage'}).id;
@@ -125,7 +125,7 @@ test('Reclaim takes a running Task back on the Engine and writes one Activity lo
   assert.deepEqual(await reclaimCard(db,ask(db,stuck),{store:db}),{state:'reclaimed',logged:true});
   const task=kanban.tasks.find(row=>row.id===stuck);
   assert.deepEqual([task.status,task.claim_lock],['ready',null]);
-  assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/reclaim')).body.reason,/Omar Abdo/);
+  assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/reclaim')).body.reason,/Omar Hale/);
   assert.equal(db.logs.length,1);
   assert.deepEqual([db.logs[0].person,db.logs[0].c,db.logs[0].act,db.logs[0].agent,db.logs[0].task,db.logs[0].title],[omar,company,'task_reclaimed',ads,stuck,'December ads']);
   assert.match(db.logs[0].change,/^[0-9a-f-]{36}$/);
@@ -154,7 +154,7 @@ test('Reassign gives a Task to an Agent the person sees, reclaiming first only w
   assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:ads,reclaimFirst:true},{store:db}),{state:'reassigned',logged:true});
   assert.equal(kanban.tasks.find(row=>row.id===stuck).assignee,profileOf(ads));
   const sent=fake.settings.managementRequests.find(request=>pathOf(request).endsWith('/reassign')&&request.body.reclaim_first===true);
-  assert.deepEqual([sent.body.profile,sent.body.reason],[profileOf(ads),'Reassigned by Omar Abdo']);
+  assert.deepEqual([sent.body.profile,sent.body.reason],[profileOf(ads),'Reassigned by Omar Hale']);
   assert.deepEqual([db.logs[0].act,db.logs[0].agent,db.logs[0].task],['task_reassigned',ads,stuck]);
   // An Agent the person does not see is no one to give a Task to; so is anything that is not an Agent's id.
   assert.deepEqual(await reassignCard(db,{...ask(db,stuck),agent:seo,reclaimFirst:false},{store:db}),{state:'assigneeInvalid'});
@@ -185,7 +185,7 @@ test('Terminate ends one open Run of the Task through the Engine, and a Run that
   assert.equal(writes(fake).filter(line=>line.includes('/terminate')).length,0,'the Engine is asked for none of them');
   assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id},{store:db}),{state:'terminated',logged:true});
   assert.equal(kanban.runs.find(row=>row.id===open.id).outcome,'reclaimed');
-  assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`)).body.reason,/Omar Abdo/);
+  assert.match(fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`)).body.reason,/Omar Hale/);
   assert.deepEqual([db.logs[0].act,db.logs[0].agent,db.logs[0].task,db.logs[0].title],['run_terminated',ads,id,'December ads']);
   // Ended now, so ending it again is the Engine's 409, said as ended.
   assert.deepEqual(await terminateCardRun(db,{...ask(db,id),run:open.id},{store:db}),{state:'ended'});

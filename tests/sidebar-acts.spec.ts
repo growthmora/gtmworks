@@ -58,7 +58,7 @@ const sheet=(page:Page)=>page.locator('dialog.thread-sheet');
 const shot=async(page:Page,name:string)=>{ await mkdir('test-results/screenshots/sidebar-acts',{recursive:true}); await page.screenshot({path:`test-results/screenshots/sidebar-acts/${name}.png`,scale:'device'}); };
 const kept=async(title:string)=>(await laneRowsAsync<{pinned:boolean,read:boolean}>(`select pinned_at is not null as pinned,read_at is not null as read from public.conversations where id='${ids[title]}'`))[0];
 async function open(page:Page) {
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  await openNavigation(page);
  await expect.poll(()=>rowsIn(page,'waiting'),{timeout:20000}).toEqual([long]);
 }

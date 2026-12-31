@@ -11,7 +11,7 @@ import search from '../lib/messages/areas/command-search.en.json';
 // notifications; the watching eye; a drag by mouse scrolls the board at its edge; a phone pages its lists; and a person
 // who cannot change the board is told their next step. Each control is found by its role and name, in English.
 const en=cataloguesOf('addons/plan-board/messages').en;
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const people={ manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
 const desktop={width:1440,height:900}, phone={width:390,height:844};
@@ -59,8 +59,8 @@ test('in the Work page the board\'s head is the page\'s one row: the Plan and Ka
   await settled(inner);
   const tabs=inner.getByRole('navigation',{name:en.workTabsName});
   await expect(tabs.getByRole('link',{name:en.workTabPlan})).toHaveAttribute('aria-current','page');
-  await expect(tabs.getByRole('link',{name:en.workTabKanban})).toHaveAttribute('href',/\/c\/rs-learning\/work\/kanban$/);
-  await expect(tabs.getByRole('link',{name:en.workTabWhiteboards})).toHaveAttribute('href',/\/c\/rs-learning\/work\/whiteboards$/);
+  await expect(tabs.getByRole('link',{name:en.workTabKanban})).toHaveAttribute('href',/\/c\/pq-learning\/work\/kanban$/);
+  await expect(tabs.getByRole('link',{name:en.workTabWhiteboards})).toHaveAttribute('href',/\/c\/pq-learning\/work\/whiteboards$/);
   // gtmworks's own head row is not drawn above the board, and the Add-on's own top bar is not drawn inside it.
   await expect(page.locator('.frame-head')).toBeHidden();
   await expect(inner.locator('.top-bar')).toBeHidden();

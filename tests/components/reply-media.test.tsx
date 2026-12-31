@@ -8,7 +8,7 @@ import '@/app/shell.css';
 // #2481: an image, a video or a sound an Agent made is drawn in its reply itself, from the Conversation's own file route.
 // An image whole with its name under it, opened large by a press; a video and a sound as players; any other file a chip.
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
-const href = (file: MessageFile) => `/c/rs-learning/files/conversation/30000000-0000-0000-0000-000000000001/${file.key}`;
+const href = (file: MessageFile) => `/c/pq-learning/files/conversation/30000000-0000-0000-0000-000000000001/${file.key}`;
 afterEach(() => { vi.unstubAllGlobals(); });
 const drawn = (files: MessageFile[], missed: string[] = [], link = href) => render(<>
  <div className="gw" style={{ width: 640 }}><div className="turn turn--agent"><ReplyFiles files={files} missed={missed} href={link}/></div></div>
@@ -22,7 +22,7 @@ const sized = (root: Element) => expect.poll(() => [...root.querySelectorAll<HTM
 test('an image an Agent made is drawn inline, whole, with its name under it, and is not the small thumbnail', async () => {
  const screen = await drawn([{ id: 0, name: 'ai-standards-1.png', image: true, key: 'f9-0' }]);
  const image = screen.container.querySelector('img.reply-media__image') as HTMLImageElement;
- expect(image.getAttribute('src')).toBe('/c/rs-learning/files/conversation/30000000-0000-0000-0000-000000000001/f9-0');
+ expect(image.getAttribute('src')).toBe('/c/pq-learning/files/conversation/30000000-0000-0000-0000-000000000001/f9-0');
  expect(screen.container.querySelector('.file-thumb')).toBeNull();
  expect(getComputedStyle(image).objectFit).not.toBe('cover');
  expect(getComputedStyle(image).maxHeight).toBe('none');

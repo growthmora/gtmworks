@@ -7,7 +7,7 @@ import { motionEnded } from './settled';
 import { opensBeneath } from './opened-step';
 
 // #2742: a Lead turn of 19 tool calls, some of them failed with a long error path, read on a desktop (1920 px) and a phone
-// (390 px, 360 px), in English and in Arabic. Each step's status reads in full, the list keeps to the Conversation's column,
+// (390 px, 360 px). Each step's status reads in full, the list keeps to the Conversation's column,
 // a long error wraps inside it, nothing in the turn scrolls sideways, and the pinned question (the prompt kept under the
 // head, `.kept`) never covers a message: the place under it holds no text.
 const query=(sql:string)=>laneRunAsync(sql);
@@ -20,7 +20,7 @@ const words=JSON.parse(readFileSync('lib/messages/conversation.en.json','utf8'))
 
 const spillover=`/opt/data/profiles/${profile}/cache/spillover/toolu_01TXjEbFkQ2m8vYpL3cN9RzA.txt`;
 const missing=`FileNotFoundError: [Errno 2] No such file or directory: '${spillover}'`;
-const prompt='اعرفلي ال Deal lines اللي عندنا في كل Scheduele ونتايج آخر أسبوع وقارنها بالأسبوع اللي قبله وقولي أنهي منها محتاجة تتعدل';
+const prompt='Find out the Deal lines that we have in every Scheduele and the results of last week, compare them with the week before and tell me which of them need a change';
 const reply=Array.from({length:8},(_,n)=>`Deal lines, paragraph ${n+1}: every line of the schedule was read and compared with last week, and the ones that moved are listed here with what changed and why it matters for the week ahead.`).join('\n\n');
 const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
 
@@ -83,32 +83,34 @@ for(const width of [1920,390,360]) {
    {role:'assistant',content:'',tool_calls:calls,timestamp:sent+3},
    ...calls.map((each,n)=>({role:'tool',tool_call_id:each.id,tool_name:each.function.name,content:failed(n)?JSON.stringify({success:false,error:missing}):'{"results":[]}',timestamp:sent+10+n})),
    {role:'assistant',content:reply,timestamp:sent+60},
-   {role:'user',content:'تمام شكرا',timestamp:sent+90},
+   {role:'user',content:'Fine, thank you',timestamp:sent+90},
    {role:'assistant',content:reply,timestamp:sent+95}]});
   await page.setViewportSize({width,height:900});
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   const toggle=page.locator('.steps__toggle').first();
   await expect(toggle).toBeVisible();
   await toggle.click();
   const rows=page.locator('.steps__list').first().locator('.step');
   await expect(rows).toHaveCount(19);
 
-  // Each step's status reads in full: "Done" or "Failed", cut by nothing.
+  // Each failed step says so in full, cut by nothing, and no other says a state (#5660).
   const edge=(await page.locator('.transcript__col').boundingBox())!;
   const states=await page.locator('.steps__list').first().locator('.step__state').evaluateAll((elements,edge)=>elements.map(element=>{
    const box=element.getBoundingClientRect();
    return {text:element.textContent?.trim(),clipped:element.scrollWidth>element.clientWidth||box.right>edge.right+0.5||box.left<edge.left-0.5};
   }),{left:edge.x,right:edge.x+edge.width});
-  expect(states.map(state=>state.text)).toEqual(calls.map((_,n)=>failed(n)?words.stepFailed:words.stepDone));
+  expect(states.map(state=>state.text)).toEqual(calls.flatMap((_,n)=>failed(n)?[words.stepFailed]:[]));
   expect(states.filter(state=>state.clipped),'a status clipped').toEqual([]);
 
-  // The list keeps to the Conversation's column, and an error line wraps inside it, whole.
+  // The card keeps to the Conversation's column, and an error, once its step is opened, wraps inside it, whole.
   const column=(await page.locator('.transcript__col').boundingBox())!;
   const list=(await page.locator('.steps__list').first().boundingBox())!;
   expect(list.x,'the list starts inside the column').toBeGreaterThanOrEqual(column.x-0.5);
   expect(list.x+list.width,'the list ends inside the column').toBeLessThanOrEqual(column.x+column.width+0.5);
-  const errors=await page.locator('.steps__list').first().locator('.step__error').evaluateAll(elements=>elements.map(element=>{
+  for(const row of await page.locator('.steps__list').first().locator('.step--failed .step__open').all()) await row.click();
+  await expect(page.locator('.steps__list').first().locator('.sdet__sum--fail')).toHaveCount(4,{timeout:20000});
+  const errors=await page.locator('.steps__list').first().locator('.sdet__sum--fail span').evaluateAll(elements=>elements.map(element=>{
    const box=element.getBoundingClientRect(); const style=getComputedStyle(element);
    return {text:element.textContent,left:box.left,right:box.right,clipped:element.scrollWidth>element.clientWidth,nowrap:style.whiteSpace==='nowrap'||style.textOverflow==='ellipsis'};
   }));
@@ -121,7 +123,9 @@ for(const width of [1920,390,360]) {
    expect(error.right).toBeLessThanOrEqual(column.x+column.width+0.5);
   }
 
-  // A failed Step opens beneath its name, its state and its error, at every width from the widest page (#4474).
+  for(const row of await page.locator('.steps__list').first().locator('.step--failed .step__open').all()) await row.click();
+
+  // A failed Step opens beneath its name and its state, at every width from the widest page (#4474).
   await expect(rows.first()).toHaveClass(/step--failed/);
   await opensBeneath(page,rows.first(),width===1920?undefined:[[width,900]]);
   await page.setViewportSize({width,height:900});

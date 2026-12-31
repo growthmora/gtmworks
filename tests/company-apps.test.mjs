@@ -68,10 +68,10 @@ function sessions(fake,{person,isOwner,canManage=isOwner,signIns,agents=[leadRow
      .sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));
     if('observed_flow' in args&&open[0]&&(open[0].flow_id!==args.observed_flow||open[0].started_at!==args.observed_at)) return {data:false,error:null};
     signIns.splice(0,signIns.length,...signIns.filter(row=>row.started_by!==person||row.app!==args.app_key||row.finished_at));
-    signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:new Date(Date.now()+signIns.length*1000).toISOString(),companies:{slug:'rs-consultations'}});
+    signIns.push({company_id:args.c,agent_id:args.agent,app:args.app_key,flow_id:args.flow,started_by:person,finished_at:null,started_at:new Date(Date.now()+signIns.length*1000).toISOString(),companies:{slug:'pq-consultations'}});
     return {data:true,error:null};
    }
-   if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'rs-consultations'}]:[],error:null}; }
+   if(name==='finish_app_sign_in') { const open=signIns.find(row=>row.app===args.app_key&&row.flow_id===args.flow&&row.started_by===person&&!row.finished_at); if(open) { open.finished_at='now'; logged.push(['app_connected',open.app,open.agent_id]); } return {data:open?[{company_id:open.company_id,slug:'pq-consultations'}]:[],error:null}; }
    // As the database writes it: an empty key list is no keys (nullif, #2908).
    if(name==='record_app_disconnected'&&control.logFails>0) { control.logFails-=1; return {data:null,error:{message:'the log did not answer'}}; }
    if(name==='record_app_disconnected') { const row=['app_disconnected',args.app_key,args.agent,...(args.env_names?.length?[args.env_names]:[])]; loggedAt.set(row,Date.now()); logged.push(row); return {data:null,error:null}; }
@@ -153,7 +153,7 @@ test('only an Owner connects, follows or disconnects an app; a Member reads the 
 
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(someone.db,{person:member,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:null,outcome:'failed'});
   assert.equal(fake.settings.appCallbacks.length,0,'nothing reaches the Engine without the person\'s own sign-in');
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll'),{status:200,body:{status:'connected',agents:[lead]}});
   assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:null,outcome:'failed'},'a finished sign-in\'s answer is never applied to another one');
   assert.equal(fake.settings.appCallbacks.length,1,'the second way back reaches the Engine for no sign-in');
@@ -332,7 +332,7 @@ test('an app turned on for one Agent is in that Agent\'s profile and no other, a
   const started=await change('connect',writer);
   assert.equal(started.status,200);
   const vendorState=new URL(String(started.body.url)).searchParams.get('state');
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'klaviyo',answer:{code:'c',state:vendorState}})),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll',writer),{status:200,body:{status:'connected',agents:[writer]}});
   const scoped=fake.settings.managementRequests.slice(mark).filter(request=>/^\/api\/(config|mcp\/servers)/.test(request.path||''));
   assert.ok(scoped.length>=3,'the config, the server and its turn-on were asked');
@@ -730,7 +730,7 @@ test('a no-sign-in server is on at once, and an OAuth server comes back through 
   assert.equal(started.body.key,'my-oauth');
   assert.equal(signIns.length,1,'the sign-in is kept as this person\'s');
   const state=new URL(String(started.body.url)).searchParams.get('state');
-  assert.deepEqual(await withDriver(DRIVER,{},()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state}})),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await withDriver(DRIVER,{},()=>finishCompanyAppSignIn(omar.db,{person:owner,app:'my-oauth',answer:{code:'c',state}})),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(omar.logged,[['app_connected','no-sign-in',lead],['app_connected','my-oauth',lead]]);
  } finally { await fake.close(); }
 });
@@ -1574,7 +1574,7 @@ test('one sign-in connects an App for every picked Agent, a later one needs none
  try {
   const started=await change('connect',{agents:[lead,writer]});
   assert.deepEqual([started.status,Object.keys(started.body)],[200,['url']]);
-  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await back(started),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
   assert.equal(flows(),1,'one vendor window for two Agents');
   assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
@@ -1635,7 +1635,7 @@ test('an Engine that cannot share a sign-in opens no window; one that cannot sha
   fake.settings.appSignInFail.clear();
   const started=await change('connect',{agents:[lead,writer]});
   fake.settings.appSignInFail.add('share');
-  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'waiting'});
+  assert.deepEqual(await back(started),{slug:'pq-consultations',outcome:'waiting'});
   assert.deepEqual(omar.logged,[]);
   fake.settings.appSignInFail.clear();
   assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
@@ -1650,7 +1650,7 @@ test('with a plugin that shares no sign-in, one Agent signs in and turns off as 
   assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:409,body:{error:'agentsOlder'}});
   assert.equal(fake.settings.managed.filter(one=>one.method!=='GET').length,written,'nothing is written first');
   assert.deepEqual([flows(),omar.logged],[0,[]]);
-  assert.deepEqual(await back(await change('connect',{agent:lead})),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await back(await change('connect',{agent:lead})),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead]}});
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',lead]]);
   assert.deepEqual(await change('disconnect',{agent:lead}),{status:200,body:{status:'off'}});
@@ -1675,7 +1675,7 @@ test('an own server that signs in is added for every picked Agent with one sign-
   const add=agents=>changeCompanyServer(omar.db,{company,person:owner,agents,action:'add',name:'My OAuth',url:'https://oauth.example/mcp',kind:'oauth'});
   const started=await add([lead,writer]);
   assert.deepEqual([started.status,Object.keys(started.body)],[200,['key','url']]);
-  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await back(started),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
   assert.deepEqual(await add([analyst]),{status:200,body:{key:'my-oauth',status:'connected',agents:[analyst]}});
   assert.equal(flows(),1);
@@ -1794,7 +1794,7 @@ test('the vendor\'s way back asks again for a sign-in the database could not rea
   assert.deepEqual(await back(started),{slug:null,outcome:'failed',unread:true});
   assert.deepEqual([reads,fake.settings.appCallbacks.length],[3,0]);
   failing(1);
-  assert.deepEqual(await back(started),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await back(started),{slug:'pq-consultations',outcome:'connected'});
   assert.deepEqual([reads,fake.settings.appCallbacks.length],[2,1]);
   assert.deepEqual(await states(),{Lead:'connected',Writer:'off',Analyst:'off'});
   // A person with no open sign-in is sent on at the first read.

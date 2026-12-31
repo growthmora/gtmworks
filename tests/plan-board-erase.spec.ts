@@ -12,8 +12,8 @@ import { pathToFileURL } from 'node:url';
 // person's transaction takes it shared and goes on only while the Plan board is still on under the turn-on the gate let
 // it through under. A write already holding it is waited for and erased with the rest; one that comes after is refused,
 // even once the Plan board is installed again. Either way the Company's data is gone, and a reinstall starts empty.
-const rsLearning='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
-const addon='/c/rs-learning/plan/addon';
+const pqLearning='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
+const addon='/c/pq-learning/plan/addon';
 /** psql in the lane's database, its session named `name` in pg_stat_activity when given (session). */
 const psql=(name?:string)=>['exec','-i',...(name?['-e',`PGAPPNAME=${name}`]:[]),dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1'];
 
@@ -23,7 +23,7 @@ test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 async function signedIn(browser:Browser) {
  const context=await browser.newContext();
  const page=await context.newPage();
- await signIn(page,'omar@example.com','/c/rs-learning/plan');
+ await signIn(page,'omar@example.com','/c/pq-learning/plan');
  const origin=new URL(page.url()).origin;
  const cookie=(await context.cookies()).map(one=>`${one.name}=${one.value}`).join('; ');
  // The page is left once signed in: its sidebar reads through the Add-on every few seconds, and such a read waits on the
@@ -63,18 +63,18 @@ async function heldWay() {
  };
 }
 /** What the Company has in the Add-on's schema: its boards, its people's settings and its activity. */
-const held=async ()=>(await laneRowsAsync(`select (select count(*) from plan_board.boards where company_id='${rsLearning}')::int as boards,
- (select count(*) from plan_board.person_settings where company_id='${rsLearning}')::int as settings,
- (select count(*) from plan_board.activity where company_id='${rsLearning}')::int as activity`))[0];
+const held=async ()=>(await laneRowsAsync(`select (select count(*) from plan_board.boards where company_id='${pqLearning}')::int as boards,
+ (select count(*) from plan_board.person_settings where company_id='${pqLearning}')::int as settings,
+ (select count(*) from plan_board.activity where company_id='${pqLearning}')::int as activity`))[0];
 /** How many searches the Company's Administrator saved (#1865). */
-const savedSearches=async ()=>(await query(`select count(*) from plan_board.saved_searches where company_id='${rsLearning}' and person_id='${omar}'`));
+const savedSearches=async ()=>(await query(`select count(*) from plan_board.saved_searches where company_id='${pqLearning}' and person_id='${omar}'`));
 /** How many abuse reports the Company has kept (#2450), and how many cards people opened lately (#2451). */
-const reportsKept=async ()=>(await query(`select count(*) from plan_board.abuse_reports where company_id='${rsLearning}'`));
-const viewsKept=async ()=>(await query(`select count(*) from plan_board.card_views where company_id='${rsLearning}'`));
+const reportsKept=async ()=>(await query(`select count(*) from plan_board.abuse_reports where company_id='${pqLearning}'`));
+const viewsKept=async ()=>(await query(`select count(*) from plan_board.card_views where company_id='${pqLearning}'`));
 /** Statements run as the Company's Administrator, as the Add-ons page runs them with their own client. */
 const asOmar=(sql:string)=>`set local role authenticated; select set_config('request.jwt.claim.sub','${omar}',true); ${sql}`;
-const turnOff=`select public.remove_addon('${rsLearning}','plan-board')`;
-const deleteData=`select public.delete_addon_data('${rsLearning}','plan-board','RS Learning')`;
+const turnOff=`select public.remove_addon('${pqLearning}','plan-board')`;
+const deleteData=`select public.delete_addon_data('${pqLearning}','plan-board','PQ Learning')`;
 /** The Plan board turned off for the Company, then its data asked to be deleted, each in its own transaction, as the Add-ons page does it. */
 async function turnOffAndDelete() {
  await query(`begin; ${asOmar(turnOff)}; commit;`);
@@ -106,14 +106,14 @@ function session(name:string) {
  */
 const waitingForCompany=async (who:'deleting'|'addon')=>Number((await query(`select count(*) from pg_locks l join pg_stat_activity a on a.pid=l.pid
  where l.locktype='advisory' and l.objsubid=1 and not l.granted
-  and ((l.classid::bigint<<32)|l.objid::bigint)=hashtextextended('plan_board company '||'${rsLearning}',0)
+  and ((l.classid::bigint<<32)|l.objid::bigint)=hashtextextended('plan_board company '||'${pqLearning}',0)
   and ${who==='deleting'?"a.application_name='deleting'":"a.usename='plan_board'"}`)));
 /** Whether the Add-on has erased the Company's data (it looks every two seconds, scripts/web.sh). */
-const erased=async ()=>(await query(`select erased_at is not null from public.addon_erasures where company_id='${rsLearning}' order by id desc limit 1`))==='t';
+const erased=async ()=>(await query(`select erased_at is not null from public.addon_erasures where company_id='${pqLearning}' order by id desc limit 1`))==='t';
 /** The Add-on's store (addons/plan-board/db.mjs), an ES module of the Add-on's own, read as one. */
 const storeAt=async(url:string)=>(await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs')).boardStore(url);
 /** Installed again for the Company by its Administrator, as the Add-ons page does it. */
-const turnOn=async ()=>(await query(`begin; ${asOmar(`select public.install_addon('${rsLearning}','plan-board')`)}; commit;`));
+const turnOn=async ()=>(await query(`begin; ${asOmar(`select public.install_addon('${pqLearning}','plan-board')`)}; commit;`));
 
 test('writes the gate let through before the Plan board was turned off, reaching the database after its data was erased, are refused and leave nothing, even once it is installed again; a reinstall starts empty',async({browser})=>{
  const at=await signedIn(browser);
@@ -138,7 +138,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   // Writes the gate let through while it is on, under the turn-on it read (contract.mjs onSince), held on their way
   // to the database: a new board, and colour-blind mode set again, on each way. Before #1628 they landed after the
   // erasure, dated after its request, and stayed.
-  const by={person:omar,company:rsLearning,role:'owner',onSince:(await query(`select changed_at from public.company_addons where company_id='${rsLearning}' and addon='plan-board'`))};
+  const by={person:omar,company:pqLearning,role:'owner',onSince:(await query(`select changed_at from public.company_addons where company_id='${pqLearning}' and addon='plan-board'`))};
   for(const way of [early,late]) way.hold();
   const writes=(store:typeof earlyStore)=>[store.make(by,'Late board').then(()=>'made',(error:unknown)=>error),store.changeSettings(by,{colourBlind:true}).then(()=>'set',(error:unknown)=>error)];
   const [earlyWrites,lateWrites]=[writes(earlyStore),writes(lateStore)];
@@ -178,7 +178,7 @@ test('a write already under way when its data is asked to be deleted is waited f
   expect((await call(at.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).status).toBe(201);
   expect((await call(at.request,'PUT','me/settings',{colourBlind:false})).status).toBe(200);
   // The person's setting held by another transaction: the write below starts and waits on it, inside its own.
-  holder.send(`begin; select 1 from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}' for update; select 'held';`);
+  holder.send(`begin; select 1 from plan_board.person_settings where company_id='${pqLearning}' and person_id='${omar}' for update; select 'held';`);
   await expect.poll(()=>holder.said('held')).toBe(true);
   const setting=at.request.fetch(`${addon}/api/me/settings`,{method:'PUT',headers:{'content-type':'application/json'},data:JSON.stringify({colourBlind:true})});
   const waiting=async ()=>Number((await query(`select count(*) from pg_stat_activity where usename='plan_board' and wait_event_type='Lock' and wait_event='transactionid'`)));
@@ -188,7 +188,7 @@ test('a write already under way when its data is asked to be deleted is waited f
   await query(`begin; ${asOmar(turnOff)}; commit;`);
   deleting.send(`begin; ${asOmar(deleteData)}; commit; select 'asked';`);
   await expect.poll(async ()=>(await waitingForCompany('deleting')),{timeout:10000}).toBe(1);
-  expect((await query(`select count(*) from public.addon_erasures where company_id='${rsLearning}' and erased_at is null`))).toBe('0');
+  expect((await query(`select count(*) from public.addon_erasures where company_id='${pqLearning}' and erased_at is null`))).toBe('0');
   holder.send('commit;');
   expect((await setting).status()).toBe(200);
   await expect.poll(()=>deleting.said('asked')).toBe(true);
@@ -202,10 +202,10 @@ test('a write already under way when its data is asked to be deleted is waited f
 
 test('a mention of an Agent whose board was deleted before is erased with the rest, and one made after the request stays (#1384)',async()=>{
  const agent='a1384e00-0000-4000-8000-000000000001';
- await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${rsLearning}','Nour',false,'ag-${agent.replaceAll('-','')}')`);
+ await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${pqLearning}','Nour',false,'ag-${agent.replaceAll('-','')}')`);
  // Mentions keep no board of their own to go with: one on a board deleted before the request, and one dated after it.
  const mention=(id:string,asked:string)=>`insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,person_id,asked_at)
-  values('${id}','${rsLearning}',gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'${agent}','${omar}',${asked})`;
+  values('${id}','${pqLearning}',gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'${agent}','${omar}',${asked})`;
  const before='b1384e00-0000-4000-8000-000000000001', after='b1384e00-0000-4000-8000-000000000002';
  await query(`${mention(before,"now()-interval '1 minute'")}; ${mention(after,"now()+interval '1 hour'")};`);
  try {
@@ -221,7 +221,7 @@ test('a mention of an Agent whose board was deleted before is erased with the re
 test('a Create board with AI act, which names no board since the Drawer went, is erased with the rest, and one asked after the request stays (#3420)',async()=>{
  // A board act's proposal waits on no board (store/acts.mjs), so no board's deletion takes it: it goes by the request's cutoff.
  const act=(id:string,asked:string)=>`insert into plan_board.agent_acts(id,company_id,board_id,person_id,act,suggestion,suggested_at,asked_at)
-  values('${id}','${rsLearning}',null,'${omar}','board','{"name":"Launch"}',${asked},${asked})`;
+  values('${id}','${pqLearning}',null,'${omar}','board','{"name":"Launch"}',${asked},${asked})`;
  const before='b3420e00-0000-4000-8000-000000000001', after='b3420e00-0000-4000-8000-000000000002';
  await query(`${act(before,"now()-interval '1 minute'")}; ${act(after,"now()+interval '1 hour'")};`);
  try {
@@ -237,16 +237,16 @@ test('a Create board with AI act, which names no board since the Drawer went, is
 test('a person\'s choices made before the request are erased one by one, and one made after it stays with its row (#2893)',async()=>{
  // One row of choices: colour-blind mode and the card's AI acts chosen before the request, the AI acts chosen again
  // after it, which renews the row's own time. Before #2893 the whole row stayed, colour-blind mode with it.
- await query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}';
+ await query(`delete from plan_board.person_settings where company_id='${pqLearning}' and person_id='${omar}';
   insert into plan_board.person_settings(company_id,person_id,colour_blind,colour_blind_at,shortcuts,shortcuts_at,ai_acts,ai_acts_at,set_at)
-  values('${rsLearning}','${omar}',true,now()-interval '1 minute',false,now()-interval '1 minute',false,now()+interval '1 hour',now()+interval '1 hour')`);
+  values('${pqLearning}','${omar}',true,now()-interval '1 minute',false,now()-interval '1 minute',false,now()+interval '1 hour',now()+interval '1 hour')`);
  try {
   await turnOffAndDelete();
   await expect.poll(erased,{timeout:15000}).toBe(true);
   expect((await laneRowsAsync(`select colour_blind as "colourBlind",colour_blind_at is null as "colourBlindGone",shortcuts,ai_acts as "aiActs",ai_acts_at>now() as "aiActsKept"
-   from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`))).toEqual([{colourBlind:false,colourBlindGone:true,shortcuts:true,aiActs:false,aiActsKept:true}]);
+   from plan_board.person_settings where company_id='${pqLearning}' and person_id='${omar}'`))).toEqual([{colourBlind:false,colourBlindGone:true,shortcuts:true,aiActs:false,aiActsKept:true}]);
  } finally {
-  await query(`delete from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}'`);
+  await query(`delete from plan_board.person_settings where company_id='${pqLearning}' and person_id='${omar}'`);
   await turnOn();
  }
 });
@@ -278,7 +278,7 @@ test('installed again while its data\'s deletion waits for a write under way, th
  try {
   const before=Number((await query('select coalesce(max(id),0) from public.addon_erasures')));
   // A write under way for the Company: its lock, taken shared as every person's transaction in the Add-on takes it.
-  holder.send(`begin; select pg_advisory_xact_lock_shared(hashtextextended('plan_board company '||'${rsLearning}',0)); select 'held';`);
+  holder.send(`begin; select pg_advisory_xact_lock_shared(hashtextextended('plan_board company '||'${pqLearning}',0)); select 'held';`);
   await expect.poll(()=>holder.said('held')).toBe(true);
   await query(`begin; ${asOmar(turnOff)}; commit;`);
   deleting.send(`begin; ${asOmar(deleteData)}; commit;`);
@@ -292,7 +292,7 @@ test('installed again while its data\'s deletion waits for a write under way, th
   await expect.poll(()=>deleting.failed('addonStillOn')).toBe(true);
   expect((await made).status).toBe(201);
   // The Plan board is on again: no request to delete its data is recorded, and the new board stays.
-  expect((await query(`select count(*) from public.addon_erasures where company_id='${rsLearning}' and id>${before}`))).toBe('0');
+  expect((await query(`select count(*) from public.addon_erasures where company_id='${pqLearning}' and id>${before}`))).toBe('0');
   expect((await held()).boards).toBe(1);
  } finally { await Promise.all([holder.close(),deleting.close()]); await at.context.close(); }
 });

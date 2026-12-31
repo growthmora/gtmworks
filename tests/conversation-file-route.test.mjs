@@ -25,7 +25,7 @@ function load(read) {
  runInNewContext(outputText,{exports,require:name=>imports[name],Response,Request,Headers,URL});
  return exports;
 }
-const ask=async(read,key,headers={})=>load(read).GET(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:key})});
+const ask=async(read,key,headers={})=>load(read).GET(new Request(`http://app.test/c/pq-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'pq-learning',id:conversation,file:key})});
 const get=async(read,range,ifRange)=>ask(read,file,{...(range?{Range:range}:{}),...(ifRange?{'If-Range':ifRange}:{})});
 const mp4={state:'found',name:'clip.mp4',type:'video/mp4',body:video};
 
@@ -107,7 +107,7 @@ test('a person\'s image is kept privately as immutable; an Agent\'s file is kept
 });
 
 test('a HEAD answers whether the file can be handed over and its size, with none of its bytes',async()=>{
- const look=async read=>load(read).HEAD(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/f9-0`,{method:'HEAD'}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:'f9-0'})});
+ const look=async read=>load(read).HEAD(new Request(`http://app.test/c/pq-learning/files/conversation/${conversation}/f9-0`,{method:'HEAD'}),{params:Promise.resolve({slug:'pq-learning',id:conversation,file:'f9-0'})});
  const there=await look({state:'found',name:'a.pdf',type:'application/pdf',size:250000,body:new Uint8Array(0)});
  assert.deepEqual([there.status,there.headers.get('x-file-size'),await there.text()],[200,'250000','']);
  assert.deepEqual([(await look({state:'found',size:null})).headers.get('x-file-size')],[null],'a size the folder does not say is not made up');

@@ -43,7 +43,7 @@ const restoredLine=(page:Page)=>page.locator('.composer__ctx').filter({hasText:'
 // The box takes the person's words only once its code has arrived (#1417): the kept draft is read then.
 const ready=async(page:Page)=>{ await expect(box(page)).toHaveAttribute('data-early-enter-taken',''); };
 const openConversation=async(page:Page,conversation:string)=>{
- await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await page.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Hi Omar\./,{timeout:20000});
  await ready(page);
 };
@@ -51,7 +51,7 @@ const openConversation=async(page:Page,conversation:string)=>{
 test('text written in a Conversation is back after switching to another and back, a reload and in a second tab; sending clears it',async({page})=>{
  test.setTimeout(120000);
  const first=await conversationOnEngine(); const second=await conversationOnEngine();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${first}`);
  await openConversation(page,first);
  await box(page).fill('Start with the three Instagram posts');
  // Another Conversation opens on its own, empty box.
@@ -85,7 +85,7 @@ test('text written in a Conversation is back after switching to another and back
 test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=await conversationOnEngine();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  // The post reaches the server and is taken; no answer reaches the page, however often it asks (#4240).
  let first:{run?:string}|null=null; let cut=true;
@@ -118,13 +118,13 @@ test('a message the Engine took whose answer was lost, sent again from its resto
 test('a message with a file still being sent when the page closes is back in the box with its file, and sent again starts one Turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=await conversationOnEngine();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  // The request is held on its way, as a slow upload is, and dies with the page: the server never has it.
  let left=()=>{}; const going=new Promise<void>(resolve=>{ left=resolve; });
  await page.route('**/api/conversations',route=>{ if(route.request().method()==='POST') { left(); return; } return route.continue(); });
  const starts=fake.settings.chat.prompts.length;
- await page.locator('.composer input[type=file]').setInputFiles({name:'تقرير.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'dvořák.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
  await box(page).fill('Read the report'); await box(page).press('Enter');
  await going;
  const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.accept());
@@ -135,7 +135,7 @@ test('a message with a file still being sent when the page closes is back in the
  await expect(box(page)).toHaveValue('Read the report');
  // One line or the other, by whether the browser told the page of the cut before it left: it is back either way.
  await expect(page.locator('.composer__ctx')).toContainText(/Maybe sent as the page closed|Restored your unsent message/);
- await expect(page.locator('.att-row')).toContainText('تقرير.csv');
+ await expect(page.locator('.att-row')).toContainText('dvořák.csv');
  expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
  await box(page).press('Enter');
  await expect.poll(()=>fake.settings.chat.prompts.slice(starts).filter((said:string)=>said.includes('Read the report')).length,{timeout:20000}).toBe(1);
@@ -144,9 +144,9 @@ test('a message with a file still being sent when the page closes is back in the
 });
 
 // #4240: one answer lost on the way is asked for again, and the person never reads that the message did not go.
-for(const [where,path] of [['a Conversation',null],['a new chat','/c/rs-learning/chat']] as const) test(`a message in ${where} whose first answer is lost is one Turn, with no word that it was not sent`,async({page})=>{
+for(const [where,path] of [['a Conversation',null],['a new chat','/c/pq-learning/chat']] as const) test(`a message in ${where} whose first answer is lost is one Turn, with no word that it was not sent`,async({page})=>{
  test.setTimeout(120000);
- const at=path??`/c/rs-learning/conversations/${await conversationOnEngine()}`;
+ const at=path??`/c/pq-learning/conversations/${await conversationOnEngine()}`;
  await signIn(page,'omar@example.com',at); await ready(page);
  const keys:string[]=[]; const said=`Answer lost once in ${where}`;
  await page.route('**/api/conversations',async route=>{
@@ -171,32 +171,32 @@ test('words and an image written in a new chat are back after leaving it and aft
  test.setTimeout(120000);
  // A new chat's box takes any file (#4894), so the image is drawn as its tile, as a Conversation's is.
  const tile=page.locator('.composer .att').filter({hasText:'brief.png'}).locator('img');
- await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
+ await signIn(page,'omar@example.com','/c/pq-learning/chat'); await ready(page);
  await page.locator('.composer input[type=file]').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
  await box(page).fill('Plan the winter launch');
  await expect(tile).toBeVisible();
- await page.goto('/c/rs-learning/home');
- for(const back of [()=>page.goto('/c/rs-learning/chat'),()=>page.reload()]) {
+ await page.goto('/c/pq-learning/home');
+ for(const back of [()=>page.goto('/c/pq-learning/chat'),()=>page.reload()]) {
   await back(); await ready(page);
   await expect(box(page)).toHaveValue('Plan the winter launch');
   await expect(restoredLine(page)).toBeVisible();
   await expect(tile).toBeVisible();
  }
  // Another new chat, a new Agent's, is another box.
- await page.goto('/c/rs-learning/chat?new=agent'); await ready(page);
+ await page.goto('/c/pq-learning/chat?new=agent'); await ready(page);
  await expect(box(page)).toHaveValue('');
- await page.goto('/c/rs-learning/chat'); await ready(page);
+ await page.goto('/c/pq-learning/chat'); await ready(page);
  await expect(tile).toBeVisible();
  await box(page).press('Enter');
  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
- await page.goto('/c/rs-learning/chat'); await ready(page);
+ await page.goto('/c/pq-learning/chat'); await ready(page);
  await expect(box(page)).toHaveValue('');
  await expect(page.locator('.composer .att')).toHaveCount(0);
 });
 
 test('a new chat\'s first message whose answer was lost, sent again after a reload, is one Conversation and one Turn',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
+ await signIn(page,'omar@example.com','/c/pq-learning/chat'); await ready(page);
  let first:{run?:string}|null=null; let cut=true;
  await page.route('**/api/conversations',async route=>{
   if(!cut||route.request().method()!=='POST') return route.fallback();
@@ -221,7 +221,7 @@ test('a new chat\'s first message whose answer was lost, sent again after a relo
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
  test.setTimeout(120000);
  const conversation=await conversationOnEngine();
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  await box(page).fill('The new can shot');
  await page.locator('input[type=file]').setInputFiles({name:'can-shot.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
@@ -261,7 +261,7 @@ test('Undo empties the box; an image the browser no longer holds is named and th
 
 test('the Team chat keeps its words the same way, and another Member signing in on the same browser sees none of it',async({page})=>{
  test.setTimeout(120000);
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
  await ready(page);
  await box(page).fill('For the whole team: the launch moves to Monday');
  await page.reload(); await ready(page);
@@ -269,7 +269,7 @@ test('the Team chat keeps its words the same way, and another Member signing in 
  await expect(restoredLine(page)).toBeVisible();
  // Omar's session ends; Nour signs in on the same browser profile and opens the same Team chat.
  await page.context().clearCookies();
- await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await signIn(page,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await ready(page);
  await expect(box(page)).toHaveValue('');
  await expect(restoredLine(page)).toHaveCount(0);
@@ -287,7 +287,7 @@ test('with browser storage blocked the Conversation still writes and sends, and 
  });
  const page=await context.newPage();
  const failures:string[]=[]; page.on('pageerror',error=>failures.push(error.message));
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
  await box(page).fill('Kept nowhere');
  await page.reload(); await ready(page);

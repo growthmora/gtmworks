@@ -18,7 +18,7 @@ test.beforeAll(async({},testInfo)=>{
 test('with a phone\'s keyboard open, the field written in is in sight and the bars under it step aside until it is closed',async({browser})=>{
  const context=await browser.newContext({...phone,viewport:tall}), page=await context.newPage();
  try {
-  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await signIn(page,'omar@example.com',`/c/pq-learning/chat/${lead}`);
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content',/interactive-widget=resizes-content/);
   const places=page.locator('.shell-tabbar'), message=page.getByRole('textbox',{name:en.conversationMessage,exact:true});
   await expect(places).toBeVisible();
@@ -35,16 +35,16 @@ test('with a phone\'s keyboard open, the field written in is in sight and the ba
   await page.setViewportSize(tall);
   await expect(places).toBeVisible();
   // A Plan card's comment, over the card's own bar.
-  const call=async(path:string,data:object)=>{ const answer=await page.request.post(`/c/rs-learning/plan/addon/api/${path}`,{data}); expect(answer.ok(),path).toBe(true); return (await answer.json()).id as string; };
-  const board=await call('boards',{name:'حملة رمضان',visibility:'company'});
-  const card=await call(`lists/${await call(`boards/${board}/lists`,{name:'أفكار'})}/cards`,{name:'بوست العيد'});
-  await page.goto(`/c/rs-learning/plan/c/${card}`);
+  const call=async(path:string,data:object)=>{ const answer=await page.request.post(`/c/pq-learning/plan/addon/api/${path}`,{data}); expect(answer.ok(),path).toBe(true); return (await answer.json()).id as string; };
+  const board=await call('boards',{name:'Ramadan campaign',visibility:'company'});
+  const card=await call(`lists/${await call(`boards/${board}/lists`,{name:'Ideas'})}/cards`,{name:'Holiday post'});
+  await page.goto(`/c/pq-learning/plan/c/${card}`);
   const inner=page.frameLocator('iframe'), bar=inner.locator('.card-nav');
   await expect(bar).toBeVisible();
   await inner.getByRole('button',{name:t.writeComment,exact:true}).tap();
   await page.setViewportSize(short);
   await expect(bar).toBeHidden();
-  await inner.locator('.comment-input').pressSequentially('تمام');
+  await inner.locator('.comment-input').pressSequentially('Fine');
   await expect(inner.locator('.comment-input')).toBeInViewport({ratio:1});
   await inner.locator('.card-history').getByRole('button',{name:t.postComment,exact:true}).tap();
   await expect(inner.locator('.card-history [data-comment]')).toHaveCount(1);

@@ -9,7 +9,7 @@ import { pluginRevision, releasePlugin } from '../lib/engine/plugin.mjs';
 // may do what stays as it was: each Role asks every route that goes through the plugin with this release's plugin, and
 // again with an earlier one, and nothing that was refused is given.
 const company='10000000-0000-0000-0000-000000000001', profile=`co-${company.replaceAll('-','')}`;
-const agent=randomUUID(), agentProfile=`ag-${agent.replaceAll('-','')}`, slug='rs-learning';
+const agent=randomUUID(), agentProfile=`ag-${agent.replaceAll('-','')}`, slug='pq-learning';
 const people={owner:'omar@example.com',manager:'manager@example.com',contributor:'reviewer@example.com',viewer:'viewer@example.com'} as const;
 const line='This needs the newer version of your Company’s Agents. It works by itself once they are updated.';
 let fake:Awaited<ReturnType<typeof laneHermes>>; let card='';

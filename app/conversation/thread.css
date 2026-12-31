@@ -60,6 +60,8 @@
 /* A message or a line that arrives while the chat is open rises in once (design-reference: .msg-in; #132). */
 .gw .msg-in { animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
 .gw .sender { display: flex; align-items: center; gap: 6px; padding-inline-start: 4px; font-size: var(--gw-fs-xs); line-height: 16px; color: var(--gw-text-2); }
+/* The live turn's larger face takes no more room than the stored reply's, so nothing under it moves as the reply lands (#5660). */
+.gw .turn[data-live] > .sender { height: 20px; }
 /* A team chat's sender line sits over the Member's own side (#1027). */
 .gw .sender--user { padding-inline: 0 4px; }
 .gw .sender__time, .gw .bubble__time { color: var(--gw-text-3); opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }

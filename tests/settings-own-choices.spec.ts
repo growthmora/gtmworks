@@ -22,9 +22,9 @@ test.afterEach(async()=>{ await putBack(); });
 
 // Settings loaded at their own address on Company, then moved inside to `section`.
 async function movedAtAddress(page:Page,section:string) {
- await page.goto('/c/aleem/settings');
+ await page.goto('/c/alder/settings');
  const overlay=overlayOf(page);
- await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(new RegExp(`/c/aleem/settings\\?section=${section}$`));
+ await overlay.locator(`#sov-nav-${section}`).click(); await expect(page).toHaveURL(new RegExp(`/c/alder/settings\\?section=${section}$`));
  await expect(overlay.locator(`#sov-nav-${section}`)).toHaveAttribute('aria-current','page');
  return overlay;
 }
@@ -35,7 +35,7 @@ async function noHeldLook(overlay:ReturnType<typeof overlayOf>) {
 }
 
 test('a Your voice choice at Settings\' address is kept, shown again when the section is reached again, with no reload',async({page})=>{
- await signIn(page,'omar@example.com','/c/aleem/home');
+ await signIn(page,'omar@example.com','/c/alder/home');
  const overlay=await movedAtAddress(page,'your-voice');
  const limit=overlay.locator('#yv-limit');
  await drawnWithoutReload(page,async()=>{
@@ -67,7 +67,7 @@ test('a Your voice choice at Settings\' address is kept, shown again when the se
 });
 
 test('opened over a page, and at Settings\' address before any move, Your account has no theme or language box and a voice choice still shows, with no reload',async({page})=>{
- await signIn(page,'omar@example.com','/c/aleem/home');
+ await signIn(page,'omar@example.com','/c/alder/home');
  // Over a page: a Settings link of the rail's More (#3701), then Your account.
  await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible();
  const overlay=overlayOf(page);
@@ -82,7 +82,7 @@ test('opened over a page, and at Settings\' address before any move, Your accoun
  });
  expect(Number((await rows(`select voice_turn_end from public.people where id='${omar}'`))[0].voice_turn_end)).toBe(2.5);
  // At the address, before any move: Your account is drawn there too, and the page stays English and left to right.
- await page.goto('/c/aleem/settings?section=account');
+ await page.goto('/c/alder/settings?section=account');
  await noHeldLook(overlayOf(page));
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');

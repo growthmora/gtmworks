@@ -3,9 +3,9 @@ create extension if not exists pgtap with schema extensions;
 select plan(8);
 -- The old board's part of this test left with its tables (#1296).
 -- #476 (decision 0057 point 8): in a channel, any Agent of the channel hands a job to any other Agent of the Company, in
--- the channel or not. RS Learning has three Agents: Lead (the main one, on the Company's profile), Ads and Writer (each on
+-- the channel or not. PQ Learning has three Agents: Lead (the main one, on the Company's profile), Ads and Writer (each on
 -- its own). The "launch" team channel holds the Manager (2), the Contributor (3) and the Viewer (4), not the Owner (1)
--- nor Member 5, and Writer alone of the Agents. Aleem has an Agent of its own, Critic, which is never a target here.
+-- nor Member 5, and Writer alone of the Agents. Alder has an Agent of its own, Critic, which is never a target here.
 insert into public.agent_profiles(agent_id,company_id,tools_confirmed,skills_shared) values
  ('a4760000-0000-0000-0000-000000000012','10000000-0000-0000-0000-000000000001',true,true),
  ('a4760000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000001',true,true),
@@ -32,8 +32,8 @@ insert into public.member_agent_access(company_id,person_id,agent_id) values
 
 -- The Contributor's and the Viewer's messages to Writer, each with its Run.
 insert into public.channel_messages(company_id,channel_id,author,person_id,author_name,body,send_key) values
- ('10000000-0000-0000-0000-000000000001','c4760000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','مراجع','@Writer write the launch post',gen_random_uuid()),
- ('10000000-0000-0000-0000-000000000001','c4760000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000004','مشاهد','@Writer write it all',gen_random_uuid());
+ ('10000000-0000-0000-0000-000000000001','c4760000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000003','Rita','@Writer write the launch post',gen_random_uuid()),
+ ('10000000-0000-0000-0000-000000000001','c4760000-0000-0000-0000-000000000001','person','20000000-0000-0000-0000-000000000004','Vera','@Writer write it all',gen_random_uuid());
 select set_config('test.writer',(select id::text from public.channel_messages where body='@Writer write the launch post'),true);
 select set_config('test.viewer',(select id::text from public.channel_messages where body='@Writer write it all'),true);
 insert into public.channel_runs(message_id,ordinal,company_id,channel_id,agent_id,agent_name,session,input,run_id,profile,attempts,attempted_at)

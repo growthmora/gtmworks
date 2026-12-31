@@ -11,7 +11,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -32,7 +32,7 @@ async function open(first: ConversationMessage[]) {
   return Response.json({});
  }));
  const screen = await render(<div className="gw"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-  <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing more={false} nextOffset={first.length}
+  <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer writing more={false} nextOffset={first.length}
    record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages: first, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
  await vi.waitUntil(() => !!stream);
  // Every reply that rose in at any moment, not only as the page ends up: the older one's class could come back later.
@@ -100,7 +100,8 @@ test('the stored reply keeps the elements of the live turn it takes the place of
  chat.live({ run: 'a', steps: [{ ...step, call: 'c-1' }], now: null }, { detail: { call: 'c-1', fields: [{ name: 'query', text: 'the week, day by day' }], links: [] } }, { delta: plan });
  const button = () => chat.screen.container.querySelector<HTMLElement>('.turn--agent .tcard__btn');
  await expect.poll(button).not.toBeNull();
- await chat.screen.getByRole('button', { name: 'Used 1 tool' }).click();
+ await chat.screen.getByRole('button', { name: 'Searched the web' }).click();
+ await expect.poll(() => chat.screen.container.querySelector('.step__open')).not.toBeNull();
  chat.screen.container.querySelector<HTMLElement>('.step__open')!.click();
  await expect.element(chat.screen.getByText('the week, day by day')).toBeVisible();
  await expect.element(chat.screen.getByText('Which week first?')).toBeVisible();

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(3);
--- #3906: the sidebar view keeps Rows one or two, and an unknown rows choice is still refused. RS Learning: 1 Owner.
+-- #3906: the sidebar view keeps Rows one or two, and an unknown rows choice is still refused. PQ Learning: 1 Owner.
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);

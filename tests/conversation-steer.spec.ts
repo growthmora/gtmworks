@@ -47,7 +47,7 @@ const opened=async(page:Page,{person=omar,email='omar@example.com'}={})=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[]});
- await signIn(page,email,`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,email,`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
@@ -56,7 +56,7 @@ const openedLong=async(page:Page,turns:number)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:Array.from({length:turns},(_,at)=>[{role:'user',content:`Question ${at}`,timestamp:at*2+1},{role:'assistant',content:`Answer ${at}\n\nwith a second paragraph to take some room.`,finish_reason:'stop',timestamp:at*2+2}]).flat()});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Answer \d+/,{timeout:20000});
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
@@ -111,7 +111,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
  const turnHolds=async(turn:typeof stopped)=>{
   await expect(turn.locator('.sender')).toContainText('Ads');
-  await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+  await expect(turn.locator('.steps__toggle')).toHaveText('Searched the web, read a file');
   await expect(turn.locator('.bubble--agent')).toHaveText(/^One two/);
   await expect(turn.locator('[data-outcome=stopped]')).toContainText('Ads was stopped mid-reply');
  };
@@ -127,7 +127,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await page.reload();
  await turnHolds(page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')}));
  const other=await context.newPage();
- await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ await other.goto(`/c/pq-learning/conversations/${conversation}`);
  await turnHolds(other.locator('.msg[data-author=agent]').filter({has:other.locator('[data-outcome=stopped]')}));
  await other.close();
  expect(await counted(),'nothing of it was written to the database').toEqual(before);
@@ -258,7 +258,7 @@ test('a question asked a page before its Run\'s reply is drawn once the older pa
   {role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:[{id:'call_q',type:'function',function:{name:'clarify',arguments:JSON.stringify(asked)}}],timestamp:2},
   {role:'tool',tool_call_id:'call_q',tool_name:'clarify',content:JSON.stringify(answer),timestamp:3},
   ...work,{role:'assistant',content:'The long plan.',finish_reason:'stop',timestamp:100}]});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(reply(page)).toHaveText(/The long plan/,{timeout:20000});
  const card=page.getByRole('group',{name:'Which city?: Answered'});
  await expect(card).toBeVisible({timeout:20000});
@@ -336,7 +336,7 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
  cleaning();
  const conversation=await opened(page);
  const other=await context.newPage();
- await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ await other.goto(`/c/pq-learning/conversations/${conversation}`);
  await expect(other.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  // Held before its Step, so the other tab opens on the Turn before it asks.
  await send(page,'Please clean up\nDELAY 60\nCALL clean {}\nHOLD\nREPLY Cleaned up.');

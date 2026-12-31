@@ -10,7 +10,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
 const company='10000000-0000-0000-0000-000000000001';
 const managerId='20000000-0000-0000-0000-000000000002', multi='20000000-0000-0000-0000-000000000005';
-const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const frame='/c/pq-learning/plan', addon='/c/pq-learning/plan/addon';
 /** The files of the Company in the storage bucket. */
 const stored=async ()=>(await laneRowsAsync(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%' order by name`)).map(row=>String(row.name).split('/')[1]);
 /** The uploads the gate listed for the worker and no row took: one for every file it read and the Add-on then refused. */

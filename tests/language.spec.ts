@@ -53,7 +53,7 @@ async function expectNumberOrder(title:Locator,arabic=false) {
 test('English and left to right, every section titled, and a Task title in Arabic keeps its own direction, with screenshots',async({page},testInfo)=>{
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
  await expect(page.locator('.topbar')).toHaveText('Home');
@@ -79,7 +79,7 @@ test('English and left to right, every section titled, and a Task title in Arabi
   await openMoreSection(page,'home');
   await expect(page.locator('.topbar')).toHaveText(t('home'));
   for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
-   await page.goto(`/c/rs-learning/${section}`);
+   await page.goto(`/c/pq-learning/${section}`);
    // Inbox's title says what is there (#3706): Waiting on you while something waits, else Inbox.
    await expect(page.locator('.topbar h1')).toHaveText(section==='approvals'?new RegExp(`^(${t('inbox')}|${t('waitingOnYou')})$`):t(sections[section]));
    await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -87,25 +87,25 @@ test('English and left to right, every section titled, and a Task title in Arabi
   }
   // The last section is Settings, whose overlay covers the shell (#1351 took the old Members page that came after it):
   // the sidebar's gear (#3418) is read from Home.
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('aria-label',t('settings'));
-  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
-  await page.goto('/c/rs-learning/work/kanban');
+  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('href','/c/pq-learning/settings');
+  await page.goto('/c/pq-learning/work/kanban');
   for(const [index,title] of titles.entries()) {
    const link=page.locator('#board-cols .kcard').getByRole('link',{name:title,exact:true});
    const titleNode=link.locator('strong');
    await expect(titleNode).toHaveCSS('direction',index===0?'rtl':'ltr');
    await expectTitleAligned(titleNode,link.locator('..'),index===0?'right':'left');
    await expectNumberOrder(titleNode,index===0);
-   await page.goto(`/c/rs-learning/work/kanban?card=${ids[index]}`);
+   await page.goto(`/c/pq-learning/work/kanban?card=${ids[index]}`);
    // The Manager may rename it, so its title is the rename button inside the heading.
    const heading=page.locator('#cw-title .cw-title-btn');
    await expect(heading).toHaveText(title);
    await expect(heading).toHaveCSS('direction',index===0?'rtl':'ltr');
    await expectNumberOrder(heading,index===0);
-   await page.goto('/c/rs-learning/work/kanban');
+   await page.goto('/c/pq-learning/work/kanban');
   }
-  await page.goto('/c/rs-learning/home');
+  await page.goto('/c/pq-learning/home');
   for(const [index,title] of titles.entries()) {
    const recent=page.locator('.home-recent').getByRole('link',{name:title,exact:true});
    await expectTitleAligned(recent,recent.locator('..'),index===0?'right':'left');
@@ -116,7 +116,7 @@ test('English and left to right, every section titled, and a Task title in Arabi
   for(const width of [1440,390]) {
    await page.setViewportSize({width,height:900});
    for(const section of ['home','work/kanban']) {
-    await page.goto(`/c/rs-learning/${section}`);
+    await page.goto(`/c/pq-learning/${section}`);
     await idle(page);
     await openNavigation(page);
     // Left to right: on a computer the rail at the left edge and the side panel just after it (#3701), on a phone the

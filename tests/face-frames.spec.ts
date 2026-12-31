@@ -46,9 +46,9 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  // Each is its own profile on the Engine, named as an Agent's own (`agent_engine_profile`), so a send reaches it.
  for(const {agent} of working) fake.settings.profiles.set(`ag-${agent.id.replaceAll('-','')}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await page.setViewportSize({width:1440,height:1500});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  for(const {conversation} of working) {
-  await page.goto(`/c/rs-learning/conversations/${conversation}`);
+  await page.goto(`/c/pq-learning/conversations/${conversation}`);
   const box=page.getByLabel('Message',{exact:true});
   await expect(box).toBeVisible({timeout:20000});
   await box.fill('DELAY 30\nREPLY Done.'); await box.press('Enter');
@@ -70,7 +70,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  page.on('request',request=>{ if(asksProjects(request)) projectsAsked++; });
  // Reads answered together are drawn as each lands: Chromium says such an answer, read to its end, `failed`, never `finished`.
  for(const ended of ['requestfinished','requestfailed'] as const) page.on(ended as 'requestfinished',request=>{ if(asksProjects(request)) projectsEnded++; });
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  const faces=page.locator('.sidebar .agent-tile .face--live');
  // Six of sixteen show until the rest is asked for (#4436).
  await page.getByRole('button',{name:'10 more',exact:true}).click();

@@ -23,7 +23,7 @@ afterEach(async () => { await page.viewport(1440, 900); document.removeEventList
 // The overlay's chrome as the server draws it: the install owner is an Administrator here (its row in this test), and a
 // Viewer is not one.
 const settings = (role = 'owner', installOwner = role === 'owner', list = false) => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section="account" list={list}>
+ <SettingsChrome t={i18n().t} slug="pq-learning" role={role} installOwner={installOwner} section="account" list={list}>
   <label>{'Note'}<input/></label>
  </SettingsChrome>
 </>);
@@ -45,7 +45,7 @@ test('/ outside a field finds a setting by name, Enter opens it, and clearing th
  await userEvent.keyboard('routines');
  await expect.poll(() => names(screen)).toEqual(['Routines']);
  await userEvent.keyboard('{Enter}');
- expect(opened).toEqual(['/c/rs-learning/settings?section=routines']);
+ expect(opened).toEqual(['/c/pq-learning/settings?section=routines']);
  await screen.getByRole('button', { name: 'Clear search' }).click();
  await expect.element(find).toHaveValue('');
  await expect.element(find).toHaveFocus();

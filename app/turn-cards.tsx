@@ -31,7 +31,7 @@ const doneTag=(sub:View,c:Text)=>{
 export function Relay({id,lines,from,now,c,cb}:{id:string,lines:SubagentLine[],from:number,now:boolean,c:Text,cb:StepsBidiText}) {
  return <ol className="relay" id={id} aria-label={c('subagentRelay')}>{lines.slice(from).map((line,at)=>{
   const newest=now&&from+at===lines.length-1;
-  return <li key={from+at} className={newest?'is-now':undefined}>{rawLine(line,c as StepsText,cb)}
+  return <li key={from+at} className={newest?'is-now':undefined}>{rawLine(line,c as StepsText,cb,!newest)}
    {newest&&<span className="relay__caret" aria-hidden="true"/>}</li>;
  })}</ol>;
 }

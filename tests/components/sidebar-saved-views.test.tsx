@@ -7,7 +7,7 @@ import { SidebarViewProvider } from '@/app/sidebar-view';
 import type { SidebarView } from '@/lib/sidebar.mjs';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/pq/home', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
@@ -35,7 +35,7 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
   { id: 'three', title: 'Charlie plan', line: 'Third line preview', at: new Date(now - 3000).toISOString(), agent: 'lead' },
  ];
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'day', rows: 'one' } }, revision: 1 }} agents={[{ id: 'lead', name: 'Lead' }]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={chats}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={chats}/>
  </SidebarViewProvider></div>);
  const rows = () => [...screen.container.querySelectorAll('#sb-conversations .thread-row .thread-item__txt > .od-truncate:not(.thread-item__line)')].map(node => node.textContent);
  const menu = async () => {
@@ -125,7 +125,7 @@ test('a view saved while another device changed the list keeps the arrangement t
   return Response.json(kept);
  }));
  const screen = await render(<div className="gw"><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: { conversations: { group: 'day', rows: 'one' } }, revision: 1 }} agents={[]} drawn={['conversations']}>
-  <RecentChats person="p-1" slug="rs" company="co-1" chats={[{ id: 'one', title: 'Alpha plan', at: new Date().toISOString(), agent: 'lead' }]}/>
+  <RecentChats person="p-1" slug="pq" company="co-1" chats={[{ id: 'one', title: 'Alpha plan', at: new Date().toISOString(), agent: 'lead' }]}/>
  </SidebarViewProvider></div>);
  await userEvent.click(screen.getByRole('button', { name: 'View options for Conversations' }));
  await userEvent.click(screen.getByRole('menuitem', { name: 'Save view…' }));

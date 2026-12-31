@@ -52,7 +52,7 @@ const opened=async(page:Page,messages:object[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
@@ -63,7 +63,7 @@ const drawnCut=async(page:Page)=>{
  const turn=cutOf(page);
  await expect(turn).toHaveCount(1,{timeout:20000});
  await expect(turn.locator('.sender')).toContainText('Ads');
- await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+ await expect(turn.locator('.steps__toggle')).toHaveText('Made an Agent, worked on a Routine');
  await expect(turn.locator('[data-outcome=cut]')).toContainText('Ads was cut off before replying');
  await expect(page.locator('.turns .note[data-kind="routine"]')).toContainText('Routine created: Lead Sorter');
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
@@ -76,7 +76,7 @@ test('a turn the Engine\'s restart cut keeps its steps and the Routine it made, 
  const turn=await drawnCut(page);
  await turn.locator('.steps__toggle').click();
  await expect(turn.locator('.step')).toHaveCount(2);
- await expect(turn.locator('.step').first()).toContainText('Making an Agent'); await expect(turn).not.toContainText('gtmworks_');
+ await expect(turn.locator('.step').first()).toContainText('Made an Agent'); await expect(turn).not.toContainText('gtmworks_');
  // It is the Engine's session, drawn again on a reload.
  await page.reload();
  await drawnCut(page);
@@ -109,7 +109,8 @@ test('the same turn while its Turn still works is drawn as working, never as cut
  await opened(page,[]);
  // Its three steps are made, then the fake Engine holds the Turn (`HOLD`) with no reply until it is let go.
  await send(page,['Sort the leads','CALL web_search {"query":"leads"}','CALL read_file {"path":"leads.csv"}','CALL terminal {"command":"sort"}','HOLD'].join('\n'));
- await expect(page.locator('li[data-live] .steps__toggle')).toHaveText(/^Used 3 tools/,{timeout:20000});
+ await page.locator('li[data-live] .steps__toggle:enabled').click({timeout:20000});
+ await expect(page.locator('li[data-live] .step')).toHaveCount(3,{timeout:20000});
  // The session now holds the person's message and the steps with no reply: read again while the Turn works, it is the
  // live turn, as it is in the tab that sent it.
  await page.reload();
@@ -127,7 +128,7 @@ test('the same turn while its Turn still works is drawn as working, never as cut
   return reply.count();
  },{timeout:60000,intervals:[200]}).toBe(1);
  expect(drawnAsCut,'no cut note while the Turn works').toBe(0);
- await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
+ await expect(reply.locator('.steps__toggle')).toHaveText('Searched the web, read a file, ran a command');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the old ones/,{timeout:60000});
  await expect(page.locator('[data-outcome]')).toHaveCount(0);
 });
@@ -169,7 +170,8 @@ test('a cut turn longer than two pages keeps all its steps and its Try again',as
  test.setTimeout(150000);
  await opened(page,longCut('Make sixty weekly reports',sentAt));
  const turn=cutOf(page);
- await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 60 tools/,{timeout:20000});
+ await expect(turn.locator('.steps__toggle')).toHaveText('Worked on a Routine',{timeout:20000});
+ await turn.locator('.steps__toggle').click(); await expect(turn.locator('.step')).toHaveCount(60);
  await expect(page.locator('.turns .note[data-kind="routine"]')).toHaveCount(60);
  await turn.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Make sixty weekly reports/,{timeout:30000});
@@ -187,7 +189,7 @@ test('a cut turn longer than two pages in the middle of a Conversation is drawn 
  const asked=page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'});
  await expect.poll(async()=>{ await page.locator('.transcript:not(.sk-hold):not(.transcript--first)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
  await expect(cutOf(page)).toHaveCount(1);
- await expect(cutOf(page).locator('.steps__toggle')).toHaveText(/^Used 60 tools/);
+ await expect(cutOf(page).locator('.steps__toggle')).toHaveText('Worked on a Routine');
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
  await expect(asked).toHaveCount(1);
 });

@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { testClockPath } from '../lib/test-hooks.mjs';
 
@@ -109,12 +108,6 @@ export const inbox = `${mail}/api/v1/messages`;
 // `npx supabase db query` and `supabase status` in the tests reach this lane's stack.
 if (lane > 0) process.env.SUPABASE_WORKDIR = workdirOf(lane);
 
-// A free loopback port, found by binding one and letting go: for a test's stub server to listen on (#2555). Until that
-// server listens, the kernel can hand the port to another test file's `listen(0)`: a program that can listen on another
-// loopback address takes ownAddress() instead (#5627).
-export const freePort = () => new Promise(resolve => {
- const server = createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
-});
 let addressesTaken = 0;
 /**
  * A loopback address no other test process is handed, for a program told its address before it starts (#5627). The host

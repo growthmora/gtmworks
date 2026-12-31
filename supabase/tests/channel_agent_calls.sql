@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(67);
 -- The old board's part of this test left with its tables (#1296).
--- #152. RS Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3) and the Viewer (4). Lead is the
+-- #152. PQ Learning's seeded Members: the Owner (1), the Manager (2), a Contributor (3) and the Viewer (4). Lead is the
 -- main Agent, seen by everyone; Faye is shown to the Manager and the Contributor, and SEO, Reach and Lead Writer to the
 -- Contributor only; Secret is shown to nobody but the Owner. The general channel is 69000000-0000-0000-0000-000000000001.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,instructions,profile) values('a2500000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2500000-0000-0000-0000-000000000001', 'Lead', true, null, 'co-10000000000000000000000000000001'),
@@ -34,7 +34,7 @@ select is((select array_agg(h.name||':'||m.ordinal order by m.ordinal) from publ
  array['Faye:1','SEO:2'],'a name repeated in one message calls its Agent once');
 select is((select array_agg(h.name||':'||m.ordinal order by m.ordinal) from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','@Lead Writer @Faye go, and @Lead too') m join public.hermes_agents h on h.id=m.agent),
  array['Lead Writer:1','Faye:2','Lead:3'],'a shorter name the longer one covered at one place is still called where it stands on its own');
-select is((select count(*)::int from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','@مدير شوف ده')),0,'a Member''s name calls nobody');
+select is((select count(*)::int from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','@Marta look at this')),0,'a Member''s name calls nobody');
 select is((select count(*)::int from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','Morning all')),0,'ordinary talk calls nobody');
 select is((select count(*)::int from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','write to x@faye.com')),0,'an address calls nobody');
 select is((select array_agg(h.name||':'||m.ordinal order by m.ordinal) from public.channel_mentions_in('69000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','@Secret @Faye look at this') m join public.hermes_agents h on h.id=m.agent),
@@ -55,7 +55,7 @@ select is((select array_agg(r.ordinal||':'||r.agent_name order by r.ordinal) fro
  array['1:Faye','2:SEO'],'a message that calls two Agents starts two Runs, in the order named');
 select is((select count(distinct r.session)::int from public.channel_runs r where r.message_id=(select id from sent where label='two')),2,'each Run has its own session');
 select is((select array_agg(r.input order by r.ordinal) from public.channel_runs r where r.message_id=(select id from sent where label='two')),
- array['مراجع: @Faye @SEO we need two scripts','مراجع: @Faye @SEO we need two scripts'],'each Agent reads the Member''s message, with its writer''s first name');
+ array['Rita: @Faye @SEO we need two scripts','Rita: @Faye @SEO we need two scripts'],'each Agent reads the Member''s message, with its writer''s first name');
 select is((select array_agg(r.instructions order by r.ordinal) from public.channel_runs r where r.message_id=(select id from sent where label='two')),
  array['Write short.','Write long.'],'each Agent has its own instructions pinned with its Run');
 
@@ -131,7 +131,7 @@ select ok(public.pin_channel_run((select id from sent where label='pin'),current
 reset role;
 select is((select array_agg(ordinal order by ordinal) from public.channel_runs where message_id=(select id from sent where label='pin') and tools is not null),
  array[1]::smallint[],'and only that Run''s tools are pinned, never the second Agent''s');
-select set_config('test.draft','{"line":"مسودة · Meta Ads","rows":[{"label":"Scripts","value":"3"}]}',true);
+select set_config('test.draft','{"line":"Draft · Meta Ads","rows":[{"label":"Scripts","value":"3"}]}',true);
 set local role service_role;
 select is(public.channel_show_card((select id from sent where label='two'),'run-two-1','call-1','draft','First draft',current_setting('test.draft')::jsonb)->>'state','shown','the first Run''s draft card is kept');
 select is(public.channel_show_card((select id from sent where label='two'),'run-two-2','call-1','draft','Second draft',current_setting('test.draft')::jsonb)->>'state','shown','the second Run''s card is a card of its own, even with the same call id');

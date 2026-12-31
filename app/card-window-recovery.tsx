@@ -7,6 +7,7 @@ import type { BoardAnswer } from './card-window';
 import { boardChoice, boardQuery } from './board-read';
 import { useWarningWords } from './board-card';
 import { changeCard } from './card-move';
+import { moveSaid } from './card-window-actions';
 import { causeKey } from './run-cause';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
@@ -63,11 +64,11 @@ function Warning({company,board=boardChoice(company),card,diagnostic,agents,writ
  const unblock=async()=>{
   if(busy) return;
   setBusy(true); setSaid(null);
-  const answer=await changeCard(company,card.id,{column:'ready',fromWindow:true},board);
+  const answer=await changeCard(company,card.id,{column:'ready',...card.column?{was:card.column}:{},fromWindow:true},board);
   setBusy(false);
   if(answer.ok) { onDone(answer as BoardAnswer); return; }
-  setSaid({ok:false,text:c(answer.error==='cardMoveWaits'?'cwActionWaits':answer.error==='cardMoveRefused'?'cwActionRefused':'cwActionFailed')});
-  if(answer.error==='cardNotFound') onDone({});
+  setSaid({ok:false,text:c(moveSaid(answer.error))});
+  if(answer.error==='cardNotFound'||answer.error==='cardChanged') onDone({});
  };
  const plain=diagnostic.unblock||diagnostic.comment||!!diagnostic.docs;
  return <li className={`cw-diag cw-diag--${diagnostic.severity}`} data-kind={diagnostic.kind}>

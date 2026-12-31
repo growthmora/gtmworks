@@ -12,9 +12,9 @@ import { businessLinesSkill, lineSkillName, linesOf, lineSkill } from '../lib/bu
 // under their name. A Manager, a Contributor and a Viewer read the lines with no way to change them, and the server
 // refuses the change from each. Every refusal reads in both languages. An Administrator edits a line (#1159), and removes
 // one after being told how many Cards carry it, refused while an open one does (#1160).
-const rsLearning='10000000-0000-0000-0000-000000000001';
-const profile=`co-${rsLearning.replaceAll('-','')}`;
-const space=`cs-${rsLearning.replaceAll('-','')}`;
+const pqLearning='10000000-0000-0000-0000-000000000001';
+const profile=`co-${pqLearning.replaceAll('-','')}`;
+const space=`cs-${pqLearning.replaceAll('-','')}`;
 // The lane's own database, read and written without blocking the fake Engine in this process (#2659).
 const query=(sql:string)=>laneRunAsync(sql);
 const rows=(sql:string)=>laneRowsAsync(sql);
@@ -23,7 +23,7 @@ let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const skill=(name:string)=>fake.settings.skills.get(space)?.get(name);
 // The business-lines Skill as written, without the instance each line made was given (#3482).
 const withoutInstances=(content:string|undefined)=>content?.replace(/,"instance":"[0-9a-f-]+"/g,'');
-const logged=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_made' order by id`);
+const logged=()=>rows(`select details,actor_id from public.company_log where company_id='${pqLearning}' and action='business_line_made' order by id`);
 // The Administrator's requests to make and to edit a line, kept to send again with another Role's session.
 let action:{url:string,headers:Record<string,string>};
 let editAction:{url:string,headers:Record<string,string>};
@@ -35,15 +35,15 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rsLearning,{key:null});
+ await giveSharedSpace(fake,pqLearning,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  for(const {name} of lockedSkills) fake.settings.skillLocks.add(`${space}:${name}`);
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await query(`do $$ begin
-   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${rsLearning}','${randomUUID()}','Lead',true,'${profile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${rsLearning}'
+   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${pqLearning}','${randomUUID()}','Lead',true,'${profile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${pqLearning}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
  } finally { await page.close(); }
@@ -61,55 +61,55 @@ const add=async(page:Page,name:string,description:string,answer:string)=>{
 };
 
 test('an Administrator adds a line: the Engine holds the business-lines Skill with it and its own Skill, the list shows it, and the log names who made it',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=lines');
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
  await expect(overlay.locator('#sov-h-info')).toHaveText('The parts of the Company’s business; every task sits under one.');
  await expect(overlay.locator('#bl-none')).toHaveText('No business lines yet.');
  await expect(overlay.locator('.ro-note')).toHaveCount(0);
 
- const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  RS Learning ',' The online platform: courses on demand. ','“RS Learning” added.')]);
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),add(page,'  PQ Learning ',' The online platform: courses on demand. ','“PQ Learning” added.')]);
  action={url:request.url(),headers:sentByAnyone(request.headers())};
- const row=overlay.locator('#bl-rs-learning');
- await expect(row.locator('.panel-row__t')).toHaveText('RS Learning');
+ const row=overlay.locator('#bl-pq-learning');
+ await expect(row.locator('.panel-row__t')).toHaveText('PQ Learning');
  await expect(row).toContainText('The online platform: courses on demand.');
  await expect(overlay.locator('#bl-name')).toHaveValue('');
  const line=linesAbove[0];
  expect(withoutInstances(skill('business-lines'))).toBe(businessLinesSkill([line]));
  expect(linesOf(skill('business-lines')!)[0].instance).toMatch(/^[0-9a-f-]{36}$/);
- expect(skill('line-rs-learning')).toBe(lineSkill(line));
- expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
+ expect(skill('line-pq-learning')).toBe(lineSkill(line));
+ expect(fake.settings.skillLocks.has(`${space}:line-pq-learning`)).toBe(false);
 
  // A name whose slug another line holds is numbered, and says so; the same name again is refused.
- await add(page,'RS-Learning!','The same platform, by mistake.','“RS-Learning!” added with the short name rs-learning-2, as its own is taken.');
- await expect(overlay.locator('#bl-rs-learning-2')).toBeVisible();
- await add(page,'rs learning','Again.','A line with this name already exists.');
+ await add(page,'PQ-Learning!','The same platform, by mistake.','“PQ-Learning!” added with the short name pq-learning-2, as its own is taken.');
+ await expect(overlay.locator('#bl-pq-learning-2')).toBeVisible();
+ await add(page,'pq learning','Again.','A line with this name already exists.');
  // Empty, too long, or holding a secret: refused with the text kept to put right.
  await add(page,'Courses','   ','Give the line a name and a short description.');
  await expect(overlay.locator('#bl-name')).toHaveValue('Courses');
  await add(page,'x'.repeat(41),'Offline and live courses.','At most 40 characters for the name and 160 for the description.');
  await add(page,'Courses','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
- expect(linesOf(skill('business-lines')!).map(made=>made.slug)).toEqual(['rs-learning','rs-learning-2']);
+ expect(linesOf(skill('business-lines')!).map(made=>made.slug)).toEqual(['pq-learning','pq-learning-2']);
  const made=await logged();
- expect(made.map(entry=>entry.details)).toEqual([{slug:'rs-learning',name:'RS Learning'},{slug:'rs-learning-2',name:'RS-Learning!'}]);
+ expect(made.map(entry=>entry.details)).toEqual([{slug:'pq-learning',name:'PQ Learning'},{slug:'pq-learning-2',name:'PQ-Learning!'}]);
  expect(new Set(made.map(entry=>entry.actor_id))).toEqual(new Set([(await rows(`select id from auth.users where email='omar@example.com'`))[0].id]));
 
- await page.goto('/c/rs-learning/log');
- await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line “RS Learning”'})).toHaveCount(1);
+ await page.goto('/c/pq-learning/log');
+ await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line “PQ Learning”'})).toHaveCount(1);
  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line'})).toHaveCount(2);
 });
 
 test('an Administrator adds a line with an Arabic name: its tasks carry line, and Arabic text is counted and compared as written',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=lines');
  const overlay=section(page);
- await expect(overlay.locator('#bl-rs-learning')).toBeVisible();
+ await expect(overlay.locator('#bl-pq-learning')).toBeVisible();
  await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','“الكورسات الأوفلاين واللايف” added.');
  await expect(overlay.locator('#bl-line')).toBeVisible();
  await add(page,'دورات','','Give the line a name and a short description.');
  await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'At most 40 characters for the name and 160 for the description.');
  await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
  await add(page,'الكورسات  الأوفلاين واللايف','تاني.','A line with this name already exists.');
- expect(linesOf(skill('business-lines')!).map(made=>made.name)).toEqual(['RS Learning','RS-Learning!','الكورسات الأوفلاين واللايف']);
+ expect(linesOf(skill('business-lines')!).map(made=>made.name)).toEqual(['PQ Learning','PQ-Learning!','الكورسات الأوفلاين واللايف']);
 });
 
 
@@ -118,8 +118,8 @@ test('an Administrator adds a line with an Arabic name: its tasks carry line, an
 // in the Engine as those tests leave them (not their log rows, which no test below reads); after them, nothing is
 // written and the test reads what they left.
 const linesAbove=[
- {slug:'rs-learning',name:'RS Learning',description:'The online platform: courses on demand.'},
- {slug:'rs-learning-2',name:'RS-Learning!',description:'The same platform, by mistake.'},
+ {slug:'pq-learning',name:'PQ Learning',description:'The online platform: courses on demand.'},
+ {slug:'pq-learning-2',name:'PQ-Learning!',description:'The same platform, by mistake.'},
  {slug:'line',name:'الكورسات الأوفلاين واللايف',description:'ورش في القاهرة ودورات لايف.'},
 ];
 const putBackLinesAbove=()=>{
@@ -145,63 +145,63 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  // The line keeps its instance through every edit (#3482).
  const made=linesOf(skill('business-lines')!)[0].instance;
  const detail='\n## Prices\n\nEvery course is 1,500 EGP.\n';
- fake.settings.skills.get(space)!.set('line-rs-learning',`${skill('line-rs-learning')}${detail}`);
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ fake.settings.skills.get(space)!.set('line-pq-learning',`${skill('line-pq-learning')}${detail}`);
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=lines');
  const overlay=section(page);
- const row=overlay.locator('#bl-rs-learning');
- await expect(row.locator('#bl-rs-learning-edit')).toHaveAccessibleName('Edit RS Learning');
+ const row=overlay.locator('#bl-pq-learning');
+ await expect(row.locator('#bl-pq-learning-edit')).toHaveAccessibleName('Edit PQ Learning');
 
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
-  edit(page,'rs-learning',' RS Platform ','Courses on demand, for working accountants.','“RS Platform” saved.')]);
+  edit(page,'pq-learning',' PQ Platform ','Courses on demand, for working accountants.','“PQ Platform” saved.')]);
  editAction={url:request.url(),headers:sentByAnyone(request.headers())};
- await expect(row.locator('.panel-row__t')).toHaveText('RS Platform');
+ await expect(row.locator('.panel-row__t')).toHaveText('PQ Platform');
  await expect(row).toContainText('Courses on demand, for working accountants.');
- await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
- const line={slug:'rs-learning',name:'RS Platform',description:'Courses on demand, for working accountants.'};
+ await expect(row.locator('#bl-pq-learning-form')).toHaveCount(0);
+ const line={slug:'pq-learning',name:'PQ Platform',description:'Courses on demand, for working accountants.'};
  const lines=linesOf(skill('business-lines')!);
- expect(lines.map(one=>one.slug)).toEqual(['rs-learning','rs-learning-2','line']);
+ expect(lines.map(one=>one.slug)).toEqual(['pq-learning','pq-learning-2','line']);
  expect(lines[0]).toEqual({...line,...(made?{instance:made}:{})});
- expect(skill('line-rs-learning')).toBe(`${lineSkill(line)}${detail}`);
- expect(fake.settings.skills.get(space)!.has('line-rs-platform')).toBe(false);
- expect(fake.settings.skillLocks.has(`${space}:line-rs-learning`)).toBe(false);
+ expect(skill('line-pq-learning')).toBe(`${lineSkill(line)}${detail}`);
+ expect(fake.settings.skills.get(space)!.has('line-pq-platform')).toBe(false);
+ expect(fake.settings.skillLocks.has(`${space}:line-pq-learning`)).toBe(false);
 
  // The same refusals as making a line, with the text kept to put right; a name another line has is refused.
- await edit(page,'rs-learning','RS Platform','   ','Give the line a name and a short description.');
- await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Platform');
- await edit(page,'rs-learning','x'.repeat(41),'Platform.','At most 40 characters for the name and 160 for the description.');
- await edit(page,'rs-learning','RS Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
- await edit(page,'rs-learning','rs-learning!','Platform.','A line with this name already exists.');
- await edit(page,'rs-learning','RS Platform','Courses on demand, for working accountants.','Nothing changed.');
+ await edit(page,'pq-learning','PQ Platform','   ','Give the line a name and a short description.');
+ await expect(row.locator('#bl-pq-learning-name')).toHaveValue('PQ Platform');
+ await edit(page,'pq-learning','x'.repeat(41),'Platform.','At most 40 characters for the name and 160 for the description.');
+ await edit(page,'pq-learning','PQ Platform','Our key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every Agent reads the lines.');
+ await edit(page,'pq-learning','pq-learning!','Platform.','A line with this name already exists.');
+ await edit(page,'pq-learning','PQ Platform','Courses on demand, for working accountants.','Nothing changed.');
  expect(linesOf(skill('business-lines')!)[0]).toEqual({...line,...(made?{instance:made}:{})});
 
  // Another Administrator changes the line while this form is open (#1437): the save is refused, the words stay in the
  // fields, the line as it is now shows under them, and nothing is written or logged. Sent again, it lands over it.
- await expect(row.locator('#bl-rs-learning-form')).toHaveCount(0);
- await row.locator('#bl-rs-learning-edit').click();
+ await expect(row.locator('#bl-pq-learning-form')).toHaveCount(0);
+ await row.locator('#bl-pq-learning-edit').click();
  const all=skill('business-lines')!;
  const theirs={...linesOf(all)[0],description:'Courses and live rounds.'};
- fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(linesOf(all).map(one=>one.slug==='rs-learning'?theirs:one)));
- await edit(page,'rs-learning','RS Courses','Live rounds.','Someone changed this line meanwhile. Check it below, then save yours again.');
- await expect(row.locator('#bl-rs-learning-name')).toHaveValue('RS Courses');
- await expect(row.locator('#bl-rs-learning-description')).toHaveValue('Live rounds.');
- await expect(row.locator('#bl-rs-learning-now')).toContainText('Courses and live rounds.');
+ fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(linesOf(all).map(one=>one.slug==='pq-learning'?theirs:one)));
+ await edit(page,'pq-learning','PQ Courses','Live rounds.','Someone changed this line meanwhile. Check it below, then save yours again.');
+ await expect(row.locator('#bl-pq-learning-name')).toHaveValue('PQ Courses');
+ await expect(row.locator('#bl-pq-learning-description')).toHaveValue('Live rounds.');
+ await expect(row.locator('#bl-pq-learning-now')).toContainText('Courses and live rounds.');
  expect(linesOf(skill('business-lines')!)[0]).toEqual(theirs);
- expect(await rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`)).toHaveLength(1);
+ expect(await rows(`select id from public.company_log where company_id='${pqLearning}' and action='business_line_edited'`)).toHaveLength(1);
  // An edit that does not say what it opened, as from a tab of the build before, is refused too.
- const unsaid=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning','RS Courses','Live rounds.'])});
+ const unsaid=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([pqLearning,'pq-learning','PQ Courses','Live rounds.'])});
  expect(await unsaid.text()).toContain('businessLineFailed');
  expect(linesOf(skill('business-lines')!)[0]).toEqual(theirs);
  fake.settings.skills.get(space)!.set('business-lines',all);
- await row.locator('#bl-rs-learning-cancel').click();
- const edits=await rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_edited' order by id`);
- expect(edits.map(entry=>entry.details)).toEqual([{slug:'rs-learning',old_name:'RS Learning',name:'RS Platform'}]);
+ await row.locator('#bl-pq-learning-cancel').click();
+ const edits=await rows(`select details,actor_id from public.company_log where company_id='${pqLearning}' and action='business_line_edited' order by id`);
+ expect(edits.map(entry=>entry.details)).toEqual([{slug:'pq-learning',old_name:'PQ Learning',name:'PQ Platform'}]);
  expect(edits[0].actor_id).toBe((await rows(`select id from auth.users where email='omar@example.com'`))[0].id);
 
- await page.goto('/c/rs-learning/log');
- const logged=page.locator('.lgp-body .lg-row').filter({hasText:'edited the business line “RS Platform”'});
+ await page.goto('/c/pq-learning/log');
+ const logged=page.locator('.lgp-body .lg-row').filter({hasText:'edited the business line “PQ Platform”'});
  await expect(logged).toHaveCount(1);
- await expect(logged).toContainText('RS Learning');
- await expect(logged).toContainText('RS Platform');
+ await expect(logged).toContainText('PQ Learning');
+ await expect(logged).toContainText('PQ Platform');
 });
 
 // The row's Remove opens its panel, and the count read for it answers there.
@@ -210,66 +210,66 @@ const openRemoval=async(page:Page,slug:string,answer:string)=>{
  if(!await row.locator(`#bl-${slug}-removal`).isVisible()) await row.locator(`#bl-${slug}-remove`).click();
  await expect(row.locator(`#bl-${slug}-removal`)).toContainText(answer,{timeout:30000});
 };
-const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${rsLearning}' and action='business_line_removed' order by id`);
+const removed=()=>rows(`select details,actor_id from public.company_log where company_id='${pqLearning}' and action='business_line_removed' order by id`);
 
 test('an Administrator removes a line: told how many Cards carry it, refused while an open one does, and with none open the line and its own Skill leave',async({page})=>{
  putBackLinesAbove();
- const open=fake.settings.kanban.create({title:'Spring promo',tenant:'rs-learning-2',assignee:profile});
- const old=fake.settings.kanban.create({title:'Old webinar',tenant:'rs-learning-2',assignee:profile}); old.status='archived';
- const own=skill('line-rs-learning-2');
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+ const open=fake.settings.kanban.create({title:'Spring promo',tenant:'pq-learning-2',assignee:profile});
+ const old=fake.settings.kanban.create({title:'Old webinar',tenant:'pq-learning-2',assignee:profile}); old.status='archived';
+ const own=skill('line-pq-learning-2');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=lines');
  const overlay=section(page);
- const row=overlay.locator('#bl-rs-learning-2');
- await expect(row.locator('#bl-rs-learning-2-remove')).toHaveAccessibleName('Remove RS-Learning!');
+ const row=overlay.locator('#bl-pq-learning-2');
+ await expect(row.locator('#bl-pq-learning-2-remove')).toHaveAccessibleName('Remove PQ-Learning!');
 
  // An open Card carries it: the count says so, and no removal is offered.
  const [counted]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),
-  openRemoval(page,'rs-learning-2','Can’t be removed: one open task is under it. Move or archive it first.')]);
+  openRemoval(page,'pq-learning-2','Can’t be removed: one open task is under it. Move or archive it first.')]);
  countAction={url:counted.url(),headers:sentByAnyone(counted.headers())};
- await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
- await row.locator('#bl-rs-learning-2-remove-cancel').click();
- await expect(row.locator('#bl-rs-learning-2-removal')).toHaveCount(0);
+ await expect(row.locator('#bl-pq-learning-2-remove-go')).toHaveCount(0);
+ await row.locator('#bl-pq-learning-2-remove-cancel').click();
+ await expect(row.locator('#bl-pq-learning-2-removal')).toHaveCount(0);
 
  // Archived, it leaves an archived Card, which keeps the slug; an open Card made meanwhile makes the server refuse, with
  // how many.
  open.status='archived';
- await openRemoval(page,'rs-learning-2','Two archived tasks stay under it, marked “not a line”.');
- const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
- const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
+ await openRemoval(page,'pq-learning-2','Two archived tasks stay under it, marked “not a line”.');
+ const late=fake.settings.kanban.create({title:'Late promo',tenant:'pq-learning-2',assignee:profile});
+ const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-pq-learning-2-remove-go').click()]);
  removeAction={url:request.url(),headers:sentByAnyone(request.headers())};
- await expect(row.locator('#bl-rs-learning-2-remove-err')).toHaveText('Not removed: one open task is under it. Move or archive it first.');
- await expect(row.locator('#bl-rs-learning-2-remove-go')).toHaveCount(0);
- expect(skill('line-rs-learning-2')).toBe(own);
- expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','rs-learning-2','line']);
+ await expect(row.locator('#bl-pq-learning-2-remove-err')).toHaveText('Not removed: one open task is under it. Move or archive it first.');
+ await expect(row.locator('#bl-pq-learning-2-remove-go')).toHaveCount(0);
+ expect(skill('line-pq-learning-2')).toBe(own);
+ expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['pq-learning','pq-learning-2','line']);
  expect(await removed()).toEqual([]);
 
  // With no open Card the line leaves the list, business-lines and its own Skill, and the removal is logged.
  late.status='archived';
- await row.locator('#bl-rs-learning-2-remove-cancel').click();
- await openRemoval(page,'rs-learning-2','3 archived tasks stay under it');
- await row.locator('#bl-rs-learning-2-remove-go').click();
- await expect(page.locator('.toast').filter({hasText:'“RS-Learning!” removed.'})).toBeVisible();
- await expect(overlay.locator('#bl-rs-learning-2')).toHaveCount(0);
+ await row.locator('#bl-pq-learning-2-remove-cancel').click();
+ await openRemoval(page,'pq-learning-2','3 archived tasks stay under it');
+ await row.locator('#bl-pq-learning-2-remove-go').click();
+ await expect(page.locator('.toast').filter({hasText:'“PQ-Learning!” removed.'})).toBeVisible();
+ await expect(overlay.locator('#bl-pq-learning-2')).toHaveCount(0);
  await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
- expect(skill('line-rs-learning-2')).toBeUndefined();
- expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
+ expect(skill('line-pq-learning-2')).toBeUndefined();
+ expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['pq-learning','line']);
  expect(fake.settings.skillLocks.has(`${space}:business-lines`)).toBe(true);
  const entries=await removed();
- expect(entries.map(entry=>entry.details)).toEqual([{slug:'rs-learning-2',name:'RS-Learning!'}]);
+ expect(entries.map(entry=>entry.details)).toEqual([{slug:'pq-learning-2',name:'PQ-Learning!'}]);
  expect(entries[0].actor_id).toBe((await rows(`select id from auth.users where email='omar@example.com'`))[0].id);
- expect(fake.settings.kanban.tasks.filter(task=>task.tenant==='rs-learning-2').map(task=>task.status)).toEqual(['archived','archived','archived']);
+ expect(fake.settings.kanban.tasks.filter(task=>task.tenant==='pq-learning-2').map(task=>task.status)).toEqual(['archived','archived','archived']);
 
  // An archived Card of the removed line shows its old name, marked as not a line.
- await page.goto('/c/rs-learning/work/kanban');
+ await page.goto('/c/pq-learning/work/kanban');
  await page.getByRole('checkbox',{name:/Show archived/}).check();
  const archived=page.getByRole('list',{name:'Archived tasks'}).getByRole('listitem').filter({hasText:'Old webinar'});
- await expect(archived).toContainText('rs-learning-2');
+ await expect(archived).toContainText('pq-learning-2');
  await expect(archived).toContainText('not a line');
 
- await page.goto('/c/rs-learning/log');
- const logRow=page.locator('.lgp-body .lg-row').filter({hasText:'removed the business line “RS-Learning!”'});
+ await page.goto('/c/pq-learning/log');
+ const logRow=page.locator('.lgp-body .lg-row').filter({hasText:'removed the business line “PQ-Learning!”'});
  await expect(logRow).toHaveCount(1);
- await expect(logRow).toContainText('rs-learning-2');
+ await expect(logRow).toContainText('pq-learning-2');
 });
 
 // #3482: a line removed and made again at the same slug in another tab is a new line. The edit and the removal opened on
@@ -281,16 +281,16 @@ test('an edit and a removal opened on a line made again at its slug in another t
  skills.set(lineSkillName(old.slug),lineSkill(old));
  const editing=page; const removing=await page.context().newPage(); const other=await page.context().newPage();
  try {
-  await signIn(editing,'omar@example.com','/c/rs-learning/settings?section=lines');
+  await signIn(editing,'omar@example.com','/c/pq-learning/settings?section=lines');
   const editRow=editing.locator('.sov #bl-webinars');
   await editRow.locator('#bl-webinars-edit').click();
   await expect(editRow.locator('#bl-webinars-form')).toBeVisible();
   await editRow.locator('#bl-webinars-name').fill('Webinars and talks');
-  await removing.goto('/c/rs-learning/settings?section=lines');
+  await removing.goto('/c/pq-learning/settings?section=lines');
   await openRemoval(removing,'webinars','No task is under this line.');
 
   // Another tab removes the line and makes it again under the same name, so at the same slug.
-  await other.goto('/c/rs-learning/settings?section=lines');
+  await other.goto('/c/pq-learning/settings?section=lines');
   await openRemoval(other,'webinars','No task is under this line.');
   await other.locator('.sov #bl-webinars-remove-go').click();
   await expect(other.locator('.toast').filter({hasText:'“Webinars” removed.'})).toBeVisible();
@@ -321,43 +321,43 @@ test('an edit and a removal opened on a line made again at its slug in another t
 test('a line with an Arabic name an open task carries cannot be removed, and the server refuses it sent as the confirmation would be',async({page})=>{
  const open=fake.settings.kanban.create({title:'ورشة مايو',tenant:'line',assignee:profile});
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
+  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=lines');
   const row=section(page).locator('#bl-line');
   await expect(row.locator('#bl-line-remove')).toHaveText('Remove');
   await openRemoval(page,'line','Can’t be removed: one open task is under it. Move or archive it first.');
   await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
   // Sent as the confirmation would be, naming the line's instance (#3482).
   const instance=linesOf(skill('business-lines')!).find(line=>line.slug==='line')?.instance;
-  const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line',instance])});
+  const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([pqLearning,'line',instance])});
   expect(await refused.text()).toContain('businessLineInUse');
-  expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
+  expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['pq-learning','line']);
  } finally { open.status='archived'; }
 });
 
 for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contributor',email:'reviewer@example.com'},{role:'Viewer',email:'viewer@example.com'}]) {
  test(`a ${view.role} reads the lines with no way to add, edit or remove one, and the server refuses each change`,async({page})=>{
-  const before={skill:skill('business-lines'),own:skill('line-rs-learning'),line:skill('line-line'),logged:(await logged()).length,edits:(await rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`)).length,removals:(await removed()).length};
-  await signIn(page,view.email,'/c/rs-learning/settings?section=lines');
+  const before={skill:skill('business-lines'),own:skill('line-pq-learning'),line:skill('line-line'),logged:(await logged()).length,edits:(await rows(`select id from public.company_log where company_id='${pqLearning}' and action='business_line_edited'`)).length,removals:(await removed()).length};
+  await signIn(page,view.email,'/c/pq-learning/settings?section=lines');
   const overlay=section(page);
   await expect(overlay.getByRole('heading',{name:'Business lines',exact:true})).toBeVisible();
   await expect(overlay.locator('.ro-note')).toHaveText('Read only: an Administrator changes the lines.');
   await expect(overlay.locator('#bl-list .panel-row')).toHaveCount(2);
-  await expect(overlay.locator('#bl-rs-learning .panel-row__t')).toHaveText('RS Platform');
+  await expect(overlay.locator('#bl-pq-learning .panel-row__t')).toHaveText('PQ Platform');
   await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
   await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
-  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
+  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([pqLearning,'Taken over','By someone who may not.'])});
   expect(await refused.text()).toContain('businessLineNotAllowed');
-  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning',{name:'RS Platform',description:'Courses on demand, for working accountants.'},'Taken over','By someone who may not.'])});
+  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([pqLearning,'pq-learning',{name:'PQ Platform',description:'Courses on demand, for working accountants.'},'Taken over','By someone who may not.'])});
   expect(await editRefused.text()).toContain('businessLineNotAllowed');
   for(const sent of [removeAction,countAction]) {
-   const removeRefused=await page.request.post(sent.url,{headers:sent.headers,data:JSON.stringify([rsLearning,'line'])});
+   const removeRefused=await page.request.post(sent.url,{headers:sent.headers,data:JSON.stringify([pqLearning,'line'])});
    expect(await removeRefused.text()).toContain('businessLineNotAllowed');
   }
-  await expect(overlay.locator('#bl-rs-learning-edit, #bl-rs-learning-form, #bl-rs-learning-remove, #bl-rs-learning-removal')).toHaveCount(0);
+  await expect(overlay.locator('#bl-pq-learning-edit, #bl-pq-learning-form, #bl-pq-learning-remove, #bl-pq-learning-removal')).toHaveCount(0);
   expect(skill('business-lines')).toBe(before.skill);
-  expect(skill('line-rs-learning')).toBe(before.own);
+  expect(skill('line-pq-learning')).toBe(before.own);
   expect((await logged()).length).toBe(before.logged);
-  expect((await rows(`select id from public.company_log where company_id='${rsLearning}' and action='business_line_edited'`)).length).toBe(before.edits);
+  expect((await rows(`select id from public.company_log where company_id='${pqLearning}' and action='business_line_edited'`)).length).toBe(before.edits);
   expect(skill('line-line')).toBe(before.line);
   expect((await removed()).length).toBe(before.removals);
  });

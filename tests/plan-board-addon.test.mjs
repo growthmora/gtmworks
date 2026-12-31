@@ -4,7 +4,6 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
 import { planBoardLabels, planBoardTokens, labelsFile, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail, version } from '../addons/plan-board/app.mjs';
@@ -21,6 +20,7 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
+import { ownAddress } from './lane.mjs';
 import { until } from './until.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -31,8 +31,6 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const key=randomBytes(32).toString('hex');
 // The port the OS hands the server (#2150), so files running at once never take each other's.
 let port;
-/** A port the OS hands out, for a child told its port before it starts (#2150). */
-const freePort=()=>new Promise(resolve=>{ const probe=createServer(); probe.listen(0,'127.0.0.1',()=>{ const {port}=probe.address(); probe.close(()=>resolve(port)); }); });
 const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
@@ -42,7 +40,7 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 const dueLater=new Date(Date.now()+365*86400000).toISOString();
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
-const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
+const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Alder plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
 const shown=({company:_,...board})=>board;
 /** The board each card is on. */
 const openCard='71000000-0000-4000-8000-000000000003', planCard='71000000-0000-4000-8000-000000000001';
@@ -86,7 +84,7 @@ before(async()=>{
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 
 const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'viewer',
- 'x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+ 'x-forwarded-prefix':'/c/pq-learning/plan/addon',...over});
 const ask=(path,headers={})=>fetch(`http://127.0.0.1:${port}${path}`,{headers});
 /** The status an upgrade to the Add-on's socket is answered with, and its first frame's text when it opened. */
 function upgrade(headers,path='/live') {
@@ -119,7 +117,7 @@ test('through the gate the Add-on serves its page in English and dark, its API a
  const html=await home.text();
  assert.match(html,/<html lang="en" style="color-scheme:dark"/);
  assert.doesNotMatch(html,/<html[^>]* (?:dir|data-theme)=/);
- assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
+ assert.match(html,/<base href="\/c\/pq-learning\/plan\/addon\/">/);
  assert.match(html,/Plan boards/);
  const owners=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-role':'owner'}))).text();
  // A Company Administrator is Admin of every board (#1370).
@@ -195,7 +193,7 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
     // spread out.
     if(frames.length>=1&&!handed) {
      handed=true;
-     const entry=(id,kind)=>({id,kind,at:'2026-12-05T00:00:00.000Z',list:'l',card:'c',before:null,after:{name:'One'},person:{id:person,name:'مشاهد'},board:plan.id});
+     const entry=(id,kind)=>({id,kind,at:'2026-12-05T00:00:00.000Z',list:'l',card:'c',before:null,after:{name:'One'},person:{id:person,name:'Vera'},board:plan.id});
      watching.get(plan.id).change({entry:entry(7,'card.created'),page:null});
      watching.get(plan.id).change({entry:entry(8,'card.moved'),page:'ab'.repeat(16),spreadOut:[{id:'c',position:1}]});
      watching.get(plan.id).change({entry:entry(9,'card.renamed'),page:'cd'.repeat(16)});
@@ -258,7 +256,7 @@ function watched(headers,board,changes) {
 }
 
 test('a board\'s socket opens for a person who reads the board alone, sends a board\'s links and requests to its Admins alone, and closes once a change may narrow who reads it (#1370)',{timeout:10000},async()=>{
- const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-05T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'مشاهد'},board:plan.id},page:null});
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-05T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'Vera'},board:plan.id},page:null});
  // A visitor, who reads a public board's page, gets no socket, not even the public board's.
  assert.deepEqual(await upgrade(gate({'x-gtmworks-role':'visitor','x-gtmworks-person':''}),`/live?board=${open.id}`),{status:404});
  assert.equal(watching.size,0);
@@ -279,7 +277,7 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
 });
 
 test('a board\'s socket watches before it reads the board: a demotion committed while it reads closes it after its hello, before it sends an Admin\'s change under the old role; one committed otherwise is sent as it comes (#1770)',{timeout:10000},async()=>{
- const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-07T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'أدمن'},board:plan.id},page:null});
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-07T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'Admin'},board:plan.id},page:null});
  const kinds=frames=>frames.map(frame=>frame.entry?.kind??frame.kind);
  const read=store.board;
  // The store hands the board's watchers `during` while the socket's board read is in flight: committed after the read
@@ -452,8 +450,9 @@ test('when gtmworks\'s side of a socket ends, the Add-on closes its own',{timeou
 
 test('the Add-on refuses to start without the install\'s gate key, or with one that is not one, and without its database',async()=>{
  const database='postgresql://plan_board:x@127.0.0.1:1/postgres';
+ const {host,port:childPort}=ownAddress();
  for(const [given,url] of [['',database],['short',database],['g'.repeat(64),database],[key,''],[key,'http://elsewhere']]) {
-  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(await freePort()),HOST:'127.0.0.1'},stdio:'ignore'});
+  const started=spawn(process.execPath,['addons/plan-board/server.mjs'],{env:{...process.env,PLAN_BOARD_KEY:given,PLAN_BOARD_DATABASE_URL:url,PORT:String(childPort),HOST:host},stdio:'ignore'});
   assert.notEqual(await new Promise(resolve=>started.once('exit',resolve)),0,JSON.stringify([given,url]));
  }
 });
@@ -463,7 +462,7 @@ const form=(headers,name,fields={})=>fetch(`http://127.0.0.1:${port}/boards`,{me
 test('a Member sees their Company\'s boards and no other Company\'s, and a Member who may write makes one by its name (#1367)',async()=>{
  const home=await (await ask('/',gate())).text();
  assert.match(home,/Open Content plan/);
- assert.doesNotMatch(home,/Aleem plan/);
+ assert.doesNotMatch(home,/Alder plan/);
  assert.doesNotMatch(home,/<form class="make"/,'a Viewer makes no board');
  assert.equal((await form(gate(),'Mine')).status,404,'and is refused one');
  assert.equal((await ask('/b/70000000-0000-4000-8000-000000000002',gate())).status,404,'another Company\'s board is the missing page');
@@ -473,8 +472,8 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  const made=await form(writer,'  Launch   week ');
  assert.equal(made.status,303);
  const at=made.headers.get('location');
- assert.match(at,/^\/c\/rs-learning\/plan\/addon\/b\/[0-9a-f-]{36}$/);
- const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
+ assert.match(at,/^\/c\/pq-learning\/plan\/addon\/b\/[0-9a-f-]{36}$/);
+ const page=await (await ask(at.replace('/c/pq-learning/plan/addon',''),writer)).text();
  assert.match(page,/<h1 id="board-name"><bdi>Launch week<\/bdi><\/h1>/);
  assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Open plan','Launch week']);
  // A background picked in its Create board popover is painted on the board just made (#2360), and one not a colour is left out.
@@ -609,7 +608,7 @@ test('a board or a card that is not there opens a page that says so and leads ba
 });
 
 test('a Plan card\'s QR code is a QR code of its link: level M, its finder patterns in three corners, the same format in both its copies, and the symbol a decoder read (#1379)',()=>{
- const link='https://gtm.example.com/c/rs-learning/plan/c/0b6f1f1e-6a77-4c55-9a52-2d1b7e8a9c10';
+ const link='https://gtm.example.com/c/pq-learning/plan/c/0b6f1f1e-6a77-4c55-9a52-2d1b7e8a9c10';
  const modules=qrModules(link);
  // 75 bytes take version 5 at level M: 37 modules a side.
  assert.equal(modules.length,37);
@@ -636,7 +635,7 @@ test('a Plan card\'s QR code is a QR code of its link: level M, its finder patte
  // The symbols OpenCV 5.1's QR decoder read back as their texts when this was written (#1379); a change to the encoder
  // that changes them is checked with a decoder again.
  const digest=text=>createHash('sha256').update(qrModules(text).map(row=>row.map(Number).join('')).join('\n')).digest('hex');
- assert.equal(digest(link),'f9507f959fe44d49ff7cbdca9776245148cb5df0dfe0efac9a9bbc60a5874eda');
+ assert.equal(digest(link),'cf3976fb7a74911a88b440290843a18b35b2b117140181b557a980cc7ac0ada4');
  assert.equal(digest('hi'),'81240590f3a630b03aa70a8aaf521ec30c4911af3307da27eeb2126afcb5b39a');
  // Up to version 15; longer than that is refused.
  assert.equal(qrModules('w'.repeat(400)).length,77);
@@ -861,7 +860,7 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
   assert.match(page,/<form method="post" action="guests\/20000000-0000-0000-0000-000000000004\/remove">/);
   const removed=await at(`/guests/${person}/remove`,owner,{method:'POST'});
   assert.equal(removed.status,303);
-  assert.equal(removed.headers.get('location'),'/c/rs-learning/plan/addon/guests?removed=Sara%20%3CGuest%3E');
+  assert.equal(removed.headers.get('location'),'/c/pq-learning/plan/addon/guests?removed=Sara%20%3CGuest%3E');
   assert.deepEqual(asked.at(-1),['removed',person]);
   const after=await (await at('/guests?removed=Sara%20%3CGuest%3E',owner)).text();
   assert.match(after,/<p class="said" role="status">Sara &#60;Guest&#62; is no longer a Guest of the Company\.<\/p>/);
@@ -906,9 +905,9 @@ test('a Guest\'s request for a file of the page runs neither arrival, at its own
  } finally { own.closeAllConnections(); own.close(); }
 });
 
-test('the Company\'s name reaches the Add-on as the gate wrote it, in Arabic too, and a broken one is no name (#2360)',()=>{
+test('the Company\'s name reaches the Add-on as the gate wrote it, with accents too, and a broken one is no name (#2360)',()=>{
  const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
- for(const name of ['RS Learning','شركة آر إس','  spaced  name  ']) {
+ for(const name of ['PQ Learning','Spółka PQ','  spaced  name  ']) {
   const said=Buffer.from(name,'utf8').toString('base64url');
   const read=cameThroughGate(headers({'x-gtmworks-company-name':said}),key);
   assert.equal(read?.companyName,name.replace(/\s+/g,' ').trim());
@@ -1125,7 +1124,7 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
  assert.match(html,/<li><p dir="auto">one<\/p><\/li>/);
  assert.match(html,/&#60;script&#62;alert\(1\)&#60;\/script&#62;/, 'a description is never HTML');
  assert.doesNotMatch(html,/<script/i,'the embed has no script at all');
- assert.match(html,new RegExp(`<a class="button" id="embed-open" href="/c/rs-learning/plan/c/${planCard}" target="_blank" rel="noopener noreferrer">Open card</a>`));
+ assert.match(html,new RegExp(`<a class="button" id="embed-open" href="/c/pq-learning/plan/c/${planCard}" target="_blank" rel="noopener noreferrer">Open card</a>`));
  assert.match(html,new RegExp(`data-board="${plan.id}" data-card="${planCard}"`));
  assert.match(html,/<link rel="stylesheet" href="assets\/[0-9a-f]{16}\/sheets-embed\.css">/);
  assert.ok(sheetsIn('sheets-embed.css').includes('card-embed.css'));
@@ -1149,13 +1148,13 @@ test('a Plan card\'s embed view is its front and its description alone, read-onl
 
 test('a mirror\'s embed shows the card it mirrors, and a hidden one says only that it is hidden (#1789)',async()=>{
  const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
- const at={prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
+ const at={prefix:'/c/pq-learning/plan/addon',role:'viewer',person,company};
  const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
  const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:dueLater,complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
  assert.match(mirrored,/A card elsewhere/);
  assert.match(mirrored,/Video/);
  assert.match(mirrored,/class="badge dates-badge due"/);
- assert.match(mirrored,new RegExp(`href="/c/rs-learning/plan/c/${openCard}" target="_blank" rel="noopener noreferrer"`));
+ assert.match(mirrored,new RegExp(`href="/c/pq-learning/plan/c/${openCard}" target="_blank" rel="noopener noreferrer"`));
  const hidden=cardEmbedPage(at,{...own,mirror:{hidden:true}});
  assert.match(hidden,new RegExp(catalogues.en.mirrorHidden));
  assert.doesNotMatch(hidden,/A card elsewhere|embed-open|Video/);
@@ -1217,7 +1216,7 @@ test('every answer of the Add-on refuses to be framed by another site: a page, t
 
 test('Create new board offers library photos only while the install\'s photo key is set, and only to whoever makes boards; Create Workspace only to the install owner (#2458)',async()=>{
  const {homePage}=await import('../addons/plan-board/pages.mjs');
- const at={prefix:'/c/rs-learning/plan/addon',role:'contributor',person,company,companyName:'RS Learning',photos:false,makesCompanies:false};
+ const at={prefix:'/c/pq-learning/plan/addon',role:'contributor',person,company,companyName:'PQ Learning',photos:false,makesCompanies:false};
  assert.match(homePage(at,[]),/id="create-board" data-photos="false"/);
  assert.match(homePage({...at,photos:true},[]),/id="create-board" data-photos="true"/);
  // A Viewer makes no board, so is offered neither the popover nor its photos.
@@ -1232,7 +1231,7 @@ test('Create new board offers library photos only while the install\'s photo key
 test('Guests, Reported content and Import keep the boards\' navigation, each marked in it, with the install owner\'s Create Workspace',async()=>{
  const {guestsPage,homePage,importPage}=await import('../addons/plan-board/pages.mjs');
  const {abuseReportsPage}=await import('../addons/plan-board/abuse-reports-page.mjs');
- const at={prefix:'/c/rs-learning/plan/addon',role:'owner',person,company,companyName:'RS Learning',photos:false,makesCompanies:true};
+ const at={prefix:'/c/pq-learning/plan/addon',role:'owner',person,company,companyName:'PQ Learning',photos:false,makesCompanies:true};
  const links=page=>[...(/<aside class="hm-side">[^]*?<\/aside>/.exec(page)?.[0]??'').matchAll(/<a href="([^"]*)"/g)].map(found=>found[1]);
  const home=links(homePage(at,[]));
  assert.ok(home.length>8,'Home has its navigation');
@@ -1247,10 +1246,10 @@ test('Guests, Reported content and Import keep the boards\' navigation, each mar
 // of one leads to gtmworks's Settings (Your profile or Your account) or to the board's Home, never to an error; the
 // person's cards and activity stay.
 test('a page that left the Plan board leads to gtmworks\'s Settings or the board\'s Home, and Your cards and Your activity stay (#3420)',async()=>{
- const expected={profile:'/c/rs-learning/settings?section=profile',settings:'/c/rs-learning/settings?section=account',apps:'/c/rs-learning/settings?section=account',
-  ai:'/c/rs-learning/settings?section=account',labs:'/c/rs-learning/settings?section=account',help:'/c/rs-learning/settings?section=account',
-  privacy:'/c/rs-learning/settings?section=account',account:'/c/rs-learning/settings?section=account',switch:'/c/rs-learning/settings?section=account',
-  drawer:'/c/rs-learning/plan',planner:'/c/rs-learning/plan',inbox:'/c/rs-learning/plan',split:'/c/rs-learning/plan'};
+ const expected={profile:'/c/pq-learning/settings?section=profile',settings:'/c/pq-learning/settings?section=account',apps:'/c/pq-learning/settings?section=account',
+  ai:'/c/pq-learning/settings?section=account',labs:'/c/pq-learning/settings?section=account',help:'/c/pq-learning/settings?section=account',
+  privacy:'/c/pq-learning/settings?section=account',account:'/c/pq-learning/settings?section=account',switch:'/c/pq-learning/settings?section=account',
+  drawer:'/c/pq-learning/plan',planner:'/c/pq-learning/plan',inbox:'/c/pq-learning/plan',split:'/c/pq-learning/plan'};
  for(const [page,to] of Object.entries(expected)) {
   const answer=await fetch(`http://127.0.0.1:${port}/${page}`,{headers:gate({'x-gtmworks-role':'contributor'}),redirect:'manual'});
   assert.deepEqual([answer.status,answer.headers.get('location')],[303,to],page);
@@ -1270,7 +1269,7 @@ test('a page that left the Plan board leads to gtmworks\'s Settings or the board
 test('a Guest, who has no Settings of gtmworks\'s, is led from every page that left the Plan board to its Home (#3420)',async()=>{
  for(const page of ['profile','settings','account','drawer','planner']) {
   const answer=await fetch(`http://127.0.0.1:${port}/${page}`,{headers:gate({'x-gtmworks-role':'guest'}),redirect:'manual'});
-  assert.deepEqual([answer.status,answer.headers.get('location')],[303,'/c/rs-learning/plan'],page);
+  assert.deepEqual([answer.status,answer.headers.get('location')],[303,'/c/pq-learning/plan'],page);
  }
 });
 

@@ -16,13 +16,13 @@ import '@/app/settings.css';
 // One router for every draw, as Next gives: an effect that depends on it starts again only when the router changes (#5411).
 vi.mock('next/navigation', () => {
  const router={ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() };
- return { useRouter: () => router, useParams: () => ({ slug: 'rs-learning' }) };
+ return { useRouter: () => router, useParams: () => ({ slug: 'pq-learning' }) };
 });
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // #1825: a Routine's last result offers "Open the run", and the run's page draws its prompt, the Conversation's own
-// steps list ("Used N tools", the label of each step, Failed as a reply draws it) and the final text, reading again every
+// line and card (what was done, each step in words, Failed as a reply draws it) and the final text, reading again every
 // five seconds while it runs.
 const agent='3a000000-0000-0000-0000-000000000011';
 const routine:Routine={id:'aa000000a1',name:'Weekly report',prompt:'Write the weekly report.',schedule:{kind:'cron',expr:'0 9 * * 1',minutes:null,display:'0 9 * * 1'},timezone:null,on:true,
@@ -39,7 +39,7 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  const open=screen.getByRole('link', { name: 'Open the run' });
  await expect.element(open).toBeVisible();
- expect(open.element().getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${session}?routine=${routine.id}`);
+ expect(open.element().getAttribute('href')).toBe(`/c/pq-learning/routines/${agent}/runs/${session}?routine=${routine.id}`);
  // A run the Engine keeps no session for opens nothing.
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:result(null)}),{status:200})));
@@ -74,16 +74,16 @@ test('a row that has run opens on its last result, read anew each time, and one 
 });
 
 test('Ask about it opens a new chat with the Agent, the result quoted for its box under the Routine and the run\'s time', async () => {
- vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text:'Spend 806 EGP.\n\nالحملة الأولى نزلت.'}}),{status:200})));
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),text:'Spend 806 EGP.\n\nThe first campaign is out.'}}),{status:200})));
  const stay=(event:Event)=>event.preventDefault(); document.addEventListener('click',stay);
  try {
   const screen = await inRow({canWrite:true});
   await openRows();
   const ask=screen.getByRole('link', { name: 'Ask about it' });
-  await expect.element(ask).toHaveAttribute('href',`/c/rs-learning/chat/${agent}`);
+  await expect.element(ask).toHaveAttribute('href',`/c/pq-learning/chat/${agent}`);
   await ask.click();
-  expect(takeComposerFocus(`/c/rs-learning/chat/${agent}`)).toBe('');
-  expect(takeComposerPaste()).toMatch(/^From your Routine “Weekly report”, Dec 8, 2026, 9:00\sAM:\n\n> Spend 806 EGP\.\n>\n> الحملة الأولى نزلت\.\n\n$/);
+  expect(takeComposerFocus(`/c/pq-learning/chat/${agent}`)).toBe('');
+  expect(takeComposerPaste()).toMatch(/^From your Routine “Weekly report”, Dec 8, 2026, 9:00\sAM:\n\n> Spend 806 EGP\.\n>\n> The first campaign is out\.\n\n$/);
  } finally { document.removeEventListener('click',stay); }
 });
 
@@ -129,7 +129,7 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  expect(fetchMock.mock.calls.some(([url])=>String(url).includes(`/api/agent-routines?company=co-1&agent=${agent}&routine=${routine.id}&runs=1`))).toBe(true);
  const links=screen.getByRole('list').getByRole('link', { name: 'Open the run' }).elements();
  expect(links.length).toBe(2);
- expect(links[0].getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${opened.session}?routine=${routine.id}`);
+ expect(links[0].getAttribute('href')).toBe(`/c/pq-learning/routines/${agent}/runs/${opened.session}?routine=${routine.id}`);
  // A history the server could not read says so, never "no earlier runs".
  await screen.unmount();
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', {status:503})));
@@ -166,7 +166,7 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
  const links = screen.getByRole('link', { name: 'Open the run' }).elements();
- expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/rs-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
+ expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/pq-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
 });
 
 // A Routine of every hour is past its newest ten runs before the day is out: the list reads on to its first, and says so there.
@@ -201,7 +201,7 @@ test('a run\'s result is drawn as a reply, with the files it handed over under i
  await expect.element(screen.getByRole('heading', { name: 'This week' })).toBeVisible();
  await expect.element(screen.getByRole('cell', { name: '22' })).toBeVisible();
  await expect.element(screen.getByText('2 KB')).toBeVisible();
- const at = `/c/rs-learning/files/routine/${agent}/cron_aa000000a1_1765184400000/0?routine=${routine.id}`;
+ const at = `/c/pq-learning/files/routine/${agent}/cron_aa000000a1_1765184400000/0?routine=${routine.id}`;
  expect(screen.getByRole('link', { name: 'Open report.pdf' }).element().getAttribute('href')).toBe(at);
  expect(asked).toEqual([`HEAD ${at}`]);
  await expect.element(screen.getByText(/draft\.pdf.* is outside the folders/)).toBeVisible();
@@ -213,7 +213,7 @@ test('a run still going says Running with its steps so far, reads again after fi
  vi.stubGlobal('fetch', fetchMock);
  const screen = await drawn(running);
  await expect.element(screen.getByText('Running…')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'Used 1 tool' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Searching the web' })).toBeVisible();
  await vi.advanceTimersByTimeAsync(4999);
  expect(fetchMock).not.toHaveBeenCalled();
  await vi.advanceTimersByTimeAsync(1);
@@ -221,11 +221,12 @@ test('a run still going says Running with its steps so far, reads again after fi
  expect(screen.getByText('Running…').query()).toBeNull();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  expect(fetchMock).toHaveBeenCalledTimes(1);
- // The list is the Conversation's own: the label line, each step with its name and preview, and Failed as a reply draws it.
- await screen.getByRole('button', { name: 'Used 2 tools' }).click();
- await expect.element(screen.getByText('web_search · weekly leads')).toBeVisible();
- await expect.element(screen.getByText('terminal · fetch report')).toBeVisible();
+ // The line and its card are the Conversation's own: each step in words with its subject, and Failed as a reply draws it.
+ await screen.getByRole('button', { name: 'Searched the web, ran a command, 1 failed' }).click();
+ await expect.element(screen.getByText('weekly leads')).toBeVisible();
+ await expect.element(screen.getByText('fetch report')).toBeVisible();
  await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
+ await screen.getByRole('button', { name: /^Ran a command fetch report/ }).click();
  await expect.element(screen.getByText('exit 1', { exact: true })).toBeVisible();
 });
 

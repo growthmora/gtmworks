@@ -25,7 +25,7 @@ const read=session=>pageMessages(session,[],[],'Lead',{profile:'co-test',socket:
 const notProcessed='Your request was not processed. Send it again if you still want me to carry it out.';
 const resets=1765584000; // a reset the provider named, epoch seconds
 // The rows of Lead's state.db in the played-user case, as the pinned Engine wrote them.
-const question={id:2564,role:'user',content:'الملف اتحدث بالسطر الجديد ولا لسه؟',display_kind:'internal_notification',timestamp:1765517400};
+const question={id:2564,role:'user',content:'Is the file updated with the new line yet?',display_kind:'internal_notification',timestamp:1765517400};
 const limited={id:2569,role:'assistant',content:notProcessed,display_kind:'failed_turn',timestamp:1765518600,
  display_metadata:{error:'HTTP 429: OpenCode Go usage limit reached (weekly …)',error_surface:{layer:'provider',code:'rate_limit',retryable:true,provider:'opencode-go',model:'glm-5',resets_at:resets}}};
 const wake={id:2589,role:'user',content:kanbanWake({id:'t_45be8db8',title:'Facebook post: the Excel course certificate',assignee:'ads'},'gave_up'),display_kind:'internal_notification',timestamp:1765532460};

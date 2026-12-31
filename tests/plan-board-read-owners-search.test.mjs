@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // cards, is never replaced by an older answer of fewer that lands after it (#1878). The page is the Add-on's own HTML for a
 // search, its modules imported in their order (plan-board-page.mjs), with the API answered in the order the test chooses.
 
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(mePage(at, 'search', { colourBlind: false, shortcuts: true }, { q: 'launch' }), { address: 'me/search?q=launch' });
 const found = count => ({ cards: Array.from({ length: count }, (_, at) => ({ id: `c${at}`, name: `Launch card ${at + 1}`, list: { id: 'l1', name: 'Doing' }, board: { id: 'b1', name: 'Plan' }, labels: [], due: null, complete: false })), boards: [], most: 200, search: { unknown: [] } });
 

@@ -192,6 +192,7 @@
   "cwActionWaits": "It waits for another task that isn’t done yet.",
   "cwActionRefused": "The Engine refused that move.",
   "cwActionFailed": "That wasn’t done. Try again.",
+  "cwActionStale": "The task had already moved, so your move was not made. It is shown where it is now.",
   "cwCompleteSummary": "Completion summary",
   "cwCompleteHint": "Result, or a post’s link (optional)",
   "cwCompleteSend": "Complete the task",

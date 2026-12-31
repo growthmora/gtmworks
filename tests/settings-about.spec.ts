@@ -14,7 +14,7 @@ const dark='rgb(22, 22, 22)';
 
 test('Your account holds no theme choice: the page is dark on a dark device and on a light one',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=account');
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('radiogroup',{name:'Appearance'})).toHaveCount(0);
  await expect(page.locator('html')).not.toHaveAttribute('data-theme',/./);
@@ -31,24 +31,24 @@ test('Your account holds no theme choice: the page is dark on a dark device and 
 
 
 test('a Viewer sees no outside-assistant set-up at 390 or 1440, while a Contributor still does', async ({page}) => {
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=account');
  for (const width of [390, 1440]) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-  await page.goto('/c/rs-learning/settings?section=account');
+  await page.goto('/c/pq-learning/settings?section=account');
   const overlay = page.getByRole('main', { name: 'Settings' });
   await expect(overlay.getByRole('heading', { name: 'Assistants with access' })).toHaveCount(0);
   await expect(overlay.getByText(/Add this install’s \/mcp address/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
  }
  await page.context().clearCookies();
- await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'reviewer@example.com','/c/pq-learning/settings?section=account');
  const overlay = page.getByRole('main', { name: 'Settings' });
  await expect(overlay.getByRole('heading', { name: 'Assistants with access' })).toBeVisible();
  await expect(overlay.getByText('No assistant has access. Add this install’s /mcp address in Claude.')).toBeVisible();
 });
 
 test('About shows the installed version, What\'s new from the release notes and the licenses',async({page})=>{
- await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ await signIn(page,'viewer@example.com','/c/pq-learning/settings?section=account');
  const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.locator('#sov-nav-about').click();
  await expect(page).toHaveURL(/\?section=about$/);

@@ -7,7 +7,7 @@ import {openedMember,openedRow} from './opened-row';
 // makes Invite links from it (#950) and adds a Person from another Company they administer (#952), and a Manager has no
 // way to do either. The rows behind the table are proven in supabase/tests/member_agent_visibility.sql.
 const company='10000000-0000-0000-0000-000000000001';
-const aleem='10000000-0000-0000-0000-000000000003';
+const alder='10000000-0000-0000-0000-000000000003';
 const omar='20000000-0000-0000-0000-000000000001';
 const id=(n:number)=>`67000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads]=[1,2].map(n=>id(10+n));
@@ -30,67 +30,67 @@ test.beforeAll(async ({},testInfo)=>{
   insert into public.companies(id,slug,name,engine_id) values ('19000000-0000-0000-0000-000000000952','elsewhere-952','Elsewhere','${id(90)}');
   insert into auth.users(id,email) values ('${mona}','mona-952@example.test'),('${outsider}','outsider-952@example.test');
   insert into public.people(id,name) values ('${mona}','Mona Selim'),('${outsider}','Outsider');
-  insert into public.members(company_id,person_id,role) values ('${aleem}','${mona}','contributor'),('19000000-0000-0000-0000-000000000952','${outsider}','owner');
+  insert into public.members(company_id,person_id,role) values ('${alder}','${mona}','contributor'),('19000000-0000-0000-0000-000000000952','${outsider}','owner');
  end $$;`);
 });
 
 // Opens Settings › Members, where the Team table is, as the sidebar's gear and the Members row do.
 async function openTeam(page:Page) {
- await page.goto('/c/rs-learning/settings?section=members');
+ await page.goto('/c/pq-learning/settings?section=members');
  const dialog=page.getByRole('main',{name:'Settings'});
  await expect(dialog.locator('.ta-table')).toBeVisible();
  return {dialog};
 }
 
 test('the Owner turns a switch in Settings › Members: Settings reads it again and the second Member sees that Agent in the sidebar',async({page,browser})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const {dialog}=await openTeam(page);
- const row=dialog.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ const row=dialog.locator('.ta-table tbody tr').filter({hasText:'Rita'});
  await openedRow(row);
  await expect(row.getByText('Shown to all').first()).toBeVisible();
- await expect(row.getByRole('switch',{name:'مراجع · Lead'})).toHaveCount(0);
- const toggle=row.getByRole('switch',{name:'مراجع · Meta Ads'});
+ await expect(row.getByRole('switch',{name:'Rita · Lead'})).toHaveCount(0);
+ const toggle=row.getByRole('switch',{name:'Rita · Meta Ads'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
- const administrator=await openedMember(dialog,'عمر');
+ const administrator=await openedMember(dialog,'Omar');
  await expect(administrator.getByText('Administrators see every agent')).toBeVisible();
  await toggle.click();
- await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for مراجع');
+ await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for Rita');
  await expect(toggle).toHaveAttribute('aria-checked','true');
  await expect(toggle).toBeEnabled();
 
  // The same switch, read again after the change; the Owner's add from another Company is there too (#952).
  await page.reload();
  const settingsTable=page.getByRole('main',{name:'Settings'}).locator('.ta-table');
- const inSettings=settingsTable.locator('tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'});
- await openedMember(page.getByRole('main',{name:'Settings'}),'مراجع');
+ const inSettings=settingsTable.locator('tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · Meta Ads'});
+ await openedMember(page.getByRole('main',{name:'Settings'}),'Rita');
  await expect(inSettings).toHaveAttribute('aria-checked','true');
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Add someone from another company'})).toBeVisible();
 
  // The second Member finds the Agent in their sidebar.
  const context=await browser.newContext(); const member=await context.newPage();
  try {
-  await signIn(member,'reviewer@example.com','/c/rs-learning/chat');
+  await signIn(member,'reviewer@example.com','/c/pq-learning/chat');
   await openNavigation(member);
   await expect(names(member)).toHaveText(['Lead','Meta Ads']);
  } finally { await context.close(); }
 
  // Hidden again, with the same table and the other toast; the Member's sidebar then has Lead alone.
  await inSettings.click();
- await expect(page.locator('.toast')).toHaveText('Meta Ads is hidden from مراجع');
+ await expect(page.locator('.toast')).toHaveText('Meta Ads is hidden from Rita');
  await expect(inSettings).toHaveAttribute('aria-checked','false');
 });
 
 // #952: the Owner adds a Person who is a Member of another Company they administer, with a Role and Agents and no link;
 // a Person from a Company they do not administer is not offered.
 test('the Owner adds a Person from another Company they administer, with a Role and an Agent and no link',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await signIn(page,'omar@example.com','/c/pq-learning/work/kanban');
  const {dialog}=await openTeam(page);
  await dialog.getByRole('button',{name:'Add someone from another company'}).click();
  // The form says the Company they join; the list says the one each comes from (#5463).
- await expect(dialog.getByRole('heading',{name:'Add someone from another company to RS Learning'})).toBeVisible();
+ await expect(dialog.getByRole('heading',{name:'Add someone from another company to PQ Learning'})).toBeVisible();
  const person=dialog.getByLabel('Person');
  const offered=await person.locator('option').evaluateAll(options=>options.map(option=>({value:(option as HTMLOptionElement).value,text:option.textContent})));
- expect(offered).toEqual([{value:mona,text:'Mona Selim · Aleem'}]);
+ expect(offered).toEqual([{value:mona,text:'Mona Selim · Alder'}]);
  expect(offered.some(option=>option.text?.includes('Outsider')),'a Person outside the Administrator’s Companies is not offered').toBe(false);
  await person.selectOption(mona);
  await dialog.locator('#addm-role').selectOption('contributor');
@@ -111,18 +111,18 @@ test('a Manager holds the Team table and can turn a switch, and makes no Invite 
  // A Manager's table holds the Agents shown to them, as Settings, Company does (hermes_agents_read): Meta Ads is shown
  // to them here, so its column is theirs to switch for another Member.
  await query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}') on conflict do nothing`);
- await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await signIn(page,'manager@example.com','/c/pq-learning/home');
  const {dialog}=await openTeam(page);
  await expect(dialog.locator('.ta-table')).toBeVisible();
  await expect(dialog.getByRole('button',{name:'Make an invite link'})).toHaveCount(0);
  await expect(dialog.locator('#lnk-label')).toHaveCount(0);
  // Adding a Person from another Company is the Administrator's alone (#952).
  await expect(dialog.getByRole('button',{name:'Add someone from another company'})).toHaveCount(0);
- await openedMember(dialog,'عضو');
- const toggle=dialog.locator('.ta-table tbody tr').filter({hasText:'عضو'}).getByRole('switch',{name:'عضو · Meta Ads'});
+ await openedMember(dialog,'Milo');
+ const toggle=dialog.locator('.ta-table tbody tr').filter({hasText:'Milo'}).getByRole('switch',{name:'Milo · Meta Ads'});
  await expect(toggle).toHaveAttribute('aria-checked','false');
  await toggle.click();
- await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for عضو');
+ await expect(page.locator('.toast')).toHaveText('Meta Ads now shows for Milo');
  await expect(toggle).toHaveAttribute('aria-checked','true');
  await expect(toggle).toBeEnabled();
 });
@@ -130,7 +130,7 @@ test('a Manager holds the Team table and can turn a switch, and makes no Invite 
 test('a Contributor and a Viewer read the Members with no Team table',async({page})=>{
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
-  await signIn(page,email,'/c/rs-learning/settings?section=members');
+  await signIn(page,email,'/c/pq-learning/settings?section=members');
   const dialog=page.getByRole('main',{name:'Settings'});
   await expect(dialog.locator('.ta-member').first()).toBeVisible();
   await expect(dialog.locator('.ta-table')).toHaveCount(0);
@@ -138,17 +138,17 @@ test('a Contributor and a Viewer read the Members with no Team table',async({pag
  }
 });
 
-// #4796: last in the file, as it gives RS Learning a second Administrator.
+// #4796: last in the file, as it gives PQ Learning a second Administrator.
 test('the only Administrator is told to name a second, a Manager is not, and the line goes once there are two',async({page,browser})=>{
  const line='You’re the only Administrator.';
  const context=await browser.newContext(); const manager=await context.newPage();
  try {
-  await signIn(manager,'manager@example.com','/c/rs-learning/chat');
+  await signIn(manager,'manager@example.com','/c/pq-learning/chat');
   await expect((await openTeam(manager)).dialog.getByText(line)).toHaveCount(0);
  } finally { await context.close(); }
- await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await signIn(page,'omar@example.com','/c/pq-learning/chat');
  // A Company of one person has nobody to name.
- await page.goto('/c/rs-consultations/settings?section=members');
+ await page.goto('/c/pq-consultations/settings?section=members');
  const alone=page.getByRole('main',{name:'Settings'});
  await expect(alone.locator('.ta-table .ta-member')).toHaveCount(1);
  await expect(alone.getByText(line)).toHaveCount(0);

@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(32);
 -- The old board's part of this test left with its tables (#1296).
--- RS Learning: Omar (1) is Owner, 2 Manager (مدير), 3 and 5 Contributors, 4 Viewer.
+-- PQ Learning: Omar (1) is Owner, 2 Manager (Marta), 3 and 5 Contributors, 4 Viewer.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e1000000-0000-0000-0000-000000000211','10000000-0000-0000-0000-000000000001','e0000000-0000-0000-0000-000000000211','Mona',false,'team');
 -- Mona is shown to every Member (#15), as the update shows each Agent that existed before it.
 insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'e1000000-0000-0000-0000-000000000211' from public.members where company_id='10000000-0000-0000-0000-000000000001' and removed_at is null and role<>'owner';
@@ -33,7 +33,7 @@ select is((select string_agg(message,',' order by queued_at) from public.convers
 select is((select count(*)::int from public.conversation_messages where conversation_id='e2000000-0000-0000-0000-000000000201'),1,'nothing waiting is merged into the record');
 
 -- (d) A message to a person is kept as a note and starts no run, even while the Agent is busy; "@Mona" is the Agent.
-select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000211','e3000000-0000-0000-0000-000000000204','@مدير can you check the budget?'),'{"state":"note"}'::jsonb,'a message to a Member is a note');
+select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000211','e3000000-0000-0000-0000-000000000204','@Marta can you check the budget?'),'{"state":"note"}'::jsonb,'a message to a Member is a note');
 select is((select addressed_to::text||' '||person_id::text from public.conversation_notes),'20000000-0000-0000-0000-000000000002 20000000-0000-0000-0000-000000000001','addressed to that Member, written by the sender');
 select is((select count(*)::int from public.conversation_queued_turns),2,'and it did not join the queue');
 select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000209','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000211','e3000000-0000-0000-0000-000000000209','@Lead plan the week')->>'state','reserved','"@Lead", the name of no Member, reaches the Agent');
@@ -58,7 +58,7 @@ select is((select message||' '||person::text from public.claim_conversation_turn
 select is(public.record_conversation_turn('e2000000-0000-0000-0000-000000000201','e3000000-0000-0000-0000-000000000202','team_run_2','e0000000-0000-0000-0000-000000000211'),true,'and recorded with its run');
 select is((select count(*)::int from public.claim_conversation_turn('e2000000-0000-0000-0000-000000000201')),0,'the third turn waits for the second run');
 reset role;
-select is((select string_agg(author||':'||body||':'||coalesce(author_name,''),',' order by id) from public.conversation_messages where conversation_id='e2000000-0000-0000-0000-000000000201'),'person:First:عمر,agent:Done:Mona,person:Second:عمر','two turns in order, each its own message under its sender');
+select is((select string_agg(author||':'||body||':'||coalesce(author_name,''),',' order by id) from public.conversation_messages where conversation_id='e2000000-0000-0000-0000-000000000201'),'person:First:Omar,agent:Done:Mona,person:Second:Omar','two turns in order, each its own message under its sender');
 select throws_ok($$select public.record_conversation_turn('e2000000-0000-0000-0000-000000000201','e3000000-0000-0000-0000-000000000299','team_run_9','e0000000-0000-0000-0000-000000000211')$$,'P0002','conversationNotFound','a turn that was never queued cannot be recorded');
 
 

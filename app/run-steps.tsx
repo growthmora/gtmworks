@@ -1,36 +1,31 @@
 'use client';
-// The tool calls the Engine reported for a reply's Run (#141; design-reference: stepsHTML, toggle-steps): how many and
-// how long, on a button that opens and closes their list, one line per call and whether it ended ("Done") or failed
-// ("Failed", in the danger colour with an alert, and the first line of the Engine's error under it, #1640). A call reads
-// as Hermes's own label of it where Hermes gave one (#1329), and
-// pressing it shows the raw detail beneath: the tool's name and the Engine's preview, the line a call with no label reads
-// as. Opened, the lines rise one after another and each check draws itself, only for a moment after opening (`is-just`).
+// One tool call the Engine reported for a Turn (#141, #1475, #5660): a row of the card its work opens to (app/turn-work.tsx), what was done in
+// quiet grey and then its subject, and "Failed" in the danger colour, the only state said. A call reads as Hermes's own label of it
+// where Hermes gave one (#1329), else in the page's words (lib/step-words.mjs), and pressing it opens what the Engine holds of it
+// beneath: the parts that matter for its kind, and the raw detail.
 // Drawn by a Conversation, which supplies the words of its own catalogue; Hermes's labels are its own words, never in it.
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { CopyPill } from '@/app/reply-markdown';
-import { RunningTime } from '@/app/running-time';
-import type { RunStep, RunSteps } from '@/lib/conversations';
+import type { RunStep } from '@/lib/conversations';
 import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
-import { stepWords } from '@/lib/step-words.mjs';
+import { saysCode, stepWords } from '@/lib/step-words.mjs';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
 export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
-// The words of a tool the page names itself (lib/step-words.mjs), live and once the reply is in; Hermes's name for any other.
-const stepName=(tool:string,c:StepsText)=>{ const words=stepWords(tool); return words?c(words):tool; };
-const justFor=700;
-// How many Steps a list that stands open by itself shows, its newest (#5523).
-const standingSteps=5;
-// A call as the Engine names it: the tool, and its preview after it.
-export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:StepsBidiText):ReactNode[]=>
- step.preview?cb('stepLine',stepName(step.tool,c),step.preview):[<bdi key="tool">{stepName(step.tool,c)}</bdi>];
+// The words of a tool the page names itself (lib/step-words.mjs), as it runs or once it ended; Hermes's name for any other.
+const stepName=(tool:string,c:StepsText,ended=false)=>{ const words=stepWords(tool); return words?c(ended?words.done:words.now):tool; };
+/** What a call is said as: Hermes's own label where it gave one, else the page's words. */
+export const saidOf=({tool,label}:{tool:string,label?:string},c:StepsText,ended:boolean)=>label??stepName(tool,c,ended);
+// A call with its preview after it, on one line. `ended`: in the words of a call that is over.
+export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:StepsBidiText,ended=false):ReactNode[]=>
+ step.preview?cb('stepLine',stepName(step.tool,c,ended),step.preview):[<bdi key="tool">{stepName(step.tool,c,ended)}</bdi>];
 
 // What a Step opens to (#1475; design-reference-conversation 5-reading-a-reply.html "Steps"): `live` is what the open
 // Turn's read sent for it, `load` reads it from the session once the reply is in. While neither has it, a Step opens to
 // its raw line, as #1329 drew it.
-// `since` and `until` (#1549): when the call running now started and, once the Turn ended, when it did, on the page's clock.
-export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>,since?:number,until?:number};
+export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>};
 
 const fieldWords:Record<StepFieldName,{name:string,what:string}>={
  query:{name:'stepFieldQuery',what:'stepWhatQuery'},command:{name:'stepFieldCommand',what:'stepWhatCommand'},path:{name:'stepFieldPath',what:'stepWhatPath'},
@@ -52,10 +47,10 @@ function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,deta
  // A call with nothing but its raw call shows its arguments and raw answer at once; any other keeps them one more press away.
  const direct=!shown.length&&!detail?.links.length;
  const seconds=detail?.seconds!=null&&detail.seconds>=1&&!running?c(...counted('stepsSeconds',Math.round(detail.seconds))):null;
- const line=rawLine(step,c,cb);
+ const line=rawLine(step,c,cb,!running); const error=detail?.error??step.error;
  return <div className="sdet" id={id}>
   {running&&<p className="sdet__sum"><ShellIcon name="hourglass"/><span>{c('stepRunningNow')}</span></p>}
-  {step.state==='failed'&&detail?.error&&<p className="sdet__sum sdet__sum--fail"><ShellIcon name="alert"/><span dir="auto">{detail.error}</span></p>}
+  {step.state==='failed'&&error&&<p className="sdet__sum sdet__sum--fail"><ShellIcon name="alert"/><span dir="auto">{error}</span></p>}
   {shown.map(field=><Field key={field.name} name={c(fieldWords[field.name].name)} what={c(fieldWords[field.name].what)} text={field.text} term={field.name==='output'&&step.tool==='terminal'} c={c}/>)}
   {!!detail?.links.length&&<div className="fld"><div className="fld__h"><span className="fld__n">{c('stepFieldLinks')}</span></div>
    <ul className="links">{detail.links.map(link=><li key={link}><ShellIcon name="link"/><a href={link} target="_blank" rel="noreferrer" dir="ltr">{link.replace(/^https?:\/\//,'')}</a>
@@ -67,9 +62,9 @@ function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,deta
  </div>;
 }
 
-// A Step's line (#1329): Hermes's label where it gave one, its raw line otherwise; pressing it opens it beneath (#1475).
-// `used`: told as it is opened.
-function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?:StepOpening,used:()=>void,c:StepsText,cb:StepsBidiText}) {
+// A Step's row: what was done, its subject on the same line, cut when too long, and "Failed" after it; pressing it opens it beneath
+// (#1475). A chevron only where there is more to open. `used`: told as it is opened.
+export function Step({step,index,opening,working=false,used,c,cb}:{step:RunStep,index:number,opening?:StepOpening,working?:boolean,used:()=>void,c:StepsText,cb:StepsBidiText}) {
  const detail=useId(); const [open,setOpen]=useState(false);
  // What the session read gave: undefined before a read, null while one is on its way, 'failed' when it did not answer,
  // which the next press reads again.
@@ -78,23 +73,21 @@ function Step({step,index,opening,used,c,cb}:{step:RunStep,index:number,opening?
  // What the live Turn told of it stays shown once the reply is stored under the same Step (#5124).
  const [told,setTold]=useState(live);
  if(live&&live!==told) setTold(live);
- // A Step of the open Turn still running (`started` in a reply once it is in is one that never ended, as today).
- const running=step.state==='started'&&!!opening?.live;
- const opens=!!step.label||!!live||!!opening?.load;
+ // `working`: the work it is of goes on. A Step of it still running (`started` in a reply once it is in is one that never ended, as today).
+ const running=step.state==='started'&&working; const failed=step.state==='failed';
+ const opens=!!step.label||!!live||!!opening?.load||failed&&!!step.error;
  const press=()=>{
   setOpen(!open); if(!open) used();
   const load=opening?.load;
   if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
  };
- const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
- // The call running now counts its own time beside Running (#1549).
- const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span>
-  <RunningTime since={opening?.since} until={opening?.until} className="step__time" label={time=>c('stepRunningFor',time)}/></span>:null)
-  :<span className={`step__state${step.state==='failed'?' step__state--fail':''}`}>{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:<><ShellIcon name="alert"/>{c('stepFailed')}</>}</span>;
- return <li className={`step step--${running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
-  <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
-  {state}
-  {step.state==='failed'&&step.error&&<p className="step__error" dir="auto">{step.error}</p>}
+ const said=saidOf(step,c,!running);
+ // Hermes's label of its tool search names what it searched for already.
+ const subject=step.preview&&!step.label?.includes(step.preview)?step.preview:null; const code=saysCode(step.tool);
+ const line=<><span className="step__label"><bdi className="step__said">{said}</bdi>{subject&&<>{' '}<bdi className={`step__subject${code?' step__subject--code':''}`} dir={code?'ltr':'auto'}>{subject}</bdi></>}</span>
+  {failed&&<>{' '}<span className="step__state step__state--fail">{c('stepFailed')}</span></>}</>;
+ return <li className={`step step--${running?'run':step.state}`}>
+  {opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}<ShellIcon name="chevronDown" className="chev"/></button>:<div className="step__line">{line}</div>}
   {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??told??null} id={detail} c={c} cb={cb}/>}
  </li>;
 }
@@ -108,36 +101,4 @@ export function useCallNames(steps:readonly RunStep[]):(at:number)=>string|undef
  if(named.length&&(named.length!==told.length||named.some((one,at)=>one.call!==told[at].call))) setTold(named);
  const same=told.length===steps.length||told.length<steps.length&&told.every((one,at)=>one.tool===steps[at].tool);
  return at=>steps[at]?.call??(same?told[at]?.call:undefined);
-}
-
-// `opened`: as the person left it in the live Turn, when they did (#646); `toggled` hears each press on it, and the first Step
-// opened in it, which holds it open. `standing` (#5523): it stands open by itself, the newest group of a Turn at work, on its
-// newest Steps alone, with a line that shows the ones before them and leaves the focus on the group's own line, so a Turn of a hundred calls never grows the page by a line each.
-// `knowledge` (#2476): the Company knowledge line, drawn with its book icon as the fold's first row; it is no call, so the
-// count and the closed fold do not change.
-export function StepsList({steps,c,cb,opened,standing=false,toggled,opening,knowledge}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,standing?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening,knowledge?:ReactNode}) {
- const list=useId(); const toggle=useRef<HTMLButtonElement>(null);
- // What the person left it as, and the first Step drawn then: a list they opened shows them all.
- const [left,setLeft]=useState<{open:boolean,from:number}|null>(null); const [openedAt,setOpenedAt]=useState<number|null>(null);
- useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
- const open=left?.open??opened??standing;
- const from=left?.from??(standing&&opened===undefined?Math.max(0,steps.list.length-standingSteps):0);
- const leave=(open:boolean,from:number)=>{ setLeft({open,from}); toggled?.(open); };
- const nameOf=useCallNames(steps.list);
- // A live Turn's call running now is drawn at the list's end (#1475) but is not yet used: the count is of those that ended,
- // and a list of only that call reads Running.
- const count=steps.list.filter(step=>!(opening?.live&&step.state==='started')).length;
- // Each count takes its number's form (#1415, lib/i18n.mjs): once Egyptian Arabic's own plural for three to ten and the
- // singular otherwise, as the reference does up to ten; English's plural from two.
- const used=count||!steps.list.length?c(...counted('stepsUsed',count)):c('stepRunning');
- const minutes=Math.floor((steps.seconds??0)/60); const seconds=(steps.seconds??0)%60;
- const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
- const took=steps.seconds===null?null:!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
- return <div className="steps">
-  <button ref={toggle} type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ leave(!open,0); setOpenedAt(open?null:Date.now()); }}>
-   <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
-  </button>
-  <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{knowledge&&<li className="steps__note"><ShellIcon name="book"/><span>{knowledge}</span></li>}{from>0&&<li className="steps__note"><button type="button" className="steps__more" onClick={()=>{ toggle.current?.focus(); leave(true,0); }}>{c('stepsShowEarlier',from)}</button></li>}{steps.list.map((step,index)=>index<from?null:
-   <Step key={nameOf(index)??index} step={step} index={index} opening={opening} used={()=>{ if(!left?.open) leave(true,from); }} c={c} cb={cb}/>)}</ol>
- </div>;
 }

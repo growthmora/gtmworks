@@ -3,11 +3,11 @@
 -- The seed guard and transaction apply to every insert, including a repeated run.
 begin;
 
--- Refuse every database but the seeded local one: it must hold the seed's Omar and its RS Learning, by their fixed ids,
+-- Refuse every database but the seeded local one: it must hold the seed's Omar and its PQ Learning, by their fixed ids,
 -- which no real installation has. The whole file is one transaction, so a refusal writes nothing.
 do $$ begin
  if not exists(select 1 from auth.users where id='20000000-0000-0000-0000-000000000001' and email='omar@example.com')
-  or not exists(select 1 from public.companies where id='10000000-0000-0000-0000-000000000001' and slug='rs-learning') then
+  or not exists(select 1 from public.companies where id='10000000-0000-0000-0000-000000000001' and slug='pq-learning') then
   raise exception 'design-compare fixture: only for the seeded local database (supabase/seed.sql)';
  end if;
 end $$;

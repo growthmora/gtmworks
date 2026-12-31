@@ -22,7 +22,7 @@ insert into public.hermes_agents(id,company_id,connection_id,name,is_default,pro
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select public.send_conversation_message('e2000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000011','Message '||n,('e3000000-0000-0000-0000-00000000001'||n)::uuid,'run_'||n) from generate_series(1,5) n;
-select public.send_conversation_message('e2000000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-000000000013','Aleem','e3000000-0000-0000-0000-000000000019','run_9');
+select public.send_conversation_message('e2000000-0000-0000-0000-000000000013','10000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-000000000013','Alder','e3000000-0000-0000-0000-000000000019','run_9');
 
 -- Only the worker closes a Run (close_conversation_run, 20270214000000): Hermes's numbers are not kept.
 reset role;
@@ -35,7 +35,7 @@ select is(public.close_conversation_run('e2000000-0000-0000-0000-000000000011','
 select is((select string_agg(run_id||':'||outcome,',' order by run_id) from public.conversation_run_ends where conversation_id='e2000000-0000-0000-0000-000000000011'),'run_1:completed,run_2:failed,run_3:stopped,run_4:lost,run_5:completed','each Run''s end is kept once');
 select is((select string_agg(author||':'||body,',' order by id) from public.conversation_messages where conversation_id='e2000000-0000-0000-0000-000000000011' and author='agent'),'agent:First reply,agent:A second reply','one reply per completed run');
 select throws_ok($$select public.close_conversation_run('e2000000-0000-0000-0000-000000000011','run_forged','stopped',null,null,null,null,false)$$,'P0002','conversationNotFound','an end needs a run of one of the conversation''s messages');
-select public.close_conversation_run('e2000000-0000-0000-0000-000000000013','run_9','completed','Aleem reply','session_9',null,null,false);
+select public.close_conversation_run('e2000000-0000-0000-0000-000000000013','run_9','completed','Alder reply','session_9',null,null,false);
 select throws_ok($$update public.conversation_run_ends set outcome='failed'$$,'42501','conversationAppendOnly','Run ends are append-only');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);

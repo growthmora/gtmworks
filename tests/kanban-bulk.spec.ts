@@ -9,10 +9,10 @@ import { signIn } from './sign-in';
 // changed) names the person; a Viewer has no box and the server refuses a bulk write. The board is the Company's
 // fake Engine's, shaped as the pinned one answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts
 // back what it changed.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 const reviewer=`(select id from auth.users where email='reviewer@example.com')`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 const cards:Record<string,string>={};
@@ -22,12 +22,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select m.company_id,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id
-    where m.company_id='${rs}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
+    where m.company_id='${pq}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
   end $$;`);
  const kanban=fake.settings.kanban;
  cards.idea=kanban.task({title:'Reel: a day in an accountant\'s life',status:'triage'}).id;
@@ -38,7 +38,7 @@ test.beforeAll(async({},testInfo)=>{
  kanban.run(cards.meta,{profile:adsProfile});
  cards.numbers=kanban.task({title:'Google Ads numbers',status:'blocked',assignee:adsProfile}).id;
  // A Task with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- await query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing].map(id=>`('${pq}','${id}')`).join(',')} on conflict do nothing`);
 });
 test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${reviewer}`); await fake?.close(); });
 
@@ -134,7 +134,7 @@ test('Complete asks for a summary first, then completes with it, and a Task wait
  const kanban=fake.settings.kanban;
  const parent=kanban.task({title:'Course launch',status:'todo'}).id;
  const child=kanban.task({title:'Launch email',status:'ready'}).id; kanban.link(parent,child);
- await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${parent}'),('${rs}','${child}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${parent}'),('${pq}','${child}') on conflict do nothing`);
  await page.reload();
  await box(page,child).check();
  await box(page,cards.email).check();
@@ -243,7 +243,7 @@ test('dragging one chosen Task carries every chosen Task into the column, with t
 test('more Tasks than one call takes are moved and archived to the last, 200 a call, and Undo puts them all back',async({page})=>{
  const kanban=fake.settings.kanban;
  const many=Array.from({length:201},(_,n)=>kanban.task({title:`Idea ${n}`,status:'triage'}).id);
- await query(`insert into public.kanban_cards(company_id,task_id) select '${rs}',unnest(array[${many.map(id=>`'${id}'`).join(',')}]) on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) select '${pq}',unnest(array[${many.map(id=>`'${id}'`).join(',')}]) on conflict do nothing`);
  try {
   await open(page);
   const triage=page.locator('#board-cols [data-column="triage"]');
@@ -286,7 +286,7 @@ test('"Archive everything in Done" archives exactly the Tasks shown in Done, and
  const kanban=fake.settings.kanban;
  const made=['Spring post','Summer post'].map(title=>{ const id=kanban.task({title,status:'done'}).id; kanban.run(id,{status:'done',outcome:'completed',summary:`${title} is out.`,ended_at:Math.floor(Date.now()/1000)}); return id; });
  // With no Agent, a Task shows where gtmworks's row beside it is (fail closed, ADR 0033).
- const rows=(ids:string[])=>query(`insert into public.kanban_cards(company_id,task_id) values ${ids.map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ const rows=(ids:string[])=>query(`insert into public.kanban_cards(company_id,task_id) values ${ids.map(id=>`('${pq}','${id}')`).join(',')} on conflict do nothing`);
  await rows(made);
  await open(page);
  for(const id of made) await expect(inColumn(page,'done',id)).toBeVisible();
@@ -344,7 +344,7 @@ test('a Viewer has no box and no bar, and the server refuses a bulk write before
  await expect(page.locator('#board-cols .kt-pick, #board-cols .col__sel')).toHaveCount(0);
  await expect(bar(page)).toHaveCount(0);
  const asked=fake.settings.kanban.bulks.length;
- const refused=await page.request.post('/api/board/bulk',{data:{company:rs,cards:[cards.email],act:{priority:4}}});
+ const refused=await page.request.post('/api/board/bulk',{data:{company:pq,cards:[cards.email],act:{priority:4}}});
  expect(refused.status()).toBe(403);
  expect(fake.settings.kanban.bulks.length).toBe(asked);
  expect(task(cards.email).priority).not.toBe(4);
@@ -364,4 +364,61 @@ test('on a phone the bar fits the width, its checkboxes a 44px tap area',async({
  expect(tap!.width).toBeGreaterThanOrEqual(44); expect(tap!.height).toBeGreaterThanOrEqual(44);
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('a Task finished while it is carried is not reopened by the drop, and the board draws it in Done',async({page})=>{
+ await open(page);
+ const id=fake.settings.kanban.task({title:'Carried while finished',status:'ready'}).id;
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}')`);
+ await page.reload(); await page.setViewportSize({width:3200,height:900});
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ const from=(await onBoard(page,id).boundingBox())!;
+ const to=(await page.locator('#board-cols .col[data-column="todo"] .col__body').boundingBox())!;
+ await page.mouse.move(from.x+from.width/2,from.y+30);
+ await page.mouse.down();
+ await page.mouse.move(from.x+from.width/2+8,from.y+30,{steps:2});
+ // The Agent finishes it while it is in the hand, and the board redraws under it.
+ expect(fake.settings.kanban.status(id,'done',{summary:'Sent.'})).toBeNull();
+ await expect(inColumn(page,'done',id)).toBeVisible();
+ await page.mouse.move(to.x+to.width/2,Math.min(Math.max(to.y+40,40),Math.min(to.y+to.height,900)-20),{steps:12});
+ await page.mouse.up();
+ await expect(toast(page)).toContainText('The task had already moved, so your move was not made.');
+ await expect(inColumn(page,'done',id)).toBeVisible();
+ expect(status(id)).toBe('done');
+});
+
+const undo=(page:Page)=>toast(page).getByRole('button',{name:'Undo'}).click();
+// A Task of this file's own in Todo, drawn on a board wide enough to carry it.
+async function ownTask(page:Page,title:string,assignee?:string) {
+ const id=fake.settings.kanban.task({title,status:'todo',assignee}).id;
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}') on conflict do nothing`);
+ await open(page); await page.setViewportSize({width:3200,height:900});
+ return id;
+}
+
+test('Undo of a bulk move takes back a Task the Engine started before it answered',async({page})=>{
+ const id=await ownTask(page,'Started at once',adsProfile);
+ await box(page,id).check();
+ await bar(page).getByRole('button',{name:'→ Ready'}).click();
+ await expect(inColumn(page,'running',id)).toBeVisible();
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+});
+
+test('Undo of a drag takes back a Task the dispatcher started after the answer, and so does the window\'s Undo',async({page})=>{
+ test.setTimeout(120000);
+ const id=await ownTask(page,'Started a little later');
+ await carry(page,id,'ready');
+ await expect(inColumn(page,'ready',id)).toBeVisible();
+ task(id).status='running';
+ await undo(page);
+ await expect(inColumn(page,'todo',id)).toBeVisible();
+ expect(status(id)).toBe('todo');
+ await onBoard(page,id).getByRole('link').click();
+ await page.getByRole('group',{name:'Task actions'}).getByRole('button',{name:'Ready',exact:true}).click();
+ await expect(toast(page)).toContainText('Moved to Ready.');
+ task(id).status='running';
+ await undo(page);
+ await expect.poll(()=>status(id)).toBe('todo');
 });

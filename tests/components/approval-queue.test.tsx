@@ -14,7 +14,7 @@ function fakeDb(listed:unknown[],read:string[]) {
 test('the old board\'s approvals and note mentions and a stored card are no rows of Waiting on you, and the other kinds are',async()=>{
  const listed=[
   {kind:'approval',id:7,title:'Launch post',body:'Owner review',asked_by:'',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
-  {kind:'mention',id:7,title:'Launch post',body:'Note as first written',asked_by:'مدير',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+  {kind:'mention',id:7,title:'Launch post',body:'Note as first written',asked_by:'Marta',card_id:7,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'test_kind',id:8,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   // A stored question, handed step and request to act wait on nobody: their tables are off (#1059).
   {kind:'question',id:9,title:'Which tone?',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z'},
@@ -85,7 +85,7 @@ test('Done reads the person\'s resolved waiting items, leaving out removed kinds
 // or its count; waiting_list no longer returns one either (#1093), and no table is read for it.
 test('a learning suggestion left from before is no row of Waiting on you and reads no table',async()=>{
  const listed=[
-  {kind:'rule_suggestion',id:40,title:'Every Saudi ad in a light dialect',body:'Ads',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
+  {kind:'rule_suggestion',id:40,title:'Every Saudi ad in a light dialect',body:'Ads',asked_by:'Rita',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
   {kind:'test_kind',id:41,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'},
  ];
  const read:string[]=[];
@@ -101,7 +101,7 @@ test('a learning suggestion left from before is no row of Waiting on you and rea
 // (#1093), and none of their tables is read for it.
 test('a request for an Agent, a request to open one and a change proposal left from before are no rows of Waiting on you and read no table',async()=>{
  const listed=['agent_request','agent_access','agent_change'].map((kind,index)=>
-  ({kind,id:50+index,title:'Blog Writer',body:'Writes the blog',asked_by:'مراجع',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
+  ({kind,id:50+index,title:'Blog Writer',body:'Writes the blog',asked_by:'Rita',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'}));
  listed.push({kind:'test_kind',id:60,title:'Another kind',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z'});
  const read:string[]=[];
  const {items,waiting,available}=await approvalQueue(fakeDb(listed,read),'company','person','owner');

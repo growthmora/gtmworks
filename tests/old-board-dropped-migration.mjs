@@ -23,7 +23,7 @@ insert into public.waiting_items(company_id,person_id,kind,title,card_id,convers
  ('${company}','${owner}','note','On Card 2',2,'${conversation}'),
  ('${company}','${owner}','note','In a Conversation',null,'${conversation}');
 insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,body,source,source_id,created_at)
- values ('${company}','${owner}','person','عمر','card',3,'note','A note on an old Card','work_comments',12960001,now());
+ values ('${company}','${owner}','person','Omar','card',3,'note','A note on an old Card','work_comments',12960001,now());
 select lives_ok($q$${guard}$q$,'the cutover applies when no migration of the first stage was recorded in its transaction');
 insert into gtmworks_install.schema_migrations values ('12960000000000_another_cutover.sql');
 select lives_ok($q$${guard}$q$,'nor does another cutover applied in the same transaction stop it');

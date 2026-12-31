@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #5053 (ADR 0092): a node of a whiteboard becomes a Task or a Plan card, or is joined to one that is there, and shows how it is
 // going. The Tasks are the Engine's board's and the cards the Plan board's, both for real behind the page; the database's own
 // rules are supabase/tests/whiteboards.sql's, and each kind of answer tests/whiteboard-works.test.mjs's.
-const company = '10000000-0000-0000-0000-000000000001'; const slug = 'rs-learning'; const list = `/c/${slug}/work/whiteboards`; const omar = '20000000-0000-0000-0000-000000000001';
+const company = '10000000-0000-0000-0000-000000000001'; const slug = 'pq-learning'; const list = `/c/${slug}/work/whiteboards`; const omar = '20000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`; const ads = randomUUID(); const adsProfile = `ag-${ads.replaceAll('-', '')}`;
 const longEnglish = 'Print the flyers for the opening week and hand them out at the gate of the university every morning'; const longArabic = 'تصميم منشورات افتتاح المحل وتوزيعها على طلبة الجامعة وسكان وسط البلد كل صباح طول الأسبوع الأول';
 /** A node's details (#5207), which go with its Task or its card line by line. */

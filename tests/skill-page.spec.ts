@@ -33,7 +33,7 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.learnedSkills.set(profile,new Set([skill]));
  const page=await browser.newPage();
  try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await signIn(page,'omar@example.com','/c/pq-learning/home');
   await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
@@ -51,8 +51,8 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main');
-const agentPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/learning`);
-const learningPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/rs-learning/settings?section=learning');
+const agentPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,`/c/pq-learning/agents/${lead}/learning`);
+const learningPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/pq-learning/settings?section=learning');
 const skillPage=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 
 test('the Agent page\'s learned Skill opens its page, and Back returns to Learning with that row focused', async ({page}) => {
@@ -62,7 +62,7 @@ test('the Agent page\'s learned Skill opens its page, and Back returns to Learni
  const see=row.getByRole('link',{name:'See the steps'});
  await expect(see).toBeVisible();
  await see.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
  const skillScreen=skillPage(page);
  await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
  await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();
@@ -87,7 +87,7 @@ test('the Learning list\'s learned Skill opens the same page, which a Contributo
  await expect(overlay.getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
  const row=overlay.locator('.ln-row').filter({hasText:skill});
  await row.getByRole('link',{name:'See the steps'}).click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
  await expect(skillPage(page).getByRole('heading',{name:skill})).toBeVisible();
  await expect(skillPage(page).getByRole('heading',{name:'Steps'})).toBeVisible();
  await expect(skillPage(page).getByText('Send the Friday recap to the team.'))
@@ -110,7 +110,7 @@ test('a Viewer has no Learning section, no link, and cannot open the page\'s add
  await expect(overlay.locator('#sov-nav-learning')).toHaveCount(0);
  await expect(overlay.getByRole('link',{name:'See the steps'})).toHaveCount(0);
  // The address is refused: it draws the Viewer's own first section, never the Skill's text.
- await page.goto(`/c/rs-learning/settings?section=learning&agent=${lead}&skill=${skill}`);
+ await page.goto(`/c/pq-learning/settings?section=learning&agent=${lead}&skill=${skill}`);
  await expect(overlay.getByRole('heading',{name:'Learning',exact:true})).toHaveCount(0);
  await expect(overlay.getByRole('heading',{name:skill})).toHaveCount(0);
  await expect(overlay.getByRole('heading',{name:'Steps'})).toHaveCount(0);
@@ -120,13 +120,13 @@ test('a Viewer has no Learning section, no link, and cannot open the page\'s add
 // #2066: the Activity log row an Agent's own save wrote opens the Skill's page, by the same address the Agent's page and
 // the Learning list use.
 test('an improved Skill row in the Activity log opens that Skill\'s page', async ({page}) => {
- await signIn(page,'omar@example.com','/c/rs-learning/log');
+ await signIn(page,'omar@example.com','/c/pq-learning/log');
  const row=page.locator('.lg-row').filter({hasText:'Lead improved the skill'});
  const link=row.getByRole('link',{name:`“${skill}”`});
- const href=`/c/rs-learning/settings?section=learning&agent=${lead}&skill=${skill}`;
+ const href=`/c/pq-learning/settings?section=learning&agent=${lead}&skill=${skill}`;
  await expect(link).toHaveAttribute('href',href);
  await link.click();
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
+ await expect(page).toHaveURL(new RegExp(`/c/pq-learning/settings\\?section=learning&agent=${lead}&skill=${skill}$`));
  const skillScreen=skillPage(page);
  await expect(skillScreen.getByRole('heading',{name:skill})).toBeVisible();
  await expect(skillScreen.getByText('A skill of Lead',{exact:true})).toBeVisible();

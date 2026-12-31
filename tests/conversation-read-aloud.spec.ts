@@ -60,7 +60,7 @@ const openConversation=async(page:Page)=>{
  // The Agent's interim words in the turn, before its reply: the thread does not show them, and they are never spoken.
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Draft the newsletter',timestamp:1},{role:'assistant',content:interim,message_uid:interimUid,timestamp:2},{role:'assistant',content:reply,finish_reason:'stop',timestamp:3}]});
  await page.addInitScript(soundsStub);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(new RegExp(reply),{timeout:20000});
  return {conversation};
 };
@@ -114,7 +114,7 @@ test('only the Conversation\'s own person hears its replies',async({page,browser
  expect(speaks().at(-1)?.body).toEqual({text:'Answer 0.'});
  for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
-  await signIn(other,email,'/c/rs-learning/home');
+  await signIn(other,email,'/c/pq-learning/home');
   expect((await other.request.post('/api/conversation-speak',{data:body})).status(),email).toBe(status);
   await context.close();
  }
@@ -132,7 +132,7 @@ test('with no voice engine, Read aloud says who sets it up and where',async({pag
  const note=page.locator('[data-read-aloud-note]');
  await expect(note).toContainText('Reading aloud isn’t set up yet.');
  // Omar is the Company's Administrator: the line takes him to the Agent's Advanced settings.
- await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings?view=advanced`);
+ await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/pq-learning/agents/${lead}/settings?view=advanced`);
  expect(await sounds(page)).toEqual([]);
 });
 

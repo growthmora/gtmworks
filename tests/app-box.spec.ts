@@ -35,7 +35,7 @@ test.afterEach(()=>{ fake.settings.profiles.get(profile)!.config.mcp_servers={};
 const box=(page:Page,app:string)=>page.locator(`.app-box[data-box=${app}]`);
 const send=async(page:Page,text:string)=>{ const words=page.getByLabel('Message',{exact:true}); await words.fill(text); await words.press('Enter'); };
 const reply=(page:Page,text:string)=>page.locator('.msg[data-author=agent]').getByText(text);
-const chats={private:'/c/rs-learning/chat',team:`/c/rs-learning/team/${agent}`} as const;
+const chats={private:'/c/pq-learning/chat',team:`/c/pq-learning/team/${agent}`} as const;
 
 // The vendor's page approves at once and sends the browser back, as a vendor does.
 const approving=(page:Page)=>page.context().route(/^https:\/\/auth\.[a-z-]+\.example\//,route=>{

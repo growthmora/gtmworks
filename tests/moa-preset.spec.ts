@@ -41,7 +41,7 @@ const presetOf=(profile:string)=>{ const preset=fake.settings.profiles.get(profi
 const chosen='openai-codex/gpt-5.5 + anthropic/claude-sonnet-4-6 → anthropic/claude-opus-4-6';
 
 test('an Administrator applies the advisers and the combiner every Agent asks, from the models the Providers offer, and each Agent written is logged',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const head=page.getByRole('button',{name:/^Mixture of Agents/});
  // Every profile holds the Engine's own preset: two advisers, one not offered by the Company's Providers.
  await expect(head).toContainText('2 advisers, combined by anthropic/claude-opus-4.8',{timeout:30000});
@@ -76,7 +76,7 @@ test('an Administrator applies the advisers and the combiner every Agent asks, f
 });
 
 test('a Manager reads that an Administrator sets it, and the route refuses their read and their apply',async({page})=>{
- await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await signIn(page,'manager@example.com','/c/pq-learning/settings?section=models');
  const head=page.getByRole('button',{name:/^Mixture of Agents/});
  await expect(head).toContainText('Only an Administrator chooses the agents’ Mixture of Agents.',{timeout:30000});
  await head.click();
@@ -93,7 +93,7 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=
  for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com']]) for(const width of [1440,390]) {
   const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
   const page=await context.newPage();
-  await signIn(page,email,'/c/rs-learning/settings?section=models');
+  await signIn(page,email,'/c/pq-learning/settings?section=models');
   const head=page.getByRole('button',{name:/^Mixture of Agents/});
   await head.click({timeout:30000});
   // An Administrator's editor is pictured down to its button; every other Role's row is its one line.

@@ -24,7 +24,7 @@ const reader=(seen=agents)=>({rpc:async name=>{
  if(name==='log_board_task') return {data:null,error:null};
  return {data:null,error:{message:`unexpected ${name}`}};
 },from:table=>{
- const answer=table==='kanban_cards'?[]:table==='members'?[{person_id:me,role:'owner',people:{name:'Omar Abdo'}}]:null;
+ const answer=table==='kanban_cards'?[]:table==='members'?[{person_id:me,role:'owner',people:{name:'Omar Hale'}}]:null;
  const read={select:()=>read,eq:()=>read,not:()=>read,is:()=>read,then:(done,failed)=>Promise.resolve(answer?{data:answer,error:null}:{data:null,error:{message:`unexpected ${table}`}}).then(done,failed)};
  return read;
 }});
@@ -42,7 +42,7 @@ test('a status set on several Tasks is one bulk call; each Task the Engine took 
   assert.deepEqual(moved,{state:'done',changed:[a,b,c],left:[],unnamed:[],unlogged:[]});
   assert.deepEqual(asked(fake),['POST /api/plugins/kanban/tasks/bulk']);
   assert.deepEqual(kanban.bulks.map(body=>({ids:body.ids,status:body.status})),[{ids:[a,b,c],status:'ready'}]);
-  for(const id of [a,b,c]) assert.deepEqual(comments(fake,id),['Omar Abdo: Status changed to ready by Omar Abdo']);
+  for(const id of [a,b,c]) assert.deepEqual(comments(fake,id),['Omar Hale: Status changed to ready by Omar Hale']);
   // They have an Agent, so the Engine's dispatcher is asked for one tick to start them at once: the board reads them at work.
   assert.equal(kanban.ticks,1);
   assert.deepEqual([status(fake,a),status(fake,b),status(fake,c)],['running','running','running']);
@@ -93,10 +93,10 @@ test('a Task waiting for an open one is not done, and the Engine\'s own refusal 
   assert.deepEqual([status(fake,child),status(fake,free)],['blocked','done']);
   // The summary the Engine keeps as the result is the typed one; the line before it names the person.
   const sent=kanban.bulks.at(-1);
-  assert.deepEqual({status:sent.status,summary:sent.summary,result:sent.result},{status:'done',summary:'Moved to Done by Omar Abdo\n\nSent it.',result:'Sent it.'});
+  assert.deepEqual({status:sent.status,summary:sent.summary,result:sent.result},{status:'done',summary:'Moved to Done by Omar Hale\n\nSent it.',result:'Sent it.'});
   assert.equal(kanban.tasks.find(task=>task.id===free).result,'Sent it.');
   // Completing writes its line under the person's name too, as every other act does.
-  assert.deepEqual(comments(fake,free),['Omar Abdo: Moved to Done by Omar Abdo']);
+  assert.deepEqual(comments(fake,free),['Omar Hale: Moved to Done by Omar Hale']);
  } finally { await fake.close(); }
 });
 
@@ -107,14 +107,14 @@ test('a priority and an Agent are each one bulk call, "Stop running work first" 
   const [a,b]=['One','Two'].map(title=>kanban.task({title,status:'ready',assignee:companyProfile}).id);
   assert.deepEqual(await act([a,b],{priority:7}),{state:'done',changed:[a,b],left:[],unnamed:[],unlogged:[]});
   assert.deepEqual([a,b].map(id=>kanban.tasks.find(task=>task.id===id).priority),[7,7]);
-  assert.deepEqual(comments(fake,a),['Omar Abdo: Priority changed to 7 by Omar Abdo']);
+  assert.deepEqual(comments(fake,a),['Omar Hale: Priority changed to 7 by Omar Hale']);
   for(const bad of [1.5,'7',null,2_000_000,Number.NaN]) assert.deepEqual(await act([a],{priority:bad}),{state:'invalid'});
   assert.deepEqual(await act([a,b],{priority:-2}),{state:'done',changed:[a,b],left:[],unnamed:[],unlogged:[]});
   assert.deepEqual(kanban.tasks.find(task=>task.id===a).priority,-2);
   // An Agent for both: one call, a line each, and a tick asked for so they start.
   assert.deepEqual(await act([a,b],{assignee:`agent:${ads}`}),{state:'done',changed:[a,b],left:[],unnamed:[],unlogged:[]});
   assert.deepEqual([a,b].map(id=>kanban.tasks.find(task=>task.id===id).assignee),[profileOf(ads),profileOf(ads)]);
-  assert.deepEqual(comments(fake,b).at(-1),'Omar Abdo: Given to Ads by Omar Abdo');
+  assert.deepEqual(comments(fake,b).at(-1),'Omar Hale: Given to Ads by Omar Hale');
   assert.equal(kanban.ticks,1);
   kanban.dispatch();
   // Both are at work now: without "Stop running work first" the Engine refuses to hand them over and they stay with Ads.
@@ -128,7 +128,7 @@ test('a priority and an Agent are each one bulk call, "Stop running work first" 
   const idle=kanban.task({title:'Idle',status:'todo',assignee:companyProfile}).id;
   assert.deepEqual(await act([idle],{assignee:null}),{state:'done',changed:[idle],left:[],unnamed:[],unlogged:[]});
   assert.equal(kanban.tasks.find(task=>task.id===idle).assignee,null);
-  assert.deepEqual(comments(fake,idle),['Omar Abdo: Unassigned by Omar Abdo']);
+  assert.deepEqual(comments(fake,idle),['Omar Hale: Unassigned by Omar Hale']);
   assert.deepEqual(await act([a],{assignee:`agent:${seo}`}),{state:'invalid'});
   assert.deepEqual(await act([a],{assignee:'Ads'}),{state:'invalid'});
   assert.equal(asked(fake).every(line=>line==='POST /api/plugins/kanban/tasks/bulk'),true);
@@ -148,7 +148,7 @@ test('an archive of several Tasks is one bulk call and names each Task under the
   assert.deepEqual(await archiveCompanyCards(db,{company,me,cards:[quiet,working],stop:true},{store:db}),{state:'archived',archived:[quiet,working],left:[],unlogged:[]});
   assert.deepEqual(kanban.bulks.map(body=>({ids:body.ids,archive:body.archive})),[{ids:[quiet,working],archive:true}]);
   assert.deepEqual([status(fake,quiet),status(fake,working)],['archived','archived']);
-  assert.deepEqual(comments(fake,quiet),['Omar Abdo: Archived by Omar Abdo']);
+  assert.deepEqual(comments(fake,quiet),['Omar Hale: Archived by Omar Hale']);
  } finally { await fake.close(); }
 });
 
@@ -185,7 +185,7 @@ test('the bulk act changes the Tasks of the board it names, and the comment land
   const withRows=(task)=>({...owner,from:table=>table==='kanban_cards'?{select:()=>{ const rows=Promise.resolve({data:[{task_id:task,made_by:me}],error:null}); const read={eq:()=>read,then:(done,failed)=>rows.then(done,failed)}; return read; }}:owner.from(table)});
   assert.deepEqual(await bulkCompanyCards(withRows(mine),{company,person:me,cards:[mine],act:{priority:3},board:'launch'}),{state:'done',changed:[mine],left:[],unnamed:[],unlogged:[]});
   assert.equal(launch.tasks.find(task=>task.id===mine).priority,3);
-  assert.deepEqual(launch.comments.filter(row=>row.task_id===mine).map(row=>row.body),['Priority changed to 3 by Omar Abdo']);
+  assert.deepEqual(launch.comments.filter(row=>row.task_id===mine).map(row=>row.body),['Priority changed to 3 by Omar Hale']);
   assert.ok(fake.settings.managementRequests.some(request=>String(request.path).includes('tasks/bulk?board=launch')));
   // A Task of the default board is not on this one.
   assert.deepEqual(await bulkCompanyCards(withRows(other),{company,person:me,cards:[other],act:{priority:3},board:'launch'}),{state:'done',changed:[],left:[{id:other,why:'missing'}],unnamed:[],unlogged:[]});
@@ -234,5 +234,34 @@ test('an archive waits for the queue a restore of the same Task holds, and goes 
   release(); await holding;
   assert.deepEqual(await archiving,{state:'done',changed:[id],left:[],unnamed:[],unlogged:[]});
   assert.deepEqual(asked(fake),['POST /api/plugins/kanban/tasks/bulk']);
+ } finally { await fake.close(); }
+});
+
+test('a bulk move leaves a Task that has moved since the person saw it, names it, and moves the rest', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const finished=kanban.task({title:'December ads',status:'done',assignee:profileOf(ads)}).id;
+  const waiting=kanban.task({title:'Email',status:'ready'}).id;
+  const was={[finished]:'ready',[waiting]:'ready'};
+  // The Agent finished one after the page drew both in Ready: it is not reopened.
+  assert.deepEqual(await act([finished,waiting],{status:'todo',was}),{state:'done',changed:[waiting],left:[{id:finished,why:'moved'}],unnamed:[],unlogged:[]});
+  assert.deepEqual([status(fake,finished),status(fake,waiting)],['done','todo']);
+  // Completed with a note: the one already done does not get it, and is named; with no note there is nothing to say of it.
+  assert.deepEqual((await act([finished],{status:'done',was,summary:'Sent it.'})).left,[{id:finished,why:'moved'}]);
+  assert.deepEqual((await act([finished],{status:'done',was})).left,[]);
+ } finally { await fake.close(); }
+});
+
+test('a bulk Undo takes back a Task the dispatcher has started since, and leaves one already started again at work', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban;
+  const id=kanban.task({title:'December ads',status:'running',assignee:profileOf(ads)}).id;
+  const was={[id]:['ready','running']};
+  assert.deepEqual(await act([id],{status:'ready',was}),{state:'done',changed:[],left:[],unnamed:[],unlogged:[]});
+  assert.equal(status(fake,id),'running');
+  assert.deepEqual((await act([id],{status:'todo',was})).changed,[id]);
+  assert.equal(status(fake,id),'todo');
  } finally { await fake.close(); }
 });

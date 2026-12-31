@@ -4,7 +4,7 @@ select plan(30);
 -- #618 (spec #611), #940 (spec #935). The Administrator names each of the Company's Providers: two ChatGPT subscriptions apart by
 -- the Engine's entry id, and a key by `key`. The name is kept in the Provider's one row, beside its place and its switch
 -- (provider_order). Every Member reads the names, only the Administrator writes one, and no other Company reads or changes them.
--- RS Learning (1): Omar is its Administrator (…01), …02 a Manager, …03 a Contributor, …04 a Viewer; …02 is no Member of R&S
+-- PQ Learning (1): Omar is its Administrator (…01), …02 a Manager, …03 a Contributor, …04 a Viewer; …02 is no Member of P&Q
 -- Consultations (2), whose Administrator is …01 too.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);

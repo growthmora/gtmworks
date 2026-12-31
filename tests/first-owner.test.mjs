@@ -49,12 +49,12 @@ test('the command and the link claim make a Company and its Owner through the on
 });
 
 test('the link page asks for a name, email and password, and takes no Company name from the form', () => {
- const values={name:' عمر ',email:' OWNER@example.com ',password:'long-enough-1',confirm:'long-enough-1'};
- assert.deepEqual(ownerLinkInput(new FormDataBuilder(values)),{name:'عمر',email:'owner@example.com',password:'long-enough-1'});
+ const values={name:' Omar ',email:' OWNER@example.com ',password:'long-enough-1',confirm:'long-enough-1'};
+ assert.deepEqual(ownerLinkInput(new FormDataBuilder(values)),{name:'Omar',email:'owner@example.com',password:'long-enough-1'});
  for(const change of [{name:''},{email:'bad'},{name:'a'.repeat(121)},{password:'short'},{confirm:'another-password'}])
   assert.equal(ownerLinkInput(new FormDataBuilder({...values,...change})),null,JSON.stringify(change));
  // The Company is the link's, so a `company` field in the form changes nothing.
- assert.deepEqual(ownerLinkInput(new FormDataBuilder({...values,company:'Another Company'})),{name:'عمر',email:'owner@example.com',password:'long-enough-1'});
+ assert.deepEqual(ownerLinkInput(new FormDataBuilder({...values,company:'Another Company'})),{name:'Omar',email:'owner@example.com',password:'long-enough-1'});
  assert.match(form,/owner\?<label[^>]*>\{t\('firstOwnerCompany'\)\}<Input[^>]*value=\{checked\.company\?\?''\}[^>]*readOnly\/>/);
 });
 

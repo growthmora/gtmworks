@@ -7,7 +7,7 @@ import { drawn, pageInNode, textOf } from './plan-board-page.mjs';
 // #4194: a change made while the connection is down is not saved, and the person is told so: the board read that fails after
 // it never says something else in its place. The board's page in node, its clock the test's.
 const { en } = cataloguesOf('addons/plan-board/messages');
-const at = { language: 'en', theme: 'device', prefix: '/c/rs/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'RS', photos: false, makesCompanies: false };
+const at = { language: 'en', theme: 'device', prefix: '/c/pq/plan/addon', role: 'member', person: 'p1', company: 'c1', companyName: 'PQ', photos: false, makesCompanies: false };
 const page = await pageInNode(boardPage(at, { id: 'b1', name: 'Plan', role: 'member', member: true, visibility: 'company', closed: false }, null, { colourBlind: false, shortcuts: true }), { clock: true });
 const board = await page.module('board');
 const said = () => page.document.getElementById('status').textContent;

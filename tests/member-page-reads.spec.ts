@@ -2,6 +2,7 @@ import { test, expect } from './offline-browser';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { ownAddress } from './lane.mjs';
 
 // #3672: a Member's page is drawn within the pair handoff's blind limit when the candidate drawing it freezes, only if
 // its whole render, on the candidate and again on A, fits beside the time to see the freeze. A Company page's reads were
@@ -77,15 +78,14 @@ test.beforeAll(async () => {
   });
  });
  await new Promise<void>(done => supabase.listen(0, '127.0.0.1', done));
- const free = createServer();
- await new Promise<void>(done => free.listen(0, '127.0.0.1', done));
- const port = portOf(free);
- await new Promise(done => free.close(done));
- origin = `http://127.0.0.1:${port}`;
+ // The app is asked at an address of this process's own (#5692); APP_ORIGIN names 127.0.0.1, the plain-http loopback
+ // address lib/settings.mjs accepts, and nothing asks it there.
+ const own = ownAddress();
+ origin = own.address;
  const address = `http://127.0.0.1:${portOf(supabase)}`;
  issuer = `${address}/auth/v1`;
- app = spawn('node', ['scripts/web-server.mjs'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), NEXT_PUBLIC_SUPABASE_URL: address, SUPABASE_PUBLIC_URL: address,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'stand-in', SUPABASE_SERVICE_ROLE_KEY: 'stand-in', WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', APP_ORIGIN: origin,
+ app = spawn('node', ['scripts/web-server.mjs'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(own.port), GTMWORKS_WEB_HOST: own.host, NEXT_PUBLIC_SUPABASE_URL: address, SUPABASE_PUBLIC_URL: address,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'stand-in', SUPABASE_SERVICE_ROLE_KEY: 'stand-in', WEBHOOK_ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', APP_ORIGIN: `http://127.0.0.1:${own.port}`,
   GTMWORKS_SELF_HOSTED: 'true', BUNDLED_HERMES_URL: 'http://127.0.0.1:9', HERMES_API_KEY: 'stand-in', GTMWORKS_WEB_ROLE: '' } });
  let said = '';
  // Ready when it says it is listening; one that exits first has failed to start.

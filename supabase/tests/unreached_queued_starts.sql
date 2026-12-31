@@ -4,7 +4,7 @@ select plan(45);
 -- #514: a queued Conversation turn's start, or a handover leg's, that never reached an Engine is handed back
 -- (release_queued_start, release_handover_start): the turn or leg stays due as never started, its next start is a first
 -- attempt, so a refusal of it fails the turn or the leg, and its own time limit still ends it. Only the attempt that
--- began is handed back. RS Learning: Omar (1) is Owner.
+-- began is handed back. PQ Learning: Omar (1) is Owner.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('e5140000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','e5140000-0000-0000-0000-0000000000f1','Nour',false,'unreached-queued');
 
 -- Each Conversation gets a waiting turn: a first message reserves its run and is released unsent, so the second, which

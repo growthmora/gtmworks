@@ -15,7 +15,7 @@ import '@/app/shell.css';
 // An Agent's empty chat (#170): the main Agent's paragraph for its reader and its suggestions, a new Agent's state with
 // its sentence to try, and neither for a Viewer. A suggestion only fills the composer: nothing is sent.
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/chat', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ['chat', 'ag-2'] }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // The read of a picked Agent's details, for one the page did not hand over.
@@ -41,7 +41,7 @@ const metaRole: EmptyChat = { state: 'new', works: 'team', made, line: metaLine,
 const engineAbouts = { 'ag-1': 'General', 'ag-2': 'Runs the Meta ads', 'ag-3': 'Writes the blog' };
 const chat = ({ agent = lead, empty, writer = true, width = 1440, agents, details = null, abouts = engineAbouts }: { abouts?: Record<string, string>, agent?: typeof lead, empty: EmptyChat, writer?: boolean, width?: number, agents?: ComponentProps<typeof AgentChat>['agents'], details?: ComponentProps<typeof AgentChat>['details'] }) =>
  page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={abouts}>
-  <AgentChat slug="rs-learning" company="co-1" agent={agent} details={details} writer={writer} team empty={empty} agents={agents}/>
+  <AgentChat slug="pq-learning" company="co-1" agent={agent} details={details} writer={writer} team empty={empty} agents={agents}/>
  </AgentAboutsValue></></div>));
 const suggestions = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.suggest button')];
 const chips = (screen: Awaited<ReturnType<typeof chat>>) => [...screen.container.querySelectorAll<HTMLButtonElement>('.agent-picker .chip')];
@@ -102,7 +102,7 @@ for (const reader of ['owner', 'member'] as const) test(`pressing each suggestio
 // and no sentence to try asks Lead for an Agent, which it makes for an Administrator only (decision 0074, point 8; #1317).
 // `askOf` null: the reader is an Administrator, who asks no one.
 const freshChatFor = (askOf: string[] | null) => page.viewport(1440, 900).then(() => render(<div className="gw"><>
- <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={askOf}/>
+ <AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'fresh' }} askOf={askOf}/>
 </></div>));
 test('with no Owner to name, the first-run line says to tell an Administrator, and offers no sentence asking Lead for an Agent', async () => {
  const welcome = await freshChatFor([]);
@@ -167,7 +167,7 @@ test('a message on its way is drawn in place of the empty chat, and once the sen
  const drawn = screen.container.querySelector('.turn--user');
  expect(drawn?.getAttribute('data-kind')).toBe('sending');
  expect(drawn?.querySelector('.bubble--user')?.textContent).toContain('Plan next week');
- await expect.poll(() => screen.container.querySelector('.activity')?.textContent ?? '').toContain('Thinking');
+ await expect.poll(() => screen.container.querySelector('li[data-live] .steps__toggle')?.textContent).toBe('Thinking');
  expect(push, 'the page has not moved: the server has not answered').not.toHaveBeenCalled();
  answer(new Response(JSON.stringify({ error: 'conversationFailed' }), { status: 500 }));
  // Refused, the drawn message goes and its words are back in the box, with the empty chat.
@@ -358,7 +358,7 @@ test('a message sent after picking starts the Conversation with the picked Agent
  const body = JSON.parse(String(fetches.mock.calls[0][1].body));
  expect(body.agent).toBe('ag-2');
  await expect.poll(() => push.mock.calls.length).toBe(1);
- expect(String(push.mock.calls[0][0])).toMatch(/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ expect(String(push.mock.calls[0][0])).toMatch(/^\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
 });
 
 test('a send that failed for one Agent retries into the Agent picked after it, in a Conversation of its own, keeping the text', async () => {
@@ -427,7 +427,7 @@ test('no Agent can be picked while a send is on its way, so the pending send sti
  await expect.element(screen.getByRole('button', { name: 'New chat · Details: SEO' })).toBeVisible();
  answer(new Response('{}', { status: 200 }));
  await expect.poll(() => push.mock.calls.length).toBe(1);
- expect(String(push.mock.calls[0][0])).toMatch(/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
+ expect(String(push.mock.calls[0][0])).toMatch(/^\/c\/pq-learning\/conversations\/[0-9a-f-]{36}$/);
 });
 
 // #3238: a new chat's words that call another Agent say so before Send, in the private line and the box, and Lead's
@@ -435,7 +435,7 @@ test('no Agent can be picked while a send is on its way, so the pending send sti
 test('a new chat that calls another Agent names it before Send, and Lead again once the mention is gone', async () => {
  await page.viewport(1440, 900);
  const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  const line = () => screen.container.querySelector('.priv-line')?.textContent;
@@ -457,7 +457,7 @@ test('a new chat that calls another Agent names it before Send, and Lead again o
 test('a word no Agent answers to says so, and a ready-made role it names opens its card', async () => {
  await page.viewport(1440, 900);
  const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }]}/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }]}/></CallableAgentsProvider>
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, '@ads');
@@ -465,7 +465,7 @@ test('a word no Agent answers to says so, and a ready-made role it names opens i
  await expect.element(menu.getByText('No agent named “ads”')).toBeVisible();
  await expect.element(menu.getByRole('option', { name: 'Meta ads manager' })).toBeVisible();
  await userEvent.keyboard('{Enter}');
- expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta&back=chat');
+ expect(push).toHaveBeenCalledWith('/c/pq-learning/chat?new=ready&role=meta&back=chat');
 });
 
 // #3238 review: a card opened from a new chat's "@" is the same chat, so the box keeps its words through the gallery and
@@ -475,14 +475,14 @@ test('a ready-made card opened from a new chat keeps the box’s words through t
  await page.viewport(1440, 900);
  const roles = readyRoles(false);
  const tree = (gallery: ComponentProps<typeof AgentChat>['gallery'], newAgent = false) => <div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager' }]} agents={seenKnown} newAgent={newAgent} gallery={gallery}/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} roles={[{ id: 'meta', name: 'Meta ads manager' }]} agents={seenKnown} newAgent={newAgent} gallery={gallery}/></CallableAgentsProvider>
  </AgentAboutsValue></></div>;
  const screen = await render(tree(null));
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan launch with @ads');
  await screen.getByRole('option', { name: 'Meta ads manager' }).click();
- expect(push).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&role=meta&back=chat');
- await screen.rerender(tree({ company: 'RS Learning', person: 'p-1', roles, marks: {}, picked: 'meta', back: true }, true));
+ expect(push).toHaveBeenCalledWith('/c/pq-learning/chat?new=ready&role=meta&back=chat');
+ await screen.rerender(tree({ company: 'PQ Learning', person: 'p-1', roles, marks: {}, picked: 'meta', back: true }, true));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
  await screen.rerender(tree(null));
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Plan launch with @ads');
@@ -492,7 +492,7 @@ test('a ready-made card opened from a new chat keeps the box’s words through t
 test('the new-agent box names the Agent a mention calls', async () => {
  await page.viewport(1440, 900);
  const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown} newAgent/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown} newAgent/></CallableAgentsProvider>
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await expect.element(field).toHaveAttribute('placeholder', 'e.g. I want someone to follow up on WhatsApp leads');
@@ -510,7 +510,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
  fetches.mockRejectedValueOnce(new TypeError('offline'));
  await page.viewport(1440, 900);
  const screen = await render(<div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead, metaAds]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} agents={seenKnown}/></CallableAgentsProvider>
  </AgentAboutsValue></></div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan the launch');
@@ -529,7 +529,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
 test('picking another Agent from the chips makes it the Agent the Shell marks for this page', async () => {
  const Probe = () => <output data-testid="place-agent">{useShellPlace().agent}</output>;
  const screen = await render(<><ShellPlace lead="ag-1" chatAgents={{}}>
-  <AgentChat slug="rs-learning" company="co-1" agent={metaAds} details={detailsOf('Meta Ads')} writer team empty={knownMeta} agents={seen}/><Probe/>
+  <AgentChat slug="pq-learning" company="co-1" agent={metaAds} details={detailsOf('Meta Ads')} writer team empty={knownMeta} agents={seen}/><Probe/>
  </ShellPlace></>);
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-2');
  await screen.getByRole('button', { name: 'Lead', exact: true }).click();
@@ -541,7 +541,7 @@ test('picking another Agent from the chips makes it the Agent the Shell marks fo
 test('the composer says the provider limit until its reset before a press, and invents no reset when none was given', async () => {
  await page.viewport(1440, 900);
  const tree = (providerLimit: ComponentProps<typeof AgentChat>['providerLimit']) => <div className="gw"><AgentAboutsValue abouts={engineAbouts}>
-  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} providerLimit={providerLimit}/></CallableAgentsProvider>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} providerLimit={providerLimit}/></CallableAgentsProvider>
  </AgentAboutsValue></div>;
  const future = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
  const screen = await render(tree({ limits: { 'openai-codex': future }, owner: true }));
@@ -562,13 +562,13 @@ test('a role opened over the chat after another Agent was picked is still asked 
  fetches.mockImplementation(async (url: unknown) => String(url).startsWith('/api/company-apps') ? new Response('', { status: 404 }) : new Response('{}', { status: 200 }));
  const known = [{ agent: lead, empty: knownMeta, details: detailsOf('Lead') }, { agent: seo, empty: knownSeo, details: detailsOf('SEO') }, { agent: metaAds, empty: knownMeta, details: detailsOf('Meta Ads') }];
  const shell = (gallery: ComponentProps<typeof AgentChat>['gallery']) => <div className="gw"><><AgentAboutsValue abouts={engineAbouts}>
-  <AgentChat slug="rs-learning" company="co-1" agent={lead} details={detailsOf('Lead')} writer team empty={knownMeta} agents={known} newAgent gallery={gallery}/>
+  <AgentChat slug="pq-learning" company="co-1" agent={lead} details={detailsOf('Lead')} writer team empty={knownMeta} agents={known} newAgent gallery={gallery}/>
  </AgentAboutsValue></></div>;
  await page.viewport(1440, 900);
  const screen = await render(shell(null));
  await screen.getByRole('button', { name: 'Meta Ads', exact: true }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write to Meta Ads…');
- await screen.rerender(shell({ company: 'RS Learning', person: 'p-1', roles: readyRoles(false), marks: {}, picked: 'writer' }));
+ await screen.rerender(shell({ company: 'PQ Learning', person: 'p-1', roles: readyRoles(false), marks: {}, picked: 'writer' }));
  await screen.getByRole('button', { name: 'Add SEO content writer' }).click();
  const asks = () => fetches.mock.calls.filter(([url]) => !String(url).startsWith('/api/company-apps'));
  await expect.poll(() => asks().length).toBe(1);
@@ -581,7 +581,7 @@ test('the suggestions stand where they are when the main Agent\'s About arrives'
  const empty: EmptyChat = { state: 'main', reader: 'owner', owners: [] };
  await page.viewport(1440, 900);
  const top = async (about?: string) => {
-  const drawn = <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={empty}/>;
+  const drawn = <AgentChat slug="pq-learning" company="co-1" agent={lead} details={null} writer team empty={empty}/>;
   const screen = await render(<div className="gw">{about === undefined ? drawn : <AgentAboutsValue abouts={about ? { 'ag-1': about } : {}}>{drawn}</AgentAboutsValue>}</div>);
   await expect.element(screen.getByRole('button', { name: /^A new SEO article/ })).toBeVisible();
   const at = box(suggestions(screen)[0]).top; await screen.unmount(); return at;
@@ -601,10 +601,10 @@ test('a new chat is begun with any file, and with photos as a camera takes them'
  const screen = await chat({ empty: { state: 'main', reader: 'owner', owners: [] }, width: 390 });
  const input = screen.container.querySelector<HTMLInputElement>('.composer input[type="file"]')!;
  expect(input.accept).toBe('');
- const files = [new File(['%PDF-1.4'], 'تقرير المبيعات (نهائي).pdf', { type: 'application/pdf' }), ...['صورة ١.jpg', 'صورة ٢.jpg'].map(name => new File([new Uint8Array(5_000_000)], name, { type: 'image/jpeg' }))];
+ const files = [new File(['%PDF-1.4'], 'Łódź sales report (final).pdf', { type: 'application/pdf' }), ...['Photo ő1.jpg', 'Photo ő2.jpg'].map(name => new File([new Uint8Array(5_000_000)], name, { type: 'image/jpeg' }))];
  await userEvent.upload(input, files);
  for (const { name } of files) await expect.element(screen.getByText(name).first()).toBeInTheDocument();
- await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'راجع دول{Enter}');
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Check these{Enter}');
  await expect.poll(() => sent.length).toBe(1);
  expect([...sent[0].values()].filter(value => value instanceof File).map(file => (file as File).name)).toEqual(files.map(file => file.name));
 });

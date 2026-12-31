@@ -4,7 +4,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #5363: a long page comes back on Back and Forward as far down as it was left, and one opened by a link stands at its top.
-const company = '10000000-0000-0000-0000-000000000001', at = '/c/rs-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`, lead = 'a5363000-0000-0000-0000-000000000001';
+const company = '10000000-0000-0000-0000-000000000001', at = '/c/pq-learning', omar = '20000000-0000-0000-0000-000000000001', profile = `co-${company.replaceAll('-', '')}`, lead = 'a5363000-0000-0000-0000-000000000001';
 let fake: Awaited<ReturnType<typeof laneHermes>>;
 test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo); const made = randomUUID().slice(0, 8);

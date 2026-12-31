@@ -39,8 +39,8 @@ const query=sql=>localQuery(sql,origin);
 let shot=0;
 const screenshot=async(page,name)=>{ const file=join(out,`cloud-verify-${String(++shot).padStart(2,'0')}-${name}.png`); await page.screenshot({path:file}); return file; };
 const step=text=>console.log(`✓ ${text}`);
-// The seeded Owner of RS Learning (supabase/seed.sql); every seeded person has this password.
-const seeded={email:'omar@example.com',password:'local-seed-password',company:'rs-learning'};
+// The seeded Owner of PQ Learning (supabase/seed.sql); every seeded person has this password.
+const seeded={email:'omar@example.com',password:'local-seed-password',company:'pq-learning'};
 // The worker cloud:up starts makes each Company's own profile on the fake Engine and puts Lead on it (#925,
 // scripts/cloud-up.sh); until it has, the Company's apps and Agents cannot be read. Waits for each Company the worker makes
 // one for (an active Owner, as company_profile_make_work lists them), or for the one named.
@@ -310,9 +310,8 @@ async function journey(page) {
   await expect.poll(()=>new URL(page.url()).searchParams.get('routine'),{timeout:15000}).toBe(madeJob.id);
   expect(new URL(page.url()).pathname).toMatch(new RegExp(`^/c/${seeded.company}/routines/[0-9a-f-]{36}/runs/cron_${madeJob.id}_\\d+$`));
   await expect(page.getByText('Write the weekly report for the team.',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:/Used 1 tool/}).click();
-  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
-  await expect(page.getByText('Done',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Searched the web'}).click();
+  await expect(page.locator('.step')).toHaveText('Searched the web weekly leads');
   await expect(page.getByText('Here is what ran overnight.')).toBeVisible();
   await screenshot(page,'routine-run');
   step('a Routine\'s run opens from its last result with its steps and final text');

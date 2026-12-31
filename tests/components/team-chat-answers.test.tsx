@@ -10,7 +10,7 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/team/ag-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const copied: string[] = []; vi.mock('@/lib/clipboard', () => ({ writeClipboard: async (words: string) => { copied.push(words); return true; } }));
 const drawn: { unmount: () => unknown }[] = [];
@@ -40,7 +40,7 @@ async function open({ messages = chat, writer = true, older = [] as Conversation
  }));
  const draw = async () => {
   const screen = await render(<div className="gw" style={{ height: 700, display: 'flex' }}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p-1' }}>
-   <TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer={writer} writing={false} more={older.length > 0} nextOffset={30}
+   <TeamChat slug="pq-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" writer={writer} writing={false} more={older.length > 0} nextOffset={30}
     record={{ conversation: { id: 'ag-1', agent_id: 'ag-1', agent_name: 'Mona', face: 'ag-1' }, messages, usage: null, pending: false, failed: false, working: null, canStop: false }}/></ComposerPlaceProvider></div>);
   drawn.push(screen);
   Object.assign(screen.container.querySelector<HTMLElement>('.transcript')!.style, { height: '360px', overflowY: 'auto', flex: 'none' });

@@ -38,7 +38,7 @@ test.afterAll(async()=>{ await fake.close(); });
 const open=async(page:Page)=>{
  const conversation=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira',null)`);
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  return conversation;
 };
@@ -175,12 +175,46 @@ test('a typed @image: line the Engine holds is drawn as the message and its imag
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
  // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
  const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
- const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
- await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ const file=`/c/pq-learning/files/conversation/${conversation}/${key}`;
+ await signIn(page,'omar@example.com',`/c/pq-learning/conversations/${conversation}`);
  const drawn=page.locator('.msg[data-author=person]').last();
  await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
  await expect(drawn.locator('img')).toHaveCount(1);
  expect((await page.request.get(file)).status()).toBe(200);
+});
+
+// #5653: a model that reads images itself leaves a placeholder line for each after the lines that name them. The person reads their
+// words and their images alone, as sent and after a reload, and Try again sends both once.
+test('a message with images on a model that reads them is its words and its images, and Try again sends them once',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.chat.readsImages=true; const failWith=fake.settings.chat.failWith;
+ try {
+  const conversation=await open(page);
+  const lines=/Your copies|\/work\/|\/opt\/data|@image:|\[screenshot|upload_/;
+  const shape=/^Two of our shelves\n\n--- Your copies of the attached files ---\n[^\n]+\n- \S+\n- \S+\n@image:\S+\n@image:\S+\n\[screenshot\]\n\[screenshot\]$/;
+  const sent=page.locator('.msg[data-author=person]').last();
+  const drawn=async()=>{
+   await expect(sent.locator('.bubble--user')).toHaveText('Two of our shelves',{timeout:20000});
+   await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(2);
+   expect(await sent.innerText()).not.toMatch(lines);
+  };
+  await page.locator('.composer input[type=file]').setInputFiles([{name:'left.png',mimeType:'image/png',buffer:png()},{name:'right.png',mimeType:'image/png',buffer:png()}]);
+  fake.settings.chat.failWith=()=>({code:'auth',error:'The key was refused.',text:'⚠️ This message wasn’t processed.'});
+  const box=page.getByLabel('Message',{exact:true});
+  await box.fill('Two of our shelves'); await box.press('Enter');
+  const again=page.getByRole('button',{name:'Try again'});
+  await expect(again).toBeVisible({timeout:30000}); await drawn();
+  expect((await personRows(conversation)).at(-1)).toMatch(shape);
+  fake.settings.chat.failWith=failWith; const turns=fake.settings.chat.turnImages.length;
+  await again.click();
+  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Reply to: Two of our shelves',{timeout:30000}); await drawn();
+  // The Engine keeps the failed Turn's row and writes this one's own; the thread draws the message once.
+  expect((await personRows(conversation)).at(-1)).toMatch(shape);
+  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+  expect(fake.settings.chat.turnImages.slice(turns).map(images=>images.length)).toEqual([2]);
+  expect(fake.settings.chat.submitted.at(-1)!.params.text).not.toMatch(/@image:|\[screenshot/);
+  await page.reload(); await drawn();
+ } finally { fake.settings.chat.readsImages=false; fake.settings.chat.failWith=failWith; }
 });
 
 // #1632: an image in a person's row is drawn only from a marker the Engine wrote for an image staged with that message.
@@ -208,7 +242,7 @@ test('words ending in another Conversation\'s staged image are refused by the se
  // A second Conversation of the same person, with the same Agent on the same profile.
  const second=randomUUID(); const sessions=fake.settings.sessions.size;
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${second}','${company}','${omar}','${agent}','Mira',null)`);
- await page.goto(`/c/rs-learning/conversations/${second}`);
+ await page.goto(`/c/pq-learning/conversations/${second}`);
  await expect(box).toBeVisible({timeout:20000});
  // The route refuses each shape the thread would read as an image, with its own key, before anything is sent.
  for(const message of [`Whose is this?\n@image:${staged}`,`Whose is this?\n@image:\`${staged}\`\n`,`Whose is this?\n\n[Image attached at: ${staged}]\n[screenshot]`]) {

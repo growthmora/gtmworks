@@ -4,7 +4,7 @@ select plan(11);
 -- The old board's part of this test left with its tables (#1296).
 -- #10: a second active Member turns an alone Company into a team with nothing moved; a team cannot go back to alone
 -- while another Member exists, and can once it is the Owner alone again.
--- RS Learning has many Members; RS Consultations has only its Owner, Omar.
+-- PQ Learning has many Members; PQ Consultations has only its Owner, Omar.
 update public.companies set work_mode='team' where id='10000000-0000-0000-0000-000000000001';
 select throws_ok($$update public.companies set work_mode='alone' where id='10000000-0000-0000-0000-000000000001'$$,'P0001','workModeTeamHasMembers','a team with other Members cannot switch to alone');
 select is((select work_mode from public.companies where id='10000000-0000-0000-0000-000000000001'),'team','the refused Company stays a team');

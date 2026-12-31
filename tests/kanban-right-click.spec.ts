@@ -9,10 +9,10 @@ import { signIn } from './sign-in';
 // Engine call, the same line on the Activity log), Delete is an Administrator's or a Manager's alone and asks as it does there,
 // a Viewer keeps the browser's menu, and a finger's long press stays the drag's. The board is the Company's fake Engine's,
 // shaped as the pinned one answers (tests/fake-hermes.mjs). The tests share the file's data in order; each puts back what it changed.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
-const board='/c/rs-learning/work/kanban';
+const board='/c/pq-learning/work/kanban';
 const contributor=`(select id from auth.users where email='reviewer@example.com')`;
 let fake:Awaited<ReturnType<typeof laneTaskWindowHermes>>;
 const cards:Record<string,string>={};
@@ -25,12 +25,12 @@ test.beforeAll(async({},testInfo)=>{
  // The Task a Manager deletes for good goes through gtmworks's delete route (tests/engine-routes.mjs).
  fake.settings.taskDeletesAllowed=true;
  await query(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
-   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}');
+   insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${pq}','Ads',false,'${adsProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
    insert into public.member_agent_access(company_id,person_id,agent_id) select m.company_id,m.person_id,a.id from public.members m join public.hermes_agents a on a.company_id=m.company_id
-    where m.company_id='${rs}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
+    where m.company_id='${pq}' and m.removed_at is null and m.role<>'owner' on conflict do nothing;
   end $$;`);
  const kanban=fake.settings.kanban;
  cards.idea=kanban.task({title:'Reel: a day in an accountant\'s life',status:'triage'}).id;
@@ -42,7 +42,7 @@ test.beforeAll(async({},testInfo)=>{
  cards.numbers=kanban.task({title:'Google Ads numbers',status:'blocked',assignee:adsProfile}).id;
  cards.doomed=kanban.task({title:'Old webinar plan',status:'todo'}).id;
  // A Task with no Agent shows only where gtmworks's row beside it is (fail closed, ADR 0033): these were made from the board.
- await query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing,cards.doomed].map(id=>`('${rs}','${id}')`).join(',')} on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ${[cards.idea,cards.email,cards.ramadan,cards.landing,cards.doomed].map(id=>`('${pq}','${id}')`).join(',')} on conflict do nothing`);
 });
 test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${contributor}`); await fake?.close(); });
 
@@ -163,12 +163,12 @@ test('an act chosen from the menu does what it does from the Task window, with t
  await menuOf(page).getByRole('menuitem',{name:'Complete',exact:true}).click();
  const again=page.getByRole('dialog',{name:'Complete'});
  await again.getByRole('textbox',{name:'Completion summary'}).fill('Sent to 800 people.');
- kanban.status(cards.email,'todo');
+ kanban.status(cards.email,'todo'); await expect(inColumn(page,'todo',cards.email)).toBeVisible();
  await again.getByRole('button',{name:'Complete the task'}).click();
  await expect(toast(page)).toContainText('The Engine refused that move');
  await expect(again).toBeVisible();
  await expect(again.getByRole('textbox',{name:'Completion summary'})).toHaveValue('Sent to 800 people.');
- kanban.status(cards.email,'ready');
+ kanban.status(cards.email,'ready'); await expect(inColumn(page,'ready',cards.email)).toBeVisible();
  await again.getByRole('button',{name:'Complete the task'}).click();
  await expect(inColumn(page,'done',cards.email)).toBeVisible();
  expect(task(cards.email).result).toBe('Sent to 800 people.');
@@ -226,7 +226,7 @@ test('Delete is an Administrator\'s or a Manager\'s alone, marked dangerous, and
  await page.getByRole('dialog',{name:/^Delete/}).getByRole('button').last().click();
  await expect(onBoard(page,cards.doomed)).toHaveCount(0);
  expect(fake.settings.kanban.tasks.some(one=>one.id===cards.doomed)).toBe(false);
- expect((await laneRowsAsync(`select details->>'task' as task from public.company_log where action='task_deleted' and company_id='${rs}'`)).map(row=>row.task)).toContain(cards.doomed);
+ expect((await laneRowsAsync(`select details->>'task' as task from public.company_log where action='task_deleted' and company_id='${pq}'`)).map(row=>row.task)).toContain(cards.doomed);
  // A Contributor is not offered it.
  const other=await browser.newContext(); const contributorPage=await other.newPage();
  try {
@@ -406,4 +406,24 @@ test.describe('on a phone',()=>{
   await expect(menuOf(page)).toHaveCount(0);
   fake.settings.kanban.status(cards.landing,'todo');
  });
+});
+
+test('a move picked from a board that has moved on is not made, and the Task is drawn where it is',async({page})=>{
+ await open(page);
+ await expect(inColumn(page,'ready',cards.email)).toBeVisible();
+ // Finished behind the page's back, as an Agent does while the board still draws it in Ready.
+ task(cards.email).status='done';
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'→ Todo'}).click();
+ await expect(toast(page)).toContainText('The task had already moved, so your move was not made.');
+ await expect(inColumn(page,'done',cards.email)).toBeVisible();
+ expect(task(cards.email).status).toBe('done');
+ // The same from the bulk bar's acts: the finished one is named and left, the other moves.
+ await box(page,cards.ramadan).check();
+ await box(page,cards.landing).check();
+ task(cards.ramadan).status='done';
+ await bar(page).getByRole('button',{name:'→ Triage'}).click();
+ await expect(page.locator('.bulk-left')).toContainText('Not moved, as they had already moved: “Ideas for Ramadan”.');
+ expect([task(cards.ramadan).status,task(cards.landing).status]).toEqual(['done','triage']);
+ task(cards.email).status='ready'; task(cards.ramadan).status='ready'; task(cards.landing).status='todo';
 });

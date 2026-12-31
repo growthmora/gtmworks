@@ -13,14 +13,14 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // running Run, and turns each notification toggle the Engine shows for the platforms it has connected on or off; each
 // reclaim, reassign and terminate is one line in the Activity log under the person's name. A Viewer has none of these
 // controls and the server refuses each write. The window reads right to left in Arabic.
-const rs='10000000-0000-0000-0000-000000000001';
-const rsProfile=`co-${rs.replaceAll('-','')}`;
-const space=`cs-${rs.replaceAll('-','')}`;
+const pq='10000000-0000-0000-0000-000000000001';
+const pqProfile=`co-${pq.replaceAll('-','')}`;
+const space=`cs-${pq.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
 const seo=randomUUID(), seoProfile=`ag-${seo.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001', viewer='20000000-0000-0000-0000-000000000004';
-const board='/c/rs-learning/work/kanban';
-const lines=[{slug:'rs-learning',name:'RS Learning',description:'The online platform.'}];
+const board='/c/pq-learning/work/kanban';
+const lines=[{slug:'pq-learning',name:'PQ Learning',description:'The online platform.'}];
 let fake:Awaited<ReturnType<typeof laneTaskWindowHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -29,15 +29,15 @@ test.beforeAll(async({},testInfo)=>{
  await mkdir('test-results/screenshots',{recursive:true});
  fake=await laneTaskWindowHermes();
  await laneRunAsync(`do $$ begin
-   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
+   insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${pq}'),('${seo}','${pq}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values
-    ('${ads}','${rs}','Ads',false,'${adsProfile}'),('${seo}','${rs}','SEO',false,'${seoProfile}');
-   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
+    ('${ads}','${pq}','Ads',false,'${adsProfile}'),('${seo}','${pq}','SEO',false,'${seoProfile}');
+   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${pq}','${pqProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','${viewer}','${ads}'),('${rs}','${viewer}','${seo}');
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${pq}','${viewer}','${ads}'),('${pq}','${viewer}','${seo}');
   end $$;`);
- for(const profile of [rsProfile,adsProfile,seoProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await giveSharedSpace(fake,rs,{key:null});
+ for(const profile of [pqProfile,adsProfile,seoProfile]) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await giveSharedSpace(fake,pq,{key:null});
  fake.settings.skills.set(space,new Map(lockedSkills.map(({name,content})=>[name,content])));
  fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(lines));
 });
@@ -52,7 +52,7 @@ const actions=(page:Page,name='Task actions')=>windowOf(page).getByRole('group',
 const pathOf=(request:{path?:string})=>new URL(String(request.path),'http://engine').pathname;
 const writes=()=>fake.settings.managed.filter(request=>!isEngineRead(request)&&String(request.path).startsWith('/api/plugins/kanban'));
 const logRows=(action:string)=>laneRowsAsync<{actor_id:string,actor_name:string,agent_id:string|null,task:string,title:string}>(`select actor_id,actor_name,agent_id,details->>'task' as task,details->>'title' as title from public.company_log
-  where company_id='${rs}' and source='board_task' and action='${action}' order by id`);
+  where company_id='${pq}' and source='board_task' and action='${action}' order by id`);
 const stale=(id:string)=>({kind:'stale_running',severity:'error',title:'Worker stopped answering',detail:`Task ${id} was claimed but its worker went quiet.`,
  actions:[{kind:'reclaim',label:'Reclaim the dead claim',payload:{},suggested:true},{kind:'reassign',label:'Reassign to a different worker',payload:{reclaim_first:true}}],first_seen_at:1,last_seen_at:2,count:1,run_id:null,data:{}});
 
@@ -80,14 +80,14 @@ test('Specify and Decompose are offered on a Task in Triage and call the Engine 
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('Plan the December launch');
  await expect(sheet.locator('.cw-head .cw-status')).toContainText('Todo');
  expect([task(rough).status,task(rough).title]).toEqual(['todo','Plan the December launch']);
- expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${rough}/specify`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
- expect(kanban().comments.filter(comment=>comment.task_id===rough).map(comment=>comment.author)).toEqual(['عمر']);
+ expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${rough}/specify`)).map(request=>request.body)).toEqual([{author:'Omar'}]);
+ expect(kanban().comments.filter(comment=>comment.task_id===rough).map(comment=>comment.author)).toEqual(['Omar']);
  await expect(actions(page).getByRole('button',{name:'Specify'})).toHaveCount(0);
  // Decompose breaks one up into children the Engine made, again under the person's name.
  await page.goto(`${board}?card=${big}`);
  await actions(page).getByRole('button',{name:'Decompose'}).click();
  await expect(sheet.getByRole('status').filter({hasText:'Broken up into 2 tasks.'})).toBeVisible();
- expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${big}/decompose`)).map(request=>request.body)).toEqual([{author:'عمر'}]);
+ expect(fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/${big}/decompose`)).map(request=>request.body)).toEqual([{author:'Omar'}]);
  expect(kanban().links.filter(link=>link.parent_id===big)).toHaveLength(2);
  await expect(sheet.locator('.cw-side')).toContainText('Write the emails');
  // A model that does not answer well leaves the Task in Triage and says why.
@@ -128,10 +128,10 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  await expect(warnings.getByText('Given to SEO.')).toBeVisible();
  expect(task(stuck).assignee).toBe(seoProfile);
  const sent=fake.settings.managementRequests.find(request=>pathOf(request).endsWith(`/${stuck}/reassign`))!;
- expect([sent.body.profile,sent.body.reclaim_first,sent.body.reason]).toEqual([seoProfile,true,'Reassigned by عمر']);
+ expect([sent.body.profile,sent.body.reclaim_first,sent.body.reason]).toEqual([seoProfile,true,'Reassigned by Omar']);
  const reassigned=await logRows('task_reassigned');
  expect(reassigned).toHaveLength(1);
- expect([reassigned[0].actor_id,reassigned[0].actor_name,reassigned[0].agent_id,reassigned[0].task,reassigned[0].title]).toEqual([omar,'عمر',seo,stuck,'December ads']);
+ expect([reassigned[0].actor_id,reassigned[0].actor_name,reassigned[0].agent_id,reassigned[0].task,reassigned[0].title]).toEqual([omar,'Omar',seo,stuck,'December ads']);
  // Reclaim takes a running Task back: the Engine ends its Run and the Task is ready again.
  const again=tasks.task({title:'Weekly report',status:'running',assignee:adsProfile,claim_lock:'host:2'}).id;
  tasks.run(again,{profile:adsProfile});
@@ -143,9 +143,9 @@ test('a warning flag offers Reclaim and Reassign, each the Engine\'s own act and
  expect(kanban().runs.filter(run=>run.task_id===again).map(run=>run.outcome)).toEqual(['reclaimed']);
  const reclaimed=await logRows('task_reclaimed');
  expect(reclaimed).toHaveLength(1);
- expect([reclaimed[0].actor_id,reclaimed[0].actor_name,reclaimed[0].agent_id,reclaimed[0].task]).toEqual([omar,'عمر',ads,again]);
+ expect([reclaimed[0].actor_id,reclaimed[0].actor_name,reclaimed[0].agent_id,reclaimed[0].task]).toEqual([omar,'Omar',ads,again]);
  // Each is a line of the Activity log, in the person's name.
- await page.goto('/c/rs-learning/log');
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('took the task back from its Agent').first()).toBeVisible();
  await expect(page.getByText('gave the task to SEO').first()).toBeVisible();
 });
@@ -174,11 +174,11 @@ test('a running Run is ended from the Runs tab after one confirmation, and an en
  await expect(end).toHaveCount(0);
  expect(kanban().runs.find(run=>run.id===open.id)!.outcome).toBe('reclaimed');
  const sent=fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`));
- expect(sent.map(request=>request.body.reason)).toEqual(['Ended by عمر']);
+ expect(sent.map(request=>request.body.reason)).toEqual(['Ended by Omar']);
  const ended=await logRows('run_terminated');
  expect(ended).toHaveLength(1);
- expect([ended[0].actor_id,ended[0].actor_name,ended[0].agent_id,ended[0].task]).toEqual([omar,'عمر',ads,id]);
- await page.goto('/c/rs-learning/log');
+ expect([ended[0].actor_id,ended[0].actor_name,ended[0].agent_id,ended[0].task]).toEqual([omar,'Omar',ads,id]);
+ await page.goto('/c/pq-learning/log');
  await expect(page.getByText('ended a running run of the task').first()).toBeVisible();
 });
 
@@ -236,13 +236,13 @@ test('a Viewer has none of these controls and the server refuses each one', asyn
  await expect(sheet.getByRole('button',{name:/^(Specify|Decompose)/})).toHaveCount(0);
  const asked=writes().length;
  const refused=[
-  await page.request.post('/api/board/card/triage',{data:{company:rs,card:rough,action:'specify'}}),
-  await page.request.post('/api/board/card/triage',{data:{company:rs,card:rough,action:'decompose'}}),
-  await page.request.post('/api/board/card/recover',{data:{company:rs,card:stuck,action:'reclaim'}}),
-  await page.request.post('/api/board/card/recover',{data:{company:rs,card:stuck,action:'reassign',agent:seo,reclaimFirst:true}}),
-  await page.request.post('/api/board/card/recover',{data:{company:rs,card:stuck,action:'terminate',run:run.id}}),
-  await page.request.get(`/api/board/card/notify?company=${rs}&card=${stuck}`),
-  await page.request.post('/api/board/card/notify',{data:{company:rs,card:stuck,platform:'telegram',on:true}}),
+  await page.request.post('/api/board/card/triage',{data:{company:pq,card:rough,action:'specify'}}),
+  await page.request.post('/api/board/card/triage',{data:{company:pq,card:rough,action:'decompose'}}),
+  await page.request.post('/api/board/card/recover',{data:{company:pq,card:stuck,action:'reclaim'}}),
+  await page.request.post('/api/board/card/recover',{data:{company:pq,card:stuck,action:'reassign',agent:seo,reclaimFirst:true}}),
+  await page.request.post('/api/board/card/recover',{data:{company:pq,card:stuck,action:'terminate',run:run.id}}),
+  await page.request.get(`/api/board/card/notify?company=${pq}&card=${stuck}`),
+  await page.request.post('/api/board/card/notify',{data:{company:pq,card:stuck,platform:'telegram',on:true}}),
  ];
  expect(refused.map(answer=>answer.status())).toEqual([403,403,403,403,403,403,403]);
  expect(writes().length).toBe(asked);

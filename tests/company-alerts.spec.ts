@@ -49,7 +49,7 @@ const written=async(alert:import('../lib/company-alert-push.mjs').Alert)=>(await
 async function asPerson(browser:Browser,email:string) {
  const context=await browser.newContext(); const page=await context.newPage();
  try {
-  await signIn(page,email,'/c/rs-learning/home');
+  await signIn(page,email,'/c/pq-learning/home');
   const read=await page.request.get(`/api/company-alerts?company=${company}`);
   const mark=await page.request.post('/api/company-alerts',{data:{company,alert:null,read:true},headers:{Origin:new URL(page.url()).origin}});
   return {read:[read.status(),await read.json()],mark:[mark.status(),await mark.json()],bells:await page.locator('.bell-btn').count()};
@@ -61,7 +61,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  // With no device turned on, the bell of a Company whose Plan board is off says so in the alerts' place and leads to the
  // switch, the one the Plan board's notifications have.
  const device=await browser.newContext(); const theirs=await device.newPage();
- await signIn(theirs,'omar@example.com','/c/rs-learning/home');
+ await signIn(theirs,'omar@example.com','/c/pq-learning/home');
  await device.grantPermissions(['notifications'],{origin:new URL(theirs.url()).origin});
  await device.addInitScript(pushService);
  await theirs.reload();
@@ -94,8 +94,8 @@ test('an account signed out with nobody on a page is one alert within five minut
  // The Engine's code is looked for in what a person reads: an id, a time or a mark can hold the same three digits.
  const {title,body,neutral}=JSON.parse(text);
  expect(`${title} ${body} ${neutral}`).not.toMatch(/401/);
- await theirs.goto('/c/rs-learning/home');
- const addon='/c/rs-learning/plan/addon';
+ await theirs.goto('/c/pq-learning/home');
+ const addon='/c/pq-learning/plan/addon';
  const cdp=await device.newCDPSession(theirs);
  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
@@ -106,7 +106,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(ours()!.scopeURL).origin,registrationId:ours()!.registrationId,data:text});
  await watching.settled();
  const shown=await theirs.evaluate(async script=>(await (await navigator.serviceWorker.getRegistration(location.origin+script))!.getNotifications()).map(one=>[one.body,new URL(one.data.url).pathname+new URL(one.data.url).search+new URL(one.data.url).hash]),`${addon}/sw.js`);
- expect(shown).toEqual([['Signed out: ChatGPT\nAgents have stopped. Sign in again in Settings › Providers.','/c/rs-learning/settings?section=models#md-providers']]);
+ expect(shown).toEqual([['Signed out: ChatGPT\nAgents have stopped. Sign in again in Settings › Providers.','/c/pq-learning/settings?section=models#md-providers']]);
  // Its push service cannot be reached here, so the worker goes on trying; with the browser turned off there is nobody left
  // to send it to, and its next pass is done with the alert, which is not sent again though the fault is still there.
  const sentAt=()=>laneRowsAsync<{sent:boolean}>('select sent_at is not null as sent from public.company_alerts');
@@ -116,7 +116,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  expect(await laneRowsAsync('select * from public.company_alerts_to_send()')).toEqual([]);
  await device.close();
 
- await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
  const bell=page.locator('.shell-top').getByRole('button',{name:'Notifications, 1 unread'});
  await expect(bell).toBeVisible({timeout:30000});
  await expect(page.locator('.bell-btn')).toHaveCount(1);
@@ -137,7 +137,7 @@ test('an account signed out with nobody on a page is one alert within five minut
  await alert.click();
  await expect(page).toHaveURL(/section=models#md-providers$/);
  await expect(page.getByRole('button',{name:'Notifications',exact:true})).toBeVisible({timeout:15000});
- await page.goto('/c/rs-learning/home');
+ await page.goto('/c/pq-learning/home');
  await page.getByRole('button',{name:'Notifications',exact:true}).click({timeout:15000});
  await expect(alert).toBeVisible();
 

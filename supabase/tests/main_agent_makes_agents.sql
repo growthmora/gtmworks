@@ -4,7 +4,7 @@ select plan(19);
 -- #885: an Owner's Conversation with the main Agent is the one a send names as an Owner's, for the main Agent's plugin;
 -- the Agents the Engine made that gtmworks lacks are added by the server alone, with an automatic Look, a line in the
 -- Activity log naming the Owner (or gtmworks, for one the slow check found), and the rule that picks who sees them.
--- RS Learning's Owner (…01), Manager (…02) and Contributor (…03).
+-- PQ Learning's Owner (…01), Manager (…02) and Contributor (…03).
 insert into public.company_profiles(company_id,profile) values ('10000000-0000-0000-0000-000000000001','co-10000000000000000000000000000001')
  on conflict do nothing;
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
