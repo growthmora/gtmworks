@@ -304,7 +304,7 @@ test('a file a Contributor sends in a private Conversation is in no Manager\'s L
  test.setTimeout(180000);
  const conversation=randomUUID(); const contributor='20000000-0000-0000-0000-000000000005';
  await query(`do $$ begin
-   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${agent}') on conflict do nothing;
+   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${agent}'),('${company}','20000000-0000-0000-0000-000000000002','${agent}') on conflict do nothing;
    insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${agent}','Librarian',null);
   end $$;`);
  const salaries='name,pay\nAda,9000\n';
