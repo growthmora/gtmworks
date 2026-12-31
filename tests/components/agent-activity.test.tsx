@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { AgentTile, SidebarLive } from '@/app/sidebar-live';
+import { AgentTile, SharedFace, SharedState, SidebarLive } from '@/app/sidebar-live';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import { AgentActivity } from '@/app/agent-activity';
 import { AgentStop } from '@/app/agent-stop';
@@ -115,4 +115,18 @@ test('a Run waiting on the Engine\'s usage-limit retry reads so in the details a
  await screen.rerender(drawn('working'));
  await expect.poll(tile).toBe('Team chat with Lead · Working');
  expect(screen.container.querySelector('.dp-now')?.textContent).toContain('Working now');
+});
+
+test('an Agent\'s face and state word outside the sidebar follow the sidebar\'s read, not the one the page was drawn with', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ polls(['idle']);
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
+  <SharedFace agent="lead" size={72} drawn="working" dot/><p id="head"><SharedState agent="lead" drawn="working"/></p><p id="tile"><SharedState agent="lead" drawn="working" quietIdle/></p>
+ </SidebarLive>);
+ const said = (id: string) => screen.container.querySelector(id)?.textContent;
+ expect([said('#head'), said('#tile')]).toEqual(['Working', 'Working']);
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => said('#head')).toBe('Idle');
+ expect(said('#tile')).toBe('');
+ expect(screen.container.querySelector('.dot--working')).toBeNull();
 });

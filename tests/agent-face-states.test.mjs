@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agentFaceStates, seeAgentFailure, wakeAgent } from '../lib/agent-face-states.ts';
-import { forgetTeamWaits, teamWait } from '../lib/open-turns.mjs';
+import { forgetTeamWaits, teamRun, teamWait } from '../lib/open-turns.mjs';
 import { endRoutinesRead, forgetRunningRoutines } from '../lib/running-routines.mjs';
 
 // The database's answer to one call, as the signed-in reader (supabase/tests/agent_face_states.sql proves what it says).
@@ -105,4 +105,16 @@ test('a Team chat that asks makes its Agent wait on who may write, and says noth
  const db = database(rows);
  assert.equal((await agentFaceStates(/** @type {any} */ (db), 'co-team')).of('a1').state, 'idle');
  assert.deepEqual(db.calls.map(call => call.name), ['agent_face_states'], 'whether the reader may write is asked only while something waits');
+});
+
+test('a Team chat that runs a message makes its Agent working with no page on the chat, and a wait of it is one a stop reaches', async () => {
+ const rows = { agent_face_states: { error: null, data: [row({ agent: 'a1' }), row({ agent: 'a2' })] }, conversation_can_write: { data: true, error: null } };
+ teamRun('a1', 'co-runs', true); teamRun('a2', 'co-runs', true); teamWait('a2', 'co-runs', true);
+ try {
+  const faces = await agentFaceStates(/** @type {any} */ (database(rows)), 'co-runs');
+  assert.deepEqual(faces.states, { a1: 'working', a2: 'waiting' });
+  assert.equal(faces.of('a1').working, true);
+  assert.deepEqual(faces.asks, { a2: true });
+ } finally { forgetTeamWaits(); }
+ assert.equal((await agentFaceStates(/** @type {any} */ (database(rows)), 'co-runs')).of('a1').state, 'idle', 'the next holder reads its own Runs');
 });

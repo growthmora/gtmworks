@@ -277,9 +277,16 @@ export function AgentTile({agent,href,current:drawn,named,title,children}:{agent
 // never while the page is drawn on the server or prefetched, and the sidebar asks again at once so the face follows. It
 // is the sidebar's to tell: a part drawn outside the Shell has no faces of the sidebar to change, and tells nothing.
 // An Agent's live face outside the sidebar that shows what its tile does (#700): the state the sidebar last read, with
-// what the chat this person has open knows of it, as an empty chat's big face draws it.
-export function SharedFace({agent,size}:{agent:string|null|undefined,size:number}) {
- return <AgentFace agent={agent} size={size} state={useAgentState(agent??'')} live/>;
+// what the chat this person has open knows of it, as an empty chat's big face draws it. `drawn` is the state the page was
+// drawn with, for before the sidebar's read.
+export function SharedFace({agent,size,drawn,dot}:{agent:string|null|undefined,size:number,drawn?:AgentFaceState,dot?:boolean}) {
+ return <AgentFace agent={agent} size={size} state={useAgentState(agent??'',drawn)} dot={dot} live/>;
+}
+// The words for that state beside such a face; `quietIdle` says nothing of an idle Agent (#4459).
+export function SharedState({agent,drawn,quietIdle,className}:{agent:string,drawn:AgentFaceState,quietIdle?:boolean,className?:string}) {
+ const {t}=useI18n(); const shown=useShownState(agent,drawn);
+ if(quietIdle&&shown==='idle') return null;
+ return <span className={className}>{t(faceStateWords[shown])}</span>;
 }
 
 export function OpenedHere({company,agent,place}:{company:string,agent?:string|null,place?:FailurePlace|null}) {

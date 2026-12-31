@@ -3,6 +3,8 @@ import { Fragment, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { byText } from '@/lib/settings-list.mjs';
 import { useAgentAbouts } from './agent-abouts';
+import { useAgentStates } from './sidebar-live';
+import { faceStateWords } from '@/lib/agent-face-states';
 import { useSettingsList } from './settings-list-bar';
 
 // Settings › Agents' search, sort and filter (#3427, app/settings-list-bar.tsx). The server draws each row (a link to the
@@ -14,8 +16,10 @@ export type ListedAgent={id:string,name:string,main:boolean,state:string,stateWo
 // The Agents place draws the same bar over its tiles (#3804, design-reference-layout: the list's .ag-listbar): `id` names
 // its bar apart from Settings', and `grid` names the list of tiles the rows are laid in (.ag-grid); the empty and
 // no-match lines stay outside it.
-export function AgentsList({agents,empty,id='sov-ags',grid}:{agents:ListedAgent[],empty:ReactNode,id?:string,grid?:string}) {
- const {t}=useI18n(); const abouts=useAgentAbouts();
+export function AgentsList({agents:drawn,empty,id='sov-ags',grid}:{agents:ListedAgent[],empty:ReactNode,id?:string,grid?:string}) {
+ const {t}=useI18n(); const abouts=useAgentAbouts(); const live=useAgentStates();
+ // Searched and filtered by the state its row shows now, which follows the sidebar's read.
+ const agents=drawn.map(agent=>{const state=live(agent.id); return state&&state!==agent.state?{...agent,state,stateWords:t(faceStateWords[state])}:agent;});
  const states=[...new Map(agents.map(agent=>[agent.state,agent.stateWords])).entries()];
  const {shown,bar,none}=useSettingsList(agents,{id,label:t('agentsSearch'),
   text:agent=>`${agent.name} ${abouts[agent.id]??''} ${agent.stateWords} ${agent.main?t('mainAgent'):''}`,
