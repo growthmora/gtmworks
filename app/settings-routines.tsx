@@ -7,12 +7,12 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { AgentFace } from '@/components/agent-face';
-import { cronOf, formOf, fullTimeOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
+import { cronOf, formOf, fullTimeOf, inZone, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
 import type { NewReader } from '@/lib/agent-seers.mjs';
-import { readRuns, RunHistory, type RunsPart } from './routine-runs';
+import { readRuns, RunHistory, useReaderZone, type RunsPart } from './routine-runs';
 import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
@@ -183,19 +183,19 @@ export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routin
 // new Conversation with the Agent (#5155, app/routine-ask.tsx).
 type LastRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
 function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,id:string,agent:string,routine:string,title:string,read:LastRead,timezone:string|null,now:string,canWrite:boolean}) {
- const {locale}=useI18n(); const {slug}=useParams<{slug:string}>();
+ const {locale}=useI18n(); const {slug}=useParams<{slug:string}>(); const reader=useReaderZone();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
  if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
  const result=read.result;
  if(!result) return <span className="rt-result" id={id} data-outcome="none">{t('routineLastResultNone')}</span>;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',gone:'routineResultGone',failed:'routineLastResultFailed',running:'routineLastResultRunning'} as const;
- const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now))):null;
+ const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now),reader)):null;
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}
   {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
   {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
-  {canWrite&&(result.outcome==='text'||result.outcome==='failed')&&result.text&&<RoutineAsk slug={slug} agent={agent} routine={title} when={fullTimeOf(locale,result.at,timezone)} text={result.text}/>}
+  {canWrite&&(result.outcome==='text'||result.outcome==='failed')&&result.text&&<RoutineAsk slug={slug} agent={agent} routine={title} when={inZone(t,fullTimeOf(locale,result.at,timezone),timezone,reader,result.at)} text={result.text}/>}
  </span>;
 }
 
@@ -219,7 +219,7 @@ function EarlierRuns({t,id,company,agent,routine,read,timezone,now}:{t:T,id:stri
 // its result to the Agent's team chat, with the line that says what it costs, for those who change Routines (a reader sees
 // only that it does). A Routine switched off says so by its switch alone.
 export function RoutineRow({t,company,person='',agent,agentName,routine,canManage,canWrite=canManage,now,onChanged,idPrefix='rt',flash=false,hidden=false,wanted=false,names={}}:{t:T,company:string,person?:string,agent:string,agentName:string,routine:Routine,canManage:boolean,canWrite?:boolean,now:string,onChanged?:()=>void,idPrefix?:string,flash?:boolean,hidden?:boolean,wanted?:boolean,names?:Record<string,string>}) {
- const {locale}=useI18n(); const redraw=useSettingsRedraw();
+ const {locale}=useI18n(); const redraw=useSettingsRedraw(); const reader=useReaderZone();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
  const [following,setFollowing]=useState(false);
@@ -336,13 +336,15 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  // One that made its last run is over (the Engine's `completed`), and is not switched on again. A one-time one takes a
  // new time, which starts it again; a repeating one only goes.
  const done=routine.state==='completed', ended=done&&routine.schedule.kind!=='once';
- const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
- const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':routine.lastStatus==='cancelled'?'routineLastStopped':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
+ const next=done?t('routineDoneNext'):routine.on&&routine.nextRunAt?t(routine.startsAfter?'routineNextLatest':'routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at,reader)):'';
+ const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':routine.lastStatus==='unsent'?'routineLastUnsent':routine.lastStatus==='cancelled'?'routineLastStopped':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at,reader)):'';
  // What the Routine looks at first (#4204): in sight on the closed row when the look failed or could not be read.
  const lookWrong=routine.look?.state==='unread'||routine.look?.state==='found'&&routine.look.outcome==='failed';
- const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>;
+ const look=routine.look?.state==='unread'&&routine.look.older?<span className="rt-uses rt-facts rt-look"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<LookFact t={t} look={routine.look??null} when={iso=>whenOf(t,locale,iso,routine.timezone,at,reader)}/>;
  // What it starts after (#5424): its own time is then the latest one.
- const starts=routine.startsAfter; const schedule=scheduleLabel(t,routine.schedule);
+ // A schedule that says a time of day names the zone it is read in (inZone); "Every hour" and a one-time run say none.
+ const starts=routine.startsAfter; const clocked=routine.schedule.kind==='cron'&&formOf(routine.schedule.expr)?.kind!=='hourly';
+ const schedule=clocked?inZone(t,scheduleLabel(t,routine.schedule),routine.timezone,reader,routine.nextRunAt):scheduleLabel(t,routine.schedule);
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <div className="panel-row__text">
    <RowOpener id={id} title={<bdi>{title}</bdi>} line={<><bdi>{starts?t('routineAtLatest',schedule):schedule}</bdi>{last&&` ${last}`}</>} open={shown} onOpen={openRow} controls={`${id}-body`}/>
@@ -361,7 +363,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     {routine.skills.length>0&&<span className="rt-uses__skills">{t('routineUsesSkills')} <bdi dir="ltr">{routine.skills.join(', ')}</bdi></span>}</span>}
    <RoutineFacts t={t} routine={routine} names={names}/>
    {!lookWrong&&look}
-   {starts&&(starts.state==='unread'&&starts.older?<span className="rt-uses rt-facts rt-starts"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<StartsFact t={t} starts={starts} when={iso=>whenOf(t,locale,iso,routine.timezone,at)}/>)}
+   {starts&&(starts.state==='unread'&&starts.older?<span className="rt-uses rt-facts rt-starts"><AgentsOlder company={company} onUpdated={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/></span>:<StartsFact t={t} starts={starts} when={iso=>whenOf(t,locale,iso,routine.timezone,at,reader)}/>)}
    <span className="rt-meta">
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>
@@ -380,7 +382,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
    {editing&&ended&&<span className="panel-form__row panel-form__row--end">
     <button type="button" className="btn btn--secondary btn--sm" id={`${idPrefix}-e-${routine.id}-keep`} {...whileSaving(pending)} onClick={()=>{ if(!pending) closeChange(); }}>{t('routineCancel')}</button>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('routineDeleteLabel',title)} onClick={()=>{ if(!pending) act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title))); }}>{t('routineDelete')}</button></span>}
-   {editing&&!ended&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} onlyOnce={done} initial={done?null:routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
+   {editing&&!ended&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} onlyOnce={done} timeLabel={inZone(t,t('routineTime'),routine.timezone,reader,routine.nextRunAt)} initial={done?null:routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
    {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
@@ -396,7 +398,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
 // a changed one keeps the zone it runs in, so the time the form shows (read in that zone) is the time it keeps.
 // A sentence read in the Agent's details that does not say fully when (#205) opens it filled with what it did say.
 const dayOf=(at:Date)=>`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
-export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,footer,check,onlyOnce,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,footer?:React.ReactNode,check?:()=>boolean,onlyOnce?:boolean}) {
+export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onCancel,onDelete,deleteLabel,children,footer,check,onlyOnce,timeLabel,className=''}:{t:T,idPrefix:string,initial:ScheduleForm|ScheduleDraft|null,className?:string,busy:boolean,submitLabel:string,onSubmit:(form:ScheduleForm)=>void,onCancel:()=>void,onDelete?:()=>void,deleteLabel?:string,children?:React.ReactNode,footer?:React.ReactNode,check?:()=>boolean,onlyOnce?:boolean,timeLabel?:string}) {
  const [kind,setKind]=useState<ScheduleForm['kind']>(onlyOnce?'once':initial?.kind??'daily');
  const [dow,setDow]=useState(initial?.kind==='weekly'?initial.dow??1:1);
  const [time,setTime]=useState(initial&&initial.kind!=='hourly'&&'h' in initial&&initial.h!==undefined?`${String(initial.h).padStart(2,'0')}:${String(initial.m??0).padStart(2,'0')}`:'09:00');
@@ -426,7 +428,8 @@ export function SchedulePicker({t,idPrefix,initial,busy,submitLabel,onSubmit,onC
    {kind==='weekly'&&<div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-day`}>{t('routineDay')}</label>
     <select className="set-input" id={`${idPrefix}-day`} value={dow} onChange={event=>setDow(Number(event.target.value))}>
      {[0,1,2,3,4,5,6].map(day=><option key={day} value={day}>{t(`routineWeekday${day}`)}</option>)}</select></div>}
-   {kind!=='hourly'&&<div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-time`}>{t('routineTime')}</label>
+   {kind!=='hourly'&&<div className="rt-field">{/* A repeating time is read in the Routine's zone (`timeLabel` names it); a one-time run's is on the person's own clock. */}
+    <label className="rt-field__l" htmlFor={`${idPrefix}-time`}>{kind!=='once'&&timeLabel||t('routineTime')}</label>
     <input className="set-input" type="time" id={`${idPrefix}-time`} required value={time} onChange={event=>setTime(event.target.value)}/></div>}
   </div>
   {past&&<span className="panel-form__err" id={`${idPrefix}-past`}>{t('routineOncePast')}</span>}

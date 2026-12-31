@@ -7,6 +7,8 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { useParams } from 'next/navigation';
 import { whenOf } from '@/lib/routine-schedule.mjs';
+import { useHydrated } from '@/lib/hydrated';
+import { browserZone } from '@/lib/time-zone.mjs';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import type { RoutineRunSummary } from '@/lib/engine.mjs';
 
@@ -22,6 +24,8 @@ function runDuration(t:ReturnType<typeof useI18n>['t'],seconds:number|null) {
  const minutes=Math.floor(seconds/60), rest=seconds%60;
  return rest?t('routineRunDurationMinutesSeconds',minutes,rest):t('routineRunDurationMinutes',minutes);
 }
+/** The reader's time zone, or null on the server and while the browser hydrates, so both draws say the same words (inZone). */
+export const useReaderZone=()=>useHydrated()?browserZone():null;
 export type RunsPart={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'unread',older?:boolean};
 export async function readRuns(company:string,agent:string,routine:string,signal:AbortSignal,before:number|null=null):Promise<RunsPart> {
  const read=await withinLimit(signal,async signal=>{
@@ -58,9 +62,9 @@ export function RunHistory({first,next:start,company,agent,routine,timezone,now,
 }
 function RunHistoryList({runs,agent,routine,timezone,now}:{runs:RoutineRunSummary[],agent:string,routine:string,timezone:string|null,now:string}) {
  const {t,locale}=useI18n();
- const {slug}=useParams<{slug:string}>();
+ const {slug}=useParams<{slug:string}>(); const reader=useReaderZone();
  return <ol className="rt-runs__list">{runs.map((run,index)=>{
-  const when=run.at?whenOf(t,locale,run.at,timezone,new Date(now)):null;
+  const when=run.at?whenOf(t,locale,run.at,timezone,new Date(now),reader):null;
   const took=runDuration(t,run.duration);
   return <li className="rt-runs__run" key={`${run.at??index}:${index}`} data-outcome={run.outcome}>
    <span className="rt-runs__head">

@@ -6,7 +6,7 @@ import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
 import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineRunFile, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
-import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
+import { cronOf, formOf, inZone, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { disabledToolsets, profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
@@ -348,6 +348,21 @@ test('the three schedules Settings writes are read back, in the person\'s words 
  assert.equal(whenOf(en,'en-US','2026-11-21T14:00:00Z','Africa/Cairo',now),'Today 4:00 PM');
  assert.equal(whenOf(en,'en-US','2026-11-24T07:00:00Z','Africa/Cairo',now),'Tuesday 9:00 AM');
  assert.equal(whenOf(en,'en-US','2025-12-31T07:00:00Z','Africa/Cairo',now),'Wed, Dec 31, 2025 9:00 AM','a run of last year is not read as one of this year');
+});
+
+test('a Routine\'s time names its zone to a reader whose clock reads that moment otherwise, and to no other', () => {
+ const en=i18n('en').t; const now=new Date('2026-11-21T10:00:00Z'); const at='2026-11-22T07:00:00Z';
+ const read=(zone,reader)=>whenOf(en,'en-US',at,zone,now,reader);
+ assert.equal(read('Africa/Cairo','UTC'),'Tomorrow 9:00 AM (Cairo time)');
+ assert.equal(read('Africa/Cairo','Africa/Cairo'),'Tomorrow 9:00 AM');
+ assert.equal(read('Africa/Cairo','Africa/Tripoli'),'Tomorrow 9:00 AM','another zone with the same clock says nothing');
+ assert.equal(read('Africa/Cairo',null),'Tomorrow 9:00 AM','the server and the first paint know no reader');
+ assert.equal(read(null,'Africa/Cairo'),'Tomorrow 7:00 AM (UTC)');
+ assert.equal(read('America/Argentina/Buenos_Aires','UTC'),'Tomorrow 4:00 AM (Buenos Aires time)');
+ assert.equal(read('Etc/GMT-3','UTC'),'Tomorrow 10:00 AM (GMT+3)');
+ // The clocks are compared at the time itself: Cairo and Riyadh agree in July and not in November.
+ assert.equal(inZone(en,'9:00 AM','Africa/Cairo','Asia/Riyadh','2026-07-01T06:00:00Z'),'9:00 AM');
+ assert.equal(inZone(en,'9:00 AM','Africa/Cairo','Asia/Riyadh',at),'9:00 AM (Cairo time)');
 });
 
 test('an Agent still on the Company\'s shared profile reaches no Routine: the main Agent\'s jobs are never read or changed as its own', async () => {

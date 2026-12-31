@@ -208,7 +208,7 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
   {!look.on&&gates&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
    <span className="set-err" id={field('watch-d')} hidden={wrong!=='watch'}>{wrong==='watch'?t('routineWatchWrong'):null}</span></div>}
-  {links&&base&&found?.starts?<AfterFields t={t} idPrefix={idPrefix} agent={agent} schedule={routine.schedule} starts={found.starts} base={base} draft={links} wrong={wrong==='after'} onChange={next=>{ setLinks(next); setWrong(null); setAsks(null); setFailed(null); }}/>
+  {links&&base&&found?.starts?<AfterFields t={t} idPrefix={idPrefix} agent={agent} schedule={routine.schedule} zone={routine.timezone} starts={found.starts} base={base} draft={links} wrong={wrong==='after'} onChange={next=>{ setLinks(next); setWrong(null); setAsks(null); setFailed(null); }}/>
    :<fieldset className="rt-field rt-group rt-after">
    <legend className="rt-field__l">{t('routineAfter')}</legend>
    {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} disabled={!!routine.startsAfter&&!after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
