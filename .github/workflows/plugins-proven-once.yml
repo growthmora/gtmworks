@@ -1,0 +1,116 @@
+name: Plugins proven once (#5815)
+'on':
+  push:
+    branches:
+      - claude/release-plugin-verification-woxyiv
+permissions:
+  contents: read
+env:
+  DOCKER_CONFIG: /tmp/gtmworks-docker-no-account
+jobs:
+  plugin-choice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      plan: ${{ steps.choice.outputs.plan }}
+      prove: ${{ steps.choice.outputs.prove }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: the plugins of the builds published before this one
+        id: choice
+        env:
+          BEFORE: origin/main
+          SEED: |
+            {
+              "annotations": {
+                "io.gtmworks.plugins": "[{\"revision\":\"7df23d523ee9\",\"commit\":\"c209ae59c889a335e23b131f51b9b69e3a45ce2f\",\"published\":\"2026-12-31T15:51:58Z\",\"state\":\"own\"},{\"revision\":\"8526d4a44280\",\"commit\":\"975b24b12c7ad065da752190e5b515c7a15900d1\",\"published\":\"2026-12-31T14:57:07Z\",\"state\":\"untried\"},{\"revision\":\"d372392e51e5\",\"commit\":\"8a7c69e1b7cdbd5251ef54cf4d9f9e75a3969c94\",\"published\":\"2026-12-31T13:40:16Z\",\"state\":\"untried\"},{\"revision\":\"e004d8b6d8b0\",\"commit\":\"6e14461c22955bc0256ceb5ad2d691f1b675479b\",\"published\":\"2026-12-31T09:36:19Z\",\"state\":\"untried\"},{\"revision\":\"bbb557e0aa94\",\"commit\":\"ba499af80d3954bd47f3ab454c134657c52cde23\",\"published\":\"2026-12-31T07:37:09Z\",\"state\":\"untried\"},{\"revision\":\"93b19c9df6f5\",\"commit\":\"bef5a2f81d8e99afd0e868bf6b4880791f5eb77d\",\"published\":\"2026-12-31T05:33:50Z\",\"state\":\"untried\"},{\"revision\":\"33b04eb5e396\",\"commit\":\"152fc02dafe3d35a60a9ad50a64cc6b28c72362d\",\"published\":\"2026-12-31T04:47:34Z\",\"state\":\"untried\"},{\"revision\":\"af74700d1f3f\",\"commit\":\"4352efaa84d62dc09f04a2f982851f70e388c7c6\",\"published\":\"2026-12-31T04:10:45Z\",\"state\":\"untried\"},{\"revision\":\"42388ddfa7bc\",\"commit\":\"51efb862e0251124a8f6f8e3cc5808a6483533d7\",\"published\":\"2026-12-31T01:05:37Z\",\"state\":\"untried\"},{\"revision\":\"271c46178f5e\",\"commit\":\"4376ba61f3145f9d85a03183863212b31befe3c1\",\"published\":\"2026-12-31T00:03:17Z\",\"state\":\"untried\"},{\"revision\":\"43b940b1a675\",\"commit\":\"a67a6fcfd2dc5920f6241716a84ae6695db707b8\",\"published\":\"2026-12-30T23:10:29Z\",\"state\":\"untried\"},{\"revision\":\"3a68d31b383e\",\"commit\":\"35f2e9870b8c4c92af4381eaadfe92df6239e35e\",\"published\":\"2026-12-30T22:35:34Z\",\"state\":\"untried\"},{\"revision\":\"7e495b73eed0\",\"commit\":\"ecb9080ddad68490ad7e1dbdf456c7ac0525cc79\",\"published\":\"2026-12-30T21:56:56Z\",\"state\":\"untried\"},{\"revision\":\"fbc6987623ef\",\"commit\":\"15932ac5cfb5ed4431549389d94699e4055762c3\",\"published\":\"2026-12-30T21:36:11Z\",\"state\":\"untried\"},{\"revision\":\"b2c20806f57d\",\"commit\":\"d2bc6dec1bef99c533458d562db3fcc9df5dbd5a\",\"published\":\"2026-12-30T21:18:02Z\",\"state\":\"untried\"},{\"revision\":\"7a1fd70cc4ae\",\"commit\":\"37e3f51c472c31b7398fcf9a5d3746eaf812ccea\",\"published\":\"2026-12-30T20:43:23Z\",\"state\":\"untried\"},{\"revision\":\"557f901bb103\",\"commit\":\"6280c7595b4c23af0d5400478109889b9e1d3bd5\",\"published\":\"2026-12-30T20:28:49Z\",\"state\":\"untried\"},{\"revision\":\"44b099c0adf2\",\"commit\":\"86c10b49901a1192813224bda660c3b9dc724c27\",\"published\":\"2026-12-30T20:11:43Z\",\"state\":\"untried\"},{\"revision\":\"cc5af886944a\",\"commit\":\"704dccbe1085f05c241720170bddca43ad290091\",\"published\":\"2026-12-30T19:52:36Z\",\"state\":\"untried\"},{\"revision\":\"0b8c3cd8f946\",\"commit\":\"21b963ee014d67219dffe4cb944cd5bf5bf96ac8\",\"published\":\"2026-12-30T19:31:46Z\",\"state\":\"untried\"},{\"revision\":\"54d5937f006a\",\"commit\":\"30f10f62cfc0ea08707dcffaafda5ca6467993e9\",\"published\":\"2026-12-30T19:10:47Z\",\"state\":\"untried\"},{\"revision\":\"e4b462bda525\",\"commit\":\"6433289f2409bbbee6368afa79e1215a946b5966\",\"published\":\"2026-12-30T17:55:08Z\",\"state\":\"untried\"},{\"revision\":\"ec6c4806a4de\",\"commit\":\"6c66618c546f05b1eab0ece080a031b55d4b8547\",\"published\":\"2026-12-30T17:38:53Z\",\"state\":\"untried\"},{\"revision\":\"558e378aa460\",\"commit\":\"9e01d7847dc9f7a21def59615830bfd973472fbd\",\"published\":\"2026-12-30T17:19:28Z\",\"state\":\"untried\"},{\"revision\":\"4cd1284a8117\",\"commit\":\"0872993a523e38a0d6d84492bf60e6af2d4ccec4\",\"published\":\"2026-12-30T15:34:57Z\",\"state\":\"untried\"},{\"revision\":\"84b04756789b\",\"commit\":\"23ed9675bcaaa5c15e265aae31534aaf3b795d87\",\"published\":\"2026-12-30T15:15:45Z\",\"state\":\"untried\"},{\"revision\":\"f9e2e4b9477e\",\"commit\":\"f11cf9aaa1484dcac73935abbf9c4542930f6bc6\",\"published\":\"2026-12-30T13:57:27Z\",\"state\":\"untried\"},{\"revision\":\"381c8c10c9fc\",\"commit\":\"6fdd4e92fbb496e1799454f215012e1c327f4712\",\"published\":\"2026-12-29T15:35:47Z\",\"state\":\"untried\"}]"
+              }
+            }
+        run: |
+          set -o pipefail
+          # An index that cannot be read is an empty one: the choice then falls back, and says so.
+          index=$SEED
+          node scripts/plugins-proven.mjs choose "${BEFORE:-HEAD^1}" <<< "$index" | tee -a "$GITHUB_OUTPUT"
+  plugin-proof:
+    needs:
+      - plugin-choice
+    if: ${{ needs.plugin-choice.outputs.prove != '[]' }}
+    name: plugin-proof (${{ matrix.group.at }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plugin-choice.outputs.prove) }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: the app is proven with each of these plugins
+        env:
+          PLUGINS: ${{ matrix.group.plugins }}
+          AT: ${{ matrix.group.at }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/proofs"
+          while read -r revision commit; do
+            proof() { timeout 300 ./ci.sh plugin-before "$commit" < /dev/null; }
+            if proof || proof; then answer=proven; else answer=failed; fi
+            echo "$revision $answer" | tee -a "$RUNNER_TEMP/proofs/$AT"
+          done <<< "$PLUGINS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() }}
+        with:
+          name: plugin-proof-${{ matrix.group.at }}
+          path: ${{ runner.temp }}/proofs/
+          overwrite: true
+          retention-days: 1
+  plugin-proven:
+    needs:
+      - plugin-choice
+      - plugin-proof
+    if: ${{ !cancelled() && needs.plugin-choice.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      revisions: ${{ steps.revisions.outputs.revisions }}
+      record: ${{ steps.revisions.outputs.record }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: ${{ needs.plugin-choice.outputs.prove != '[]' }}
+        continue-on-error: true
+        with:
+          pattern: plugin-proof-*
+          path: ${{ runner.temp }}/proofs
+          merge-multiple: true
+      - name: the plugin revisions this app is proven to work with
+        id: revisions
+        env:
+          PLAN: ${{ needs.plugin-choice.outputs.plan }}
+        run: |
+          set -o pipefail
+          node scripts/plugins-proven.mjs name "$RUNNER_TEMP/proofs" | tee -a "$GITHUB_OUTPUT"
