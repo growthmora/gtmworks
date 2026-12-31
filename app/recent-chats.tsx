@@ -151,7 +151,7 @@ export function ChatCounts({company,person,chats:drawn,current:here}:{company:st
  useEffect(()=>{ publishUnread(unread); },[unread]);
  // What the phone's menu button says with the list closed (#4434), whatever the list's grouping and filter: the
  // Conversations that wait, and the Team chats that do.
- const asks=useSidebarAsks();
+ const asks=Object.keys(useSidebarAsks()??{}).length;
  useEffect(()=>{ publishStanding(waiting+asks,finished); },[waiting,asks,finished]);
  // Counts no longer drawn (another Company's page) count nothing.
  useEffect(()=>()=>{ publishUnread(0); publishStanding(0,0); },[]);

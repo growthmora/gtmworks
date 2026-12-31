@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import type { supabase } from './supabase';
 import { heldRoutines } from './running-routines.mjs';
-import { openTurnsRead } from './open-turns-read.mjs';
+import { openWorkRead } from './open-turns-read.mjs';
 import type { FaceState } from '@/components/face-life';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -42,22 +42,23 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // render it is read for (renderOf in lib/open-turns-read.mjs), from the server caller's own request headers: this module
 // is in the browser's bundle too, so it reads no request itself (#3591).
 const faceRows=cache(async(db:Database,company:string)=>db.rpc('agent_face_states',{c:company}));
-export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null,rows?:unknown[]):Promise<{available:boolean,asks:number,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
- const turnsRead=openTurnsRead(company,{render:render??null});
+export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>,render?:string|null,rows?:unknown[]):Promise<{available:boolean,asks:Record<string,boolean>,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
+ const workRead=openWorkRead(company,{render:render??null});
  // `rows` is the database's answer a read beside it already gave (lib/company-page-reads, #3672).
  const {data,error}=rows?{data:rows,error:null}:await faceRows(db,company);
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
- const open=await turnsRead;
- const turns=new Set(open.map(turn=>turn.agent));
+ const open=await workRead;
+ const turns=new Set(open.turns.map(turn=>turn.agent));
  // A Team chat's question or Permission request is answered by any Member who may write (ADR 0041), so it waits on each
- // of them who sees the Agent; a Viewer reads it only, and the Agent is working for them.
- const asked=new Set(open.flatMap(turn=>turn.waits?[turn.agent]:[]));
+ // of them who sees the Agent; a Viewer reads it only, and their face of the Agent says what it said without it.
+ const asked=new Set(open.waits);
  const answers=asked.size>0&&(await db.rpc('conversation_can_write',{c:company})).data===true;
- let asks=0;
+ // Each Agent whose Team chat waits on the reader, and whether it also has a Turn open that a stop reaches.
+ const asks:Record<string,boolean>={};
  const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
   const running=Boolean(routines[row.agent])||turns.has(row.agent);
-  const asking=answers&&asked.has(row.agent); if(asking) asks++;
+  const asking=answers&&asked.has(row.agent); if(asking) asks[row.agent]=turns.has(row.agent);
   const state:AgentFaceState=asking?'waiting':running&&row.state!=='waiting'?'working':row.state;
   return [row.agent,{state,working:running||row.working,waiting:row.waiting||asking,
    failedAt:row.failed_at,failedIn:placeOf(row),lastWorkAt:row.last_work_at,createdAt:row.created_at,wokenAt:row.woken_at} satisfies AgentFace];

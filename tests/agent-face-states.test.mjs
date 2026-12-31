@@ -90,17 +90,17 @@ test('opening an Agent\'s chat wakes it for the reader', async () => {
  assert.equal(await wakeAgent(/** @type {any} */ (database({})), 'co-1', 'a1'), false);
 });
 
-test('a Team chat that asks makes its Agent wait on who may write, and only working for a Viewer (ADR 0041)', async () => {
+test('a Team chat that asks makes its Agent wait on who may write, and says nothing new to a Viewer (ADR 0041)', async () => {
  const rows = { agent_face_states: { error: null, data: [row({ agent: 'a1' }), row({ agent: 'a2', state: 'stuck' })] } };
  teamWait('a1', 'co-team', true); teamWait('hidden', 'co-team', true);
  try {
   const writer = await agentFaceStates(/** @type {any} */ (database({ ...rows, conversation_can_write: { data: true, error: null } })), 'co-team');
   assert.deepEqual(writer.states, { a1: 'waiting', a2: 'stuck' }, 'an Agent the reader does not see has no state at all');
   assert.equal(writer.of('a1').waiting, true);
-  assert.equal(writer.asks, 1);
+  assert.deepEqual(writer.asks, { a1: false }, 'no Turn of it is open here: there is nothing for a stop to reach');
   const viewer = await agentFaceStates(/** @type {any} */ (database({ ...rows, conversation_can_write: { data: false, error: null } })), 'co-team');
-  assert.deepEqual(viewer.states, { a1: 'working', a2: 'stuck' });
-  assert.equal(viewer.asks, 0);
+  assert.deepEqual(viewer.states, { a1: 'idle', a2: 'stuck' });
+  assert.deepEqual(viewer.asks, {});
  } finally { forgetTeamWaits(); }
  const db = database(rows);
  assert.equal((await agentFaceStates(/** @type {any} */ (db), 'co-team')).of('a1').state, 'idle');
