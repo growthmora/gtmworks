@@ -552,7 +552,6 @@ test('a Routine\'s earlier runs list their time, duration, outcome and result, a
  } finally { await fake.close(); }
 });
 
-// An hourly Routine's run of last month is past the newest ten: the history reads on from the last one listed, to its end.
 test('a fire the Engine refused because the Routine is already running is no run of it', async () => {
  const fake=await twoAgents();
  try {
@@ -571,6 +570,7 @@ test('a fire the Engine refused because the Routine is already running is no run
  } finally { await fake.close(); }
 });
 
+// An hourly Routine's run of last month is past the newest ten: the history reads on from the last one listed, to its end.
 test('a Routine\'s runs are read past the newest ten to the first there is, and an earlier plugin says it cannot', async () => {
  const fake=await twoAgents();
  try {
