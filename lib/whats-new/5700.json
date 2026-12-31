@@ -1,0 +1,5 @@
+{
+ "issue": 5700,
+ "date": "2026-12-31",
+ "en": { "title": "Long names stay on the screen in Settings", "body": "A long Agent or Company name now wraps in the usage table, and the button that asks your main Agent for a new one is cut to fit a phone." }
+}
