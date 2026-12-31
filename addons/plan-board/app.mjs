@@ -407,8 +407,12 @@ export function planBoardServer({key,store}) {
    catch(error) { if(error instanceof Refused&&error.status===404) return notThere(); throw error; }
    return seeOther(`guests?removed=${encodeURIComponent(named)}`);
   }
-  // The Create board form alone (#4547), which a page other than the boards home asks for and draws over itself.
-  if(reading&&path==='/create-board') return makesBoards(at.role)?send(createBoardForm(at,(await store.boards(by)).filter(board=>board.template))):notThere();
+  // The Create board form alone (#4547), which a page other than the boards home asks for and draws over itself. Opened as
+  // a page (typed by hand) it would be a blank one: it leads to the boards home, which opens the form (page/home.js).
+  if(reading&&path==='/create-board') {
+   if(!makesBoards(at.role)) return notThere();
+   return opensPage(request)?seeOther('#board-name'):send(createBoardForm(at,(await store.boards(by)).filter(board=>board.template)));
+  }
   // A new board: made by its name, then opened at its own address; from a template of the gallery when one is chosen
   // (#1383), with its cards unless they were left out. A Viewer makes none, nor does a Guest.
   if(request.method==='POST'&&path==='/boards') {

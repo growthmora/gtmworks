@@ -241,12 +241,14 @@ function drawComposer(key) {
 
 /** A person's face, by the initials of their name. */
 const face = id => { const person = personOf(id); return el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }); };
+/** A tick's label, which on a phone is a finger's 44 px around its 16 px box (views.css); on a computer it is not drawn. */
+const tickOf = box => el('label', { class: 'cal-hit' }, box);
 /** A checklist item on its day, which is ticked and opens its card. */
 function drawItem({ card, item }) {
   const ticks = canChange && !card.id.startsWith('pending-') && !item.id.startsWith('pending-');
   return el('li', { class: `cal-item${item.checked ? ' done' : ''}`, 'data-card-id': card.id },
-    el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
-      onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
+    tickOf(el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
+      onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } })),
     el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
       el('span', { class: 'cal-item-name', text: item.name }), el('span', { class: 'cal-of', text: card.name })),
     item.member ? face(item.member) : null);
@@ -260,8 +262,8 @@ function drawEntry(entry) {
   const { cards } = entry, joined = cards.length > 1;
   const labels = held.board.labels.filter(label => cards.some(card => card.labels?.includes(label.id))), members = [...new Set(cards.flatMap(card => card.members ?? []))];
   const row = (card, faces) => el('span', { class: 'cal-card-row' },
-    canChange && el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
-      'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) }),
+    canChange && tickOf(el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
+      'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) })),
     el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': joined ? `${card.channels?.length ? channelsSaid(card.channels) : channelOf(card)}: ${t('openCard', card.name)}` : t('openCard', card.name), text: joined ? (card.channels?.length ? null : channelOf(card)) : card.name,
       onclick: () => { if (!held.dragged) openCard(card.id); },
       onkeydown: event => {
@@ -277,7 +279,7 @@ function drawEntry(entry) {
     labels.length ? el('span', { class: 'cal-labels', 'aria-hidden': 'true' }, labels.map(label => el('span', { class: 'cal-label', style: `--label: ${colourOf(label.colour).value}` }))) : null,
     joined && cards.some(card => card.channels?.length) ? el('span', { class: 'cal-piece-name', dir: 'auto', text: cards[0].name }) : null,
     cards.map((card, at) => row(card, at === cards.length - 1 ? faces : null)));
-  if (canChange) drawn.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragEntry(event, cards, drawn); });
+  if (canChange) drawn.addEventListener('pointerdown', event => { if (!event.target.closest('input, .cal-hit')) dragEntry(event, cards, drawn); });
   return drawn;
 }
 

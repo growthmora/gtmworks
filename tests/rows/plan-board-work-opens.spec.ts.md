@@ -2,6 +2,7 @@ file: `plan-board-work-opens.spec.ts`
 promise: Work and the Plan tab open the board a person viewed last (#4547): the person's own, in the Company they are in, past boards closed, deleted, made a template or no longer theirs to read, and Home when none is left or the Add-on cannot say; one press, Home never drawn first, and Back goes to the page they came from.
 promise: The board's name is one control that opens the switcher, by a press, Enter or B; "Rename board" is in the board menu for whoever may change the board; a long name is cut and pushes nothing out; a public board's visitor reads it as words.
 promise: Create board opens one form over the board, from the switcher and the Create menu; Escape gives the focus back, a refusal is said inside it over what was typed, and the board made is opened.
+promise: A Viewer is offered no Create button.
 runtime: 60 s
 also guarded by: plan-board-gate.test.mjs (what the server asks of the Add-on), components/plan-board-open.test.tsx (a press of a link asked where it goes), layout-walk.spec.ts (the head, the switcher and the form measured)
 decision: new (#4547)

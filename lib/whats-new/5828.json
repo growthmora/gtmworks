@@ -1,0 +1,5 @@
+{
+ "issue": 5828,
+ "date": "2026-12-31",
+ "en": { "title": "A stop in a Team chat names the right reply", "body": "When the connection to the Engine drops as you stop an Agent’s reply in a Team chat, your name now goes to the reply you stopped, even if another one is stopped before the connection is back." }
+}
