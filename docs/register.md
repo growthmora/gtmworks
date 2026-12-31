@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 121 |
+| Tables | 122 |
 |---|---|
-| people | 58 |
+| people | 59 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (58)
+## Tables: people (59)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -78,6 +78,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `people` | Each person who signs in: their name, their language and their account. |  |
 | `numbers_layouts` | How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager. |  |
+| `open_tabs` | Which chats and boards a person has open as tabs in a Company (#5795), kept for them alone so their next device has them: addresses in their order, never a title, and gone with their place in the Company. |  |
 | `sidebar_views` | Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same. |  |
 | `team_chat_answers` | Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer. |  |
 | `team_chat_awaited` | Who is still to be told of which message of an Agent's team chat (#5132): its writer, the Members it mentions, the Engine's ids of its Run, its send and the requests told already, and since when; no text of the chat, and the row goes once everyone is told. |  |
