@@ -36,6 +36,9 @@
 @import './conversation/box-menus.css';
 @import './conversation/command-line.css';
 @import './conversation/cites.css';
+/* The message box's own parts (the "?" quick help, read aloud, live voice, the floating box) and the thread's sheets: a
+   Team chat, a new chat and Lead's dock draw them too, so they come with the shell and not with an open Conversation. */
+@import './conversation.css';
 
 /* The raw values tests/design-values.test.mjs lists under app/shell.css (rawValueExceptions) stay in this file until each
    becomes a token: each is its rule's declaration, moved here from its part's file, and so drawn after every rule above.

@@ -571,3 +571,42 @@ test('a long command answer keeps its lines in a Team chat and a Conversation, r
   }
  }
 });
+
+// The box's parts and a message's are drawn by every chat, so their rules come with the shell: a Team chat or a new chat
+// loaded on its own never loaded app/conversation.css. A phone then drew a Team chat's React sheet as a bare box in the
+// corner, a picked Skill's chip and what can follow a command unstyled, and a message's "⋯" menu out of place.
+test('a new chat and a Team chat loaded on their own draw the box\'s parts and a message\'s sheet as a Conversation does',async({page})=>{
+ test.setTimeout(150000);
+ await newChat(page,'reviewer@example.com');
+ const chatPath=new URL(page.url()).pathname,teamPath=chatPath.replace('/chat/','/team/');
+ const chip=page.locator('.boxchips .rchip');
+ for(const path of [chatPath,teamPath]) {
+  for(const width of [1440,390]) {
+   await page.setViewportSize({width,height:width===390?844:900});
+   // A full load each time: what one page loaded must not stand in for the other's.
+   await page.goto(path);
+   await commandsReady(page);
+   // What can follow a command: a Team chat completes none of a Contributor's.
+   if(path===chatPath) {
+    await box(page).fill('/skills ');
+    await expect(page.locator('.menu__syn'),`${path} at ${width}`).toHaveCSS('display','flex',{timeout:20000});
+   }
+   await box(page).fill('/laun');
+   await expect(list(page).getByRole('option',{name:/\/launch-report/})).toBeVisible({timeout:20000});
+   await box(page).press('Enter');
+   // A phone's chip is taller, for the finger.
+   if(width===390) await expect(chip,`${path} at ${width}`).toHaveCSS('height','32px');
+   await page.getByRole('button',{name:'Remove /launch-report'}).click();
+  }
+ }
+ // The Team chat, still at a phone's width: a reply's "⋯" menu is placed by its button, and React opens a sheet.
+ await box(page).fill('Hello from the Team chat');
+ await box(page).press('Escape');
+ await page.getByRole('button',{name:'Send',exact:true}).click();
+ const row=page.locator('li.msg[data-author=agent]:not([data-live])').last();
+ await expect(row).toBeVisible({timeout:30000});
+ await row.locator('.bubble').click();
+ await expect(row.locator('.mact-more')).toHaveCSS('position','relative');
+ await row.getByRole('button',{name:'React',exact:true}).click();
+ await expect(page.locator('.psheet[open]')).toHaveCSS('display','grid');
+});
