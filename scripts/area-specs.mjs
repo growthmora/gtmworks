@@ -123,6 +123,7 @@ export const NO_BROWSER_SPECS = [
   'lib/attachment-preview.mjs',
   'lib/attachments.mjs',
   'lib/authored-title.tsx',
+  'lib/backup-store.mjs',
   'lib/backup.mjs',
   'lib/bidi.tsx',
   'lib/box-place.mjs',

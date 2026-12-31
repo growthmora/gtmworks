@@ -3,7 +3,7 @@
 # Docker machine and holds no check of its own, and `./ci.sh install [area]` starts such a machine here and runs it.
 # Without an area every area (spec #401's seven, `rollback` and `engines-update`, #389, and those named below) run one after another, then the profile-size measurement; with one, only
 # that area runs, on a fresh Docker machine: `first-install` (the first install and its repeat), `companies` (Companies
-# and their Engines), `agents` (Agents on their Engines), `backup` (backup and restore), `proxy` (the public address
+# and their Engines), `agents` (Agents on their Engines), `backup` (backup and restore), `backup-store` (into a store outside the server and back, #5818), `proxy` (the public address
 # behind a proxy), `rollback` (a failed update rolled back), `update` (the update between releases), `previous-archive` (the previous release's own archive restored), `release-update` (the latest published release, read
 # from the releases list, updated to this one, #483), `sandbox-update`
 # (an install the release before the work sandbox made, updated to this one, #397), `sandbox-update-failed` (that install's
@@ -1439,7 +1439,12 @@ engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-instal
 # again; and an archive naming an Engine without its data, one holding a hard link, and one missing a Company's work
 # folder, each refused before anything changes (#378, C4, C15). The area makes its own install, first run, second
 # Company and archives.
+#
+# backup-store: the same install, writes and checks with the backup in a store (#5818, ADR 0116), a
+# bucket the area runs itself (tests/s3-store.mjs): a first backup, a second one through the writes, and a fresh empty
+# install that gets it back from the bucket's address, its keys and the store's password alone.
 backup_engines() {
+local store=${1:-}
 cd "$root"
 area_setup
 reset_install
@@ -1523,6 +1528,16 @@ db_writer=$!
 docker exec -d "$boundary_sandbox" sh -c 'mkdir -p "/work/$1/boundary" && n=0 && while [ ! -e /tmp/boundary.stop ]; do n=$((n+1)); printf "%s\n" "$n" > "/work/$1/boundary/.$n" && mv "/work/$1/boundary/.$n" "/work/$1/boundary/$n.txt"; sleep 0.2; done' sh "$boundary_profile" \
   || fail 'write to the work folder through the backup'
 slow_prepare=20
+if [[ -n $store ]]; then
+  store=http://127.0.0.1:7075/backups
+  docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
+  docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$PWD/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
+  store_keys=$(node --input-type=module -e 'import {accessKey,secretKey} from "./tests/s3-store.mjs"; console.log(accessKey+"\n"+secretKey)')
+  printf '%s\n' "$store" "$store_keys" '' | sh scripts/install.sh store name > store-name.log 2>&1 || { sed -E 's/[0-9a-f]{64}/<password>/' store-name.log; fail 'name the backup store'; }
+  store_password=$(sed -n 's/^GTMWORKS_BACKUP_STORE_PASSWORD=//p' .env.install)
+  grep -q "^  $store_password$" store-name.log || fail 'the password of the store is shown'
+  sh scripts/install.sh backup 2>&1 | tee store-first.log || fail 'the first backup into the store'
+fi
 backup_began=$(date +%s)
 GTMWORKS_BACKUP_SLOW_PREPARE=$slow_prepare GTMWORKS_BACKUP_SLOW_COMPRESS=10 sh scripts/install.sh backup 2>&1 | tee backup-serving-backup.log \
   || fail 'backup of every Engine'
@@ -1540,6 +1555,17 @@ longest=$(tail -n 1 backup-serving.log | node -e 'const seen=JSON.parse(require(
 summary="Backup while serving (#3079): the whole backup took ${backup_seconds} s; it held the install for ${held% *} s and everything it held was ready again ${held#* } s after the hold began; the longest wait for an answer from the public address, the Conversation's page or its messages was ${longest} ms, and the gateway answered none with its own error."
 echo "$summary"
 [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+if [[ -n $store ]]; then
+  [[ -z $(find backups -name '*.tgz' 2> /dev/null) ]] || fail 'a backup into the store leaves no archive on this server'
+  store_backup=$(sed -n 's/^Backup: //p' backup-serving-backup.log)
+  sent() { sed -n 's/^Added to the repository: //p' "$1" | paste -sd ',' | sed 's/,/, then /'; }
+  summary="Backup into a store (#5818): the first sent $(sent store-first.log); the second, through the writes, $(sent backup-serving-backup.log)."
+  echo "$summary"
+  [[ -z ${GITHUB_STEP_SUMMARY:-} ]] || echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+  sh scripts/install.sh store list | tee store-list.log
+  [[ $(cut -d' ' -f1 store-list.log) == "$store_backup" ]] || fail 'the store lists the later backup of the day alone'
+  sh scripts/install.sh store fetch "$store_backup" backups/from-store.tgz || fail 'the backup comes back from the store'
+fi
 every_engine=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ -f $every_engine ]] || fail 'the every-Engine backup archive'
 # Listed once into a file: under pipefail, grep -q leaving a long listing early makes tar's SIGPIPE fail the check.
@@ -1576,7 +1602,14 @@ rm -f .env.install
 sh scripts/install.sh || fail 'fresh install before the every-Engine restore'
 # The fresh install's Engine starts on an empty volume (#850): no code word written before the backup is there yet.
 fresh_engines_hold_none "${codes[@]}" || fail "the fresh install's Engine holds nothing of the removed ones"
+if [[ -n $store ]]; then
+  # The new server has the store's address, keys and password, and nothing else of the backup.
+  rm -f "$every_engine"
+  printf '%s\n' "$store" "$store_keys" "$store_password" | sh scripts/install.sh store name || fail 'name the store on the new server'
+  sh scripts/install.sh store fetch "$store_backup" "$every_engine" empty || fail 'the backup comes back from the store on the new server'
+fi
 SANDBOX_MEMORY=3g SANDBOX_CPUS=3 SANDBOX_DISK=50g sh scripts/install.sh restore "$every_engine" || fail 'restore every Engine'
+[[ -z $store ]] || grep -qx "GTMWORKS_BACKUP_STORE=$store" .env.install || fail 'the restored install backs up to its store'
 [[ $(ls -d .engines/*/ | wc -l) == "$engines_before" ]] || fail 'the every-Engine restore brings every Engine back'
 # Each Engine's own file came back beside its links, and none of what the backup left out (#1803).
 for folder in .engines/*/; do
@@ -1657,6 +1690,8 @@ docker exec "$boundary_sandbox" sh -ec 'cd "/work/$1/boundary"; last=$(ls | sed 
   n=1; while [ "$n" -le "$last" ]; do [ "$(cat "$n.txt")" = "$n" ]; n=$((n+1)); done' sh "$boundary_profile" \
   || fail 'the restore brings back every work-folder write up to one moment, each whole'
 echo "Writes through the backup brought back: $(db -c 'select max(n) from ci_boundary.writes') to the database, $(docker exec "$boundary_sandbox" sh -c 'ls "/work/$1/boundary" | grep -c "\.txt$"' sh "$boundary_profile") to the work folder."
+# What a store's restore refuses is proved by tests/backup-store-cut.test.mjs; an archive's refusals are the area below.
+if [[ -n $store ]]; then docker rm -f gtmworks-ci-bucket > /dev/null; return; fi
 # An archive naming an Engine without its data cannot be fully restored: it is refused before anything stops or changes.
 # Each faulty archive below is asked of `check-restore`, the check a restore makes (check_backup): a plain restore on this
 # install, which holds data, stops at that before it reads the archive (#4797, #4830; the backup area proves that refusal).
@@ -1713,6 +1748,9 @@ grep -Fq "The backup does not hold a work folder for every Company's Engine." pa
 [[ $(docker ps -q --filter 'name=^gtmworks-sandbox-' | sort) == "$sandboxes" ]] || fail 'the refused work-folder restore stopped no sandbox'
 first_profile=$(sed -n 1p engines.txt | cut -d' ' -f2) first_company=$(sed -n 1p engines.txt | cut -d' ' -f1)
 docker exec gtmworks-sandbox-first test -e "/work/$first_profile/$work_marker-${first_company//-/}.txt" || fail 'the refused work-folder restore changed no work folder'
+}
+backup_store() {
+backup_engines store
 }
 
 # The theme the first Engine's own dashboard shows (#872), as the Engine lists it on its management listener with its key.
@@ -5033,13 +5071,14 @@ mark_area() { [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s area %s\n' "$(dat
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area company_agents; (company_agents); mark_area measure; (measure);;
+ all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area backup_store; (backup_store); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area company_agents; (company_agents); mark_area measure; (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
  agents-sandbox) agents_sandbox;;
  backup) backup;;
  backup-engines) backup_engines;;
+ backup-store) backup_store;;
  proxy) proxy;;
  rollback) rollback;;
  update) update;;
@@ -5058,5 +5097,5 @@ case "${1:-all}" in
  measure) measure;;
  pair-handoff) pair_handoff;;
  pages-switch) pages_switch;;
- *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]' >&2; exit 2;;
+ *) echo 'usage: bash scripts/ci-install-check.sh [first-install | companies | agents | agents-sandbox | backup | backup-engines | backup-store | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | company-agents | measure | pages-switch | pair-handoff]' >&2; exit 2;;
 esac

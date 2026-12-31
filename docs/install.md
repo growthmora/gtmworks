@@ -606,7 +606,7 @@ optional directory after `backup` changes the destination.
 **A backup holds every company's data and the encryption key. Keep it private.**
 A copy of the database alone holds every company's people, boards and settings: keep it private too.
 Archives have owner-only permissions (600); copy them to private storage on another
-machine. The default `backups/` directory is excluded from Git and image builds.
+machine, or name a [store](#a-store-outside-the-server). The default `backups/` directory is excluded from Git and image builds.
 
 Every backup into `backups/` (an update's, a restore's, and `gtmworks backup` without a
 directory) prunes it once its archive is written: it keeps the newest 3 archives and removes
@@ -624,12 +624,63 @@ nothing. `gtmworks status` prints how many archives
 (`database-<date>-<number>.dump`) go by the same number, counted apart: a copy never takes the
 place of a full backup.
 
+### A store outside the server
+
+An archive in `backups/` is lost with the server's disk. Name a store, and the nightly backup and
+`gtmworks backup` go there instead, and send only what changed ([ADR 0116](adr/0116-a-backup-can-go-to-a-store-outside-the-server-in-two-parts-of-one-moment.md)):
+
+```sh
+gtmworks backup-store        # asks for the address and the keys, tries the store, then saves it
+gtmworks backups             # what the store holds: moment, release and size, and the archives here
+gtmworks backup-store off    # archives in backups/ again; nothing is removed from the store
+```
+
+The address is a bucket of any S3-compatible service, as `https://<server>/<bucket>`, with an access
+key that may read, write and remove there, or the whole path of a folder on another disk. gtmworks
+writes, reads and removes a small file there first, and saves nothing when that fails. The command
+also reads its answers, a line each, from what is piped into it: the address, for a bucket the key ID and
+the secret key, then the password of a store that already exists, or an empty line for a new one.
+
+**The password it shows once is the only way to read the backups.** Keep it with the address and the
+keys, away from this server: the copy in `.env.install` is lost with it, and without the password
+nobody can bring a backup back.
+
+- Everything is encrypted before it leaves the server, and gtmworks keeps serving throughout. Nothing waits for the
+  store while the install is held still.
+- A backup counts only once both of its parts were read back and checked, and each night a seventh of the
+  stored data is read back too, another seventh the next night.
+- The store keeps the newest backup of each of the last 7 days, 4 weeks and 3 months, and lets the others
+  go after a good backup, never after a failed one. A second backup of a day takes the first one's place.
+- When the store does not answer, is full or refuses the keys, that night's backup fails and is told as any failed
+  backup, with the last good one named; the next night tries again.
+- A store belongs to one install: give each server a bucket or a folder of its own.
+- `gtmworks backup <directory>` still writes an archive there, and an update still keeps its own backup in `backups/`.
+
+What it costs: the first backup sends the whole install, compressed; later ones send what changed. A night makes a
+few hundred requests, and reads a seventh of what is stored. On the server it needs room for what changes while it
+runs and up to 256 MB for restic's own lists, beside the 1 GB kept free for gtmworks, and
+leaves none of it behind.
+
+**On a new server**, install gtmworks, name the store with its address, keys and password, then restore
+by name:
+
+```sh
+gtmworks backup-store
+gtmworks backups
+gtmworks restore gtmworks-<date>-<number>
+```
+
+The restore first downloads the whole backup and makes an archive of it in `backups/`, so it needs room for the data twice
+and its archive for a while; the archive goes when the restore is over. From there it is the restore below, with
+the same refusals, and `--version` as there.
+
 ### Every night
 
 The updater takes a full backup by itself once a night, from 03:00 on the server's clock,
 whether or not anything was updated and whether or not automatic updates are on. One missed
 because the server was off is made when it is back, and an update that did not finish is finished before it. It never runs beside an update: Update now
 pressed meanwhile starts once the backup is made, and `gtmworks update` says to wait for it.
+It goes to the [store](#a-store-outside-the-server) when the install names one.
 Agents keep working through it, held still only for the moment every backup holds them; where
 Docker cannot do that, the nightly backup fails rather than stop them, and `gtmworks backup` takes
 one by hand. Its output is in `.gtmworks-backup.log` in the install folder.
@@ -649,8 +700,9 @@ before then, by hand or by an update, ends the notice.
 | Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
 
 So if the Agents' files are damaged, up to a day of their work can be lost: the nightly backup is
-then the newest that holds them. Both kinds are on the server's own disk; copy a full backup to
-another machine to survive the loss of the disk.
+then the newest that holds them. Both kinds are on the server's own disk, unless the install names a
+[store outside the server](#a-store-outside-the-server); without one, copy a full backup to another
+machine to survive the loss of the disk.
 
 ## Restore
 

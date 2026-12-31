@@ -279,7 +279,7 @@ jobs:
           echo "plugin-before=$plugin" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, or none. Only the whole suite, a pull request that changes sign-in, sessions or Roles, and a manual run ask for any (#2494, #2800).
-          all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater company-agents)
+          all_areas=(first-install companies agents agents-sandbox backup backup-engines backup-store proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater company-agents)
           install=$(sed -n 's/^install=//p' <<< "$areas")
           case $install in
             true) run_areas=("${all_areas[@]}") ;;
@@ -1910,7 +1910,8 @@ jobs:
   # The install proof is one job, one matrix entry per area, each on a fresh isolated Docker machine of its own (#406):
   # the first install and its repeat; Companies and their Engines; Agents on their Engines; an Agent's work in its
   # Company's sandbox (`./ci.sh install agents-sandbox`, split from the agents area by #553); backup and restore; every
-  # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553); the
+  # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553), and again from a store
+  # outside the server (`./ci.sh install backup-store`, #5818); the
   # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
   # is the area that failed. An area adds its name to the changes job's `all_areas` and a case to scripts/ci-install-check.sh,
@@ -1937,7 +1938,7 @@ jobs:
       fail-fast: false
       matrix:
         area: >-
-          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater","company-agents"]') }}
+          ${{ fromJSON(needs.changes.outputs.install-areas || '["first-install","companies","agents","agents-sandbox","backup","backup-engines","backup-store","proxy","rollback","update","previous-archive","release-update","sandbox-update","sandbox-update-failed","staged-update","staged-update-failed","sandbox-rollback","sizes","engines-update","one-line","updater","company-agents"]') }}
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
     # 11.3 min for backup, run 44897434186).
     permissions:

@@ -131,12 +131,16 @@ start_stopped() {
 # The staging volume goes once the archive is written, and whenever a run that made it ends.
 backup_unstage() {
   [ "${backup_staged:-}" = yes ] || return 0
+  # A helper that still reads the volume would keep it.
+  [ -z "${store_used:-}" ] || docker rm -f "$store_helper" > /dev/null 2>&1 || true
   docker volume rm -f "$backup_staging" > /dev/null 2>&1 || { echo "Could not remove the backup staging volume: remove it with docker volume rm $backup_staging" >&2; return 1; }
   backup_staged=
 }
 cleanup() {
   status=$?
   trap - EXIT
+  # An answer that is not shown was being typed (ask).
+  [ -z "${echo_off:-}" ] || stty echo 2> /dev/null || true
   # A backup cut off while it holds the install lets every container it held run again first (#3079).
   if [ -f .install-paused ]; then backup_release || { echo 'A container the backup held could not run again: run the install command again.' >&2; status=1; }; fi
   # A run that stopped the release that serves to back it up starts it again as it was, never recreated.
@@ -184,6 +188,8 @@ trap 'exit 1' HUP INT TERM
 # write the install's secrets, so no registry that answers for a tag decides what runs.
 node_image=node:22.14.0-alpine3.21@sha256:9bef0ef1e268f60627da9ba7d7605e8831d5b56ad07487d24d1aa386336d1944
 alpine_image=alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+# What reads and writes the backup store (#5818, ADR 0116), run only on an install that names one.
+restic_image=ghcr.io/restic/restic:0.19.1@sha256:2f0373803493361f9304a57150d464677f69a9dad487afec202105aafb2592f2
 # The app and the worker join every Company's Engine network through a Compose file the installer writes beside the
 # release's (#773, ADR 0018: the installer on the host writes it; no Docker API enters the install):
 # docker-compose.engines.yml, made again from the Engines this install has before every Compose command that makes
@@ -404,7 +410,7 @@ record_install_images() {
 # again the next time. A Company whose Agents wait for the release (#4492) keeps the Engine image its own template names.
 pinned_images() {
   { sed -n 's/^ *image: *\([^$ ][^ ]*@sha256:[a-f0-9]*\) *$/\1/p' docker-compose.install.yml "$engine_template" "$agents_releases"/*/scripts/engine-template*.yml 2> /dev/null
-    printf '%s\n' "$node_image" "$alpine_image"; } | while IFS= read -r pi_ref; do
+    printf '%s\n' "$node_image" "$alpine_image"; ! grep -q '^GTMWORKS_BACKUP_STORE=' .env.install 2> /dev/null || printf '%s\n' "$restic_image"; } | while IFS= read -r pi_ref; do
     [ "$pi_ref" != "$release_image" ] || continue
     pi_base=${pi_ref%%@*}
     case "${pi_base##*/}" in *:*) pi_base=${pi_base%:*};; esac
@@ -1366,7 +1372,8 @@ leaves_agents() {
   la_cutover=$(grep '_cutover\.sql$' "$la_next/migrations" | grep -Fvx -f "$la_next/applied" | head -n 1 || true)
   [ -z "$la_cutover" ] || { echo "it applies a cutover ($la_cutover)."; return 81; }
   # The settings the release would add are in the services' definitions too.
-  docker run --rm --env-file .env.install "$release_image" node /app/install/lib/install-env.mjs missing > "$la_next/missing" \
+  grep -v '^GTMWORKS_BACKUP_STORE' .env.install > "$la_next/settings" || true
+  docker run --rm --env-file "$la_next/settings" "$release_image" node /app/install/lib/install-env.mjs missing > "$la_next/missing" \
     && { cat .env.install; echo; cat "$la_next/missing"; } > "$la_next/.env.install" || { echo "$la_unread"; return 1; }
   # What those services read from the install's files (the gateway's configuration) is in no definition's hash.
   for la_file in $(sed -n 's/^ *- \.\/\([^:]*\.[a-z]*\):.*/\1/p' "$la_files/docker-compose.install.yml"); do
@@ -2593,12 +2600,20 @@ refuse_moved_main_agent() {
   return 1
 }
 complete_env() {
-  docker run --rm --env-file "$1" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs missing > .install-lock/missing
+  docker run --rm --env-file "$(env_without_store "$1")" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs missing > .install-lock/missing
   if [ -s .install-lock/missing ]; then
     if [ -n "$(tail -c 1 "$1")" ]; then echo >> "$1"; fi
     cat .install-lock/missing >> "$1"
   fi
   rm -f .install-lock/missing
+}
+# The settings file $1 as a helper's environment, which docker inspect shows: without the backup store's keys and password
+# (#5818), which only the store's own helper reads, from a file.
+env_without_store() {
+  if grep -q '^GTMWORKS_BACKUP_STORE' "$1"; then
+    grep -v '^GTMWORKS_BACKUP_STORE' "$1" > .install-lock/env
+    printf '%s\n' .install-lock/env
+  else printf '%s\n' "$1"; fi
 }
 # Add-ons (#1367, ADR 0045): containers of gtmworks's official catalogue (lib/addons.mjs) an Administrator installs from
 # the Add-ons page. The web app only records the request; the updater on the host (scripts/get.sh) runs `addon <key>`,
@@ -2868,7 +2883,16 @@ backup_engines_list() {
 # that ran, which a restored database must not take for one still running.
 backup_archive() {
   mkdir -p "$1" .engines || return 1
-  copied=0
+  backup_begin || return 1
+  backup_copy live || { echo 'The backup could not copy the install, so nothing was archived and nothing was held.' >&2; return 1; }
+  backup_held_moment || return 1
+  echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
+  backup_compress || return 1
+  backup_place "$1" || return 1
+  backup_unstage
+}
+# Before the first copy of a backup, to an archive or to a store: what it holds is listed, and the staging volume is new.
+backup_begin() {
   # Containers an earlier backup held and could not let run again yet are released first: a new pause record must never
   # replace one that still names a held container.
   backup_release || { echo 'A container an earlier backup held could not run again yet, so nothing was archived: run the install command again.' >&2; return 1; }
@@ -2878,7 +2902,11 @@ backup_archive() {
     || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
   docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
   backup_staged=yes
-  backup_copy live || { echo 'The backup could not copy the install, so nothing was archived and nothing was held.' >&2; return 1; }
+}
+# The held copy of a backup, to an archive or to a store: the writers are held, what changed since the live copy is copied,
+# and they run again. held_at is the second it began, held_for how many seconds it took.
+backup_held_moment() {
+  copied=0
   held_at=$(date +%s)
   held=0
   backup_hold || held=$?
@@ -2909,13 +2937,10 @@ backup_archive() {
     backup_copy held || copied=$?
     started_again || return 1
   fi
+  [ "$copied" -eq 0 ] || [ -z "${backup_part:-}" ] || { echo 'The backup could not copy what changed while it ran (the lines above say why), so there is no backup; everything it held runs again.' >&2; return 1; }
   [ "$copied" -eq 0 ] || { echo 'The backup could not copy the held install (the lines above say why; most often the disk is full: the copy needs about the size of the data free where Docker keeps its volumes), so nothing was archived; everything it held runs again.' >&2; return 1; }
   held_for=$(( $(date +%s) - held_at ))
   backup_ready || return 1
-  echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. The archive is compressed while gtmworks serves."
-  backup_compress || return 1
-  backup_place "$1" || return 1
-  backup_unstage
 }
 # The archive takes its name in $1 only once all of it is there: to a folder on another disk mv copies, and a copy a full
 # disk cut off once stayed under a backup's name, listed by status as the newest backup and counted by the pruning.
@@ -2976,7 +3001,8 @@ backup_hold() {
     [ "$paused" = true ] || return 1
   done < .install-lock/writers
 }
-# One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro). Tests only
+# One copy into the staging volume, in a helper that mounts every volume the archive takes (volumes ro); with $1 `store`,
+# one live read into the backup store instead, in the store's own helper (store_live). Tests only
 # (#3079): GTMWORKS_BACKUP_SLOW_PREPARE, a number of seconds, holds the live copy that long after its record, so the
 # install area reads a Conversation through a backup slower than a small install's. $1 is `live` or
 # `held`. The live copy keeps, for each file, what it was just before the copy began (its device and inode, size, mode,
@@ -2992,15 +3018,17 @@ backup_left_out='
       set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
         -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)'
 backup_copy() {
-  volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
+  backup_pass=$1
+  set -- -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" -v "$backup_staging:/staging" -e "BACKUP_PASS=$1" \
-    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" -e "BACKUP_SPARE=$backup_spare" "$alpine_image" sh -ec '
+    -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_PREPARE:-}" -e "BACKUP_SPARE=$backup_spare" -e "BACKUP_PART=${backup_part:-}"
+  backup_script='
       cd /'"$backup_left_out"'
       # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
       # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
       roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
       find $roots \( "$@" \) -prune -o -name "*
-*" -print > /tmp/broken || [ "$BACKUP_PASS" = live ]
+*" -print > /tmp/broken || [ "$BACKUP_PASS" != held ]
       if [ -s /tmp/broken ]; then
         echo "A file name holds a line break, so the backup cannot hold it: rename it, then back up again. $(head -c 300 /tmp/broken)" >&2
         exit 1
@@ -3010,7 +3038,7 @@ backup_copy() {
       # read and its own read (a database temporary file, an Engine journal): the live copy goes on with what it found,
       # since the held copy walks everything again and copies what the live one missed. The held copy walks a still
       # install, so a walk of it that fails stops the backup instead of leaving a part out.
-      walked() { [ "$BACKUP_PASS" = live ]; }
+      walked() { [ "$BACKUP_PASS" != held ]; }
       # A socket (the gateway.sock of an Engine) is the door of a running process, not data: tar copies none, and no restore needs
       # one, so it is no entry.
       {
@@ -3018,10 +3046,32 @@ backup_copy() {
           ! -path var/lib/postgresql/data/postmaster.pid ! -type s || walked
         find engines work \( "$@" \) -prune -o ! -type l ! -type s -print || walked
       } > /tmp/entries
-      mkdir -p /staging/data
       # Each entry as it is: device and inode, size, mode, owner, links, modification and change times, then its name.
       record="%d:%i %s %f %u %g %h %Y %Z %n"
-      if [ "$BACKUP_PASS" = live ]; then
+      [ "$BACKUP_PASS" = store ] || mkdir -p /staging/data
+      if [ "$BACKUP_PASS" = store ]; then
+        # The live part of a backup in the store: restic reads the whole install as it serves, only the files whose size,
+        # times or inode are not those of the last live part, and sends only what the store does not hold. Every entry is
+        # recorded first, as for an archive; the record keeps what the store then holds as recorded (store_live).
+        #
+        # Before the first byte it asks this server for the room the run may need: as much as was written in the last hour,
+        # which is what may change while it runs, restic keeps its own lists (STORE_CACHE), and $BACKUP_SPARE stays free.
+        tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /staging/recorded 2> /dev/null || true
+        need=$(awk -v since="$(($(cat /staging/began) - 3600))" "\$7 >= since { bytes += \$2 + 4096 } END { printf \"%.0f\", bytes / 1048576 + 1 }" /staging/recorded)
+        need=$((need + STORE_CACHE))
+        free=$(df -Pm /staging | awk "NR == 2 { print \$4 }")
+        case "$free" in ""|*[!0-9]*) ;; *) if [ "$free" -lt $((need + BACKUP_SPARE)) ]; then
+          echo "Not enough free space in the folder Docker keeps its data in for the backup: what may change while it runs takes about $need MB there, and $free MB are free, of which $BACKUP_SPARE MB stay for gtmworks itself. Free space, then run this again." >&2
+          exit 1
+        fi;; esac
+        [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
+        # restic ends with 3 when a file went away before it was read: the held copy finds it gone.
+        restic backup --host gtmworks-live --group-by host --tag "live:$STORE_NAME" --exclude /var/lib/postgresql/data/postmaster.pid \
+          --exclude "/engines/*/cache" --exclude "/engines/*/installs" --exclude "/engines/*/environments" \
+          --exclude "/work/**/.cache" --exclude "/work/**/node_modules" --exclude "/work/**/__pycache__" \
+          /var/lib/postgresql/data /etc/postgresql-custom /var/lib/storage /engines /work /.env.install /.engines /engines.list || [ $? -eq 3 ]
+        restic ls --json --no-lock --tag "live:$STORE_NAME" latest > /staging/live.json
+      elif [ "$BACKUP_PASS" = live ]; then
         rm -f /staging/record
         # A file removed between the walk and its record or its copy is not recorded: the held copy finds it gone.
         tr "\n" "\0" < /tmp/entries | xargs -0 stat -c "$record" > /tmp/record 2> /dev/null || true
@@ -3062,6 +3112,20 @@ backup_copy() {
         # before the live copy began, since a change made in the same second as its record leaves the record the same.
         awk -v began="$began" "FILENAME == ARGV[1] { kept[\$0] = 1; next }
           !(\$0 in kept) || \$8 >= began - 1 { for (field = 0; field < 8; field++) sub(/^[^ ]* /, \"\"); print }" /staging/record /tmp/now > /tmp/changed
+        # The held part of a backup in a store (#5818) is a tree of its own: the folders above each entry go with it, with
+        # their owners and modes, and so do the settings and keys, which its check reads there. It is all this server
+        # keeps of the backup, so it is asked for by its size now, before the first byte of it.
+        if [ -n "$BACKUP_PART" ]; then
+          awk "FILENAME == ARGV[1] { want[\$0] = 1; while (sub(/\/[^\/]*\$/, \"\")) want[\$0] = 1; next }
+            \$0 in want || /^([.]env[.]install|engines[.]list|[.]engines(\/.*)?)\$/" /tmp/changed /tmp/entries > /tmp/part
+          mv /tmp/part /tmp/changed
+          need=$(tr "\n" "\0" < /tmp/changed | xargs -0 stat -c %s | awk "{ bytes += \$1 + 4096 } END { printf \"%.0f\", bytes / 1048576 + 1 }")
+          free=$(df -Pm /staging | awk "NR == 2 { print \$4 }")
+          case "$free" in ""|*[!0-9]*) ;; *) if [ "$free" -lt $((need + BACKUP_SPARE)) ]; then
+            echo "Not enough free space in the folder Docker keeps its data in for what changed while the backup ran: that takes about $need MB, and $free MB are free there, of which $BACKUP_SPARE MB stay for gtmworks itself. Free space, then run this again." >&2
+            exit 1
+          fi;; esac
+        fi
         # An entry that changed kind (a file that became a folder, or one that went the other way) is removed first.
         while IFS= read -r entry; do
           if [ -d "$entry" ]; then
@@ -3077,7 +3141,9 @@ backup_copy() {
         cp /tmp/entries /staging/entries
         echo "The held copy copied $(wc -l < /tmp/changed | tr -d " ") of $(wc -l < /tmp/entries | tr -d " ") entries again."
       fi
-    ' > .install-lock/copy.log 2>&1 || { cat .install-lock/copy.log >&2; return 1; }
+    '
+  if [ "$backup_pass" = store ]; then store_step 'volumes ro' "$backup_script" -e "STORE_NAME=$store_name" "$@"; return; fi
+  volumes ro "$@" "$alpine_image" sh -ec "$backup_script" > .install-lock/copy.log 2>&1 || { cat .install-lock/copy.log >&2; return 1; }
   cat .install-lock/copy.log
 }
 # Every container the backup held runs, and is healthy again where it was healthy before the backup: a paused container
@@ -3146,6 +3212,266 @@ set_aside_failed() {
     [ ! -f "$failed_before" ] || rm -f -- "$failed_before" || true
   done
   mv "$1" "$1.failed-check" || true
+}
+# The backup store (#5818, ADR 0116): an S3-compatible bucket, or a folder on another disk, that `gtmworks backup-store`
+# names in .env.install (GTMWORKS_BACKUP_STORE, with _KEY and _SECRET for a bucket, and _PASSWORD). restic, from its own
+# published image, keeps every backup there encrypted with that password and sends only what the store does not hold.
+#
+# A backup is two parts of one name. The live part is the whole install, read straight into the store while everything
+# serves. The held part is what changed until the install was held, with the list of what was there: it is copied to this
+# server's disk while the install is held (backup_copy held) and sent once everything runs again, so nothing held ever
+# waits for the network. Together they are the held moment. The name counts as a backup once both were checked, by a tag
+# on the held part (`good`); a run cut off anywhere before leaves nothing that is listed.
+#
+# The store's keys and password reach restic from a mounted file alone: never in an argument, a log or the settings of a
+# container, which docker inspect shows.
+store_helper=gtmworks-install-backup-store
+# The newest backup the store holds, and when it was finished: what gtmworks status, the updater and a failed run name.
+store_record=.gtmworks-store-backup
+# restic keeps the store's lists and folders at hand while a backup runs, in the staging volume, so they go with it. The
+# megabytes they may take; past them they are read from the store again.
+store_cache=256
+# The seconds a store has to answer before anything begins, and for each step of its trial. Tests only: GTMWORKS_BACKUP_STORE_WAIT names another number.
+store_wait=${GTMWORKS_BACKUP_STORE_WAIT:-45}
+store_file=.env.install
+store_setting() { sed -n "s/^GTMWORKS_BACKUP_STORE$1=//p" "$store_file" 2> /dev/null | tail -n 1; }
+# What each of the store's helpers begins with. A store that does not answer, or refuses the keys, has restic try again for
+# a quarter of an hour, so what asks it first has a limit of its own.
+store_open='
+  umask 077
+  setting() { sed -n "s/^GTMWORKS_BACKUP_STORE$1=//p" /store.env | tail -n 1; }
+  RESTIC_REPOSITORY=s3:$(setting "") RESTIC_PASSWORD=$(setting _PASSWORD) AWS_ACCESS_KEY_ID=$(setting _KEY) AWS_SECRET_ACCESS_KEY=$(setting _SECRET)
+  [ ! -d /store ] || RESTIC_REPOSITORY=/store
+  RESTIC_CACHE_DIR=/tmp/cache
+  if [ -d /staging ]; then
+    RESTIC_CACHE_DIR=/staging/cache
+    [ "$(du -sm "$RESTIC_CACHE_DIR" 2> /dev/null | cut -f1)" -le "${STORE_CACHE:-0}" ] 2> /dev/null || rm -rf "$RESTIC_CACHE_DIR"
+  fi
+  export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_CACHE_DIR
+  answers() { timeout "$STORE_WAIT" restic cat config > /dev/null; }
+'
+# One helper with the store open: $1 is what runs it (`docker run --rm`, or `volumes ro` to read the install), $2 its script,
+# the rest more arguments for Docker. It uses the server's own network, so an address the server reaches is one it reaches.
+store_run() {
+  sr_run=$1 sr_script=$2
+  shift 2
+  store_used=yes
+  sr_folder=$(store_setting '')
+  case "$sr_folder" in
+    '') echo 'This install names no backup store: gtmworks backup-store names one.' >&2; return 1;;
+    # A bind of a folder that is not there fails here, and Docker makes none in its place.
+    /*) [ -d "$sr_folder" ] || { echo "The folder $sr_folder is not there: is its disk mounted?" >&2; return 1; }
+      set -- --mount "type=bind,source=$sr_folder,target=/store" "$@";;
+  esac
+  # One an earlier run left when it was cut off reads and sends no more.
+  docker rm -f "$store_helper" > /dev/null 2>&1 || true
+  $sr_run --name "$store_helper" --network host -v "$PWD/$store_file:/store.env:ro" -e "STORE_CACHE=$store_cache" -e "STORE_WAIT=$store_wait" "$@" \
+    --entrypoint sh "$restic_image" -ec "$store_open$sr_script"
+}
+# What went wrong, in words of its own, from what restic wrote in $1, which follows them.
+store_says() {
+  if grep -q 'wrong password or no key found' "$1"; then echo 'The backup store does not open with this password.'
+  elif grep -Eqi 'access key id|InvalidAccessKeyId|signature|access ?denied|forbidden|permission denied' "$1"; then echo 'The backup store refused the keys: they are wrong, or may not read, write and remove there.'
+  elif grep -Eqi 'no space left|quota|storage ?full|insufficient ?storage|free (drive|disk|space)|507 ' "$1"; then echo 'The backup store is full.'
+  elif grep -Eqi 'repository does not exist|bucket does not exist|NoSuchBucket' "$1"; then echo "There is no backup store of gtmworks at $(store_setting '')."
+  elif grep -q 'already locked' "$1"; then echo 'Another server is using this backup store: a store belongs to one install.'
+  elif grep -Eqi 'dial tcp|no such host|connection re(fused|set)|timeout|timed out|unreachable|x509|tls:|returned error, retrying|unexpected EOF|input/output error' "$1"; then echo "The backup store at $(store_setting '') does not answer."
+  elif grep -Eqi 'ciphertext verification|invalid data returned|does not match|damaged|not found in index|pack .*(missing|not exist)|repository contains errors|hash mismatch|errors were found' "$1"; then echo 'Data in the backup store is damaged or gone.'
+  fi >&2
+  grep -v '^ *$' "$1" | tail -n 6 >&2
+}
+# One step of the store: store_run, with all it writes in a log of its own that is told only when it fails.
+store_step() { store_run "$@" > .install-lock/store.log 2>&1 || { store_says .install-lock/store.log; return 1; }; }
+store_code() { docker run --rm -i -v "$PWD/lib:/code:ro" "$@"; }
+# Every snapshot of the store, as restic lists them, in .install-lock/snapshots.json.
+store_snapshots() {
+  store_run 'docker run --rm' 'answers; restic snapshots --json --no-lock' > .install-lock/snapshots.json 2> .install-lock/store.log \
+    || { store_says .install-lock/store.log; return 1; }
+}
+# What the store holds, asked of lib/backup-store.mjs over that list.
+store_list() { store_code "$node_image" node /code/backup-store.mjs "$@" < .install-lock/snapshots.json; }
+# Both parts of the backup $1 read back from the store for the one check of a backup (check_read): their lists of entries,
+# and of the held part the list of the held moment, the settings and every Engine's key.
+store_read() {
+  store_step 'docker run --rm' '
+    rm -rf /staging/read
+    restic ls --json --no-lock --tag "live:$STORE_NAME" latest > /staging/live.json
+    restic ls --json --no-lock --tag "held:$STORE_NAME" latest > /staging/held.json
+    restic restore --no-lock --tag "held:$STORE_NAME" latest --target /staging/read --include /entries --include /data/.env.install \
+      --include /data/engines.list --include "/data/.engines/*/.env"
+  ' -v "$backup_staging:/staging" -e "STORE_NAME=$1" || return 1
+  rm -rf "$checked" && mkdir "$checked" || return 1
+  store_code -v "$backup_staging:/staging:ro" -v "$PWD/$checked:/checked" "$node_image" node /code/backup-store.mjs read || return 1
+  check_read
+}
+# The live part of a backup, and the record of what it holds as it was before it was read: an entry the store does not hold
+# so is dropped from it, and the held copy takes that one. What came or went meanwhile, a link for one, is in no list of the
+# held moment, so it is no part of the backup.
+store_live() {
+  backup_copy store || return 1
+  store_sent
+  store_code -v "$backup_staging:/staging" "$node_image" node /code/backup-store.mjs record
+}
+# restic's own summary of the part it just stored.
+store_sent() { grep -E '^(Files|Added to the repository|processed)' .install-lock/store.log || true; }
+# A backup into the store: it sets store_name. Everything the archive's backup does before and around the hold is the same.
+store_backup() {
+  store_name=gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$
+  mkdir -p .engines || return 1
+  backup_begin || return 1
+  # A run that was cut off leaves its lock, and data the store holds and no list names: the lock goes, unless it is
+  # another server's and fresh, and that data is listed again, so it is not sent twice.
+  store_step 'docker run --rm' '
+    answers
+    others=
+    for lock in $(restic list locks --no-lock); do
+      restic cat lock "$lock" --no-lock | grep -q "\"hostname\": *\"$(hostname)\"" || others=yes
+    done
+    if [ -n "$others" ]; then restic unlock; else restic unlock --remove-all; fi
+    restic repair index
+  ' -v "$backup_staging:/staging" || return 1
+  echo 'The live part: the whole install, read into the store while gtmworks serves.'
+  store_live || return 1
+  backup_part=yes
+  backup_held_moment || return 1
+  echo "The backup held the install for $held_for seconds, and everything it held was ready again $(( $(date +%s) - held_at )) seconds after it began. What changed meanwhile goes to the store while gtmworks serves."
+  store_step 'docker run --rm' '
+    cd /staging
+    restic backup --host gtmworks-held --group-by host --tag "held:$STORE_NAME" --time "$STORE_MOMENT" data entries
+  ' -v "$backup_staging:/staging" -e "STORE_NAME=$store_name" -e "STORE_MOMENT=$(date -u -d "@$held_at" '+%Y-%m-%d %H:%M:%S')" || return 1
+  store_sent
+  store_read "$store_name" || return 1
+  # The store's structure, and a seventh of its data read back, another seventh each night.
+  store_step 'docker run --rm' 'restic check --with-cache --read-data-subset="$STORE_SEVENTH/7"' \
+    -v "$backup_staging:/staging" -e "STORE_SEVENTH=$(( $(date +%s) / 86400 % 7 + 1 ))" || return 1
+  store_step 'docker run --rm' 'restic tag --tag "held:$STORE_NAME" --add good --add "size:$STORE_SIZE" --add "release:$STORE_RELEASE"' \
+    -v "$backup_staging:/staging" -e "STORE_NAME=$store_name" -e "STORE_SIZE=$(cat "$checked/size")" -e "STORE_RELEASE=$(cat .install-release 2> /dev/null || true)" || return 1
+  rm -rf "$checked"
+  printf '%s %s\n' "$store_name" "$(date +%s)" > "$store_record" || return 1
+  echo 'The backup passed its check.'
+  # Only now, after a good one: 7 daily, 4 weekly and 3 monthly backups stay (lib/backup-store.mjs). What cannot go is
+  # asked about again the next time, and this backup is good without it.
+  if store_snapshots && store_gone=$(store_list let-go); then
+    [ -z "$store_gone" ] || store_step 'docker run --rm' 'restic forget $STORE_GONE; restic prune' -v "$backup_staging:/staging" -e "STORE_GONE=$store_gone"
+  else false; fi || echo 'The older backups the store no longer keeps could not be removed (see above): the next backup tries again.' >&2
+  backup_unstage
+}
+# The backup $1 of the store, put on this server as the archive $2, which a restore then checks and puts back as it does
+# any other. Both parts are checked first, so one that cannot be restored is refused before it is downloaded.
+store_fetch() {
+  store_snapshots || return 1
+  sf_size=$(store_list has "$1") || return 1
+  case "$sf_size" in
+    none) echo "The backup store holds no backup named $1: gtmworks backups lists what it holds." >&2; return 1;;
+    part) echo "The backup $1 is not whole: a part of it is missing from the store." >&2; return 1;;
+  esac
+  docker rm -f "$store_helper" > /dev/null 2>&1 || true
+  docker volume rm -f "$backup_staging" > /dev/null && docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the staging volume for the backup.' >&2; return 1; }
+  backup_staged=yes
+  store_read "$1" || return 1
+  echo "Downloading the backup $1 from the store: about $((sf_size / 1048576 + 1)) MB of data."
+  store_step 'docker run --rm' '
+    need=$((STORE_SIZE / 1048576 + STORE_CACHE + 1))
+    free=$(df -Pm /staging | awk "NR == 2 { print \$4 }")
+    case "$free" in ""|*[!0-9]*) ;; *) if [ "$free" -lt $((need + BACKUP_SPARE)) ]; then
+      echo "Not enough free space in the folder Docker keeps its data in for the backup: it takes about $need MB, and $free MB are free there, of which $BACKUP_SPARE MB stay for gtmworks itself. Free space, then run this again." >&2
+      exit 1
+    fi;; esac
+    restic restore --no-lock --tag "live:$STORE_NAME" latest --target /staging/data
+    # A link that came and went while the live part was read is no part of the backup, and nothing is written through one.
+    find /staging/data -type l -exec rm -f {} +
+    restic restore --no-lock --tag "held:$STORE_NAME" latest --target /staging/held
+    cd /staging/held/data
+    find . -mindepth 1 | sed "s#^\./##" > /tmp/held
+    # An entry that changed kind meanwhile is removed first, as in the held copy.
+    while IFS= read -r entry; do
+      if [ -d "$entry" ]; then [ ! -e "/staging/data/$entry" ] || [ -d "/staging/data/$entry" ] || rm -f "/staging/data/$entry"
+      elif [ -d "/staging/data/$entry" ]; then rm -rf "/staging/data/$entry"; fi
+    done < /tmp/held
+    { tar -cf - --no-recursion -T /tmp/held || : > /tmp/unread; } | tar -xpf - --numeric-owner -C /staging/data
+    [ ! -e /tmp/unread ]
+    mv /staging/held/entries /staging/entries
+    rm -rf /staging/held
+  ' -v "$backup_staging:/staging" -e "STORE_NAME=$1" -e "STORE_SIZE=$sf_size" -e "BACKUP_SPARE=$backup_spare" || return 1
+  backup_compress || return 1
+  mkdir -p "${2%/*}" && mv .install-lock/backup.tgz "$2.part" && mv "$2.part" "$2" || { rm -f "$2.part"; echo "The backup could not be put in $2 (the reason is above)." >&2; return 1; }
+  backup_unstage
+}
+# One answer, from a person or, a line each, from what is piped in: $1 is the question, $2 is `hidden` for a secret.
+ask() {
+  answer=
+  if [ -t 0 ]; then
+    printf '%s ' "$1" >&2
+    [ -z "${2:-}" ] || { echo_off=yes; stty -echo; }
+  fi
+  IFS= read -r answer || true
+  [ -z "${echo_off:-}" ] || { stty echo; echo_off=; echo >&2; }
+}
+# The lines of the store in .env.install replaced by those of the file $1, or taken out with none.
+store_save() {
+  { grep -v '^GTMWORKS_BACKUP_STORE' .env.install; [ -z "${1:-}" ] || cat "$1"; } > .install-lock/env.new && chmod 600 .install-lock/env.new \
+    && mv .install-lock/env.new .env.install || { echo 'Could not write .env.install: nothing was changed.' >&2; return 1; }
+  rm -f "$store_record"
+}
+# The questions of `gtmworks backup-store`, and the store tried before anything of it is saved.
+store_name_one() {
+  before=$(store_setting '')
+  ask 'The address of the store: https://<server>/<bucket>, or a folder on another disk:'
+  address=${answer#s3:}; address=${address%/}
+  key= secret=
+  case "$address" in
+    http://*|https://*)
+      # Written into a file of settings, so only what an address and a key are made of.
+      printf '%s\n' "$address" | grep -Eqx 'https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)+' || { echo 'The address of a bucket is its server and its name, such as https://s3.example.com/my-backups.' >&2; return 1; }
+      ask 'The access key ID:'; key=$answer
+      ask 'The secret access key (not shown):' hidden; secret=$answer
+      { printf '%s\n' "$key" | grep -Eqx '[A-Za-z0-9/+=._~-]+' && printf '%s\n' "$secret" | grep -Eqx '[A-Za-z0-9/+=._~-]+'; } || { echo 'A bucket needs both keys, of letters, digits and / + = . _ ~ - alone.' >&2; return 1; };;
+    /*)
+      printf '%s\n' "$address" | grep -Eqx '(/[A-Za-z0-9._-]+)+' || { echo 'The path of the folder may hold letters, digits, dots, dashes and underscores alone.' >&2; return 1; }
+      [ -d "$address" ] || { echo "There is no folder $address on this server: is its disk mounted?" >&2; return 1; }
+      address=$(readlink -f "$address")
+      case "$address/" in "$(pwd -P)"/*) echo "The folder is inside the install, which the store is meant to outlive: name one on another disk." >&2; return 1;; esac;;
+    *) echo 'A store is a bucket (https://<server>/<bucket>) or the whole path of a folder.' >&2; return 1;;
+  esac
+  ask 'The password of the store, if gtmworks already keeps backups there; empty for a new one (not shown):' hidden
+  password=$answer
+  [ -n "$password" ] || [ "$address" != "$before" ] || password=$(store_setting _PASSWORD)
+  [ -z "$password" ] || printf '%s\n' "$password" | grep -Eqx '[A-Za-z0-9/+=._~-]+' || { echo 'The backup store does not open with this password.' >&2; return 1; }
+  made=
+  [ -n "$password" ] || { made=yes; password=$(new_engine_key); }
+  store_file=.install-lock/store.env
+  printf '%s\n' "GTMWORKS_BACKUP_STORE=$address" "GTMWORKS_BACKUP_STORE_KEY=$key" "GTMWORKS_BACKUP_STORE_SECRET=$secret" "GTMWORKS_BACKUP_STORE_PASSWORD=$password" > "$store_file"
+  echo "Trying the store at $address..."
+  if [ -n "$made" ]; then
+    # A folder that holds something is a store, or somebody else's.
+    case "$address" in /*) [ -z "$(ls -A "$address" | grep -vx 'lost+found')" ] || [ -f "$address/config" ] \
+      || { echo "The folder $address holds other files: name an empty one. Nothing was changed." >&2; return 1; };; esac
+    store_run 'docker run --rm' 'timeout "$STORE_WAIT" restic init' > .install-lock/store.log 2>&1 || {
+      if grep -q 'already \(exists\|initialized\)' .install-lock/store.log; then echo "gtmworks already keeps backups at $address: run this again and give the password of that store." >&2
+      else store_says .install-lock/store.log; fi
+      echo 'Nothing was changed.' >&2; return 1; }
+  else store_step 'docker run --rm' answers || { echo 'Nothing was changed.' >&2; return 1; }; fi
+  store_step 'docker run --rm' '
+    restic unlock
+    printf gtmworks | timeout "$STORE_WAIT" restic backup --stdin --stdin-filename probe --host gtmworks-probe --tag probe
+    [ "$(timeout "$STORE_WAIT" restic dump --no-lock --tag probe latest /probe)" = gtmworks ]
+    timeout "$STORE_WAIT" restic forget --tag probe --unsafe-allow-remove-all
+    timeout 600 restic prune --max-unused unlimited
+  ' || {
+    echo 'gtmworks could not write, read and remove a small file there, so the store is not used.' >&2
+    [ -z "$made" ] || printf 'The store was made all the same. Once this is put right, run the command again and give it this password: %s\n' "$password" >&2
+    return 1; }
+  store_snapshots || return 1
+  newest=$(store_list newest) || return 1
+  store_save "$store_file" || return 1
+  store_file=.env.install
+  [ -z "$newest" ] || printf '%s\n' "$newest" > "$store_record"
+  echo "Backups go to $address from now on: the nightly one, and gtmworks backup."
+  case "$address" in /*) [ "$(stat -c %d "$address")" != "$(stat -c %d .)" ] || echo 'This folder is on the same disk as gtmworks, so its backups are lost with that disk: a bucket, or a folder on another disk, outlives it.';; esac
+  if [ -n "$made" ]; then
+    printf '\nThe password of the store, shown this once:\n\n  %s\n\n' "$password"
+    echo 'Keep it away from this server, with the address and the keys. A new server needs all of them to bring the backups back, and the copy in .env.install is lost with this one. Nobody can read the backups without it.'
+  elif [ -n "$newest" ]; then echo "The store holds backups; the newest is ${newest% *}. gtmworks backups lists them."; fi
 }
 # The files written since the second $1, archived into $2 (#4451): in Storage, every Engine's volume and every work folder,
 # without what a backup leaves out. The updater runs it before it puts back a backup an earlier try took, whose restore
@@ -3307,6 +3633,10 @@ check_backup() {
   # This function runs left of `||`, where errexit is off: a read that fails is reported and refused here, never read as
   # an empty or a half archive (#378, C12).
   read_backup "$1" || { echo 'Could not read the backup.' >&2; return 1; }
+  check_read
+}
+# The same check of what was read of a backup into $checked, from an archive (read_backup) or from the store (store_read).
+check_read() {
   # `entries` names entries and no member type. A symbolic or hard link member could make a restore write outside the
   # volumes it replaces, so `listing` holds each entry's mode too, and any link member is refused (#378, C15).
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
@@ -3505,10 +3835,19 @@ if [ "$operation" = backup ]; then
   # where Docker cannot hold them still and the backup stops them instead: it is refused before anything is held.
   [ ! -f "$(engine_folder first)/.env" ] || [ -n "$(work_sandbox_ref)" ] || { echo 'This install has not been updated to this release yet: run sh scripts/install.sh update first. Nothing was stopped or archived.' >&2; exit 1; }
   destination=${2:-backups}
-  mkdir -p "$destination"
+  # An install that names a store backs up there, and writes no archive (#5818); a folder a person names takes one all the same.
+  to_store=
+  if [ -z "${2:-}" ] && [ -n "$(store_setting '')" ]; then to_store=yes; else mkdir -p "$destination"; fi
   complete_env "$PWD/.env.install"
   backup_engines_list \
     || { echo "Could not read this install's Engine records: start gtmworks (sh scripts/install.sh), then run this again. Nothing was archived." >&2; exit 1; }
+  if [ -n "$to_store" ]; then
+    store_backup || {
+      echo "The backup to the store failed, so there is none from this run, and nothing was removed from the store. $(sed -n '1s/^\([^ ]*\) .*/The last good one there is \1./p' "$store_record" 2> /dev/null | grep . || echo 'It holds no good one of this install yet.')" >&2
+      exit 1; }
+    echo "Backup: $store_name"
+    return
+  fi
   # gtmworks serves through the whole backup (#3079): nothing stops, and the writers are held still only for the copy's
   # last moment (backup_archive).
   backup_archive "$destination" || exit 1
@@ -3534,8 +3873,13 @@ elif [ "$operation" = restore ]; then
   # archive that cannot be restored is told first, whatever the install holds.
   [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
   cat "$checked/env.install" > .env.install.tmp
+  # Where this server's backups go is its own choice (#5818): a store the backup names may be another server's, which still
+  # writes there, and the one named here is where this backup came from.
+  if grep -q '^GTMWORKS_BACKUP_STORE' .env.install .env.install.tmp; then
+    { grep -v '^GTMWORKS_BACKUP_STORE' "$checked/env.install"; grep '^GTMWORKS_BACKUP_STORE' .env.install || true; } > .env.install.tmp
+  fi
   complete_env "$PWD/.env.install.tmp"
-  docker run --rm --env-file .env.install.tmp -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+  docker run --rm --env-file "$(env_without_store .env.install.tmp)" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   settle_half_made
   resume=yes
   # Cut off before anything is replaced, what stops here runs again at the next run (start_stopped).
@@ -3660,6 +4004,26 @@ elif [ "$operation" = restore ]; then
   # The cutover (ADR 0023), once this release's app answers on the restored database and its worker runs.
   apply_migrations cutover || { echo 'The restore finished, but its cutover migrations did not apply: run the install command again.' >&2; return 1; }
   rm -f .install-restoring
+  return
+elif [ "$operation" = store ]; then
+  # The backup store (#5818): `store name` asks for one, `store off` goes back to archives, `store list` says what it holds,
+  # and `store fetch <name> <archive> [empty]` puts one of its backups on this server for a restore; with `empty`, only for
+  # an install that holds nothing yet, which is asked before the download.
+  test -f .env.install || { echo 'Install first.' >&2; exit 1; }
+  case "${2:-}" in
+    name) store_name_one || exit 1;;
+    off)
+      [ -n "$(store_setting '')" ] || { echo 'This install names no backup store: its backups are archives in backups/.'; return; }
+      store_off=$(store_setting '')
+      store_save || exit 1
+      echo "Backups are archives on this server again, in backups/. Nothing was removed from $store_off: its backups are read again by naming it with its password.";;
+    list) store_snapshots && store_list list || exit 1;;
+    fetch)
+      test -n "${4:-}" || { echo 'Usage: sh scripts/install.sh store fetch <name> <archive> [empty]' >&2; exit 1; }
+      [ "${5:-}" != empty ] || [ -n "$restoring" ] || empty_install 'Nothing was downloaded or changed.' || exit 1
+      store_fetch "$3" "$4" || { echo 'Nothing was restored or changed.' >&2; exit 1; };;
+    *) echo 'Usage: sh scripts/install.sh store name | off | list | fetch <name> <archive>' >&2; exit 1;;
+  esac
   return
 elif [ "$operation" = check-restore ]; then
   # get.sh runs this with the target release's own installer before it changes anything (#378, T4): the same check a
@@ -3817,7 +4181,7 @@ elif [ "$operation" = engines ]; then
   sandbox_report "$report" || status=1
   return "$status"
 elif [ "$operation" != install ]; then
-  echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
+  echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | store name | store off | store list | store fetch <name> <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
 fi
 # The services' and the Engines' health checks ask often only while a container starts (`start_interval`, #4071), which
 # Docker has from Engine 25 (its API 1.44); Compose makes no container with it on an older one. Said here, before anything
@@ -3855,7 +4219,7 @@ chmod 600 .env.install
 # An install made before a value existed (the bundled Hermes key, ADR 0010) gains it here; nothing else changes.
 complete_env "$PWD/.env.install"
 echo 'Validating install configuration...'
-docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
+docker run --rm --env-file "$(env_without_store .env.install)" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
 settle_half_made
 # A broken gateway config stops here, before migrations or any container changes, while the old version still serves.
 echo 'Checking gateway configuration...'
@@ -4053,7 +4417,7 @@ setup=$(compose exec -T web node -e "const key=process.env.SUPABASE_SERVICE_ROLE
   || { [ "$operation" = update ] || exit 1; setup=closed; }
 echo 'Each agent gets its own agent engine profile, with its own memory, once it moves there; until then it shares the company profile with the other agents on it. The agent that was the main agent of a company when the moves began keeps what its agents remembered before, even if another agent is made main later, and an agent moved to its own profile starts with an empty memory.'
 # The last line: the one-time setup link while first run is open (issue #50), the sign-in address after.
-docker run --rm --env-file .env.install -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"
+docker run --rm --env-file "$(env_without_store .env.install)" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs ready "$setup"
 exit 0
 }
 main "$@"

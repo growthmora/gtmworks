@@ -9,6 +9,7 @@
 # image and starts gtmworks; nothing is built and no source is downloaded. It keeps the get.sh of the build it installs
 # (the image carries it, #437) in the folder as gtmworks.sh and puts a `gtmworks` command in ~/.local/bin that runs it:
 #   gtmworks status | update | backup | restore <archive> | install | sign-in claude
+#   gtmworks backup-store [off] | gtmworks backups | gtmworks restore <name>  (backups kept outside this server, #5818)
 #   gtmworks update-button on|off | gtmworks auto-update on|off | gtmworks updater (one run of the updater, #443)
 #   gtmworks pages-switch on|off|back  (the pages of a main install move to each new build while people and Agents work, #4495)
 #   gtmworks company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>]
@@ -60,7 +61,10 @@ Usage:
   gtmworks status
   gtmworks update [--version vX.Y.Z | --version main@sha256:<digest> | --channel stable | --channel main] [--no-backup]
   gtmworks backup [directory]
-  gtmworks restore <archive> [--version vX.Y.Z | --version main@sha256:<digest> [--yes] [--no-backup]]
+  gtmworks backup-store     (name a bucket or a folder on another disk the backups go to; it asks for the address and the keys)
+  gtmworks backup-store off (backups are archives on this server again; nothing is removed from the store)
+  gtmworks backups          (the backups there are, with the moment, the release and the size of each)
+  gtmworks restore <archive or name> [--version vX.Y.Z | --version main@sha256:<digest> [--yes] [--no-backup]]
   gtmworks sign-in claude --company <id-or-name>
   gtmworks install          (repair: the same as running the line again)
   gtmworks company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>]
@@ -104,15 +108,16 @@ while [ $# -gt 0 ]; do
        elif [ "$operation" = restore ] && [ -z "$archive" ]; then archive=$1
        elif [ "$operation" = backup ] && [ -z "$destination" ]; then destination=$1
        elif [ "$operation" = sign-in ] && [ -z "$provider" ]; then provider=$1
-       elif { [ "$operation" = update-button ] || [ "$operation" = auto-update ] || [ "$operation" = pages-switch ]; } && [ -z "$setting" ]; then setting=$1
+       elif { [ "$operation" = update-button ] || [ "$operation" = auto-update ] || [ "$operation" = pages-switch ] || [ "$operation" = backup-store ]; } && [ -z "$setting" ]; then setting=$1
        else wrong "Unexpected argument: $1"; fi;;
   esac
   shift
 done
 # The line installs; the gtmworks command does what it is told and nothing when told nothing.
 if [ -z "$operation" ]; then [ "$command_mode" = no ] || usage; operation=install; fi
-case "$operation" in install|update|backup|restore|status|company|sign-in|updater|update-button|auto-update|pages-switch|install-owner) ;; *) wrong "Unknown command: $operation";; esac
+case "$operation" in install|update|backup|backup-store|backups|restore|status|company|sign-in|updater|update-button|auto-update|pages-switch|install-owner) ;; *) wrong "Unknown command: $operation";; esac
 case "$operation" in update-button|auto-update) case "$setting" in on|off) ;; *) wrong "gtmworks $operation takes on or off.";; esac;;
+  backup-store) case "$setting" in ''|off) ;; *) wrong 'gtmworks backup-store asks for the store; gtmworks backup-store off names none.';; esac;;
   pages-switch) case "$setting" in on|off|back) ;; *) wrong 'gtmworks pages-switch takes on, off or back.';; esac;; esac
 if [ -n "$version" ] && ! printf '%s\n' "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+|main@sha256:[a-f0-9]{64}'; then
   wrong "--version takes a release version such as v1.2.3, not $version."
@@ -139,7 +144,7 @@ else
 fi
 [ -z "$channel" ] || [ "$operation" = install ] || [ "$operation" = update ] || wrong "--channel belongs to the install and to gtmworks update."
 case "$operation" in install|update|restore) ;; *) [ -z "$version" ] || wrong "--version does not apply to gtmworks $operation.";; esac
-[ "$operation" != restore ] || [ -n "$archive" ] || wrong 'gtmworks restore needs the backup archive to restore.'
+[ "$operation" != restore ] || [ -n "$archive" ] || wrong 'gtmworks restore needs the backup to restore: an archive, or a name gtmworks backups lists.'
 if [ -z "$dir" ]; then
   [ -n "${HOME:-}" ] || fail 'HOME is not set: name the install folder with --dir <folder>.'
   dir=$HOME/gtmworks
@@ -324,7 +329,7 @@ resume_stopped() {
   # shellcheck disable=SC2086 # one container ID per word
   docker start $copy_stopped > /dev/null || echo 'Not everything started again: run gtmworks install.' >&2
 }
-cleanup() { status=$?; trap - EXIT; resume_stopped; [ -z "$stage" ] || rm -rf "$stage"; [ -z "$elig_dir" ] || rm -rf "$elig_dir"; [ -z "$restore_marker" ] || rm -f "$restore_marker"; exit "$status"; }
+cleanup() { status=$?; trap - EXIT; resume_stopped; drop_fetched; [ -z "$stage" ] || rm -rf "$stage"; [ -z "$elig_dir" ] || rm -rf "$elig_dir"; [ -z "$restore_marker" ] || rm -f "$restore_marker"; exit "$status"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 new_stage() { stage=$(mktemp -d "$dir/.gtmworks-download.XXXXXX"); }
@@ -603,13 +608,27 @@ take_backup() {
   clear_leftovers
   forget_backup_failure
 }
+# The backup store this install names (#5818, ADR 0116), empty when its backups are archives here. The installer reads and
+# writes it; the newest backup it made there, and when, are in $store_record.
+backup_store() { sed -n 's/^GTMWORKS_BACKUP_STORE=//p' "$dir/.env.install" 2> /dev/null | tail -n 1; }
+store_record=.gtmworks-store-backup
+# The nightly backup and one by hand go to the store when there is one, and leave no archive here.
+take_store_backup() {
+  run_installer backup || return $?
+  clear_leftovers
+  forget_backup_failure
+}
+# The newest full backup there is, by name, in the store or in $1; when it was finished is last_full_backup.
+last_backup_name() {
+  { sed -n '1s/ .*//p' "$dir/$store_record" 2> /dev/null || true; backup_archives "$1"; } | sort -r | head -n 1
+}
 # What runs that were cut off left (the server restarted, or the run was killed), once it is a day old and so no run's any
 # more: the folders a release was downloaded to and a copy of the database that was never finished. And the two files kept
 # of each main build this install ran, for its go-back (update_to): two weeks of them, which is longer than any archive
 # here lasts, as a main install takes many builds a day and nothing else ever removed one.
 clear_leftovers() {
   find "$dir" -maxdepth 1 \( -name '.gtmworks-download.??????' -o -name '.gtmworks-eligibility.??????' \) -mmin +1440 -exec rm -rf {} + 2> /dev/null || true
-  find "$dir/backups" -maxdepth 1 -type f -name 'database-????????T??????Z-*.dump.part' -mmin +1440 -exec rm -f {} + 2> /dev/null || true
+  find "$dir/backups" -maxdepth 1 -type f \( -name 'database-????????T??????Z-*.dump.part' -o -name 'from-store-gtmworks-*.tgz.part' \) -mmin +1440 -exec rm -f {} + 2> /dev/null || true
   find "$dir/.gtmworks-main" -mindepth 1 -maxdepth 1 -type d ! -name "$(sed -n 's/.*@sha256://p' "$dir/.install-release" 2> /dev/null | grep . || echo none)" \
     -mtime +14 -exec rm -rf {} + 2> /dev/null || true
 }
@@ -1339,7 +1358,7 @@ check_archive() {
 # The archive's settings, checked as install.sh restore checks them (completed, then validated) but with the tool of the
 # release that will run them, before anything stops: a restore that refused them later would leave an empty install.
 check_archive_settings() {
-  ( umask 077; docker run --rm -i "$alpine_image" tar -xzOf - .env.install < "$archive" > "$stage/archive.env" ) \
+  ( umask 077; docker run --rm -i "$alpine_image" tar -xzOf - .env.install < "$archive" > "$stage/archive.env" ) && sed -i '/^GTMWORKS_BACKUP_STORE/d' "$stage/archive.env" \
     || fail "Could not read the settings (.env.install) in $archive. Nothing was changed."
   ( umask 077; docker run --rm --env-file "$stage/archive.env" "$release_ref" node /app/install/lib/install-env.mjs missing > "$stage/archive.missing" ) \
     || fail "Could not check the settings in $archive with gtmworks $version. Nothing was changed."
@@ -1492,8 +1511,28 @@ restore_database() {
   [ -z "$incomplete" ] || return 1
 }
 
+# A backup of the store, by its name, becomes an archive here first (install.sh store fetch), and the restore is of that
+# archive, with every check and every version an archive has. It is gone once the restore is over; one that stopped in the
+# middle keeps it, since that is what finishes it. A whole one an earlier run left is used again.
+fetch_backup() {
+  in_install
+  check_project_owner
+  not_restoring
+  [ -n "$(backup_store)" ] || fail "There is no backup archive at $archive, and this install names no backup store. Name the store it is in first: gtmworks backup-store. Nothing was changed."
+  fetching=$archive archive=$dir/backups/from-store-$archive.tgz
+  # A plain restore is into an empty install, which is asked before the download.
+  only_empty=
+  [ -n "$version" ] || only_empty=empty
+  [ -f "$archive" ] || run_installer store fetch "$fetching" "$archive" "$only_empty" || exit 1
+}
+drop_fetched() {
+  case "$archive" in "$dir"/backups/from-store-gtmworks-*.tgz) ;; *) return 0;; esac
+  [ ! -s "$dir/$restoring_file" ] || return 0
+  case "$(sed -n 1p "$dir/.install-restoring" 2> /dev/null || true)" in ''|restored) rm -f -- "$archive" "$archive.part";; esac
+}
 op_restore() {
   check_prerequisites
+  case "$archive" in gtmworks-[0-9]*Z-*[!0-9]*) ;; gtmworks-????????T??????Z-[0-9]*) [ -e "$archive" ] || fetch_backup;; esac
   case "$archive" in /*) ;; *)
     # backups/<name> also names the install folder's own backups, when this folder holds no such file.
     if [ ! -e "$archive" ] && [ -f "$dir/$archive" ]; then archive=$dir/$archive; else archive=$PWD/$archive; fi;;
@@ -1717,12 +1756,31 @@ op_backup() {
   # The files are another release's than the one that runs, which no backup is taken with.
   ! unfinished || fail "An update of $dir did not finish, and no backup is taken until it has. Finish it with: gtmworks install. Then run gtmworks backup again. Nothing was archived."
   [ -z "$destination" ] || { run_installer backup "$destination"; return; }
+  if [ -n "$(backup_store)" ]; then take_store_backup; return; fi
   before=$(backup_archives "$dir/backups")
   run_installer backup "$dir/backups"
   # The archive this backup made is the one the folder did not hold before: it stays, whatever its name sorts as.
   made=$(backup_archives "$dir/backups" | grep -Fvx -- "$before" | head -n 1)
   prune_backups "$dir/backups" "$made"
   forget_backup_failure
+}
+
+# `gtmworks backup-store` (#5818): the installer asks, from the person's own terminal or from what is piped in, a line for
+# each answer.
+op_backup_store() {
+  check_prerequisites; in_install; check_project_owner
+  sh ./install.sh store "${setting:-name}"
+}
+op_backups() {
+  check_prerequisites; in_install
+  if [ -n "$(backup_store)" ]; then
+    say "In $(backup_store):"
+    run_installer store list
+  fi
+  archives=$(backup_archives "$dir/backups")
+  [ -n "$archives" ] || { [ -n "$(backup_store)" ] || say "There is no backup in $dir/backups yet."; return 0; }
+  say "On this server, in $dir/backups:"
+  printf '%s\n' "$archives" | while IFS= read -r name; do say "$name  $(du -h "$dir/backups/$name" | cut -f1)"; done
 }
 
 # The Company commands are the installer's own (#382): get.sh keeps the gtmworks command's options, then hands the rest of
@@ -1762,13 +1820,15 @@ op_status() {
   else
     count=0 size=0
   fi
+  store=$(backup_store)
+  [ -z "$store" ] || say "Backups go to $store: gtmworks backups lists them."
   say "Backups: $count archives, $size in $backups."
   # Whether the install is backed up is a matter of when, not of how many.
   backed_up=$(last_full_backup)
   [ -z "$backed_up" ] || say "The newest full backup was made $(moment "$backed_up"), $(minutes $(( $(date +%s) - backed_up ))) ago."
   copies=$(database_copies "$backups")
   [ -z "$copies" ] || say "Copies of the database alone: $(printf '%s\n' "$copies" | wc -l | tr -d ' '), the newest $(printf '%s\n' "$copies" | head -n 1)."
-  [ ! -f .gtmworks-backup-failed ] || say "The last nightly backup failed: see $dir/.gtmworks-backup.log. The last good full backup: $(backup_archives "$backups" | head -n 1 | grep . || echo none)."
+  [ ! -f .gtmworks-backup-failed ] || say "The last nightly backup failed: see $dir/.gtmworks-backup.log. The last good full backup: $(last_backup_name "$backups" | grep . || echo none)."
   if row=$(updates read 2> /dev/null); then
     IFS='|' read -r button auto _ used _ _ <<ROW
 $row
@@ -1990,7 +2050,8 @@ agents_waiting() {
 # When the newest full backup was finished, in seconds, or nothing.
 last_full_backup() {
   newest=$(backup_archives "$dir/backups" | head -n 1)
-  [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
+  { [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
+    sed -n '1s/^[^ ]* \([0-9][0-9]*\)$/\1/p' "$dir/$store_record" 2> /dev/null || true; } | sort -n | tail -n 1
 }
 # Whether that one is recent enough to be the way back for the Agents' own files.
 recent_full_backup() {
@@ -2100,7 +2161,7 @@ nightly_backup() {
     ( check_project_owner ) > /dev/null 2>&1 || exit 75
     umask 077
     GTMWORKS_BACKUP_NEVER_STOPS=yes; export GTMWORKS_BACKUP_NEVER_STOPS
-    take_backup > "$nightly_log" 2>&1 ) 9>> "$update_lock" || nightly_status=$?
+    if [ -n "$(backup_store)" ]; then take_store_backup; else take_backup; fi > "$nightly_log" 2>&1 ) 9>> "$update_lock" || nightly_status=$?
   rm -rf "$stage"; stage=
   [ "$nightly_status" -ne 75 ] || return 1
   printf '%s\n' "$nightly_began" > "$dir/$nightly_file"
@@ -2117,8 +2178,8 @@ nightly_backup() {
 }
 nightly_failed() {
   : > "$dir/.gtmworks-backup-failed"
-  # When the last good one was taken is in its name, as it is still on disk: gtmworks-<UTC date>T<UTC time>Z-<pid>.tgz.
-  updates backup-failed "$(backup_archives "$dir/backups" | sed -n '1s/^gtmworks-\([0-9T]*Z\)-.*/\1/p')" > /dev/null 2>&1 || true
+  # When the last good one was taken is in its name, in the store or here: gtmworks-<UTC date>T<UTC time>Z-<pid>.
+  updates backup-failed "$(last_backup_name "$dir/backups" | sed -n '1s/^gtmworks-\([0-9T]*Z\)-.*/\1/p')" > /dev/null 2>&1 || true
 }
 # A night whose backup waits for an update that did not finish, three hours after it was due: told as one that failed, once
 # a night, or an install left half updated went on for months with no backup and nobody told. It stays due, so it is made
@@ -3692,6 +3753,7 @@ case "$operation" in
   sign-in) op_signin;;
   update-button|auto-update) op_switch;;
   pages-switch) op_pages_switch;;
+  backup-store) op_backup_store;;
   company) "op_company" "$@";;
   install-owner) op_install_owner;;
   *) "op_$operation";;
