@@ -1073,3 +1073,17 @@ test('a Routine\'s run that is going is cancelled in its own profile, its schedu
   for(const end of [...fake.settings.cronHeld]) end();
  } finally { await fake.close(); }
 });
+
+// A Run now pressed while a run goes is refused, and the Engine books it as a newer failed row ("Fire claim was not
+// acquired"): the run before it is still going, and the Agent still works.
+test('a run still going is found behind a newer row of a refused Run now', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Ads summary',prompt:'Sum up',schedule:'0 9 * * *'});
+  const now=Math.floor(Date.now()/1000);
+  fake.settings.sessions.set(`cron_${routine.id}_1`,{profile:adsProfile,started_at:now-60,ended_at:now-60,active:true,messages:[]});
+  fake.settings.sessions.set(`cron_${routine.id}_2`,{profile:adsProfile,started_at:now-30,ended_at:now-30,active:false,pruned:true,messages:[]});
+  fake.settings.cron.get(adsProfile)[0].last_run_at=new Date(now*1000).toISOString();
+  assert.deepEqual((await readRunningRoutines(at(fake,adsProfile))).running,[{id:routine.id,startedAt:new Date((now-60)*1000).toISOString()}]);
+ } finally { await fake.close(); }
+});
