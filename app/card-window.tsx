@@ -262,7 +262,7 @@ const workspaceWords:Record<string,string>={scratch:'cwWorkspaceScratch',worktre
 // board's, never the one this browser chose; on the board page it is left out and the choice stands.
 export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=[],manual={},cardBoard,cardHref,fileHref,showCard,onBoard,archive,restore,remove,removeLabel,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,
  board?:{id:string,title:string,column:string}[],lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,cardBoard?:string,cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
- archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,remove?:(id:string,title:string)=>void,removeLabel?:string,onClose:()=>void}) {
+ archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,remove?:(id:string,title:string,column?:string)=>void,removeLabel?:string,onClose:()=>void}) {
  const {t,locale}=useI18n();
  const text:Record<string,string>=en;
  const c=(key:string,...values:unknown[])=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
@@ -430,7 +430,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
     {!writer&&<span className="sym sym--mute" role="img" aria-label={c('cwReadOnly')} title={c('cwReadOnly')}><ShellIcon name="eye"/></span>}
     <span className="od-fill"/>
     <button type="button" className="cw-full" aria-pressed={full} onClick={()=>setFull(!full)}><ShellIcon name={full?'collapse':'expand'}/><span>{c(full?'cwSidePeek':'cwOpenFull')}</span></button>
-    {card&&<CardMore archived={card.archived} more={more} archive={archive&&(()=>archive(card.id,read.reread))} restore={restore&&(()=>void restore(card.id).then(read.reread))} remove={remove&&(()=>remove(card.id,title))} removeLabel={removeLabel}/>}
+    {card&&<CardMore archived={card.archived} more={more} archive={archive&&(()=>archive(card.id,read.reread))} restore={restore&&(()=>void restore(card.id).then(read.reread))} remove={remove&&(()=>remove(card.id,title,card.column??undefined))} removeLabel={removeLabel}/>}
     <button type="button" className="circle-btn" aria-label={c('cwClose')} title={c('cwCloseTip')} onClick={close}><ShellIcon name="x"/></button>
    </div></header>
    <div className="cw-body">

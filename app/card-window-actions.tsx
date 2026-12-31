@@ -4,7 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
 import type { CompanyCard } from '@/lib/company-card.mjs';
-import { changeCard, type ChangeAnswer } from './card-move';
+import { agentGoesOn, changeCard, type ChangeAnswer } from './card-move';
 import { undoSeen, undoTarget } from '@/lib/board-columns.mjs';
 import { saveKey } from '@/lib/save-key';
 import { toast } from './toast';
@@ -89,7 +89,10 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
    setCompleting(false); setSummary(''); onDone(answer as BoardAnswer);
    const landed=landedOf(answer,card.id)??change.column;
    const back=undoTarget(answer.manual?{manual:answer.manual}:null,landed,column);
-   if(back) offerUndo(c('cwMovedTo',columnName(landed)),now=>undoSeen(landed).includes(now.column??''),now=>moveBack(back,now.column));
+   // A completion was told the same beside its own field.
+   const stillOn=agentGoesOn(column,landed)&&change.summary===undefined?t('boardAgentGoesOn'):'';
+   if(back) offerUndo([c('cwMovedTo',columnName(landed)),stillOn].filter(Boolean).join(' '),now=>undoSeen(landed).includes(now.column??''),now=>moveBack(back,now.column));
+   else if(stillOn) toast(stillOn);
    return;
   }
   setSaid(c(moveSaid(answer.error)));
@@ -141,6 +144,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
    {onArchive&&button('archive',<><ShellIcon name="archive"/><span>{c('cwArchive')}</span></>,false,onArchive)}
   </div>
   {completing&&column!=='review'&&<div className="cw-complete">
+   {column==='running'&&<p>{t('boardCompleteGoesOn')}</p>}
    <label className="sr-only" htmlFor="cw-complete">{c('cwCompleteSummary')}</label>
    <textarea className="set-input set-textarea" id="cw-complete" data-pasted="markdown" rows={3} dir="auto" value={summary} maxLength={20000} placeholder={c('cwCompleteHint')} onChange={event=>setSummary(event.target.value)} onKeyDown={event=>saveKey(event,()=>{ if(!busy) complete(); })}/>
    <div className="cw-edit-row">
