@@ -1,18 +1,16 @@
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
 import { laneEngineRecords } from './spec-engine-records';
-import { appOrigin, hermesHostOf, planBoardHostOf, planBoardKey, updateHostOf, webOriginOf } from './lane.mjs';
+import { appOrigin, hermesHostOf, ownAddress, planBoardHostOf, planBoardKey, updateHostOf, webOriginOf } from './lane.mjs';
 import { ownerKey, ownerKeyHeader } from '../lib/open-turns-read.mjs';
 
 // A second web server of a lane, beside its own (#4494): the same build and settings, started as a page process
 // (lib/web-role.mjs), so a spec can have one take over from the other (lib/takeover.mjs). The lane's gateway goes on
 // sending every request to the lane's own server, which passes on what is the holder's, so an open page needs no new address.
-const free=()=>new Promise<number>((resolve,reject)=>{ const server=createServer(); server.once('error',reject); server.listen(0,'127.0.0.1',()=>{ const {port}=server.address() as {port:number}; server.close(()=>resolve(port)); }); });
 
 export async function secondWeb() {
  laneEngineRecords();
- const port=await free(); const at=`http://127.0.0.1:${port}`; let said='';
- const child=spawn(process.execPath,['scripts/web-server.mjs'],{stdio:['ignore','pipe','pipe'],env:{...process.env,PORT:String(port),GTMWORKS_WEB_ROLE:'page',APP_ORIGIN:appOrigin,
+ const {host,port,address:at}=ownAddress(); let said='';
+ const child=spawn(process.execPath,['scripts/web-server.mjs'],{stdio:['ignore','pipe','pipe'],env:{...process.env,PORT:String(port),GTMWORKS_WEB_HOST:host,GTMWORKS_WEB_ROLE:'page',APP_ORIGIN:appOrigin,
   NEXT_PUBLIC_SUPABASE_URL:appOrigin,SUPABASE_PUBLIC_URL:appOrigin,GTMWORKS_SELF_HOSTED:'true',NODE_ENV:'production',KEEP_ALIVE_TIMEOUT:'0',GTMWORKS_VERSION:'0.0.1',GTMWORKS_UPDATE_SOURCE:`http://${updateHostOf()}:8643`,
   BUNDLED_HERMES_URL:`http://${hermesHostOf()}:8642`,HERMES_API_KEY:'test-only-key',PLAN_BOARD_ADDRESS:`http://${planBoardHostOf()}:8644`,PLAN_BOARD_KEY:planBoardKey}});
  const ended=new Promise<void>(resolve=>child.once('exit',()=>resolve()));
