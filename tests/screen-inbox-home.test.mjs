@@ -26,7 +26,7 @@ const question={id:7,version:1,agent:{id:agent,name:'Mira'},question:'Which day?
 functions.waiting_list=(_,who)=>who===people.owner?[row('agent_key',1),row('agent_question',7),row('approval',2)]:[];
 functions.agent_questions_waiting=(_,who)=>who===people.owner?[{card:question}]:[];
 functions.agent_questions_done=()=>[];
-rows.waiting_items.push({...row('agent_key',3),company_id:company,person_id:people.owner,resolved_at:at,agent_rule_id:null,channel_message_id:null,note_id:null});
+rows.waiting_items=[{...row('agent_key',3),company_id:company,person_id:people.owner,resolved_at:at,agent_rule_id:null,channel_message_id:null,note_id:null}];
 
 const asked={};
 provesScreen(place,{screen:'inbox',GET:inbox,query:'&card=t_1a2b3c4d&view=done',back:'/c/saltmarsh/approvals?card=t_1a2b3c4d',
