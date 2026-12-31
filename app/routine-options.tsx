@@ -31,7 +31,7 @@ const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'] as 
 export function RoutineFacts({t,routine,names}:{t:T,routine:Routine,names:Record<string,string>}) {
  const options=routine.options;
  const facts:string[]=[];
- if(options.repeat.times!==null&&!['once','event'].includes(routine.schedule.kind)) facts.push(t('routineFactRepeat',options.repeat.times,options.repeat.completed));
+ if(options.repeat.times!==null&&!['once','event'].includes(routine.schedule.kind)) facts.push(t(options.repeat.times===1?'routineFactRepeatOne':'routineFactRepeat',options.repeat.times,options.repeat.completed));
  if(options.graceMinutes!==null) facts.push(t('routineFactGrace',options.graceMinutes));
  if(options.catchUp!==null) facts.push(t(options.catchUp?'routineFactCatchUp':'routineFactSkipMissed'));
  if(options.effort) facts.push(t('routineFactEffort',t(`routineEffort.${options.effort}`)));

@@ -109,6 +109,7 @@
   "settingsUndo": "Undo",
   "settingsUndone": "Change undone.",
   "settingsModelsSearch": "Search {0} models",
+  "settingsModelsSearchOne": "Search {0} model",
   "settingsModelsSearchLabel": "Search the models for {0}",
   "settingsThinkingRow": "Thinking before answering",
   "settingsVoiceRow": "Voice",

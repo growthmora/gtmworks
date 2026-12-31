@@ -361,7 +361,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
   {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{workspaceWords[card.workspaceKind]?c(workspaceWords[card.workspaceKind]):card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
   {card?.fieldsRead&&card.skills.length>0&&row(<ShellIcon name="book"/>,c('cwSkills'),<span dir="auto">{card.skills.join(', ')}</span>)}
-  {card?.fieldsRead&&card.goalMode&&row(<ShellIcon name="clock"/>,c('cwGoalMode'),<span>{card.goalMaxTurns?c('cwGoalTurns',card.goalMaxTurns):c('cwGoalOn')}</span>)}
+  {card?.fieldsRead&&card.goalMode&&row(<ShellIcon name="clock"/>,c('cwGoalMode'),<span>{card.goalMaxTurns?c(card.goalMaxTurns===1?'cwGoalTurnsOne':'cwGoalTurns',card.goalMaxTurns):c('cwGoalOn')}</span>)}
   {editable&&card&&<WaitsFor key={`waits:${card.id}`} company={company} board={cardOn} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
   {!editable&&card&&card.waitsFor.length>0&&<div className="cwp cwp--chips" data-label={c('cwWaitsFor')}>{icon('hourglass',c('cwWaitsFor'))}<span className="sr-only">{c('cwWaitsFor')}:</span><ul className="cw-chips">{card.waitsFor.map(chip)}</ul></div>}
   {editable&&card?<WaitsFor key={`children:${card.id}`} kind="child" company={company} board={cardOn} card={card.id} chips={card.waitedBy.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={childChoices} c={c} onSaved={saved}/>

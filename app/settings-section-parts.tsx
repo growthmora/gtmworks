@@ -77,7 +77,7 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  return <>
   {/* Each figure carries what is said of it. The count is every Engine session of the profile (#3404): a Task's and a
       Routine's run, the team chat and the private Conversations, so it is named for all of them. */}
-  <div className="kpis use-kpis">{kpi(t('settingsTokens'),known?count(totals.tokens):t('unavailable'))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),known?count(totals.sessions):t('unavailable'),known&&streak&&(streak.failedRun?t('usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
+  <div className="kpis use-kpis">{kpi(t('settingsTokens'),known?count(totals.tokens):t('unavailable'))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),t('usageEngineEstimate'),actual)}{kpi(t('usageSessions'),known?count(totals.sessions):t('unavailable'),known&&streak&&(streak.failedRun?t(streak.days===1?'usageInsightStreakOne':'usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
   {/* Each Agent's tokens by kind of work, from the Engine's own session source (#3996). */}
@@ -180,7 +180,7 @@ function UsageHours({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],l
   {drawn&&<div className="panel-card use-hours"><figure className="st-chart" aria-label={t('usageBusiestHoursLabel')}>
    <figcaption className="set-label">{t('usageHourSpan',clock(busiest),clock(busiest+1))}</figcaption>
    <div className="st-hours" role="group" aria-label={t('usageBusiestHoursLabel')}>{fromMidnight.map(hour=>({hour,runs:hours[hour]})).map(({runs,hour})=><span key={hour} className="st-hour" tabIndex={0} data-hour={hour}
-    title={t('usageHourRuns',clock(hour),count(runs))} aria-label={t('usageHourRuns',clock(hour),count(runs))} style={{height:`${Math.max(2,Math.round(runs/maxHour*100))}%`}}/>)}</div>
+    title={t(runs===1?'usageHourRunsOne':'usageHourRuns',clock(hour),count(runs))} aria-label={t(runs===1?'usageHourRunsOne':'usageHourRuns',clock(hour),count(runs))} style={{height:`${Math.max(2,Math.round(runs/maxHour*100))}%`}}/>)}</div>
    <div className="st-hours-x muted" aria-hidden="true">{t('usageHourTicks').split(' ').map(tick=><span key={tick}>{tick}</span>)}</div>
   </figure></div>}
  </section>;

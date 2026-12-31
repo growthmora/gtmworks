@@ -46,7 +46,7 @@ export async function runTriage(company:string,card:string,action:'specify'|'dec
  const gone=body?.error==='cardNotFound';
  if(answer?.ok&&body?.done) {
   const name=body.title??'';
-  return {body,changed:true,gone,say:{ok:true,text:action==='specify'?name?c('cwSpecifiedAs',name):c('cwSpecified'):(body.children??0)>0?c('cwDecomposedInto',body.children):name?c('cwDecomposedOneAs',name):c('cwDecomposedOne')}};
+  return {body,changed:true,gone,say:{ok:true,text:action==='specify'?name?c('cwSpecifiedAs',name):c('cwSpecified'):(body.children??0)>0?c(body.children===1?'cwDecomposedIntoOne':'cwDecomposedInto',body.children):name?c('cwDecomposedOneAs',name):c('cwDecomposedOne')}};
  }
  if(answer?.ok&&body?.declined) return {body,changed:true,gone,say:{ok:false,text:c('cwTriageDeclined',body.reason||c('cwTriageNoReason'))}};
  return {body,changed:false,gone,say:{ok:false,text:body?.error==='cardNotTriage'?c('cwTriageNotTriage'):c('cwActionFailed')}};

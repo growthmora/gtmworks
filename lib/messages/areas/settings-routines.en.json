@@ -179,6 +179,7 @@
   "routineAnother": "another routine",
   "routineEngineDiskHint": "A script or Engine-disk folder was set in the Engine; gtmworks doesn’t set it.",
   "routineFactRepeat": "Runs {0} times, {1} done",
+  "routineFactRepeatOne": "Runs once, {1} done",
   "routineFactGrace": "May start {0} min late",
   "routineFactCatchUp": "Catches up once after time offline",
   "routineFactSkipMissed": "Skips runs it missed",

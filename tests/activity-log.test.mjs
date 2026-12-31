@@ -1056,3 +1056,9 @@ test('a build an Agent asked for (#5027) names the issue by its repository, numb
  assert.equal(row('agent_build_allowed', { repository: 7 }).obj, undefined, 'a row this version cannot read keeps its act alone');
  assert.ok(actionsOfKind('agents').includes('agent_build_allowed') && actionsOfKind('agents').includes('agent_build_refused'));
 });
+
+test('a change to archive after one day reads in the singular', () => {
+ const line = describeEntry({ subject: 'agent', action: 'agent_setting_changed', details: { agent_name: 'Lead', field: 'archive', old: 'off', new: '1' } });
+ assert.deepEqual(line.to, { key: 'logArchiveAfterOne', values: ['1'] });
+ assert.equal(i18n('en').t(line.to.key, ...line.to.values), 'after 1 day');
+});

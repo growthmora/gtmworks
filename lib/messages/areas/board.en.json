@@ -91,6 +91,7 @@
   "boardCardNeedsAssigneeHint": "Ready, but it starts only once it has an Agent",
   "boardCardPriority": "Priority {0}",
   "boardCardProgress": "{0} of {1} child tasks done",
+  "boardCardProgressOne": "{0} of {1} child task done",
   "boardCardLinksOne": "Linked to 1 task",
   "boardCardLinksTwo": "Linked to two tasks",
   "boardCardLinksFew": "Linked to {0} tasks",

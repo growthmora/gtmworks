@@ -1,0 +1,8 @@
+{
+ "issue": 5754,
+ "date": "2026-12-31",
+ "en": {
+  "title": "A count of one now reads as one",
+  "body": "Changed lines, archive days, run counts, the curator, routines, tasks and the Engine no longer say “1 lines”, “1 runs” or “1 days”."
+ }
+}

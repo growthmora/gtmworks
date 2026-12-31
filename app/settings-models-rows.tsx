@@ -58,7 +58,7 @@ export function ModelPicker({id,label,choices,extra,value,disabled,pick,none,gro
  const all=[...choices,...(extra?[extra]:[])];
  const accounts=[...new Map(all.map(choice=>[choice.provider,groupOf(choice.provider,choice.providerName).name])).entries()];
  // A model is found by its name, its provider's and the account name its group shows (a key the Owner renamed included).
- const {shown,narrowed,bar,none:nothing}=useSettingsList(all,{id:`${id}-find`,label:t('settingsModelsSearchLabel',label),placeholder:t('settingsModelsSearch',String(choices.length)),
+ const {shown,narrowed,bar,none:nothing}=useSettingsList(all,{id:`${id}-find`,label:t('settingsModelsSearchLabel',label),placeholder:t(choices.length===1?'settingsModelsSearchOne':'settingsModelsSearch',String(choices.length)),
   text:choice=>`${choice.model} ${choice.providerName} ${groupOf(choice.provider,choice.providerName).name}`,
   sorts:[{key:'served',label:t('settingsModelsSortServed'),compare:null},{key:'name',label:t('settingsModelsSortName'),compare:byText(choice=>choice.model)}],
   filters:accounts.length>1?accounts.map(([provider,name])=>({key:provider,label:name,keep:(choice:Choice)=>choice.provider===provider})):[]});

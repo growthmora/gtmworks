@@ -160,7 +160,7 @@ export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card
    <TaskAge at={card.createdAt} run={card.runAt}/>
   </span>
   {progress&&<span className="kt-progress" {...onTask}><span className="kt-bar" aria-hidden="true"><i style={{'--p':progress.total?progress.done/progress.total:0} as CSSProperties}/></span>
-   <span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t('boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span></span>}
+   <span className={`kt-prog num${progress.done===progress.total?' kt-prog--full':''}`} title={t(progress.total===1?'boardCardProgressOne':'boardCardProgress',progress.done,progress.total)}>{progress.done}/{progress.total}</span></span>}
   {pick&&<label className="kt-pick-hit"><input type="checkbox" className="kt-pick" checked={pick.chosen} aria-label={pick.label} onChange={()=>{}} onClick={pick.flip}/></label>}
  </>;
 }
