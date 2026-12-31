@@ -858,7 +858,7 @@ op_update() {
     return
   fi
   stage_command "$target"
-  # A Company whose Agents still wait for this release (#4492) takes it with this update, as Update now updates everything.
+  # A Company whose Agents still wait for this release (#4492) takes it with this update, when a person asks for it.
   if [ "$release_ref" = "$running" ] && { [ -n "${GTMWORKS_AUTOMATIC_UPDATE:-}" ] || [ -z "$(agents_waiting)" ]; }; then
     record_target "$target"
     place_command
@@ -934,7 +934,7 @@ update_waits() {
 # than kept_backup_age old, was taken on the release, the data volume and the migrations the install has now, and is the
 # very file recorded, unchanged; otherwise the try backs up again. What people wrote after it is lost by a restore, so the line
 # that says how to go back names the moment it was taken. Only an automatic update uses one: Update now and a person's
-# own gtmworks update always take their own.
+# own gtmworks update take their own when they need one.
 # One archive is kept per target, not one per try (#3084): a try that waits for the same target with a newer archive
 # removes the one the earlier wait kept, and records its own. Only an archive gtmworks named in the install's backups
 # folder (backup_archives) is ever removed: one a person named or took by hand is never recorded here.
@@ -1216,6 +1216,7 @@ update_to() {
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
       # Its migrations rolled back, so the previous release's files go back with the schema it was serving on.
+      # The new release's two files, moved here from $stage, are kept there for a person's update that goes again below.
       [ "$status" -ne "$waits_status" ] || cp docker-compose.install.yml install.sh "$stage/"
       previous_files_back
       [ "$status" -ne 75 ] || exec 6>&-
@@ -1233,6 +1234,7 @@ update_to() {
         # A person's update waits for no next try (#5774): it goes again at once, with the full backup $copy_refused asks for.
         if [ "$status" -eq "$waits_status" ] && [ -z "${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then
           pages_alone=
+          report_stage download
           update_to
           return
         fi
@@ -3419,7 +3421,7 @@ ROW
   # With automatic updates off nothing finishes it until a person does, and a night without a backup is said meanwhile.
   if [ "$state" != requested ] && unfinished && nightly_due && [ "$nightly_since" -ge 10800 ]; then nightly_held; fi
   # The Companies whose Agents wait for the release that runs (#4492) are looked at before a newer one, under the update
-  # lock. Update now brings everything together, so it does not wait for them.
+  # lock. Update now is a person's own choice, so it does not wait for them.
   if [ "$state" != requested ] && ! unfinished && ! switch_may_go_back; then
     followed=0
     ( flock -n 9 || exit 1; ( check_project_owner ) > /dev/null 2>&1 || exit 1; follow_agents ) 9>> "$update_lock" || followed=$?
