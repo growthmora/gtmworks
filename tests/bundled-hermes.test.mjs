@@ -252,6 +252,64 @@ test('as an Engine starts, before any of its processes, no chat is held by one t
  assert.match(hook,/^exit 0$/m,'it fails no start');
 });
 
+// Hermes judges a Task's worker only on the host its claim names, and Docker's default name is the container's id: a Task that
+// was running when an update made its Engine again stayed so for ever. Measured: docs/engine-probes/replaced-engine.md.
+test('an Engine keeps its host name when a release makes its container again (#5850)', t => {
+ const folder=mkdtempSync(join(tmpdir(),'gtmworks-engine-hostname-'));
+ t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ const install=readFileSync('scripts/install.sh','utf8');
+ const named=name=>new RegExp(`^${name}\\(\\) \\{(?: .*\\}\\n|\\n[\\s\\S]*?\\n\\}\\n)`,'m').exec(install)?.[0]??assert.fail(name);
+ const line=/^    hostname: (.*)$/m.exec(readFileSync('scripts/engine-template.yml','utf8'))?.[1];
+ assert.equal(line,template.services.engine.hostname);
+ const long=`${'a-long-company-name-'.repeat(6)}0000abcd`,cut=`${'x'.repeat(46)}-${'y'.repeat(20)}`;
+ // Compose is stood in for by the shell's own reading of the template's one line, with what engine() hands it: its
+ // environment, and the Engine's own file, whose revision is printed beside the name.
+ const rendered=(slug,revision)=>{
+  mkdirSync(join(folder,'.engines',slug),{recursive:true});
+  writeFileSync(join(folder,'.engines',slug,'.env'),`ENGINE_NAME=gtmworks-engine-${slug}\nENGINE_PLUGIN_REVISION=${revision}\n`);
+  const ran=spawnSync('sh',['-uc',`${['engine_project','engine_hostname','engine_folder','engine'].map(named).join('')}
+engine_template=template; engine_template_of() { echo template; }; sandbox_limit() { :; }
+for name in engine_sandbox_ref sandbox_container host_key_volume home_volume layout_work_volume work_network exit_container screen_driver_container exit_network; do eval "$name() { echo $name; }"; done
+docker() { while [ "$1" != --env-file ]; do shift; done; . "./$2"; printf '%s %s\\n' "$ENGINE_PLUGIN_REVISION" "${line}"; }
+engine ${slug} config`],{cwd:folder,encoding:'utf8',env:{PATH:process.env.PATH}});
+  assert.equal(ran.status,0,ran.stderr);
+  const [read,name]=ran.stdout.trim().split(' ');
+  assert.equal(read,revision,'the render read this revision');
+  return name;
+ };
+ for(const slug of ['first','acme-0000abcd',long,cut]) {
+  const name=rendered(slug,'000000000001');
+  assert.equal(rendered(slug,'000000000002'),name,'another plugin revision, the same name');
+  assert.match(name,/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/,'one label Linux takes');
+  assert.ok(`gtmworks-engine-${slug}`.startsWith(name));
+ }
+ assert.equal(rendered('first','1'),'gtmworks-engine-first');
+});
+
+test('as an Engine starts, the Tasks a container of another host name was running are released, and no other (#5850)', t => {
+ const folder=mkdtempSync(join(tmpdir(),'gtmworks-engine-claims-'));
+ t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ // The start hook hands Hermes's own reclaim the running Tasks another host's name is on, those alone; Hermes is stood in for.
+ const hook=readFileSync('scripts/engine-after-stop.sh','utf8'),script=hook.slice(hook.indexOf("<<'CLAIMS'"),hook.lastIndexOf('\nCLAIMS\n')).split('\n').slice(1).join('\n');
+ mkdirSync(join(folder,'hermes_cli'));
+ writeFileSync(join(folder,'hermes_cli/__init__.py'),'');
+ writeFileSync(join(folder,'hermes_cli/kanban_db.py'),`from pathlib import Path
+def kanban_db_path(board): return Path(${JSON.stringify(folder)}) / f"{board}.db"
+def _host_prefix(): return "gtmworks-engine-first:"
+def reclaim_task(rows, task, reason): rows.execute("update tasks set status='ready', claim_lock=null where id=?", (task,)); rows.commit(); return True
+`);
+ writeFileSync(join(folder,'hermes_cli/kanban_db_boards.py'),'def list_boards(): return [{"slug": slug} for slug in ("broken", "default", "second", "unmade")]\n');
+ writeFileSync(join(folder,'hermes_cli/kanban_db_connect.py'),'import contextlib, sqlite3\nfrom hermes_cli.kanban_db import kanban_db_path\ndef connect_closing(board): return contextlib.closing(sqlite3.connect(kanban_db_path(board)))\n');
+ const python=code=>{ const ran=spawnSync('python3',['-'],{cwd:folder,input:code,encoding:'utf8',env:{PATH:process.env.PATH,PYTHONPATH:folder}}); assert.equal(ran.status,0,ran.stderr); return ran; };
+ writeFileSync(join(folder,'broken.db'),'not a database, and long enough to be read as one '.repeat(40));
+ python(`import sqlite3\nfor board in ('default', 'second'):\n  with sqlite3.connect(f'{board}.db') as rows:\n    rows.execute('create table tasks (id text, status text, claim_lock text)')\n    rows.executemany('insert into tasks values(?,?,?)', [('old','running','0123456789ab:7'),('own','running','gtmworks-engine-first:7'),('idle','ready',None)])\n`);
+ const ran=python(script);
+ assert.match(ran.stdout,/default: old was running/); assert.match(ran.stderr,/broken/);
+ const left=python(`import sqlite3, json\nprint(json.dumps([sqlite3.connect(f'{board}.db').execute('select id, status from tasks').fetchall() for board in ('default', 'second')]))`);
+ assert.deepEqual(JSON.parse(left.stdout),Array(2).fill([['old','ready'],['own','running'],['idle','ready']]));
+ assert.ok(!readdirSync(folder).includes('unmade.db'),'a board with no file is not made');
+});
+
 // Hermes's image migrates only the root config.yaml when a new one starts; an Agent is a profile. Its migrator and the
 // drop to its user are stood in for here; which configs the hook hands it, and that one it fails on stops nothing, are not.
 test('as an Engine starts, every Agent\'s config behind the root one is handed to Hermes\'s own migrator', t => {

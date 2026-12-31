@@ -21,6 +21,10 @@ services:
     restart: unless-stopped
     logging: *logs
     container_name: ${ENGINE_NAME:?Run scripts/install.sh}
+    # The same in every container made of this Engine (#5850). Hermes signs a Task's claim with its host's name and judges
+    # a worker only on its own host (hermes_cli/kanban_db.py _claimer_id), and Docker's default is the container's id: an
+    # update's new container found every running Task another host's, and left it running for ever.
+    hostname: ${ENGINE_HOSTNAME:-gtmworks-engine}
     # The key is required: an Engine with no key must refuse to start rather than serve an API with none. The temp folder
     # (TMPDIR below) is made next, before the gateway, the Engine's user's alone: a fresh volume has none, and Python
     # passes over a TMPDIR that is not there. So is the board's attachments folder (#843), which the sandbox mounts by its
