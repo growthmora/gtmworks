@@ -1,9 +1,21 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { CardDescription } from '@/app/card-description';
 import { MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import { directionOf, OwnWords } from '@/lib/bidi';
+import { Turn } from '@/app/conversation/turn';
+import { RoutineRow } from '@/app/settings-routines';
+import { i18n } from '@/lib/i18n.mjs';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/settings.css';
+import type { Routine } from '@/lib/engine.mjs';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useParams: () => ({ slug: 'pq-learning' }) }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 // #307: every reply card is laid out once from its title's first strong letter, as the reference sets `dir` once on the
 // card (cardHTML). Every letter is strong, in whatever script, so a script the helper has not seen before reads left to
@@ -85,4 +97,27 @@ test('a long number or address costs no time to read', async () => {
   const started = performance.now();
   for (const text of [`${'0'.repeat(20000)}س`, `${'10 000 '.repeat(4000)}س`, `https://${'a.'.repeat(8000)} س`]) await render(<OwnWords text={text}/>);
   expect(performance.now() - started).toBeLessThan(2000);
+});
+
+// A sentence of the interface's that opens with a name is still the interface's sentence: isolated whole, it took the
+// name's direction, and an Arabic name drew its full stop before its first word.
+const stopsAtItsRight = (line: Element) => {
+ const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), range = document.createRange();
+ let last: Text | undefined; for (let node = texts.nextNode(); node; node = texts.nextNode()) if ((node as Text).data.includes('.')) last = node as Text;
+ range.setStart(last!, last!.data.lastIndexOf('.')); range.setEnd(last!, last!.data.lastIndexOf('.') + 1);
+ return Math.abs(range.getBoundingClientRect().right - line.getBoundingClientRect().right) < 2;
+};
+const arabicName = 'مساعد الحملات';
+const routine = { id: 'aa000000a1', name: 'Weekly report', prompt: 'Write it.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true, state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastCause: null, toTeamChat: false, model: null, skills: [], options: { repeat: { times: null, completed: 0 }, graceMinutes: null, catchUp: null, effort: null, toolsets: null, alsoTo: [], failuresTo: null, watchUrl: null, after: [], onEngineDisk: false } } as unknown as Routine;
+
+test('a sentence that opens with an Arabic name ends at its right: the cost of a Routine\'s team chat and a reply that never came', async () => {
+ await page.viewport(1000, 800);
+ const note = { id: 1, kind: 'noReply', to: arabicName, author: 'agent', author_name: 'Mira', body: '', created_at: '2026-06-10T09:41:00Z', turn: 't1' };
+ const turn = { message: note, rise: '', onAnswer: undefined, names: true } as unknown as ComponentProps<typeof Turn>;
+ const screen = await render(<div className="gw" style={{ width: 900 }}><RoutineRow t={i18n().t} company="co-1" agent="ag-1" agentName={arabicName} routine={routine} canManage now={new Date().toISOString()}/><ul><Turn {...turn}/></ul></div>);
+ const cost = () => screen.container.querySelector('.rt-chat__d');
+ if (!cost()) await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
+ await expect.poll(cost).not.toBeNull();
+ expect(stopsAtItsRight(cost()!)).toBe(true);
+ expect(stopsAtItsRight(screen.container.querySelector('[data-kind=noReply] > span')!)).toBe(true);
 });

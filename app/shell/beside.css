@@ -88,4 +88,6 @@
 .gw .agent-cell:has(.agent-cell__more) .agent-cell__pen { inset-inline-end: 30px; }
 .gw .agent-cell__menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; width: max-content; }
 .gw .is-faces .agent-cell__more { display: none; }
+/* The row's buttons come with the pointer or the keyboard: the name gives them their room, so none lies on the Main tag. */
+@media (hover: hover) { .gw .agent-grid:not(.is-faces) .agent-cell:has(.agent-cell__more):is(:hover, :has(:focus-visible), :has([aria-expanded="true"])) .agent-tile { padding-inline-end: 60px; } }
 @media (hover: none) { .gw :is(.work-list__row > .work-list__beside, .agent-cell__more) { opacity: 1; } .gw .agent-grid:not(.is-faces) .agent-cell:has(.agent-cell__more) .agent-tile { padding-inline-end: 60px; } }

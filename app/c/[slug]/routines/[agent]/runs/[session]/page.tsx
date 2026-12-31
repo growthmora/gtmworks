@@ -10,6 +10,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
 import { RoutineRun } from './routine-run';
+import { named } from '@/lib/bidi';
 
 // One run of a Routine (#1825), opened from its row's last result: what the Routine asked, the steps the Agent took and
 // the text it ended with, read from the run's Engine session each time the page opens and kept nowhere. The session is
@@ -42,7 +43,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
    <header className="plan-run-head">
     <AgentFace agent={run.agent} size={40}/>
     <div>
-     <h1 className="page-title"><bdi>{t('routineRunTitle',run.routineName)}</bdi></h1>
+     <h1 className="page-title">{named(t,'routineRunTitle',run.routineName)}</h1>
      <p className="page-sub"><bdi>{run.agentName}</bdi></p>
     </div>
     <Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link>

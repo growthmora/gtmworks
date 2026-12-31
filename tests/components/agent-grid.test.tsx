@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
 import AgentGrid from '@/app/agent-grid';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -38,4 +39,16 @@ test('a tile that arrives in the grid during the visit flashes once for 1.4s and
  // Another Company the visit has not shown yet: its tiles are all new to the grid, and none flashes.
  await screen.rerender(grid('company-b', ['lead-b', 'writer']));
  expect(document.querySelectorAll('.is-flash')).toHaveLength(0);
+});
+
+test('the buttons a row shows under the pointer lie beside a long name\'s Main tag, never on it', async () => {
+ await page.viewport(1280, 800);
+ await render(<div className="gw"><aside className="sidebar" style={{ width: 280 }}><AgentGrid company="company-row" agents={['lead']}>
+  <li className="agent-cell"><a className="agent-tile" data-agent="lead" href="#lead"><span className="agent-tile__text"><bdi className="agent-tile__name">Marketing and Campaigns Lead of every course</bdi><span className="agent-tile__main">Main</span></span></a>
+   <a className="circle-btn agent-cell__pen" href="#new">New chat</a><div className="more-menu agent-cell__menu"><button type="button" className="circle-btn agent-cell__more">More</button></div></li>
+ </AgentGrid></aside></div>);
+ const at = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+ await userEvent.hover(tile('lead'));
+ await expect.poll(() => getComputedStyle(document.querySelector('.agent-cell__more')!).opacity).toBe('1');
+ expect(at('.agent-tile__main').right).toBeLessThanOrEqual(at('.agent-cell__pen').left);
 });

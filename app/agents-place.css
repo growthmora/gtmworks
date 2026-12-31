@@ -73,6 +73,11 @@
 /* The page head's own controls: Talk, and Ask Lead for an agent (design-reference-layout: .ph-right .btn). */
 .gw .ag-head-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); color: var(--gw-text-2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; white-space: nowrap; }
 .gw .ag-head-btn .sov-icon { width: 16px; height: 16px; flex: none; }
+/* Ask names the main Agent: a long name is cut at the page's width, on the list's head as in Settings. */
+.gw .frame-head[data-agents="list"] :is(.topbar__actions, a.ag-head-btn) { min-width: 0; }
+.gw .frame-head[data-agents="list"] button.ag-head-btn { flex: none; }
+.gw .frame-head[data-agents="list"] a.ag-head-btn > .ag-head-btn__t { display: flex; gap: .25em; min-width: 0; }
+.gw .frame-head[data-agents="list"] a.ag-head-btn bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .gw .ag-head-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .ag-head-btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 @media (max-width: 720px) {

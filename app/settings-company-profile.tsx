@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { saveFormKey } from '@/lib/save-key';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
-import { whileSaving } from './while-saving';
+import { focusBack, whileSaving } from './while-saving';
 import { FactRow } from './settings-page-parts';
 import { useKeptField } from './kept-text';
 
@@ -27,6 +27,8 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
  const [error,setError]=useState(''); const [logoError,setLogoError]=useState(''); const [aiError,setAiError]=useState('');
  const [pending,startTransition]=useTransition(); const [logoPending,startLogo]=useTransition(); const [aiPending,startAi]=useTransition();
  const file=useRef<HTMLInputElement>(null);
+ // Save details and Remove logo are left with nothing to do, or go: the focus goes on from them (#3518).
+ const saveButton=useRef<HTMLButtonElement>(null); const uploadButton=useRef<HTMLButtonElement>(null); const removeButton=useRef<HTMLButtonElement>(null);
  // Only what was edited here is sent: a field another Administrator, or another tab, saved since is left as they wrote it.
  const edits={...(shortName.trim()!==kept.shortName?{shortName}:{}),...(website.trim()!==kept.website?{website}:{}),...(description.trim()!==kept.description?{description}:{})};
  const changed=Object.keys(edits).length>0;
@@ -35,7 +37,7 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
    const {ok,answer}=await send('/api/company-profile','POST',JSON.stringify({company,...edits}),'application/json');
    if(!ok) { setError(String(answer.error||'companyProfileFailed')); return; }
    const now={...kept,shortName:String(answer.shortName??''),website:String(answer.website??''),description:String(answer.description??'')};
-   setKept(now); setShort(now.shortName); setWebsite(now.website); about.saved(description); setError(''); toast(t('companyDetailsSaved')); redraw.inPlace();
+   setKept(now); setShort(now.shortName); setWebsite(now.website); about.saved(description); setError(''); focusBack(document.getElementById(`${id}-short`),saveButton.current); toast(t('companyDetailsSaved')); redraw.inPlace();
   } catch { setError('companyProfileFailed'); }
  }); };
  const choose=(picked:File|undefined)=>{
@@ -54,7 +56,7 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
   try {
    const {ok,answer}=await send(`/api/company-logo?company=${company}`,'DELETE');
    if(!ok) { setLogoError(String(answer.error||'companyLogoFailed')); return; }
-   setLogo(null); setLogoError(''); toast(t('companyLogoRemoved')); redraw.inPlace();
+   focusBack(uploadButton.current,removeButton.current); setLogo(null); setLogoError(''); toast(t('companyLogoRemoved')); redraw.inPlace();
   } catch { setLogoError('companyLogoFailed'); }
  }); };
  const flip=()=>{ if(aiPending) return; startAi(async()=>{
@@ -90,7 +92,7 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
      {field('desc','companyDescription',description,about.type,{max:280,area:true})}
      {about.restored&&<p className="set-hint" role="status">{t('settingsSaveBar')}</p>}
      {error&&<p className="set-err" role="alert">{t(error)}</p>}
-     <button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>
+     <button ref={saveButton} type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>
     </form>
     <div className="set-field"><span className="set-label" id={`${id}-logo`}>{t('companyLogo')}</span>
      <div className="panel-row">
@@ -98,8 +100,8 @@ export function CompanyProfile({company,person='',companyName,details,owner}:{co
       <span className="panel-row__text"><span className="panel-row__d">{t('companyLogoHint')}</span></span>
       <span className="pf-photo__acts">
        <input ref={file} type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" tabIndex={-1} aria-hidden="true" aria-labelledby={`${id}-logo`} data-testid="company-logo-file" onChange={event=>choose(event.target.files?.[0])}/>
-       <button type="button" className="btn btn--secondary btn--sm" disabled={logoPending} aria-describedby={`${id}-logo`} onClick={()=>file.current?.click()}>{t(logo?'companyLogoChange':'companyLogoUpload')}</button>
-       {logo&&<button type="button" className="btn btn--secondary btn--sm" disabled={logoPending} onClick={removeLogo}>{t('companyLogoRemove')}</button>}
+       <button ref={uploadButton} type="button" className="btn btn--secondary btn--sm" {...whileSaving(logoPending)} aria-describedby={`${id}-logo`} onClick={()=>{ if(!logoPending) file.current?.click(); }}>{t(logo?'companyLogoChange':'companyLogoUpload')}</button>
+       {logo&&<button ref={removeButton} type="button" className="btn btn--secondary btn--sm" {...whileSaving(logoPending)} onClick={removeLogo}>{t('companyLogoRemove')}</button>}
       </span>
      </div>
      {logoError&&<p className="set-err" role="alert">{t(logoError)}</p>}

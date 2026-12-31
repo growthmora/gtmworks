@@ -288,7 +288,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 @keyframes gw-dock-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 .gw .dock-head { display: flex; align-items: center; gap: 8px; height: var(--gw-head-h); flex: none; padding: 0 8px 0 12px; border-bottom: 1px solid var(--gw-line-1); }
 .gw .dock-who { flex: 1 1 0; min-width: 0; }
-.gw .dock-name { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .dock-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .dock-seg { display: inline-flex; padding: 2px; border-radius: var(--gw-r-xs); background: var(--gw-bg-hover); }
 .gw .dock-seg button {
   height: 24px; min-height: 0; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-3);

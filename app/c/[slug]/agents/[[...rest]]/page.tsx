@@ -45,6 +45,7 @@ import { SettingsIcon } from '@/app/settings-icons';
 import { ReadRegion } from '@/app/settled';
 import { PageIcon } from '@/app/c/[slug]/log/icons';
 import { ExportAgent, ImportAgent } from '@/app/agent-copy';
+import { named } from '@/lib/bidi';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type T=import('@/lib/i18n.mjs').I18n['t'];
@@ -75,7 +76,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
   // One time for every tile, so they share one read of the Agents' profiles.
   const readAt=pageReadAt();
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
-  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('settingsAskLead',main.name)}</span></Link>:undefined;
+  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{named(t,'settingsAskLead',main.name)}</span></Link>:undefined;
   // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
   const listActions=owner?<><ImportAgent slug={slug} company={company.id}/>{ask}</>:undefined;
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).

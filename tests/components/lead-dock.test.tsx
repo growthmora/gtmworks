@@ -37,6 +37,18 @@ test('Escape pressed on the page closes the dock; with a menu open it stays', as
  expect(document.querySelector('.lead-dock')).toBeNull();
 });
 
+test('a long Agent name stays on the one line of the dock\'s head, cut at its end', async () => {
+ await page.viewport(1280, 800);
+ const screen = await render(<div className="gw"><LeadDock slug="pq-learning" lead="a3701000-0000-4000-8000-000000000002" name="Marketing and Campaigns Lead of every course the company runs" viewer={false} face={null}/></div>);
+ await expect.element(screen.getByRole('button', { name: 'Private', exact: true })).toBeVisible();
+ const name = screen.container.querySelector<HTMLElement>('.dock-name')!, head = screen.container.querySelector('.dock-head')!;
+ expect(name.getBoundingClientRect().height).toBeLessThan(30);
+ expect(name.getBoundingClientRect().top).toBeGreaterThanOrEqual(head.getBoundingClientRect().top);
+ expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+ // Cut at its end, never its start, whichever way it is written (#4098).
+ expect(name.getAttribute('dir')).toBe('auto');
+});
+
 // CRITIQUE Fix 8: the dock opens on Private for a person who writes; a Company Viewer's opens on Team, offers no Private
 // and no line on who reads it: the Viewer's own chat inside says the account is view-only (#4463).
 test('a writer\'s dock opens on Private; a Viewer\'s on Team, with no Private', async () => {
