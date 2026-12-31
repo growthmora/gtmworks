@@ -137,7 +137,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1703,10 +1703,13 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
     job saved with no card, and a Routine just made given every tool its runs have (made_routines.py). The connections tool's
     answer, with what the Agent does next (#4561, app_box.told). An image or video the Agent generated, copied into its own work folder and given that path as `agent_visible_image` (#2396, generated.py); Hermes's `post_tool_call` is
     observer-only, so this is the hook that may replace the result. A write refused for a Skill's file names what does write it
-    (patch_paths.skill_refused). A folder read with ``read_file``, listed
+    (patch_paths.skill_refused). Input refused to a program left running says how to type into one (background_input.py).
+    A folder read with ``read_file``, listed
     (listing.py). A right-to-left PDF read again, as it is written (arabic_pdfs.py). An answer made while the sandbox was
     away says that (sandbox_away.told). Any other answer is left as it is."""
     if tool_name in patch_paths.WRITES and (said := patch_paths.skill_refused(result, _profile())):
+        return said
+    if tool_name == "process_manage" and (said := background_input.said(result, _profile())):
         return said
     if tool_name in sandbox_away.TOOLS:
         try:

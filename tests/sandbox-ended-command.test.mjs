@@ -104,3 +104,22 @@ test('a command that ends just as the shell begins to wait for it is over too', 
   assert.equal(status, 3);
   assert.ok(took < 5000, `${took} ms`);
 });
+
+// tmux starts a pane's program through the login shell, on a terminal. In a process group of its own the program was not
+// in the terminal's foreground, so it was stopped or refused at its first read, and its session ended with it.
+test('a program started on a terminal reads what is typed into it', () => {
+  const ran = spawnSync('python3', ['-c', `import os, pty, select, sys, time
+pid, terminal = pty.fork()
+if not pid: os.execvp('perl', ['perl', sys.argv[1], '-c', 'read word; echo heard:$word'])
+os.write(terminal, b'yes\\n')
+shown, until = b'', time.time() + 10
+while b'heard:yes' not in shown and time.time() < until:
+    if not select.select([terminal], [], [], 0.2)[0]: continue
+    try: shown += os.read(terminal, 1024)
+    except OSError: break
+if b'heard:yes' not in shown: os.kill(pid, 9)
+os.waitpid(pid, 0)
+print(shown.decode())`, shell], { encoding: 'utf8', timeout: 30_000 });
+  assert.equal(ran.stderr, '');
+  assert.match(ran.stdout, /heard:yes/);
+});

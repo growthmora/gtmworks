@@ -164,6 +164,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/asked_calls.py',
   'lib/engine/gtmworks-plugin/askers.py',
   'lib/engine/gtmworks-plugin/auto_load.py',
+  'lib/engine/gtmworks-plugin/background_input.py',
   'lib/engine/gtmworks-plugin/board.py',
   'lib/engine/gtmworks-plugin/board_manage.py',
   'lib/engine/gtmworks-plugin/builds.py',
