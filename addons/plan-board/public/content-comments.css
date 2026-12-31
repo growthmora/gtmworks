@@ -20,7 +20,7 @@
 .content-media:has(.content-media-tools) { grid-template-rows: minmax(0, 1fr) auto; }
 .content-media-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm); direction: inherit; }
 .content-comment-tool { justify-self: start; max-width: 100%; min-height: var(--pb-row-lg); margin: 0; padding: 0 var(--pb-space-md); border: 1px solid var(--pb-border-1); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  min-width: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .content-comment-tool:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .content-chips { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .content-chips:empty { display: none; }
