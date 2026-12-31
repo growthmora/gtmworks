@@ -54,7 +54,9 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
   ['POST',`/api/cards/${card}/labels`],['PUT',`/api/cards/${card}/fields/${board}`],['PUT',`/api/cards/${card}/cover`],['POST',`/api/cards/${card}/checklists`],
   ['POST',`/api/checklists/${board}/items`],['PATCH',`/api/items/${board}`],['DELETE',`/api/items/${board}`],['POST',`/api/cards/${card}/comments`],['POST',`/api/cards/${card}/content`],
   // #5556: its content put on hold and taken off it, and it said to be another channel of a card, or no more.
-  ['PUT',`/api/cards/${card}/content/hold`],['DELETE',`/api/cards/${card}/content/hold`],['PUT',`/api/cards/${card}/piece`],['DELETE',`/api/cards/${card}/piece`]]) {
+  ['PUT',`/api/cards/${card}/content/hold`],['DELETE',`/api/cards/${card}/content/hold`],['PUT',`/api/cards/${card}/piece`],['DELETE',`/api/cards/${card}/piece`],
+  // #5840: a channel of its Content section written.
+  ['POST',`/api/cards/${card}/content/channels`],['PATCH',`/api/cards/${card}/content/channels/${board}`]]) {
   const got=await ask(method,path);
   assert.ok(got.status<300,`${method} ${path}: ${got.status}`);
  }
@@ -73,12 +75,12 @@ test('a member Agent reaches a board Member\'s card routes and its own; a board\
 });
 
 test('without "Manage this board" a member Agent reaches exactly what it reached before #5563; every other route it is answered on asks the board for the permission first (#5563)',async()=>{
- // What a member Agent reached on main before the permission (6ed5c750f, and #5555's), with #5556's four: the comparison is
+ // What a member Agent reached on main before the permission (6ed5c750f, and #5555's), with #5556's four and #5840's two: the comparison is
  // to this list, written out, so a route added to either side fails here.
  const id='00000000-0000-4000-8000-000000000000', shape=path=>path.replaceAll(id,':id');
  const before=['GET /api/boards/:id','PATCH /api/cards/:id','POST /api/cards/:id/members','DELETE /api/cards/:id/members/:id','POST /api/cards/:id/labels','DELETE /api/cards/:id/labels/:id','PUT /api/cards/:id/fields/:id',
   'PUT /api/cards/:id/cover','DELETE /api/cards/:id/cover','POST /api/cards/:id/checklists','POST /api/checklists/:id/items','PATCH /api/items/:id','DELETE /api/items/:id','POST /api/cards/:id/comments','POST /api/cards/:id/content'];
- const channels=['PUT /api/cards/:id/content/hold','DELETE /api/cards/:id/content/hold','PUT /api/cards/:id/piece','DELETE /api/cards/:id/piece'];
+ const channels=['PUT /api/cards/:id/content/hold','DELETE /api/cards/:id/content/hold','PUT /api/cards/:id/piece','DELETE /api/cards/:id/piece','POST /api/cards/:id/content/channels','PATCH /api/cards/:id/content/channels/:id'];
  assert.deepEqual(memberAgentReaches.map(([method,path])=>`${method} ${shape(path)}`),[...before,...channels]);
  const patterns=routes=>routes.map(([method,pattern])=>`${method} ${pattern.source.replaceAll('\\/','/').replace(/\([^)]*\)/g,':id').replace(/^\^|\$$/g,'')}`);
  assert.deepEqual(patterns(memberAgentTools),['GET /api/agent/boards','GET /api/agent/cards/:id','POST /api/agent/lists/:id/cards','POST /api/agent/cards/:id/move','POST /api/agent/cards/:id/attachments']);

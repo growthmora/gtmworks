@@ -82,7 +82,7 @@ const sentenceKeys = {
   'board.template': 'didBoardTemplate',
   'board.content_reviewer': 'didContentReviewer', 'card.content_submitted': 'didContentSubmitted', 'card.content_withdrawn': 'didContentWithdrawn', 'card.content_answered': 'didContentAccepted', 'card.content_allowed': 'didContentAllowed',
   // Focus's (#5556): the schedule list, a submission on hold, and a channel of a piece.
-  'board.schedule_list': 'didScheduleList', 'card.content_held': 'didContentHeld', 'card.content_released': 'didContentReleased', 'card.piece_joined': 'didPieceJoined', 'card.piece_left': 'didPieceLeft',
+  'board.schedule_list': 'didScheduleList', 'card.content_held': 'didContentHeld', 'card.content_released': 'didContentReleased', 'card.content_written': 'didContentWritten', 'card.piece_joined': 'didPieceJoined', 'card.piece_left': 'didPieceLeft',
   // Board features and Custom Fields (#1386).
   'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
