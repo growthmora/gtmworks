@@ -63,8 +63,13 @@ test('through the gate, people and a member Agent write a card\'s channels befor
   const read=(await tool(request,'GET',`cards/${card}`)).body.content as Read;
   expect(words(read.channels)).toEqual(words(now.channels));
   const pigeon=read.channels.find(one=>one.name==='Pigeon post')!;
-  expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{text:'Coo coo',opened:{text:'Not what it says'}})).body.error).toBe('contentChannelChanged');
-  expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{text:'Coo coo',opened:{text:'Coo'}})).status).toBe(200);
+  expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{text:'Coo coo',opened:{...pigeon,text:'Not what it says'}})).body.error).toBe('contentChannelChanged');
+  // A picture a person added is no word the Agent read: its change, and its taking the channel away, are refused too.
+  const picture=await attach(admin.request,card,'added.png','image/png',await pictureOf(admin.page,40,40));
+  expect((await change(admin.request,card,pigeon,{attachments:[picture.id]})).status).toBe(200);
+  for(const blind of [{attachments:[]},{remove:true}]) expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{...blind,opened:pigeon})).body.error).toBe('contentChannelChanged');
+  for(const opened of [{},{text:'Coo'}]) expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{text:'x',opened})).body.error).toBe('contentChannelInvalid');
+  expect((await tool(request,'PATCH',`cards/${card}/content/channels/${pigeon.id}`,{text:'Coo coo',opened:{...pigeon,attachments:[picture.id]}})).status).toBe(200);
 
   // A name twice, an unknown platform, a file of another card, a change that names nothing it read: refused in words.
   expect((await add(admin.request,card,{name:'harbour RADIO',text:'x'})).body.error).toBe('contentChannelTwice');
@@ -80,6 +85,12 @@ test('through the gate, people and a member Agent write a card\'s channels befor
   now=await readOf(admin.request,card);
   const blind=await tool(request,'POST',`cards/${card}/content`,{channels:[{name:'Harbour radio',text:'My own'}],checkedBy:'Nour'});
   expect(blind).toMatchObject({status:409,body:{error:'contentUnsent',channel:'Harbour radio'}});
+  // A page submits what it shows: a channel changed, added or removed since is said, and nothing is sent or brought back.
+  for(const opened of [now.channels.map((one,at)=>at?one:{...one,text:'Older'}),now.channels.slice(1),[...now.channels,{name:'Removed since',text:'Mine',attachments:[]}]]) {
+   const stale=await call(admin.request,'POST',`cards/${card}/content`,{opened,checkedBy:'Sami'});
+   expect(stale).toMatchObject({status:409,body:{error:'contentUnsent'}});
+  }
+  expect((await readOf(admin.request,card)).submissions).toEqual([]);
   expect((await tool(request,'POST',`cards/${card}/content`,{checkedBy:'Nour'})).status).toBe(201);
   const sent=await readOf(admin.request,card);
   expect(words(sent.submissions[0].channels)).toEqual(words(now.channels));

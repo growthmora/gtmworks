@@ -411,19 +411,19 @@ def submit_content(args: dict, **kwargs) -> str:
 
 
 def write_channel(args: dict, **kwargs) -> str:
-    """One channel of a card's Content section added, changed or removed (#5840): a change names the text it read, so nobody's
-    newer words are written over."""
+    """One channel of a card's Content section added, changed or removed (#5840): a change names the channel as
+    it was read, whole, so nobody's newer words or files are written over."""
     card, channel, opened = _id(args.get("cardId")), args.get("channelId"), args.get("opened")
     if not card or (channel is not None and not _id(channel)):
         return _answer(False, error="Give the card's id, and the channel's when you change one.")
     fields = {one: args[one] for one in ("name", "platform", "text", "attachments") if one in args}
     if channel is None:
         status, read = _ask("POST", f"cards/{card}/content/channels", _session(kwargs), fields)
-    elif not isinstance(opened, str):
-        return _answer(False, error="Give the channel's text as you read it (opened).")
+    elif not isinstance(opened, dict):
+        return _answer(False, error="Give the channel as you read it (opened).")
     else:
         status, read = _ask("PATCH", f"cards/{card}/content/channels/{_id(channel)}", _session(kwargs),
-                            {**fields, "opened": {"text": opened}, "remove": args.get("remove") is True})
+                            {**fields, "opened": opened, "remove": args.get("remove") is True})
     if status not in (200, 201) or not isinstance(read, dict):
         return _refusal(status, read)
     return _answer(True, channels=[{"id": one.get("id"), "name": one.get("name")} for one in read.get("channels") or []])
@@ -534,7 +534,7 @@ SCHEMAS = {
                             "text": {"type": "string", "description": "The exact text its audience will read."},
                             "attachments": {"type": "array", "items": {"type": "string"}, "description": (
                                 "Ids of the card's own pictures and MP4 videos, in the order they are shown.")},
-                            "opened": {"type": "string", "description": "With channelId: the channel's text as you read it. It is refused if it changed since."},
+                            "opened": {"type": "object", "description": "With channelId: the channel as plan_get_card gave it, whole. It is refused if anything of it changed since."},
                             "remove": {"type": "boolean", "description": "true removes the channel. Its files stay on the card."}},
                            ["cardId"]),
     "plan_hold_content": ("Put a card's submission that waits for the reviewer on hold, with the reason the team paused it: it leaves "

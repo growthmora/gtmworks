@@ -80,12 +80,12 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
  } finally { await admin.context.close(); await reviewer.context.close(); }
 });
 
-test('at 1440 px the keyboard alone writes a card\'s first channels, orders their files, submits them and writes one again; someone else\'s newer words are shown before they are replaced (#5840)',async({browser},testInfo)=>{
+for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${width} px the keyboard alone writes a card's first channels, orders their files, submits them and writes one again; someone else's newer words are shown before they are replaced (#5840)`,async({browser},testInfo)=>{
  test.setTimeout(150000);
- const admin=await signedIn(browser,'manager@example.com'), reviewer=await signedIn(browser,'reviewer@example.com');
- const {page,inner}=admin, shot=async(name:string)=>{ await testInfo.attach(name,{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'}); };
+ const admin=await signedIn(browser,'manager@example.com',{viewport}), reviewer=await signedIn(browser,'reviewer@example.com');
+ const {page,inner}=admin, shot=async(name:string)=>{ await testInfo.attach(`${name}-${width}`,{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'}); };
  try {
-  const {board,list}=await boardWith(admin.request,'By keyboard'), card=await cardIn(admin.request,list,'Piece');
+  const {board,list}=await boardWith(admin.request,`By keyboard ${width}`), card=await cardIn(admin.request,list,'Piece');
   for(const name of ['one.png','two.png']) await attach(admin.request,card,name,'image/png',await pictureOf(page,100,100));
   await page.goto(`${frame}/c/${card}`);
   const section=inner.locator('.card-content'), editor=section.locator('.content-editor');
@@ -131,7 +131,7 @@ test('at 1440 px the keyboard alone writes a card\'s first channels, orders thei
   await tabTo(page,edit('Harbour radio'),'Shift+Tab'); await page.keyboard.press('Enter');
   await expect(editor.getByLabel(en.contentText)).toBeFocused();
   await page.keyboard.press('Control+a'); await page.keyboard.insertText('Mine');
-  const read=(await contentOf(reviewer.request,card)) as unknown as {channels:{id:string,name:string,text:string}[]}, theirs=async(name:string,text:string)=>{ const had=read.channels.find(one=>one.name===name)!; expect((await call(reviewer.request,'PATCH',`cards/${card}/content/channels/${had.id}`,{text,opened:{text:had.text}})).status).toBe(200); };
+  const read=(await contentOf(reviewer.request,card)) as unknown as {channels:{id:string,name:string,text:string,attachments:string[]}[]}, theirs=async(name:string,text:string)=>{ const had=read.channels.find(one=>one.name===name)!; expect((await call(reviewer.request,'PATCH',`cards/${card}/content/channels/${had.id}`,{text,opened:had})).status).toBe(200); };
   await theirs('نشرة الحي','كلمات زميلي');
   await expect(channelIn(section,'نشرة الحي')).toContainText('كلمات زميلي');
   await expect(editor.getByLabel(en.contentText)).toHaveValue('Mine');
@@ -161,15 +161,16 @@ test('at 1440 px the keyboard alone writes a card\'s first channels, orders thei
  } finally { await admin.context.close(); await reviewer.context.close(); }
 });
 
-test('at 390 px a finger writes a channel, uploads its picture into it, submits it and opens an older version, each on a target of 44 px (#5840)',async({browser},testInfo)=>{
+for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${width} px a finger writes a channel, uploads, chooses and orders its pictures, submits it, opens an older version and removes a channel, on a phone each on a target of 44 px (#5840)`,async({browser},testInfo)=>{
  test.setTimeout(120000);
- const admin=await signedIn(browser,'manager@example.com',{viewport:phone,hasTouch:true,isMobile:true});
- const {page,inner}=admin, shot=async(name:string)=>{ await testInfo.attach(name,{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'}); };
+ const admin=await signedIn(browser,'manager@example.com',{viewport,hasTouch:true,isMobile:width===390});
+ const {page,inner}=admin, shot=async(name:string)=>{ await testInfo.attach(`${name}-${width}`,{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'}); };
  try {
-  const {list}=await boardWith(admin.request,'By touch'), card=await cardIn(admin.request,list,'Piece'), other=await cardIn(admin.request,list,'Another');
+  const {list}=await boardWith(admin.request,`By touch ${width}`), card=await cardIn(admin.request,list,'Piece'), other=await cardIn(admin.request,list,'Another');
+  await attach(admin.request,card,'there.png','image/png',await pictureOf(page,90,90));
   await page.goto(`${frame}/c/${card}`);
   const section=inner.locator('.card-content'), editor=section.locator('.content-editor');
-  const large=async()=>{ const small=await section.locator('button:visible, input:visible:not(.visually-hidden), select:visible').evaluateAll(all=>all.map(one=>({said:one.getAttribute('aria-label')??one.textContent,...(({width,height})=>({width,height}))(one.getBoundingClientRect())})).filter(one=>one.width<44||one.height<44)); expect(small).toEqual([]); };
+  const large=async()=>{ if(width!==390) return; const small=await section.locator('button:visible, input:visible:not(.visually-hidden), select:visible').evaluateAll(all=>all.map(one=>({said:one.getAttribute('aria-label')??one.textContent,...(({width,height})=>({width,height}))(one.getBoundingClientRect())})).filter(one=>one.width<44||one.height<44)); expect(small).toEqual([]); };
   await section.getByRole('button',{name:en.contentSubmit}).tap();
   await editor.getByLabel(en.contentChannel,{exact:true}).tap(); await page.keyboard.insertText('نشرة الحي');
   await editor.getByLabel(en.contentText).tap(); await page.keyboard.insertText(arabic);
@@ -177,7 +178,16 @@ test('at 390 px a finger writes a channel, uploads its picture into it, submits 
   await editor.getByRole('button',{name:en.contentUpload,exact:true}).tap();
   await (await picker).setFiles([{name:'up.png',mimeType:'image/png',buffer:await pictureOf(page,200,200)}]);
   await expect(editor.locator('.content-form-chosen li')).toHaveCount(1);
+  await editor.getByRole('button',{name:en.contentFromCard}).tap();
+  await editor.getByRole('button',{name:fill(en.contentFileAdd,'there.png')}).tap();
+  const order=()=>filesIn(editor.locator('.content-form-chosen')), first=await order();
+  await editor.getByRole('button',{name:fill(en.contentFileEarlier,'there.png')}).tap();
+  expect(await order()).toEqual([...first].reverse());
+  await editor.getByRole('button',{name:fill(en.contentFileLater,'there.png')}).tap();
+  expect(await order()).toEqual(first);
   await large();
+  await editor.getByRole('button',{name:fill(en.contentFileOut,'there.png')}).tap();
+  await expect(editor.locator('.content-form-chosen li')).toHaveCount(1);
   await editor.scrollIntoViewIfNeeded(); await shot('writing-touch');
   await editor.getByRole('button',{name:en.save,exact:true}).tap();
   await expect(channelIn(section,'نشرة الحي').locator('img')).toBeVisible();
@@ -193,6 +203,16 @@ test('at 390 px a finger writes a channel, uploads its picture into it, submits 
   await section.getByRole('button',{name:fill(en.contentVersion,1),exact:true}).tap();
   await expect(channelIn(section,'نشرة الحي')).toContainText('التسجيل مفتوح للجميع.');
   await large(); await shot('older-touch');
+  // Back on the present, one is begun and left, and the channel is removed once it is said again.
+  await section.getByRole('button',{name:en.contentVersionDraft}).tap();
+  await section.getByRole('button',{name:en.contentAddChannel}).tap();
+  await editor.getByRole('button',{name:en.cancel,exact:true}).tap();
+  await expect(editor).toHaveCount(0);
+  await section.getByRole('button',{name:fill(en.contentChannelEdit,'نشرة الحي')}).tap();
+  await editor.getByRole('button',{name:en.contentChannelRemove}).tap();
+  await large();
+  await editor.getByRole('button',{name:en.remove,exact:true}).tap();
+  await expect(section.locator('.content-channel')).toHaveCount(0);
   // Another card opens on its own present, and nothing of this one's.
   await page.goto(`${frame}/c/${other}`);
   await expect(section.locator('.content-channel')).toHaveCount(0);

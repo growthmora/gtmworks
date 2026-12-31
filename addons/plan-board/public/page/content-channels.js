@@ -114,6 +114,7 @@ function makeForm(editor, save) {
     editor.sending++; again();
     // Each is the card's file as it lands, whatever becomes of this channel; it is the channel's once the channel is saved.
     const made = await uploadAll(card, chosen).finally(() => { editor.sending--; });
+    if (editors.get(placeOf(editor.card, key)) !== editor) return;
     draft.attachments.push(...made.filter(Boolean)); keep(editor); again(); redraw();
   } });
   /** The editor closed, the keyboard on what opens the channel again, or adds one. */

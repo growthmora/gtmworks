@@ -73,6 +73,16 @@ export const channelsNow=async(db,card)=>(await db.query('select id,name,platfor
 const said=(/** @type {Channel} */ one)=>JSON.stringify([one.name,one.platform??null,one.text,one.attachments]);
 /** Whether two lists of channels are the same, in their order. @param {Channel[]} one @param {Channel[]} other */
 export const sameChannels=(one,other)=>one.length===other.length&&one.every((channel,at)=>said(channel)===said(other[at]));
+/** A channel as a writer says they read it, to be held to what it says now; one not said whole is refused, so no change goes unseen. @param {any} one @returns {Channel} */
+export function asRead(one) {
+ if(typeof one?.name!=='string'||typeof one.text!=='string'||!Array.isArray(one.attachments)) throw new Refused(400,'contentChannelInvalid');
+ return {name:one.name,text:one.text,attachments:one.attachments,...one.platform?{platform:one.platform}:{}};
+}
+/** A channel that one of two lists holds and the other does not say letter for letter, or none. @param {Channel[]} read @param {Channel[]} now @returns {Channel|undefined} */
+export function changedSince(read,now) {
+ const lacks=(/** @type {Channel[]} */ one,/** @type {Channel[]} */ other)=>one.find(channel=>!other.some(each=>said(each)===said(channel)));
+ return lacks(read,now)??lacks(now,read);
+}
 /**
  * What a card's section holds that no submission has: its channels that neither its newest submission (`sent`) nor the one
  * being made (`given`) says, letter for letter. An empty one is no writing, and a file deleted from the card since is no

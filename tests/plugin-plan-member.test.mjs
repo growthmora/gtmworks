@@ -188,7 +188,7 @@ said['platform'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sam
 said['platform_ask'] = asked[-1]['body']
 said['no_platform'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami', 'channels': [{'name': 'Old', 'platform': 'myspace', 'text': 'x'}]})
 said['platforms'] = [list(board.PLATFORMS), board.SCHEMAS['plan_submit_content'][1]['channels']['items']['properties']['platform']['enum']]
-# #5840: with no channels, what the card's Content section holds is submitted; a channel of the section is added, changed naming the text it was read with, and removed.
+# #5840: with no channels, what the card's Content section holds is submitted; a channel of the section is added, changed naming it as it was read, and removed.
 call(board.submit_content, {'cardId': CARD, 'checkedBy': 'Sami'})
 said['no_channels_ask'] = asked[-1]['body']
 before = len(asked)
@@ -196,8 +196,8 @@ said['bad_channels'] = call(board.submit_content, {'cardId': CARD, 'checkedBy': 
 said['unread_channel'] = call(board.write_channel, {'cardId': CARD, 'channelId': ITEM, 'text': 'Newer'})
 said['refused_asked'] = len(asked) - before
 call(board.write_channel, {'cardId': CARD, 'name': 'Letters', 'text': 'Hello', 'attachments': [ITEM]})
-call(board.write_channel, {'cardId': CARD, 'channelId': ITEM, 'opened': 'Hello', 'text': 'Newer'})
-call(board.write_channel, {'cardId': CARD, 'channelId': ITEM, 'opened': 'Newer', 'remove': True})
+call(board.write_channel, {'cardId': CARD, 'channelId': ITEM, 'opened': {'name': 'Letters', 'text': 'Hello', 'attachments': [ITEM]}, 'text': 'Newer'})
+call(board.write_channel, {'cardId': CARD, 'channelId': ITEM, 'opened': {'name': 'Letters', 'text': 'Newer', 'attachments': [ITEM]}, 'remove': True})
 said['channel_asks'] = [[one['method'], one['path'].split('/member/')[1], one['body']] for one in asked[-3:]]
 # #3492: a description taken from a file of the work folder, on a new card and over a card's description.
 said['approved_bytes'] = APPROVED.replace('\r\n', '\n')
@@ -381,13 +381,13 @@ test('a card\'s content is submitted with each channel\'s text and attachments a
  assert.equal(said.bad_channels.success,false);
 });
 
-test('an Agent submits what a card\'s Content section holds, and adds, changes and removes one channel of it, naming the text it read (#5840)',()=>{
+test('an Agent submits what a card\'s Content section holds, and adds, changes and removes one channel of it, naming it as it read it (#5840)',()=>{
  const said=run(), card='71000000-0000-4000-8000-000000000001', item='73000000-0000-4000-8000-000000000001';
  assert.deepEqual(said.no_channels_ask,{checkedBy:'Sami'});
  assert.deepEqual([said.unread_channel.success,said.refused_asked],[false,0]);
  assert.deepEqual(said.channel_asks,[['POST',`cards/${card}/content/channels`,{name:'Letters',text:'Hello',attachments:[item]}],
-  ['PATCH',`cards/${card}/content/channels/${item}`,{text:'Newer',opened:{text:'Hello'},remove:false}],
-  ['PATCH',`cards/${card}/content/channels/${item}`,{opened:{text:'Newer'},remove:true}]]);
+  ['PATCH',`cards/${card}/content/channels/${item}`,{text:'Newer',opened:{name:'Letters',text:'Hello',attachments:[item]},remove:false}],
+  ['PATCH',`cards/${card}/content/channels/${item}`,{opened:{name:'Letters',text:'Newer',attachments:[item]},remove:true}]]);
 });
 
 test('a channel\'s platform is sent when the Agent names one and left out when it does not, and the tool names the platforms the Plan board has (#5837)',()=>{

@@ -160,7 +160,7 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
   .content-answer textarea, .content-form input, :is(.content-editor, .content-submit) :is(input, textarea, select) { font-size: var(--pb-fs-lg); }
   .content-button .content-button-words { display: none; }
   /* Each control is a finger's 44 px target. */
-  .content-button, .content-feed :is(button, .content-back), 
+  .content-button, .content-feed :is(button, .content-back),
   .content-form :is(button, input), .card-back .card-content :is(button, input:not(.visually-hidden), select) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .content-button { justify-content: center; }
 }

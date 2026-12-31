@@ -3,7 +3,7 @@ import { platformsOf } from '../public/platforms.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardFor, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { channelOf, channelsFit, channelsNow, channelsOf, checkAttachments, lineOf, sameChannels, unsent } from './content-channels.mjs';
+import { asRead, changedSince, channelOf, channelsFit, channelsNow, channelsOf, checkAttachments, lineOf, sameChannels, unsent } from './content-channels.mjs';
 import { commentsGiven, commentsPlaced, commentsRead, commentsSince, sameComments } from './content-comments.mjs';
 import { inPerson, readyWords, reasonsChosen, reasonsGiven, reasonsOf } from './content-reasons.mjs';
 import { reviewerFrom, reviewerOf, reviews } from './reviewer.mjs';
@@ -211,18 +211,17 @@ export const contentStore=({inCompany})=>({
 
   /**
    * One channel of a card's Content section changed: what of its name, platform, text and files the body names, or the
-   * whole channel taken away with `remove`. The write names in `opened` what its writer read, so nobody writes over
-   * words they have not seen: a channel that says otherwise by now is refused with what it says (`now`). A file taken out
+   * whole channel taken away with `remove`. The write names in `opened` the channel as its writer read it, whole, so nobody writes over
+   * words or files they have not seen: a channel that says otherwise by now is refused with what it says (`now`). A file taken out
    * stays the card's, and every version that holds it keeps it.
    * @param {Asker} by @param {string} cardId @param {string} channelId @param {Record<string,unknown>} body
    */
   changeChannel:(by,cardId,channelId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
-   const now=await channelsNow(db,card.id), had=now.find(one=>one.id===idOf(channelId)), opened=/** @type {Record<string,unknown>} */(body.opened);
-   if(!opened||typeof opened!=='object') throw new Refused(400,'contentChannelInvalid');
+   const now=await channelsNow(db,card.id), had=now.find(one=>one.id===idOf(channelId)), opened=asRead(body.opened);
    if(!had) throw new Refused(409,'contentChannelGone');
-   const fields=/** @type {const} */(['name','platform','text','attachments']), as=(/** @type {unknown} */ value)=>JSON.stringify(value??null);
-   if(fields.some(field=>opened[field]!==undefined&&as(opened[field])!==as(had[field]))) throw new Refused(409,'contentChannelChanged',{channel:had.name,now:had});
+   const fields=/** @type {const} */(['name','platform','text','attachments']);
+   if(!sameChannels([opened],[had])) throw new Refused(409,'contentChannelChanged',{channel:had.name,now:had});
    if(body.remove===true) {
     await db.query('delete from plan_board.content_channels where id=$1',[had.id]);
     await sectionWritten(db,by,card,had.name,'removed');
@@ -243,7 +242,8 @@ export const contentStore=({inCompany})=>({
    * platform when it has one, its exact text and the ids of the card's pictures and MP4 videos in their order, and `checkedBy`, who checked the piece.
    * With no `channels`, what the card's Content section holds; with them, the section says the same from then on, and one
    * that holds words no submission has is refused, so nobody's writing is lost to a submission that never saw it (#5840). It takes the place of one that waits; the same content sent again while it waits is the one already there.
-   * @param {Asker} by @param {string} cardId @param {{channels?:unknown,checkedBy?:unknown}} body
+   * A page that submits the section names in `opened` the channels its person read: changed, added or removed since, they are refused the same way.
+   * @param {Asker} by @param {string} cardId @param {{channels?:unknown,opened?:unknown,checkedBy?:unknown}} body
    */
   submitContent:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
@@ -253,7 +253,9 @@ export const contentStore=({inCompany})=>({
    if(newest?.state==='rejected'&&!newest.allowed) throw new Refused(409,'contentRejected');
    // A piece on hold is taken off it first (#5556), so no newer version sends it to the reviewer unseen.
    if(newest?.state==='onHold') throw new Refused(409,'contentOnHold');
-   const now=await channelsNow(db,card.id), channels=channelsOf(body.channels??now), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
+   const now=await channelsNow(db,card.id), moved=Array.isArray(body.opened)?changedSince(body.opened.map(asRead),now):undefined;
+   if(moved) throw new Refused(409,'contentUnsent',{channel:moved.name});
+   const channels=channelsOf(body.channels??now), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
    await checkAttachments(db,card.id,channels);
    const [unseen]=await unsent(db,card.id,now,newest?.channels??[],channels);
    if(unseen) throw new Refused(409,'contentUnsent',{channel:unseen.name});

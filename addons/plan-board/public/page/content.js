@@ -129,7 +129,7 @@ function drawHold(card) {
   el('div', { class: 'row' }, el('button', { type: 'submit', class: 'card-back-button primary', 'data-focus': 'content-hold-send', disabled: saving, text: t('contentHold') }),
     el('button', { type: 'button', class: 'card-back-button', 'data-focus': 'content-hold-cancel', text: t('cancel'), onclick: close })));
 }
-/** Who checked the piece, asked on the card itself as it is submitted: what the channels say now is what is sent. */
+/** Who checked the piece, asked on the card itself as it is submitted: what is sent is the section, refused if it is not what this page shows. */
 function drawSubmit(card, read) {
   const close = () => { submitting = null; redraw(); document.querySelector('.card-window [data-focus="content-submit"]')?.focus(); };
   const checked = el('input', { type: 'text', id: 'content-checked-by', 'data-focus': 'content-checked-by', dir: 'auto', maxlength: '200', required: true, placeholder: t('contentCheckedByHint'), value: submitting.checkedBy, oninput: event => { submitting.checkedBy = event.target.value; },
@@ -141,7 +141,7 @@ function drawSubmit(card, read) {
     asked.problem = '';
     // Words still in an editor are not in the piece: it would be answered without them.
     if (writingChannel(card.id)) { asked.problem = t('contentFinishWriting'); redraw(); return; }
-    const refused = await change(card, 'POST', '', { channels: read.channels.map(({ id: _, ...channel }) => channel), checkedBy: asked.checkedBy }, 'contentSubmitted');
+    const refused = await change(card, 'POST', '', { opened: read.channels, checkedBy: asked.checkedBy }, 'contentSubmitted');
     if (refused) asked.problem = contentRefused(refused);
     else if (submitting === asked) submitting = null;
     if (held.opened === card.id) redraw();
@@ -168,7 +168,7 @@ export function drawCardContent(card, live) {
   if (!shows(card)) return null;
   if (kept.card !== card.id || kept.turn !== turn) { if (kept.card !== card.id) shown = null; queueMicrotask(() => { if (held.opened === card.id && (kept.card !== card.id || kept.turn !== turn)) readCard(card.id); }); }
   const read = kept.card === card.id ? kept.read : null;
-  const newest = read?.submissions[0], channels = read?.channels ?? [], write = Boolean(live && read?.may.write), writing = write && writingChannel(card.id);
+  const newest = read?.submissions[0], channels = read?.channels ?? [], write = Boolean(live && read?.may.write), writing = write && writingChannel(card.id), firstWritten = writing && !channels.length;
   // What the present content does not say is a version of its own to open: with nothing changed since, the newest is the present.
   const past = read ? read.edited ? read.submissions : read.submissions.slice(1) : [];
   if (read && shown !== null && !past.some(one => one.version === shown)) shown = null;
@@ -193,8 +193,8 @@ export function drawCardContent(card, live) {
       live && submitting ? drawSubmit(card, read) : null,
       live && holding ? drawHold(card) : null,
       el('div', { class: 'row' },
-        live && read.may.submit && !submitting && !(writing && !channels.length) && tool('content-submit', t(newest ? 'contentSubmitAgain' : 'contentSubmit'), submit, !newest || newest.state === 'changed' || read.edited),
-        write && begun && channels.length < 10 && !(writing && !channels.length) && tool('content-add-channel', t('contentAddChannel'), () => writeChannel(card.id)),
+        live && read.may.submit && !submitting && !firstWritten && tool('content-submit', t(newest ? 'contentSubmitAgain' : 'contentSubmit'), submit, !newest || newest.state === 'changed' || read.edited),
+        write && begun && channels.length < 10 && !firstWritten && tool('content-add-channel', t('contentAddChannel'), () => writeChannel(card.id)),
         live && read.may.takeBack && tool('content-back', t('contentTakeBack'), () => changeAndSay(card, 'DELETE', '', undefined, 'contentTakenBack')),
         live && read.may.hold && !holding && tool('content-hold', t('contentHold'), () => { holding = { card: card.id, reason: '' }; submitting = null; redraw(); document.getElementById('content-hold-reason')?.focus(); }),
         live && read.may.release && tool('content-release', t('contentRelease'), () => changeAndSay(card, 'DELETE', '/hold', undefined, 'contentReleased').then(() => document.querySelector('.card-window [data-focus="content-hold"]')?.focus()), true),
