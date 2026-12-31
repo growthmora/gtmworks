@@ -307,10 +307,12 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
  });
  // "Change time" puts the cursor in its form's first field, as Edit and How it runs do (#5475): the form opens at the end of
  // the row, so it is brought into sight whole, its Save too. Only here: a form that holds these fields keeps its own cursor.
+ // A finished one's Delete asks first, the cursor on Cancel.
  useEffect(()=>{
   if(!editing) return;
   const first=document.getElementById(`${idPrefix}-e-${routine.id}-kind`) as HTMLSelectElement|null;
   first?.focus(); first?.form?.scrollIntoView({block:'nearest'});
+  document.getElementById(`${idPrefix}-e-${routine.id}-keep`)?.focus();
  },[editing,idPrefix,routine.id]);
  const closeEditor=()=>{ refocus.current='edit'; setEditingText(false); };
  const closeChange=()=>{ refocus.current='change'; setEditing(false); };
@@ -362,17 +364,21 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     <button type="button" className="link-btn rt-last" aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
     <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>
     {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setTuning(false); setEditingText(true); }}>{t('routineEdit')}</button>}
-    {canManage&&!editing&&<button type="button" className="link-btn rt-change" ref={changeButton} {...whileSaving(pending)} aria-label={t('routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setTuning(false); setEditing(true); }}>{t('routineChange')}</button>}
-    {canManage&&!tuning&&<button type="button" className="link-btn rt-tune" ref={tuneButton} {...whileSaving(pending)} aria-label={t('routineOptionsLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(false); setTuning(true); }}>{t('routineOptions')}</button>}</span>
+    {/* A finished one never runs again: its time and how it runs would change nothing, so only its removal is offered. */}
+    {canManage&&!editing&&<button type="button" className={`link-btn ${done?'rt-remove':'rt-change'}`} ref={changeButton} {...whileSaving(pending)} aria-label={t(done?'routineDeleteLabel':'routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setTuning(false); setEditing(true); }}>{t(done?'routineDelete':'routineChange')}</button>}
+    {canManage&&!done&&!tuning&&<button type="button" className="link-btn rt-tune" ref={tuneButton} {...whileSaving(pending)} aria-label={t('routineOptionsLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(false); setTuning(true); }}>{t('routineOptions')}</button>}</span>
    {canManage?<span className="rt-chat">
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
      <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {editingText&&<RoutineEditor t={t} company={company} person={person} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
-   {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} agentName={agentName} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
+   {tuning&&!done&&<RoutineOptionsForm t={t} company={company} agent={agent} agentName={agentName} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
-   {editing&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
+   {editing&&done&&<span className="panel-form__row panel-form__row--end">
+    <button type="button" className="btn btn--secondary btn--sm" id={`${idPrefix}-e-${routine.id}-keep`} {...whileSaving(pending)} onClick={()=>{ if(!pending) closeChange(); }}>{t('routineCancel')}</button>
+    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('routineDeleteLabel',title)} onClick={()=>{ if(!pending) act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title))); }}>{t('routineDelete')}</button></span>}
+   {editing&&!done&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} initial={routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
    {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}

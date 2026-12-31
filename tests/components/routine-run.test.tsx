@@ -408,3 +408,20 @@ test('a Routine\'s row opens in place to its other actions and to what the team 
  await opener.click();
  await expect.element(screen.getByLabelText('What to do')).toHaveValue('Mine');
 });
+
+// The Engine turns a finished Routine on again for no change here, so its time and how it runs are not offered.
+test('a finished Routine offers its removal, asked twice, and neither Change time nor How it runs', async () => {
+ const sent: unknown[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => { if(init?.body) sent.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(init?.body?{ok:true}:{result:result(null)}),{status:200}); }));
+ const done={...routine,state:'completed' as const,on:false,options:{...routine.options,repeat:{times:1,completed:1}}};
+ const screen = await render(<div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={done} canManage now={new Date().toISOString()}/></div>);
+ await screen.getByRole('button', { name: 'Weekly report', exact: true }).click();
+ await expect.element(screen.getByRole('button', { name: 'Edit “Weekly report”' })).toBeVisible();
+ expect(screen.getByRole('button', { name: /Change when|How .* runs/ }).query()).toBeNull();
+ expect(screen.getByRole('switch', { name: 'Weekly report', exact: true }).query()).toBeNull();
+ await screen.getByRole('button', { name: 'Delete “Weekly report”' }).click();
+ expect(sent).toEqual([]);
+ await expect.element(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+ await screen.getByRole('button', { name: 'Delete “Weekly report”' }).click();
+ await vi.waitFor(() => expect(sent).toEqual([expect.objectContaining({ action: 'delete', routine: routine.id })]));
+});
