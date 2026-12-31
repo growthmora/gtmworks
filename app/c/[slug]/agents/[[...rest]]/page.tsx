@@ -19,7 +19,7 @@ import { settingsHref, pageReadAt, agentToolsAnchor } from '@/lib/settings-secti
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
-import { AgentFace } from '@/components/agent-face';
+import { SharedFace, SharedState } from '@/app/sidebar-live';
 import { AgentAboutLine, AgentAboutText } from '@/app/agent-about-text';
 import { DetailsFace } from '@/app/agent-look-window';
 import { MadeLine, OpenedMark } from '@/app/agent-made';
@@ -84,11 +84,11 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
    <AgentsList id="ag-list" empty={<Empty text={t('conversationNoAgent')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
-     <AgentFace agent={agent.id} size={40} state={state} dot/>
+     <SharedFace agent={agent.id} size={40} drawn={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
       <span className="ag-tile__about"><AgentAboutLine agent={agent.id}/></span>
       {/* Idle is what an Agent is when nothing is said (#4459): a tile names any other state. */}
-      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}>{state!=='idle'&&<span className="ag-tile__state">{t(faceStateWords[state])}</span>}</AgentMissingMeta></span>
+      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}><SharedState agent={agent.id} drawn={state} quietIdle className="ag-tile__state"/></AgentMissingMeta></span>
     </Link></li>};})}/>
   </div></main></Page>;
  }
@@ -106,18 +106,18 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  // mark and its state are the hero's, once (#4459).
  const heading=<div className="heading m-0 min-w-0 ag-head">
   <Link className="ag-back" href={agentPageHref(slug)} aria-label={t('agentsPlaceAllAgents')}><SettingsIcon name="back"/></Link>
-  <AgentFace agent={agent.id} size={20} state={state}/>
+  <SharedFace agent={agent.id} size={20} drawn={state}/>
   <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
  </div>;
  return <AgentDraftGuard><Page title={agent.name} agent={agent.id} holds={{agents:'one'}} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
-   <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>
+   <DetailsFace agent={{id:agent.id,name:agent.name}}><SharedFace agent={agent.id} size={72} drawn={state} dot/></DetailsFace>
    <div className="ag-hero__t">
     <h2 className="ag-hero__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</h2>
     {/* The Engine's one read fills it after the page is drawn (ADR 0030): its line is kept for it, so the tabs under it stay put. */}
     <p className="ag-hero__about"><AgentAboutText agent={agent.id}/></p>
-    <p className="ag-hero__state" id="ag-state">{t(faceStateWords[state])}</p>
+    <p className="ag-hero__state" id="ag-state"><SharedState agent={agent.id} drawn={state}/></p>
     {made&&<MadeLine made={made} where="sov"/>}
    </div>
   </div>

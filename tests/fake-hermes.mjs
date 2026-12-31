@@ -1258,7 +1258,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // The Turns the Engine began by itself on a Bot Chat (#5069), and how long it waits between two of a goal's (ms). A plugin of an
   // earlier release does not read or act on them (`noTeamControl`).
   engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,noTeamSubagents:false,teamSubagentCalls:/** @type {any[]} */([]),
-  teamCallDelay:0,noTeamCommands:false,noGateClear:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
+  teamCallDelay:0,teamReplayDelay:0,noTeamCommands:false,noGateClear:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
   interruptIdle:false,
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
@@ -5050,7 +5050,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(!snapshot) return refuse('no_chat');
    const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
    ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
-   for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
+   // The route sends them after the state, each on its own: `teamReplayDelay` (ms) holds them back, as a slow stream does.
+   const replay=()=>{ for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event})); };
+   if(settings.teamReplayDelay) setTimeout(replay,settings.teamReplayDelay); else replay();
    ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;

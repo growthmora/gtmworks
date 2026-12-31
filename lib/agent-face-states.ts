@@ -49,7 +49,8 @@ export async function agentFaceStates(db:Database,company:string,given?:Record<s
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
  const open=await workRead;
- const turns=new Set(open.turns.map(turn=>turn.agent));
+ // A Team chat's message running on the Engine is work too, though no page holds its Turn open (lib/team-chat-told.mjs).
+ const turns=new Set([...open.turns.map(turn=>turn.agent),...open.works]);
  // A Team chat's question or Permission request is answered by any Member who may write (ADR 0041), so it waits on each
  // of them who sees the Agent; a Viewer reads it only, and their face of the Agent says what it said without it.
  const asked=new Set(open.waits);
