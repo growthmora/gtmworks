@@ -68,3 +68,60 @@ test('a Stop asked of a running chat as its watch attaches waits for the Turn\'s
   reader?.leave();
  }
 });
+
+// #5807: the watch's connection drops as the Stop reaches the Engine, so whether the Engine took it is not told. The stop is kept
+// until the watch attaches again, which says what became of its Turn.
+/** @param {{drops:('taken'|'missed')[],restarted?:boolean,leaves?:boolean}} how */
+async function stopCut({drops,restarted=false,leaves=false}) {
+ forgetWatches(); fake.settings.botChats.clear(); fake.settings.teamCalls.length=0;
+ const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ Object.assign(fake.settings,{liveHold:true,teamStopDrops:[...drops]});
+ const reader=watchTeamChat(connection,{agent,company:randomUUID()});
+ const closing=()=>fake.settings.sessions.get(chat).messages.findLast(row=>row.display_kind==='failed_turn');
+ try {
+  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+  await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
+  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='turn'),'the Turn to begin');
+  const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
+  const stopped=await stopTeamChatTurn(agent);
+  assert.equal(stopped.state,'unreachable','what became of the Stop is not known yet');
+  if(leaves) reader.leave();
+  if(restarted) fake.settings.chat.watch.restart();
+  const later=await stopped.later;
+  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end')||leaves,'the Turn to end');
+  await until(closing,'the Turn\'s closing row');
+  if(later) await until(()=>closing().display_metadata,'the closing row to be marked');
+  else await new Promise(resolve=>setTimeout(resolve,100));
+  return {chat,generation,later,closing:closing(),asked:fake.settings.teamCalls.filter(call=>call.method==='interrupt').map(call=>call.params.execution_generation)};
+ } finally {
+  Object.assign(fake.settings,{liveHold:false,teamStopDrops:[]});
+  reader.leave();
+ }
+}
+
+test('a Stop the Engine took as the connection dropped marks its Turn once the watch is attached again, and names who stopped it',async()=>{
+ const {chat,generation,later,closing,asked}=await stopCut({drops:['taken']});
+ assert.deepEqual(closing.display_metadata,{interrupted:true});
+ assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(asked,[generation],'a Turn that is over is not asked to stop again');
+});
+
+test('a Turn an Engine restart may have cut stays unmarked, and names nobody',async()=>{
+ const {later,closing}=await stopCut({drops:['taken'],restarted:true});
+ assert.equal(closing.display_metadata,undefined);
+ assert.equal(later,null);
+});
+
+test('a Stop that never reached the Engine is asked again of the same Turn, still running, as often as the connection drops',async()=>{
+ const {chat,generation,later,closing,asked}=await stopCut({drops:['missed','missed']});
+ assert.deepEqual(closing.display_metadata,{interrupted:true});
+ assert.deepEqual(later,{generation,session:chat});
+ assert.deepEqual(asked,[generation,generation,generation]);
+});
+
+test('a lost Stop is settled though its last reader left',async()=>{
+ const {closing,later}=await stopCut({drops:['taken'],leaves:true});
+ assert.deepEqual(closing.display_metadata,{interrupted:true});
+ assert.ok(later);
+});

@@ -1259,7 +1259,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // earlier release does not read or act on them (`noTeamControl`).
   engineTurns:/** @type {any[]} */([]),engineTurn:/** @type {any} */(null),goalPause:60,noTeamControl:false,noTeamSubagents:false,teamSubagentCalls:/** @type {any[]} */([]),
   teamCallDelay:0,teamReplayDelay:0,noTeamCommands:false,noGateClear:false,teamCallGate:/** @type {Promise<unknown>|null} */(null),teamAnswerGate:/** @type {Promise<unknown>|null} */(null),
-  interruptIdle:false,
+  // The watch's connection drops as a Stop reaches the route, its answer lost (#5807), once for each: `taken`, the Engine stopped
+  // the Turn; `missed`, the Stop never reached it.
+  interruptIdle:false,teamStopDrops:/** @type {('taken'|'missed')[]} */([]),
   botMarks:/** @type {Map<string,{title:string}>} */(new Map()),
   // Each session archived on a profile ("profile:session", #674), every flag sent to one, and the status a flag is
   // answered with instead (an Engine busy or going away); `sessionMarkRefused` names the sessions ("profile:session")
@@ -5062,7 +5064,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
    if(!snapshot) return refuse('no_chat');
    const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
-   ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
+   ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,replay_epoch:snapshot.replay_epoch,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
    // The route sends them after the state, each on its own: `teamReplayDelay` (ms) holds them back, as a slow stream does.
    const replay=()=>{ for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event})); };
    if(settings.teamReplayDelay) setTimeout(replay,settings.teamReplayDelay); else replay();
@@ -5122,6 +5124,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    const generation=call.params?.execution_generation;
    if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
+   const drop=call.method==='interrupt'?settings.teamStopDrops.shift():undefined;
+   if(drop) {
+    ws.terminate();
+    if(drop==='taken') chat.call(ws,named,{session_id:bot.id,execution_generation:generation},()=>true,()=>true);
+    return;
+   }
    const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};
    // A test makes the Engine slow to answer, as a loaded one is (the watch is held until it does): by a time, or until a test
    // lets the call through (`teamCallGate`, a promise taken as the call comes).
