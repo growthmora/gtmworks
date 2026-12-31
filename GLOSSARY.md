@@ -172,7 +172,7 @@ _Avoid_: auto-updater service, update daemon
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
 
-**Desktop program** (decided, not built yet: ADR 0115):
+**Desktop program** (its installer comes with no release yet: ADR 0115):
 The program a person installs on their computer to use gtmworks in a window of its own. It holds one install or several, each with its own sign-in and its own storage, and holds no gtmworks screen itself: each install brings its own.
 _Avoid_: client, desktop client, launcher, Hermes Desktop
 
