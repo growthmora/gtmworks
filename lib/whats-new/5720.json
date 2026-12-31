@@ -1,0 +1,5 @@
+{
+ "issue": 5720,
+ "date": "2026-12-31",
+ "en": { "title": "An Agent's code no longer loses what it prints", "body": "When an Agent ran code that printed a very long result, everything past the first 50,000 characters was dropped without a word. The Agent now gets the whole of it, or is told how much was left out." }
+}

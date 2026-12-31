@@ -200,6 +200,23 @@ def a_sub_agent_in_a_folder_of_its_own() -> None:
     told("a sub-agent's code is where the sub-agent is", str(made.get("output", "")).strip() == "check-child", made or ran.stderr[-300:])
 
 
+def all_that_code_prints() -> None:
+    """What code prints past Hermes's inline cap (50 KB) is kept, its whole saved for the Agent to read
+    (gtmworks-plugin/code_output.py), through Hermes's own dispatch of a tool call for the first Agent there is."""
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("what code prints is not cut", False, "this Engine has no Agent")
+    code = ("from hermes_cli.plugins import discover_plugins; discover_plugins(); import json, model_tools\n"
+            "args = {'code': \"print('x' * 60000)\"}\n"
+            "said = json.loads(model_tools.handle_function_call('execute_code', args, task_id='printed', tool_call_id='printed'))\n"
+            "print('SAID', json.dumps([said.get('stdout_bytes_total'), said.get('stdout_truncated'), said.get('stdout_spill_path'), said.get('error')]))")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=180,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    said = next((json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")), None)
+    told("what code prints is not cut at Hermes's inline cap", bool(said) and said[0] == 60001 and said[1] is True and bool(said[2]),
+         said or ran.stderr[-300:])
+
+
 def what_a_command_leaves_running() -> None:
     """A script that leaves a server behind is over when it ends, and a start in the background does not wait."""
     from terminal_backends.process_registry import process_registry
@@ -304,6 +321,7 @@ an_arabic_invoice()
 a_background_command_stopped()
 a_patch_of_files_by_name()
 a_sub_agent_in_a_folder_of_its_own()
+all_that_code_prints()
 what_a_command_leaves_running()
 a_screen_that_is_taken()
 a_background_command_after_a_restart()

@@ -137,7 +137,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1538,6 +1538,8 @@ def _turn_ended(**kwargs) -> None:
 def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     """What gtmworks says of a call (_checked), and the call as it will run, held for the person a rule may ask about it (#5144,
     asked_calls.py)."""
+    # What an execution prints in the work sandbox is not cut at Hermes's inline cap (code_output.py).
+    code_output.ready(str(tool_name))
     said = _checked(tool_name=tool_name, args=args, session_id=session_id, **kwargs)
     action = (said or {}).get("action")
     if action != "block":
