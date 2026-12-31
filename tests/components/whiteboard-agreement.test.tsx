@@ -47,7 +47,8 @@ async function open({ edits = true, work = visited } = {}) {
 }
 const card = (n: number) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id(n)}"] .wb-node`)!; const state = (n: number) => card(n).querySelector('.wb-node__state')?.textContent ?? null;
 const read = (n: number) => document.querySelector(`#wb-item-${id(n)}`)?.getAttribute('aria-label'); const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-const now = () => document.querySelector('.wb-agree__now')?.textContent; const show = async (n: number) => { await userEvent.click(card(n).querySelector('.wb-node__title')!); await userEvent.keyboard('{Shift>}{Enter}{/Shift}'); await expect.poll(() => document.querySelector('.wb-side__title')?.textContent).toBe(things().get(id(n))!.data.title); };
+// `scroll: 'none'` as in ./whiteboard-came-back.test.tsx, whose words say why.
+const now = () => document.querySelector('.wb-agree__now')?.textContent; const show = async (n: number) => { await userEvent.click(card(n).querySelector('.wb-node__title')!, { scroll: 'none' }); await userEvent.keyboard('{Shift>}{Enter}{/Shift}'); await expect.poll(() => document.querySelector('.wb-side__title')?.textContent).toBe(things().get(id(n))!.data.title); };
 const toasted = () => document.querySelector('.toast-host')?.textContent;
 
 test('each Goal, Strategy and Decision says its state in words on the map and to a screen reader; Work and a node with no level say none', async () => {

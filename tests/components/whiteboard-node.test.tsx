@@ -37,13 +37,14 @@ const panel = () => document.querySelector<HTMLElement>('.wb-side'); const title
 const button = (name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' }); const press = (keys: string) => userEvent.keyboard(keys); const patches = () => server.sent.flat().filter(one => one.op === 'patch');
 const field = () => page.getByRole('textbox', { name: 'Details' }); const typing = () => sockets.at(-1)!.said.map(one => (JSON.parse(one) as { typing: string | null }).typing).at(-1) ?? null;
 const change = (n: number, data: Record<string, unknown>): Act => ({ op: 'patch', id: id(n), set: { data } });
+// `scroll: 'none'` on a node's clicks as in ./whiteboard-came-back.test.tsx, whose words say why.
 const rightClick = (one: Element) => { const box = one.getBoundingClientRect(); one.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5, button: 2, buttons: 2 })); };
 
 const doors: [string, () => Promise<void>][] = [
- ['the mark of its details', async () => { await userEvent.click(element(1).querySelector('button.wb-node__mark')!); }],
- ['Open in the bar', async () => { await userEvent.click(element(1)); await button('Open').click(); }],
+ ['the mark of its details', async () => { await userEvent.click(element(1).querySelector('button.wb-node__mark')!, { scroll: 'none' }); }],
+ ['Open in the bar', async () => { await userEvent.click(element(1), { scroll: 'none' }); await button('Open').click(); }],
  ['Open in the right-click menu', async () => { rightClick(element(1)); await page.getByRole('menuitem', { name: 'Open', exact: true }).click(); }],
- ['Shift and Enter', async () => { await userEvent.click(element(1)); await press('{Shift>}{Enter}{/Shift}'); }],
+ ['Shift and Enter', async () => { await userEvent.click(element(1), { scroll: 'none' }); await press('{Shift>}{Enter}{/Shift}'); }],
 ];
 for (const [name, door] of doors) test(`a node opens beside the map by ${name}, the keyboard goes there, and Escape gives it back`, async () => {
  await open(); const asked = server.asks.length; await door(); await showing('Prices');
@@ -53,8 +54,8 @@ for (const [name, door] of doors) test(`a node opens beside the map by ${name}, 
 });
 
 test('a single press still chooses and a double press still writes the title; the old "Note and link" is gone', async () => {
- await open(); await userEvent.click(element(1)); expect(panel()).toBeNull(); expect(document.querySelector('[aria-label*="Note and link"]')).toBeNull(); rightClick(element(1)); await expect.poll(() => document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(3); expect([...document.querySelectorAll('[role="menuitem"]')].some(one => /Note|note/.test(one.textContent ?? ''))).toBe(false);
- await press('{Escape}'); await userEvent.dblClick(element(1).querySelector('.wb-node__title')!); await expect.poll(() => (document.activeElement as HTMLTextAreaElement).value).toBe('Prices'); expect(panel()).toBeNull();
+ await open(); await userEvent.click(element(1), { scroll: 'none' }); expect(panel()).toBeNull(); expect(document.querySelector('[aria-label*="Note and link"]')).toBeNull(); rightClick(element(1)); await expect.poll(() => document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(3); expect([...document.querySelectorAll('[role="menuitem"]')].some(one => /Note|note/.test(one.textContent ?? ''))).toBe(false);
+ await press('{Escape}'); await userEvent.dblClick(element(1).querySelector('.wb-node__title')!, { scroll: 'none' }); await expect.poll(() => (document.activeElement as HTMLTextAreaElement).value).toBe('Prices'); expect(panel()).toBeNull();
 });
 
 test('it shows where the node is, its details, link, work, what is under it and who added it, in that order, each way pressed', async () => {

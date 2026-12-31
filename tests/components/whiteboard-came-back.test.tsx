@@ -37,7 +37,9 @@ async function open(first: Works | null = going()) {
 /** The next round of the read that is there: what a page back in sight asks for at once. */
 const round = async (next: Works | null) => { works = next; const before = asked.length; document.dispatchEvent(new Event('visibilitychange')); await expect.poll(() => asked.length).toBeGreaterThan(before); };
 const node = (n: number) => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id(n)}"] .wb-node`)!; const state = () => node(1).querySelector('.wb-node__state')?.textContent; const read = (n: number) => document.querySelector(`#wb-item-${id(n)}`)?.getAttribute('aria-label');
-const show = async (n: number) => { await userEvent.click(node(n).querySelector('.wb-node__title')!); await userEvent.keyboard('{Shift>}{Enter}{/Shift}'); await expect.poll(() => document.querySelector('.wb-side__title')?.textContent).toBe(node(n).querySelector('.wb-node__title')!.textContent); };
+// The click waits for the map to stand still, and never scrolls it: after a few waits Playwright scrolls what holds the node
+// by script, the canvas takes the scroll back a frame later, and a press made in between is let go off the node: no click.
+const show = async (n: number) => { await userEvent.click(node(n).querySelector('.wb-node__title')!, { scroll: 'none' }); await userEvent.keyboard('{Shift>}{Enter}{/Shift}'); await expect.poll(() => document.querySelector('.wb-side__title')?.textContent).toBe(node(n).querySelector('.wb-node__title')!.textContent); };
 const list = () => document.querySelector('.wb-came')!; const said = () => [...document.querySelectorAll('.wb-told')].map(one => one.textContent).join('').replace(/[\u2068\u2069]/g, ''); const button = (name: string) => page.getByRole('button', { name, exact: true });
 
 test('a Task finished while the board is open comes back to its Decision, which needs a look, said once; Keep it answers it, and a later Task brings it back', async () => {
