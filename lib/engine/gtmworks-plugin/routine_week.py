@@ -17,6 +17,9 @@ RUNS = 100
 LEDGER = 500
 KEPT = ("source", "started_at", "is_active", "scheduler_owned", "ended_as")
 SAID = ("FAILED ·", "CANCELLED ·", "MISSED ·")
+# A fire the Engine refused because another holds the job, as a second Run now during a run (cron/scheduler_provider.py): a
+# failed row in the history, and no run.
+REFUSED = "FAILED · Fire claim was not acquired"
 
 
 def _at(stamp) -> float | None:
@@ -42,6 +45,8 @@ def trimmed(rows: list, since: int) -> dict:
     kept = []
     for row in rows:
         title = str(row.get("title") or "")
+        if title == REFUSED:
+            continue
         said = next((one for one in SAID if title.startswith(one)), None)
         kept.append({**{name: row.get(name) for name in KEPT}, "title": said})
         if float(row.get("started_at") or 0) < since and said != "MISSED ·" and row.get("ended_as") != "missed":

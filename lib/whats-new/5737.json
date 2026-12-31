@@ -1,0 +1,5 @@
+{
+ "issue": 5737,
+ "date": "2026-12-31",
+ "en": { "title": "A second Run now is not a failure", "body": "Pressing Run now while a routine is already running no longer makes it count as a failed run." }
+}

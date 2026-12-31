@@ -552,6 +552,24 @@ test('a Routine\'s earlier runs list their time, duration, outcome and result, a
  } finally { await fake.close(); }
 });
 
+test('a fire the Engine refused because the Routine is already running is no run of it', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Report',schedule:'0 9 * * 4'});
+  const job=fake.settings.cron.get(adsProfile).find(each=>each.id===routine.id);
+  const now=Math.floor(Date.now()/1000);
+  const put=(suffix,fields)=>fake.settings.sessions.set(`cron_${routine.id}_${suffix}`,{profile:adsProfile,source:'cron',messages:[],...fields});
+  put('1',{started_at:now-100,ended_at:now-60,messages:[{role:'assistant',content:'The answer.',timestamp:now-61}],runTitle:'Weekly report'});
+  // A second Run now during that run: the Engine books a failed row, the newest one, and runs nothing.
+  put('2',{started_at:now-90,ended_at:now-90,runTitle:'FAILED · Fire claim was not acquired'});
+  Object.assign(job,{last_run_at:new Date((now-55)*1000).toISOString(),last_status:'ok'});
+  assert.deepEqual((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs.map(run=>run.outcome),['finished']);
+  assert.deepEqual((await readRoutineWeek(at(fake,adsProfile),{since:now-7*86400})).routines.map(week=>[week.runs.length,week.failed]),[[1,false]]);
+  assert.deepEqual((await readRoutineReplies(at(fake,adsProfile),{id:routine.id})).runs.map(run=>run.reply),['The answer.']);
+  assert.equal((await readLastResult(at(fake,adsProfile),{id:routine.id})).result.text,'The answer.');
+ } finally { await fake.close(); }
+});
+
 // An hourly Routine's run of last month is past the newest ten: the history reads on from the last one listed, to its end.
 test('a Routine\'s runs are read past the newest ten to the first there is, and an earlier plugin says it cannot', async () => {
  const fake=await twoAgents();
