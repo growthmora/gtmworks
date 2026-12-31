@@ -691,16 +691,95 @@ test('a message with a file that the Engine lost while its page was closed is no
  expect(posts(), 'nothing is sent on its own').toBe(1);
 });
 
+// The row shapes are the real Engine's (v1.1.0): a file it has a name for is renamed, a queued row has no row number, and
+// a message summed up since keeps its id and is read as archived.
+const file = (...names: string[]) => names.map((name, id) => ({ id, name }));
+const budget = { ...before, id: 9, row: 9, body: 'Add the budget table', files: file('brief-2.txt') };
 test.each([
- ['ran, merged with another message', { ...before, id: 9, row: 9, body: 'And the dates\n\nAdd the budget table' }],
- ['still waits in the queue', { ...before, id: 9, body: 'Add the budget table', queued: true as const }],
-] as const)('a message with a file that %s is not drawn as not sent when the chat opens again', async (_, row) => {
+ ['ran, merged with another message', { ...budget, body: 'And the dates\n\nAdd the budget table' }, 0],
+ ['ran and was summed up since', { ...budget, archived: true as const }, 0],
+ ['still waits in the queue', { ...budget, row: undefined, queued: true as const }, 0],
+ ['has only the same words said later with no file', { ...budget, files: undefined }, 1],
+] as const)('a message with a file that %s', async (_, row, lost) => {
  onTestFinished(() => localStorage.clear());
  await reopened([{ ...before, row: 1 }, hello, row]);
- await expect.poll(() => turnOf('Add the budget table').length).toBe(1);
+ await expect.poll(() => turnOf('Add the budget table').length).toBeGreaterThan(0);
+ await new Promise(done => setTimeout(done, 500));
+ expect(document.querySelectorAll('[data-outcome="unsent"]')).toHaveLength(lost);
+ expect(store().includes('brief.txt'), 'let go once it is known to have run').toBe(!('files' in row && row.files && !('queued' in row)));
+});
+
+test('a message that ran while its page was open is let go at once, so an /undo later does not make it look lost', async () => {
+ onTestFinished(() => localStorage.clear());
+ let write!: (line: object) => void; let close!: () => void;
+ const live = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ let liveReads = 0; let held: ConversationRecord['messages'] = [{ ...before, row: 1 }, hello];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return ++liveReads === 1 ? Promise.resolve(new Response(live)) : Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-queued', queued: true, engine: true }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found(held));
+ });
+ const chat = talk([before, hello]);
+ const page = () => <div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={chat.conversation} title="" writer person="p-1" personName="Omar">
+  <EngineLoaded initial={{ ...chat, messages: [] }} team={false}/></ConversationView></div>;
+ const screen = await render(page());
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Add the budget table');
+ await pick([new File(['total'], 'brief.txt', { type: 'text/plain' })]);
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(store).toContain('brief.txt');
+ held = [...held, budget];
+ write({ run: 't-running', steps: [], now: null });
+ write({ end: 'ended', run: 't-running' }); close();
+ await expect.poll(store).not.toContain('brief.txt');
+ // /undo takes its row, the page is closed, and the chat is opened again.
+ held = [{ ...before, row: 1 }, hello];
+ await screen.unmount(); sessionStorage.clear();
+ await render(page());
+ await expect.poll(() => turnOf('Hello').length).toBe(1);
  await new Promise(done => setTimeout(done, 500));
  expect(unsent()).toBeNull();
- expect(store().includes('brief.txt'), 'kept while it waits, let go once it ran').toBe(!!('queued' in row));
+});
+
+const seeded = async (waiting: object[], session: ConversationRecord['messages']) => {
+ const chat = talk([before, hello]);
+ localStorage.setItem('gtmworks:queued', JSON.stringify({ person: 'p-1', queues: { [chat.conversation.id]: { entries: [], paused: false,
+  waiting: waiting.map((each, at_) => ({ key: `k${at_}`, run: `t-${at_}`, at, before: [1], files: [], links: [], chats: [], ...each })) } } }));
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return never();
+  if (init?.method === 'POST') return never();
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found(session));
+ });
+ return render(<div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={chat.conversation} title="" writer person="p-1" personName="Omar">
+  <EngineLoaded initial={{ ...chat, messages: [] }} team={false}/></ConversationView></div>);
+};
+const ran = { ...before, id: 9, row: 9, body: 'Add it', files: file('a.txt') };
+test.each([
+ ['two alike of which one ran leave one', [{ text: 'Add it', files: ['a.txt'] }, { text: 'Add it', files: ['a.txt'] }], [ran], 1],
+ ['two alike that ran as one message leave none', [{ text: 'Add it', files: ['a.txt'] }, { text: 'Add it', files: ['a.txt'] }], [{ ...ran, body: 'Add it\n\nAdd it', files: file('a.txt', 'a-2.txt') }], 0],
+ ['files alone that ran leave none', [{ text: '', files: ['Q3 numbers.txt'] }], [{ ...ran, body: '', files: file('Q3 numbers.txt') }], 0],
+ ['files alone beside words with a file leave one', [{ text: '', files: ['Q3 numbers.txt'] }], [ran], 1],
+ ['a link alone that ran leaves none', [{ text: '', links: ['https://example.com/plan'] }], [{ ...ran, body: '', files: file('https://example.com/plan') }], 0],
+] as const)('of kept messages, %s', async (_, waiting, rows, lost) => {
+ onTestFinished(() => localStorage.clear());
+ await seeded([...waiting], [{ ...before, row: 1 }, hello, ...rows]);
+ await expect.poll(() => turnOf('Hello').length).toBe(1);
+ await new Promise(done => setTimeout(done, 500));
+ expect(document.querySelectorAll('[data-outcome="unsent"]')).toHaveLength(lost);
+});
+
+test('Put it in the box adds the words after what is typed there', async () => {
+ onTestFinished(() => localStorage.clear());
+ const screen = await seeded([{ text: 'Add it', files: ['a.txt'] }], [{ ...before, row: 1 }, hello]);
+ await expect.poll(unsent, { timeout: 10000 }).toContain('Add these again before you send: a.txt');
+ const box = screen.getByRole('textbox', { name: 'Message', exact: true });
+ await box.fill('Half a thought');
+ await screen.getByRole('button', { name: 'Put it in the box', exact: true }).click();
+ await expect.element(box).toHaveValue('Half a thought\nAdd it');
 });
 
 test('its Delete takes a lost message away for good', async () => {
@@ -743,7 +822,7 @@ test('a Stop told by the live read lets the kept message go', async () => {
 test('a lost message with a link alone is sent again as it was, and one kept after the page opened is not judged', async () => {
  onTestFinished(() => localStorage.clear());
  const chat = talk([before, hello]);
- const waiting = (key: string, text: string) => ({ key, run: `t-${key}`, text, at, after: 0, files: [], links: ['https://example.com/plan'], chats: [] });
+ const waiting = (key: string, text: string) => ({ key, run: `t-${key}`, text, at, before: [1], files: [], links: ['https://example.com/plan'], chats: [] });
  localStorage.setItem('gtmworks:queued', JSON.stringify({ person: 'p-1', queues: { [chat.conversation.id]: { entries: [], paused: false, waiting: [waiting('k1', 'Read the plan')] } } }));
  const posts: string[] = [];
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {

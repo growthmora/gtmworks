@@ -8,11 +8,16 @@ import type { ConversationMessage } from '@/lib/conversations';
 
 /** Whether a message of the session holds the words sent, alone or among others: the Engine runs the messages that wait as
  * one, a blank line between them. */
-export function holdsWords(kept:string,typed:string):boolean {
- if(sameSentWords(kept,typed)) return true;
- if(!typed.trim()) return false;
+export const holdsWords=(kept:string,typed:string):boolean=>timesHeld(kept,typed)>0;
+
+/** How many times it does: the same words sent twice that waited together are both in it. */
+export function timesHeld(kept:string,typed:string):number {
+ if(sameSentWords(kept,typed)) return 1;
+ if(!typed.trim()) return 0;
  const parts=kept.split('\n\n'); const length=typed.split('\n\n').length;
- return parts.some((_,at)=>at+length<=parts.length&&sameSentWords(parts.slice(at,at+length).join('\n\n'),typed));
+ let times=0;
+ for(let at=0;at+length<=parts.length;at++) if(sameSentWords(parts.slice(at,at+length).join('\n\n'),typed)) { times++; at+=length-1; }
+ return times;
 }
 
 /** The session's messages with those that wait apart while a Turn is open. With none open nothing waits: one a Stop left is

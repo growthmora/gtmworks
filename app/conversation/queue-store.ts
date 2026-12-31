@@ -36,8 +36,9 @@ export type Queued={id:string,key:string,text:string,at:string,pressed?:string,c
 export type Place={after:string|null,before:string|null};
 // A message with files or links that waits in the Engine's queue, not this one (ADR 0049 item 3), kept by the browser that
 // sent it until it is known to have run (./waiting-kept.ts): its words, the names of its files (not their bytes), its
-// links and linked Conversations. `run`: the Turn it waits to be. `after`: the newest row the chat held as it was sent.
-export type Waiting={key:string,run:string,text:string,at:string,after:number,files:string[],links:string[],chats:string[],pressed?:string,carries?:readonly BoardCarried[]};
+// links and linked Conversations. `run`: the Turn it waits to be. `before`: the drawn ids of the person's messages the chat
+// held as it was sent, and of those since taken as another kept message's, none of which can be it.
+export type Waiting={key:string,run:string,text:string,at:string,before:number[],files:string[],links:string[],chats:string[],pressed?:string,carries?:readonly BoardCarried[]};
 export type Queue={entries:Queued[],paused:boolean,next?:string,waiting?:Waiting[]};
 type Entry={person:string,queues:Record<string,Queue>};
 
@@ -69,7 +70,7 @@ function queueIn(entry:Entry|null,person:string,conversation:string):Queue {
  const kept=entry.queues[conversation];
  if(!kept||!Array.isArray(kept.entries)) return empty;
  const entries=kept.entries.filter(isQueued);
- const waiting=Array.isArray(kept.waiting)?kept.waiting.filter(each=>typeof each?.key==='string'&&typeof each.text==='string'&&Array.isArray(each.files)):[];
+ const waiting=Array.isArray(kept.waiting)?kept.waiting.filter(each=>typeof each?.key==='string'&&typeof each.text==='string'&&Array.isArray(each.files)&&Array.isArray(each.before)):[];
  return {entries,paused:kept.paused===true&&entries.some(each=>!each.fresh),...(typeof kept.next==='string'&&entries.some(each=>each.id===kept.next)?{next:kept.next}:{}),...(waiting.length?{waiting}:{})};
 }
 export function readQueue(person:string,conversation:string):Queue { return queueIn(readEntry(),person,conversation); }
@@ -123,6 +124,8 @@ export const queueActs={
  // Stop also lets go of what waits in the Engine's queue.
  pause:(queue:Queue):Queue=>({...unfresh(queue),paused:queue.entries.length>0,waiting:undefined}),
  keep:(queue:Queue,waiting:Waiting):Queue=>({...queue,waiting:[...(queue.waiting??[]),waiting]}),
+ // Those the chat was read to have run: they go, and the rows that were them cannot be one of the others.
+ ran:(queue:Queue,keys:readonly string[],rows:readonly number[]):Queue=>({...queue,waiting:queue.waiting?.filter(each=>!keys.includes(each.key)).map(each=>({...each,before:[...new Set([...each.before,...rows])]}))}),
  // By its send key, or by the Turn it waits to be.
  unkeep:(queue:Queue,name:string):Queue=>({...queue,waiting:queue.waiting?.filter(each=>each.key!==name&&each.run!==name)}),
  resume:(queue:Queue):Queue=>({...unfresh(queue),paused:false}),

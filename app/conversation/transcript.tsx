@@ -481,7 +481,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
   if(!held) return sendAgainOf(id);
   const {kept,send}=held;
   if(!writer) return undefined;
-  if(kept.files.length) return ()=>{ suggest(kept.text); waited.forget(kept.key); };
+  // Added after what the box holds, or once a send on its way has left it. One of files alone has no words to put there.
+  if(kept.files.length) return kept.text.trim()?()=>{ suggest(kept.text,true); waited.forget(kept.key); }:undefined;
   return ()=>void resend(...send).then(sent=>{ if(sent) waited.forget(kept.key); });
  };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
