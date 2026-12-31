@@ -1,0 +1,5 @@
+{
+ "issue": 5782,
+ "date": "2026-12-31",
+ "en": { "title": "An app's sign-in finishes in a browser you were not signed in to", "body": "When an app sends you back to a browser that has no gtmworks sign-in, it now asks you to sign in and then finishes connecting the app, instead of dropping it." }
+}

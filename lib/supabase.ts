@@ -40,9 +40,13 @@ export async function signedInUserWith(db: Awaited<ReturnType<typeof supabase>>)
   if(!person||person.id!==claims.sub) return {data:{user:null}};
   return {data:{user:{id:claims.sub,...(typeof person.email==='string'&&person.email?{email:person.email}:{})}}};
 }
-export const signedInUser=cache(async()=>signedInUserWith(await supabase()));
+// Asked once too for a request answered as one (lib/one-request.mjs), where React's cache keeps nothing: a screen's read by
+// its route (#5781). The same for the person's row below.
+export const signedInUser=cache(async()=>{ const db=await supabase(); return once(db,'signedInUser',()=>signedInUserWith(db)); });
 // A person's own row as the page shows it (#3672): their name and photo, and since #3704 their Reduce motion and Show suggested
 // actions choices (lib/company-reader), read once per request, as
 // the session's reader (row-level security).
-export const personRow=cache(async(id:string)=>(await supabase()).from('people').select('name,photo,reduce_motion,show_suggestions').eq('id',id).single()
- .then(result=>result as {data:{name:string,photo:string|null,reduce_motion:boolean,show_suggestions:boolean}|null,error:unknown}));
+export const personRow=cache(async(id:string)=>{
+ const db=await supabase();
+ return once(db,`person:${id}`,async()=>await db.from('people').select('name,photo,reduce_motion,show_suggestions').eq('id',id).single() as {data:{name:string,photo:string|null,reduce_motion:boolean,show_suggestions:boolean}|null,error:unknown});
+});

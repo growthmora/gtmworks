@@ -1,5 +1,5 @@
 {
  "issue": 5807,
  "date": "2026-12-31",
- "en": { "title": "A stop in a Team chat counts when the connection drops", "body": "When you stop an Agent’s reply in a Team chat just as the connection to the Engine drops, the chat now says who stopped it once the connection is back, instead of saying for good that the Agent did not answer." }
+ "en": { "title": "A stop in a Team chat counts when the connection drops", "body": "When you stop an Agent’s reply in a Team chat just as the connection to the Engine drops, the chat now says who stopped it once the connection is back, unless the Engine itself restarted or stayed out of reach." }
 }

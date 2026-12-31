@@ -1268,8 +1268,9 @@ jobs:
           retention-days: 30
       # Each lane's app server and stack write their output to files, not the job log: a server that never answers its
       # web-server check (Playwright's 240 s) says why only there. The stacks run on local test credentials only.
+      # Kept from a green shard too: a test that passed on its retry fails nothing, and what its app logged is told only here (#5280).
       - name: upload the lanes' server logs
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lane-server-logs-${{ matrix.shard }}

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { onTheFakeEngine, until, fake, connection, KEY, PROFILE } from './conversation-turns-helpers.mjs';
 import { watchTeamChat, stopTeamChatTurn, teamChatKey, forgetWatches, turnEvents } from '../lib/engine/turns.mjs';
-import { askedRowWait } from '../lib/engine/turns/asked-row.mjs';
+import { askedRowAgain, askedRowWait } from '../lib/engine/turns/asked-row.mjs';
 import { markAgain } from '../lib/engine/plugin.mjs';
+import { lostStopMost } from '../lib/engine/turns/team-stop.mjs';
+import { watchGrace } from '../lib/engine/turns/watch.mjs';
 
 // #5280: a stop's mark lost on its way is asked for again. A row the Engine was slow to read (#4595) may be a later Member's
 // message, safe to name only while that Turn has not begun: once one has, the mark is not asked for again.
@@ -69,10 +71,43 @@ test('a Stop asked of a running chat as its watch attaches waits for the Turn\'s
  }
 });
 
+// #5280: with no row the mark names nothing, so the one read that tells it is asked again when it fails, as the mark is. The Turn
+// still runs meanwhile, and the Stop waits no longer than it does for a slow row.
+async function stopWithReadsFailing(fails) {
+ forgetWatches(); fake.settings.botChats.clear();
+ const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
+ fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
+ const rows=()=>fake.settings.sessions.get(chat).messages;
+ fake.settings.liveHold=true; askedRowAgain.ms=5;
+ const reader=watchTeamChat(connection,{agent,company:randomUUID()});
+ try {
+  await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
+  await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
+  await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='turn'),'the Turn to begin');
+  let left=fails; fake.settings.messagesFail=()=>left-->0;
+  assert.equal((await stopTeamChatTurn(agent)).state,'stopped');
+  await until(()=>rows().at(-1).display_kind==='failed_turn','the Engine to close the Turn');
+  await until(()=>fake.settings.turnStops.some(call=>call.session===chat),'the mark to be asked for');
+  return rows().at(-1).display_metadata;
+ } finally {
+  Object.assign(fake.settings,{liveHold:false,messagesFail:()=>false}); askedRowAgain.ms=200;
+  reader.leave();
+ }
+}
+
+test('a Stop whose message\'s row could not be read reads it again, so the Turn is marked stopped',async()=>{
+ assert.deepEqual(await stopWithReadsFailing(1),{interrupted:true});
+ assert.deepEqual(await stopWithReadsFailing(2),{interrupted:true});
+});
+
+test('a row that is never read is given up after three reads, and the Turn is stopped all the same with no mark',async()=>{
+ assert.equal(await stopWithReadsFailing(3),undefined);
+});
+
 // #5807: the watch's connection drops as the Stop reaches the Engine, so whether the Engine took it is not told. The stop is kept
 // until the watch attaches again, which says what became of its Turn.
-/** @param {{drops:('taken'|'missed')[],restarted?:boolean,leaves?:boolean,rowLate?:boolean,pressedAgain?:boolean}} how */
-async function stopCut({drops,restarted=false,leaves=false,rowLate=false,pressedAgain=false}) {
+/** @param {{drops:('taken'|'missed')[],restarted?:boolean,leaves?:boolean,rowLate?:boolean,readSlow?:boolean,pressedAgain?:boolean,ends?:boolean}} how */
+async function stopCut({drops,restarted=false,leaves=false,rowLate=false,readSlow=false,pressedAgain=false,ends=false}) {
  forgetWatches(); fake.settings.botChats.clear(); fake.settings.teamCalls.length=0;
  const agent=randomUUID(); const chat=(await post('/api/sessions',{title:'Bot Chat'})).session.id;
  fake.settings.botChats.set(PROFILE,{id:chat,title:'Bot Chat'});
@@ -81,13 +116,15 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,pressed
  const closing=()=>fake.settings.sessions.get(chat).messages.findLast(row=>row.display_kind==='failed_turn');
  try {
   await until(()=>fake.settings.chat.watch.watchers(chat)===1,'the watch to attach');
-  await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
+  const run=await post('/v1/runs',{input:'Message from Mona: a slow one.',session_id:chat});
   await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='turn'),'the Turn to begin');
   const generation=fake.settings.chat.watch.frames(chat).at(-1).execution_generation;
   let answer; const held=new Promise(resolve=>{ answer=resolve; });
   if(rowLate) { askedRowWait.ms=50; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?held:0; }
   const stopped=await stopTeamChatTurn(agent);
   answer();
+  // The row's next read outlasts the time a watch is kept past its last reader.
+  if(readSlow) { watchGrace.ms=30; fake.settings.managedDelay=(method,url)=>method==='GET'&&url.includes(chat)&&/messages/.test(url)?300:0; }
   assert.equal(stopped.state,'unreachable','what became of the Stop is not known yet');
   if(leaves) reader.leave();
   if(restarted) fake.settings.chat.watch.restart();
@@ -98,13 +135,15 @@ async function stopCut({drops,restarted=false,leaves=false,rowLate=false,pressed
    again=await stopTeamChatTurn(agent);
   }
   const later=await stopped.later;
+  const asked=()=>fake.settings.teamCalls.filter(call=>call.method==='interrupt').map(call=>call.params.execution_generation);
+  if(ends) { fake.settings.release(run.run_id); return {later,asked:asked()}; }
   await until(()=>turnEvents(teamChatKey(agent),0).some(event=>event.kind==='end')||leaves,'the Turn to end');
   await until(closing,'the Turn\'s closing row');
   if(later) await until(()=>closing().display_metadata,'the closing row to be marked');
   else await new Promise(resolve=>setTimeout(resolve,100));
-  return {chat,generation,later,again,closing:closing(),asked:fake.settings.teamCalls.filter(call=>call.method==='interrupt').map(call=>call.params.execution_generation)};
+  return {chat,generation,later,again,closing:closing(),asked:asked()};
  } finally {
-  Object.assign(fake.settings,{liveHold:false,teamStopDrops:[],teamCallDelay:0,managedDelay:undefined}); askedRowWait.ms=2000;
+  Object.assign(fake.settings,{liveHold:false,teamStopDrops:[],teamCallDelay:0,managedDelay:undefined}); askedRowWait.ms=2000; watchGrace.ms=1500;
   reader.leave();
  }
 }
@@ -147,4 +186,18 @@ test('a second Stop pressed while the lost one is asked again waits for it: the 
  assert.ok(later);
  assert.notEqual(again.state,'stopped','the Turn was the first press\'s to stop');
  assert.equal(asked.length,2,'the Engine is not asked a third time');
+});
+
+test('the watch is kept for a lost Stop\'s row still being read, though its last reader left',async()=>{
+ const {closing}=await stopCut({drops:['taken'],rowLate:true,readSlow:true,leaves:true});
+ assert.deepEqual(closing.display_metadata,{interrupted:true});
+});
+
+test('a Stop whose connection drops at every ask is given up on after a while, and names nobody',async()=>{
+ lostStopMost.ms=700;
+ try {
+  const {later,asked}=await stopCut({drops:Array(8).fill('missed'),ends:true});
+  assert.equal(later,null);
+  assert.ok(asked.length<=3,`asked ${asked.length} times`);
+ } finally { lostStopMost.ms=60000; }
 });
