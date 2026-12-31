@@ -20,7 +20,7 @@ import '@/app/agents-place.css';
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations', useSearchParams: () => new URLSearchParams() }));
 const routine = vi.hoisted(() => ({ name: '' }));
-vi.mock('@/lib/company-reader', () => ({ companyReader: async () => ({ company: { id: '10000000-0000-0000-0000-000000000001' }, canWrite: true }), removedHref: () => '' }));
+vi.mock('@/lib/company-reader', () => ({ companyReader: async () => ({ user: { id: 'p-nour' }, company: { id: '10000000-0000-0000-0000-000000000001' }, canWrite: true }), removedHref: () => '' }));
 vi.mock('@/lib/supabase', () => ({ supabase: async () => ({}) }));
 vi.mock('@/lib/agent-routines.mjs', () => ({ readRoutineRun: async () => ({ state: 'found', run: { routineName: routine.name, agentName: 'Lead', agent: 'a-lead', routine: 'aaaaaaaaaaa1' } }), readRoutineRuns: async () => ({ state: 'missing' }) }));
 vi.mock('@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run', () => ({ RoutineRun: () => null }));

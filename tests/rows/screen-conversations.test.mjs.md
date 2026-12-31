@@ -3,5 +3,5 @@ promise: What All conversations is drawn from is one read, which `GET /api/scree
 promise: Every value of it is one JSON carries unchanged, and one request asks who is signed in once (#5781).
 promise: The page takes the same read as Next's own redirect, its "not found", or what to draw (#5781).
 runtime: 0.5 s
-also guarded by: all-conversations.spec.ts (the page drawn from the read), route-permissions.test.mjs (a screen's route answers through lib/screen-read.ts)
+also guarded by: all-conversations.spec.ts (the page drawn from the read), route-permissions.test.mjs (a screen's route answers through lib/screen-answer.ts)
 decision: new (#5781)
