@@ -65,7 +65,7 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
  // offers no press.
  const [resending,setResending]=useState(false);
  const resend=async(kept:Sending,carried:Carried)=>{
-  if(resending) return;
+  if(resending) return false;
   setResending(true);
   const key=crypto.randomUUID();
   const held=carried.files.length+carried.links.length+carried.chats.length>0;
@@ -76,9 +76,10 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
   const {failure,answer}=carried.files.length?await postMessageWithFilesAnswer(fields,carried.files):await postMessageAnswer(fields);
   const over=settled(failure,answer)===true;
   setResending(false);
-  if(failure) { toast(t(failure),{icon:'alert'}); return; }
+  if(failure) { toast(t(failure),{icon:'alert'}); return false; }
   release([kept.id]);
   if(!over) follow();
+  return true;
  };
  const sendAgainOf=(id:number)=>{
   const kept=sent.find(each=>each.id===id&&each.lost);
@@ -87,5 +88,5 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
   if(!kept.body.trim()&&!carried.files.length&&!carried.links.length&&!carried.chats.length&&!hasThing(kept.carries)) return undefined;
   return ()=>void resend(kept,carried);
  };
- return {asking,askAgain,resending,sendAgainOf};
+ return {asking,askAgain,resending,sendAgainOf,resend};
 }

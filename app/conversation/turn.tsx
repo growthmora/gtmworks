@@ -202,7 +202,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
    :<p className="note" role="alert" data-outcome={message.unanswered===true?'not-answered':modelOutcome(message.unanswered.cause)}>
    {message.unanswered===true?t(canSendAgain?'teamChatNoAnswer':'teamChatNotAnswered'):<ModelLine cause={message.unanswered.cause} agent={agentName} slug={slug} owner={message.unanswered.owner} resets={message.unanswered.resets}/>}
    {canSendAgain&&<> <button type="button" className="link-btn" disabled={sendAgainBusy} onClick={()=>sendAgain(message.id)}>{c('conversationTryAgain')}</button></>}</p>)}
-  {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy}/>}
+  {message.unsent&&<UnsentLine agent={agentName} again={canSendAgain?()=>sendAgain(message.id):undefined} busy={sendAgainBusy} waited={message.waited}/>}
  </li>;
  }
  const clock=clockOf(message.created_at,zone);

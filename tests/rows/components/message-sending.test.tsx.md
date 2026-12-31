@@ -10,6 +10,7 @@ promise; one that never will answer asks no second read.
 promise: Words ending in an image marker are refused with their own line, in English and Arabic, and stay in the box with no message drawn (#1632).
 promise: A lost send whose message the session holds is drawn once from the session, as sent, with no "Send again" (#1940)
 promise; a lost end offers "Send again" only after a read landed and holds no row of its words, and a read that failed offers nothing (CodeRabbit on #2033).
+promise: A message with files or links queued behind a running Turn and lost with its page closed is drawn "Not sent" when the Conversation is opened again, with what to add again, and nothing is sent by itself; one that ran (merged, summed up, undone after it ran on an open page), one still waiting and one a Stop let go are never drawn so; "Put it in the box" keeps what is typed there (#5733).
 promise: A channel's two cases left with the Channel page (#922).
 runtime: 3 s
 also guarded by: live-steps.test.tsx (the live line)

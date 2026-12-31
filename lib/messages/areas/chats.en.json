@@ -160,5 +160,7 @@
   "chatChoiceMoved": "{0} is no longer offered. This conversation now runs on {1}, its Agent’s model.",
   "chatChoiceCommandWords": "{0} takes no words here. Choose the model and the thinking level under the message box.",
   "chatChoiceCommandOthers": "{0} works only in your own conversations.",
-  "chatOptionEffort": "Thinking effort for this chat"
+  "chatOptionEffort": "Thinking effort for this chat",
+  "conversationUnsentAdd": "Not sent: {0} may not have this message. Add these again before you send: {1}.",
+  "conversationIntoBox": "Put it in the box"
 }

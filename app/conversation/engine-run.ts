@@ -89,7 +89,7 @@ export type TurnMessage={row:number,uid?:string};
 // that key, with the Steps and the end it tells, so a send's Turn is joined to its message whatever order they arrive in.
 // `mineTurn` (#1511): the name of that first message's Turn, which the first read follows by its name, so one that ended
 // before the page opened is told by its own end.
-export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null,lost?:boolean,key?:string)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{},mineTurn:string|null=null,limited:string|null=null,filing?:Filing) {
+export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null,lost?:boolean,key?:string,stopped?:boolean)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{},mineTurn:string|null=null,limited:string|null=null,filing?:Filing) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -355,7 +355,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A lost send is not drawn as not sent yet (#1940): the read after this end decides. It is the person's, ended, and
      // offers no "Send again" until a successful read finds no row of its words (`catchUp`).
      letGoRef.current(bare,undefined,endKey??readKey);
-     for(const each of dropped) letGoRef.current(each);
+     // The last word says that a Stop let it go, rather than a restart.
+     for(const each of dropped) letGoRef.current(each,false,undefined,told?.outcome==='stopped'&&!unsent.includes(each));
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
      // A lost one's message says it was not sent (#1940).
      if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);

@@ -34,7 +34,12 @@ import { useCallback, useSyncExternalStore } from 'react';
 export type Queued={id:string,key:string,text:string,at:string,pressed?:string,carries?:readonly BoardCarried[],handing?:true,unsure?:true,doubt?:true,fresh?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
-export type Queue={entries:Queued[],paused:boolean,next?:string};
+// A message with files or links that waits in the Engine's queue, not this one (ADR 0049 item 3), kept by the browser that
+// sent it until it is known to have run (./waiting-kept.ts): its words, the names of its files (not their bytes), its
+// links and linked Conversations. `run`: the Turn it waits to be. `before`: the drawn ids of the person's messages the chat
+// held as it was sent, and of those since taken as another kept message's, none of which can be it.
+export type Waiting={key:string,run:string,text:string,at:string,before:number[],files:string[],links:string[],chats:string[],pressed?:string,carries?:readonly BoardCarried[]};
+export type Queue={entries:Queued[],paused:boolean,next?:string,waiting?:Waiting[]};
 type Entry={person:string,queues:Record<string,Queue>};
 
 const entryKey='gtmworks:queued';
@@ -65,7 +70,8 @@ function queueIn(entry:Entry|null,person:string,conversation:string):Queue {
  const kept=entry.queues[conversation];
  if(!kept||!Array.isArray(kept.entries)) return empty;
  const entries=kept.entries.filter(isQueued);
- return {entries,paused:kept.paused===true&&entries.some(each=>!each.fresh),...(typeof kept.next==='string'&&entries.some(each=>each.id===kept.next)?{next:kept.next}:{})};
+ const waiting=Array.isArray(kept.waiting)?kept.waiting.filter(each=>typeof each?.key==='string'&&typeof each.text==='string'&&Array.isArray(each.files)&&Array.isArray(each.before)):[];
+ return {entries,paused:kept.paused===true&&entries.some(each=>!each.fresh),...(typeof kept.next==='string'&&entries.some(each=>each.id===kept.next)?{next:kept.next}:{}),...(waiting.length?{waiting}:{})};
 }
 export function readQueue(person:string,conversation:string):Queue { return queueIn(readEntry(),person,conversation); }
 // The live queue, read again just before it is changed: another tab may have written since this one last drew it.
@@ -75,7 +81,7 @@ export function changeQueue(person:string,conversation:string,change:(queue:Queu
  const own:Entry=entry?.person===person?entry:{person,queues:{}};
  const next=change(queueIn(own,person,conversation));
  const queues={...own.queues};
- if(next.entries.length) queues[conversation]={entries:next.entries,paused:next.paused,...(next.next?{next:next.next}:{})}; else delete queues[conversation];
+ if(next.entries.length||next.waiting?.length) queues[conversation]={entries:next.entries,paused:next.paused,...(next.next?{next:next.next}:{}),...(next.waiting?.length?{waiting:next.waiting}:{})}; else delete queues[conversation];
  writeEntry({person,queues});
  return next;
 }
@@ -115,7 +121,13 @@ export const queueActs={
  uncarried:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>{ if(each.id!==id) return each; const {carries:_,...rest}=each; void _; return {...rest,key:crypto.randomUUID()}; })}),
  doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),...alongOf(each),doubt:true as const}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[{...sure,...(queue.paused?{fresh:true as const}:{})},...queue.entries.filter(each=>each!==entry)],next:id}; },
- pause:(queue:Queue):Queue=>({...unfresh(queue),paused:queue.entries.length>0}),
+ // Stop also lets go of what waits in the Engine's queue.
+ pause:(queue:Queue):Queue=>({...unfresh(queue),paused:queue.entries.length>0,waiting:undefined}),
+ keep:(queue:Queue,waiting:Waiting):Queue=>({...queue,waiting:[...(queue.waiting??[]),waiting]}),
+ // Those the chat was read to have run: they go, and the rows that were them cannot be one of the others.
+ ran:(queue:Queue,keys:readonly string[],rows:readonly number[]):Queue=>({...queue,waiting:queue.waiting?.filter(each=>!keys.includes(each.key)).map(each=>({...each,before:[...new Set([...each.before,...rows])]}))}),
+ // By its send key, or by the Turn it waits to be.
+ unkeep:(queue:Queue,name:string):Queue=>({...queue,waiting:queue.waiting?.filter(each=>each.key!==name&&each.run!==name)}),
  resume:(queue:Queue):Queue=>({...unfresh(queue),paused:false}),
 };
 // The queue as drawn, kept the same between reads that found the same words, as useSyncExternalStore asks.
