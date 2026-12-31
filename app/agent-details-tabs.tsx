@@ -7,7 +7,7 @@ import { PageIcon } from '@/app/c/[slug]/log/icons';
 
 export const Empty=({text}:{text:string})=><div className="panel-card"><p className="panel-empty">{text}</p></div>;
 
-// The details panel's tabs around the lists the server read (agent-details-server.tsx): a list left out is empty and
+// The details panel's tabs around the parts drawn of what the server read (agent-details-drawn.tsx): a list left out is empty and
 // shows the reference's empty line. The Agent's standing permissions (#166) close the Activity tab, as activityHTML ends
 // with permsHTML. It imports no server code, so a component test draws the tabs as the server does.
 export function detailsTabs({t,slug,agent,screen:live,activity,needs,usage,conversations,tools,routines,permissions,tasks,files,agentName,library,memory,log,logCount}:{t:I18n['t'],slug:string,agent:string,agentName:string,screen?:ReactNode,activity?:ReactNode,needs?:ReactNode,usage?:ReactNode,conversations?:ReactNode,tools?:ReactNode,routines?:ReactNode,permissions?:ReactNode,tasks?:ReactNode,files?:ReactNode,library?:ReactNode,memory?:ReactNode,log?:ReactNode,logCount:number}):Record<DetailsTab,ReactNode> {
