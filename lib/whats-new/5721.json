@@ -1,0 +1,5 @@
+{
+ "issue": 5721,
+ "date": "2026-12-31",
+ "en": { "title": "Stopping an Agent reads as your stop", "body": "After Stop in a Team chat or on the Agent’s page, the chat names who stopped it, and no longer says the Agent did not answer." }
+}
