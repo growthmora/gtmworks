@@ -1,8 +1,10 @@
 import type { I18n } from '@/lib/i18n.mjs';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
-import type { detailsTabs } from '@/app/agent-details-tabs';
+import { detailsTabs } from '@/app/agent-details-tabs';
+import { pickTab } from '@/lib/agent-details.mjs';
+import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { AgentFaceState } from '@/lib/agent-face-states';
-import type { AgentDetailsRead } from '@/lib/agent-details-read';
+import type { AgentDetailsRead, AgentDetailsSeen } from '@/lib/agent-details-read';
 import { ConnectedTools } from '@/app/connected-tools';
 import { AgentLibrary } from '@/app/agent-library';
 import { AgentScreen } from '@/app/agent-screen';
@@ -51,3 +53,7 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   // A log that could not be read says so in both parts drawn from it, and its count is unknown (#5845).
   log:unread?<AgentLogUnread/>:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:unread?null:log?.count??0};
 }
+
+/** The details beside a chat, drawn of what was read of the Agent, open on `tab`. */
+export const agentDetailsView=(t:I18n['t'],of:DetailsOf,seen:AgentDetailsSeen,tab?:string):AgentDetailsView=>
+ ({status:seen.state,tab:pickTab(tab),tabs:detailsTabs(agentDetailsParts(t,of,seen))});
