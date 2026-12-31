@@ -17,7 +17,7 @@ import { DetailsChat } from '@/app/details-routines';
 // again reads the details afresh: by the panel's own read when the browser holds them (an Agent picked in New), else with the page.
 export function AgentLogUnread() {
  const {t}=useI18n(); const router=useRouter(); const {reread}=use(DetailsChat); const [asking,start]=useTransition();
- return <PartUnread words={t('agentLogUnread')} asking={asking} onPress again={()=>start(async()=>{ if(reread) await reread(); else router.refresh(); })}/>;
+ return <PartUnread words={t('agentLogUnread')} asking={asking} pressOnly again={()=>start(async()=>{ if(reread) await reread(); else router.refresh(); })}/>;
 }
 
 // The details' "Latest activity" (design-reference: activityHTML): the "Working now" row (dp-now), then what the Agent

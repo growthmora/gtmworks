@@ -147,7 +147,7 @@ test('a log that could not be read says so in Latest activity and in the Log tab
  for (const id of ['#activity', '#log']) expect(screen.container.querySelector(`${id} [role="alert"]`)?.textContent, id).toBe(`${unreadLine} Try again`);
  expect(screen.container.textContent).not.toContain('Nothing done this week.');
  expect(screen.container.textContent).not.toContain('Nothing in this agent’s log yet.');
- expect(screen.container.querySelector('#log .dp-label .num'), 'no count of a log nobody read').toBeNull();
+ expect(screen.container.querySelector('#log .dp-label .num')?.textContent, 'no count of a log nobody read').toBe('Unavailable');
  await screen.getByRole('button', { name: 'Try again' }).first().click();
  expect(refresh).toHaveBeenCalledTimes(1);
 });

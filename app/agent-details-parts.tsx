@@ -52,12 +52,12 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,{shared,unrea
  useReadOpen(out||read.state==='loading');
  return [read,useCallback(()=>setAsked(value=>value+1),[]),out];
 }
-// What a part says while the Engine has not answered for it (#5356): that it is being asked again, with Try again to ask at
+// What a part says while what it is drawn from could not be read (#5356): that it is being asked again, with Try again to ask at
 // once. While a request is out the button waits for it, so a press never makes a second one. A part asked again only on a
-// press (`onPress`) says it is trying while that press is out.
-export function PartUnread({words,again,asking,onPress=false}:{words:string,again:()=>void,asking:boolean,onPress?:boolean}) {
+// press (`pressOnly`) says it is trying while that press is out.
+export function PartUnread({words,again,asking,pressOnly=false}:{words:string,again:()=>void,asking:boolean,pressOnly?:boolean}) {
  const {t}=useI18n();
- return <div className="panel-card"><p className="panel-empty" role="alert">{words} {(!onPress||asking)&&<>{t('partTryingAgain')} </>}<button type="button" className="link-btn" onClick={()=>{ if(!asking) again(); }} {...whileSaving(asking)}>{t('tryAgain')}</button></p></div>;
+ return <div className="panel-card"><p className="panel-empty" role="alert">{words} {(!pressOnly||asking)&&<>{t('partTryingAgain')} </>}<button type="button" className="link-btn" onClick={()=>{ if(!asking) again(); }} {...whileSaving(asking)}>{t('tryAgain')}</button></p></div>;
 }
 
 const notesOf=(body:unknown)=>{ const read=body as {notes?:unknown,main?:unknown}; return Array.isArray(read?.notes)?{notes:read.notes as MemoryNote[],main:read.main===true}:null; };

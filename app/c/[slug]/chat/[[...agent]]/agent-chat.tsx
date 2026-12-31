@@ -113,17 +113,18 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // the page's first one is, and what the read gives takes its place when it arrives. One that could not be read (`unread`)
  // leaves the chat without details, and so without the buttons that show them (#4548), until the Agent is picked again.
  const [pickedDetails,setPickedDetails]=useState<Record<string,AgentDetailsView>>({});
+ const keepPicked=useCallback((agent:string,view:AgentDetailsView)=>setPickedDetails(held=>({...held,[agent]:view})),[]);
  const [unread,setUnread]=useState<string|null>(null);
  const wanted=picked&&!agents.find(choice=>choice.agent.id===picked)?.details&&!pickedDetails[picked]?picked:null;
  useEffect(()=>{
   if(!wanted) return;
   let gone=false;
-  void readPicked(company,wanted,slug).then(view=>{ if(gone) return; if(view) setPickedDetails(current=>({...current,[wanted]:view})); else setUnread(wanted); }).catch(()=>{ if(!gone) setUnread(wanted); });
+  void readPicked(company,wanted,slug).then(view=>{ if(gone) return; if(view) keepPicked(wanted,view); else setUnread(wanted); }).catch(()=>{ if(!gone) setUnread(wanted); });
   return ()=>{ gone=true; };
- },[wanted,company,slug]);
+ },[wanted,company,slug,keepPicked]);
  const current=shown.agent;
  // Try again in a picked Agent's details (#5845) reads them again; one that brings none leaves what is drawn.
- const rereadPicked=current&&!shown.details&&pickedDetails[current.id]?async()=>{ const view=await readPicked(company,current.id,slug).catch(()=>null); if(view) setPickedDetails(held=>({...held,[current.id]:view})); }:undefined;
+ const rereadPicked=current&&!shown.details&&pickedDetails[current.id]?async()=>{ const view=await readPicked(company,current.id,slug).catch(()=>null); if(view) keepPicked(current.id,view); }:undefined;
  const shownDetails=shown.details??(current?pickedDetails[current.id]??(current.id===wanted&&wanted!==unread?reading:null):null);
  // The Agent the box's words call (#3238), as the send reads them: the first message goes to it, so the private line and
  // the box name it before Send. A project's message stays with its Agent, so it names no other there. Once a send is on

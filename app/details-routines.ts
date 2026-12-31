@@ -4,6 +4,8 @@ import { createContext } from 'react';
 // What an Agent's details panel tells its Routines section about the chat beside it (#205; design-reference: the
 // routine-example case): `suggest` puts a sentence in this Agent's chat message field, closing the panel where it covers
 // the chat, and sends nothing; it is missing for a reader who may not write there.
+// `reread` reads the details again where the browser holds them (an Agent picked in New), for a part whose read failed (#5845);
+// missing, the page is read again.
 export const DetailsChat=createContext<{suggest?:(sentence:string)=>void,reread?:()=>Promise<void>}>({});
 
 // "See it in details" under a reply in which the Agent made a Routine (design-reference: showRoutines): the details open

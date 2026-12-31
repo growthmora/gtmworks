@@ -48,6 +48,6 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   // Engine session, as the thread's own files are (#880).
   files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
   memory:<AgentMemoryPart key={agent} company={company} person={me} agent={{id:agent,name}} canReset={owner} canEdit={manager} canForget={owner} knowledgeHref={companyKnowledgeHref(slug,role)} introAsHelp={memoryAsHelp}/>,
-  // A log that could not be read says so in both parts drawn from it, with no count (#5845).
-  log:unread?<AgentLogUnread/>:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:unread?undefined:log?.count??0};
+  // A log that could not be read says so in both parts drawn from it, and its count is unknown (#5845).
+  log:unread?<AgentLogUnread/>:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:unread?null:log?.count??0};
 }
