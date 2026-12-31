@@ -48,10 +48,11 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 const sheetOf=(page:Page)=>page.locator('dialog.apps-sheet');
 // Every request the screen makes that is not a read: it keeps and writes nothing. What every page sends whatever its
-// screen does is not the screen's: Next's own, the error monitoring, and the root layout's mark that a person moved to
+// screen does is not the screen's: Next's own, the error monitoring, the root layout's mark that a person moved to
 // another page, which an automatic update waits on (lib/install-use.tsx,
-// docs/adr/0058-update-now-through-an-updater-on-the-host.md, #2889, #2949).
-const sentByEveryPage=(path:string)=>/^\/(_next|monitoring)\b/.test(path)||path==='/api/install-use';
+// docs/adr/0058-update-now-through-an-updater-on-the-host.md, #2889, #2949), and the strip of tabs' own list, which a new
+// browser sends once its first page stands (app/chat-tabs-store.ts, #5795, #5870).
+const sentByEveryPage=(path:string)=>/^\/(_next|monitoring)\b/.test(path)||['/api/install-use','/api/open-tabs'].includes(path);
 const writes=(page:Page)=>{ const made:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(request.method()!=='GET'&&!sentByEveryPage(path)) made.push(`${request.method()} ${path}`); }); return made; };
 
 async function searchFor(page:Page,words:string) {
