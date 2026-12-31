@@ -50,7 +50,7 @@ test('a message sent today hydrates with no error on a browser already past midn
 
 test('the Activity log and a question left on Home hydrate the same way, their day and their age moving on after',async({page})=>{
  test.setTimeout(120000);
- await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at) select company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,'drawn-now',now() from public.company_log where company_id='${company}' limit 1`);
+ await laneRunAsync(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,source_id,created_at) select company_id,actor_id,actor_kind,actor_name,subject,card_id,action,details,source,990001,now() from public.company_log where company_id='${company}' limit 1`);
  await laneRunAsync(`insert into public.agent_questions(company_id,person_id,agent_id,key,question,answers,pick,reason) values ('${company}','${omar}','${agent}','drawn-now','Which split for July?','{a,b}','a','because.')`);
  await signIn(page,'omar@example.com','/c/pq-learning/log');
  const heading=page.locator('.lg-day__h').first();
