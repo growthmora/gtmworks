@@ -10,6 +10,8 @@ host=app.gtmworks.test
 # port: the browser reaches $host:443 through scripts/proxy-tunnel.mjs, and the checks below through curl's --connect-to.
 port=${PROXY_PORT:?PROXY_PORT is the port playwright.proxy.config.ts gives}
 tunnel_port=${PROXY_TUNNEL_PORT:?PROXY_TUNNEL_PORT is the port playwright.proxy.config.ts gives}
+# The tunnel's address, which scripts/proxy-tunnel.mjs reads too: a test names one of its own (#5634).
+export PROXY_TUNNEL_HOST=${PROXY_TUNNEL_HOST:-127.0.0.1}
 work=$(mktemp -d)
 stop_containers() { docker rm -f gtmworks-proxy-app gtmworks-proxy-caddy >/dev/null 2>&1 || true; docker volume rm gtmworks-proxy-caddy-data >/dev/null 2>&1 || true; }
 tunnel=
@@ -78,7 +80,7 @@ curl -fsS --noproxy '*' --cacert "$work/root.crt" --connect-to "$host:443:127.0.
 # answered that check while the tunnel had exited on EADDRINUSE, and the browser's traffic went to it (#2939).
 node scripts/proxy-tunnel.mjs "$host" "$tunnel_port" "$port" > "$work/tunnel.out" &
 tunnel=$!
-tunnel_ready() { grep -qxF "proxy tunnel: $host:443 -> 127.0.0.1:$port, on 127.0.0.1:$tunnel_port" "$work/tunnel.out"; }
+tunnel_ready() { grep -qxF "proxy tunnel: $host:443 -> 127.0.0.1:$port, on $PROXY_TUNNEL_HOST:$tunnel_port" "$work/tunnel.out"; }
 for attempt in $(seq 1 300); do
   tunnel_ready && break
   kill -0 "$tunnel" 2>/dev/null || break

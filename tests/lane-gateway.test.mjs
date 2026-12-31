@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gatewayEntrypoint, gatewayImage, namesOf, runArgs } from '../scripts/lane-gateway.mjs';
 import { assertNoGatewayRefusal, gatewayRefusals, runLine } from '../scripts/gateway-refusals.mjs';
-import { freePort, projectOf } from './lane.mjs';
+import { ownAddress, projectOf } from './lane.mjs';
 import { LOCAL_ANON_KEY } from '../lib/settings.mjs';
 
 // #3789: the browser suite reaches each lane through the install's own gateway (scripts/lane-gateway.mjs): the image, the
@@ -32,7 +32,7 @@ test('the lane gateway runs the install gateway: its image, its file and real-ip
  assert.equal(entrypoint, gatewayEntrypoint, 'the install\'s entrypoint, word for word');
  assert.match(service, /command: \[nginx, -g, daemon off;\]/);
  assert.deepEqual(args.slice(args.indexOf('--entrypoint')), ['--entrypoint', 'sh', gatewayImage(), '-ec', gatewayEntrypoint, 'gateway', 'nginx', '-g', 'daemon off;']);
- assert.ok(args.includes('127.0.0.1:3002:8080'), 'published on the lane\'s own loopback address, as the install publishes 127.0.0.1:3000');
+ assert.ok(args.includes('127.0.0.1:3002:8080'), 'published on 127.0.0.1 unless told another host, as the install publishes 127.0.0.1:3000');
  assert.match(service, /ports: \[127\.0\.0\.1:3000:8080\]/);
  assert.ok(args.includes(namesOf(2).network));
 });
@@ -85,7 +85,8 @@ const stack = projectOf(0);
 const stackRuns = !skip && spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', `supabase_auth_${stack}`], { encoding: 'utf8' }).stdout.trim() === 'true';
 /** @type {import('node:http').Server} */ let web;
 /** @type {import('node:child_process').ChildProcess} */ let gateway;
-let gatewayPort = 0;
+// The gateway's address: one no other test file can take before Docker publishes it (#5634).
+const front = ownAddress();
 /** What the stand-in web server was last asked: its headers. */
 let asked = /** @type {import('node:http').IncomingHttpHeaders} */ ({});
 
@@ -98,15 +99,14 @@ before(async () => {
   if (request.url === '/fail') answer.statusCode = 500;
   answer.end('the page');
  });
- const webPort = /** @type {number} */ (await freePort());
- gatewayPort = /** @type {number} */ (await freePort());
  // Every address, as a lane's web server listens (scripts/web-server.mjs): the gateway's `web` reaches it from Docker.
- await new Promise(done => web.listen(webPort, '0.0.0.0', () => done(null)));
- gateway = spawn(process.execPath, [join(root, 'scripts/lane-gateway.mjs'), String(lane), String(gatewayPort), String(webPort), String(process.pid)], { cwd: root, env: { ...process.env, GTMWORKS_TEST_RUN: 'lane-gateway-test', GTMWORKS_LANE_SUPABASE: stackRuns ? stack : '' }, stdio: ['ignore', 'inherit', 'inherit'] });
+ await new Promise(done => web.listen(0, '0.0.0.0', () => done(null)));
+ const { port: webPort } = /** @type {import('node:net').AddressInfo} */ (web.address());
+ gateway = spawn(process.execPath, [join(root, 'scripts/lane-gateway.mjs'), String(lane), String(front.port), String(webPort), String(process.pid)], { cwd: root, env: { ...process.env, GTMWORKS_TEST_RUN: 'lane-gateway-test', GTMWORKS_LANE_GATEWAY_HOST: front.host, GTMWORKS_LANE_SUPABASE: stackRuns ? stack : '' }, stdio: ['ignore', 'inherit', 'inherit'] });
  for (const end = Date.now() + 120000; ; await new Promise(done => setTimeout(done, 250))) {
   if (gateway.exitCode !== null) throw new Error(`the lane gateway ended (${gateway.exitCode})`);
   if (Date.now() > end) throw new Error('the lane gateway never answered');
-  if (await fetch(`http://127.0.0.1:${gatewayPort}/`).then(got => got.ok, () => false)) break;
+  if (await fetch(`${front.address}/`).then(got => got.ok, () => false)) break;
  }
 });
 after(async () => {
@@ -117,32 +117,32 @@ after(async () => {
 });
 
 test('a header too big for the production gateway fails as it fails a person, and the teardown names it; the web server\'s own 500 is not named', { skip }, async () => {
- const fine = await fetch(`http://127.0.0.1:${gatewayPort}/`, { headers: { 'cf-connecting-ip': '6.6.6.6' } });
+ const fine = await fetch(`${front.address}/`, { headers: { 'cf-connecting-ip': '6.6.6.6' } });
  assert.equal(fine.status, 200);
  assert.equal(await fine.text(), 'the page');
  assert.equal(asked['cf-connecting-ip'], undefined, 'the gateway\'s own rules reach the web server: an address a client claims is dropped');
- assert.equal(asked.host, `127.0.0.1:${gatewayPort}`, 'the Host the browser named, as the app compares Origin with it');
- const big = await fetch(`http://127.0.0.1:${gatewayPort}/big`);
+ assert.equal(asked.host, `${front.host}:${front.port}`, 'the Host the browser named, as the app compares Origin with it');
+ const big = await fetch(`${front.address}/big`);
  assert.equal(big.status, 502);
  assert.match(await big.text(), /<center>nginx\/[\d.]+<\/center>/, 'nginx\'s own error page');
- assert.equal((await fetch(`http://127.0.0.1:${gatewayPort}/fail`)).status, 500);
+ assert.equal((await fetch(`${front.address}/fail`)).status, 500);
  // nginx writes its error line as it answers; the log reaches the file through the Docker client.
  for (const end = Date.now() + 10000; Date.now() < end && !readFileSync(logFile, 'utf8').includes('/big'); await new Promise(done => setTimeout(done, 100)));
  assert.throws(() => assertNoGatewayRefusal([logFile], 'lane-gateway-test'), /answered 1 request itself[\s\S]*GET \/big HTTP\/1\.1: upstream sent too big header/);
 });
 
 test('a lane\'s Supabase is reached through its gateway: a sign-in through /auth/v1/token, then a read through /rest/v1/ with its token (#3791)', { skip: skip || (!stackRuns && 'the local Supabase stack is not running (scripts/local-db.sh)') }, async () => {
- const signIn = await fetch(`http://127.0.0.1:${gatewayPort}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: LOCAL_ANON_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'omar@example.com', password: 'local-seed-password' }) });
+ const signIn = await fetch(`${front.address}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: LOCAL_ANON_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'omar@example.com', password: 'local-seed-password' }) });
  assert.equal(signIn.status, 200, await signIn.clone().text());
  assert.equal(signIn.headers.get('x-frame-options'), 'SAMEORIGIN', 'the gateway\'s own /auth/v1 location answered, with its frame headers');
  const { access_token: token } = await signIn.json();
  assert.ok(token, 'Auth gave a session');
- const read = await fetch(`http://127.0.0.1:${gatewayPort}/rest/v1/companies?select=slug`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
+ const read = await fetch(`${front.address}/rest/v1/companies?select=slug`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
  assert.equal(read.status, 200);
  assert.equal(read.headers.get('x-frame-options'), 'SAMEORIGIN', 'through the gateway\'s /rest/v1 location');
  const companies = await read.json();
  assert.ok(Array.isArray(companies) && companies.some(company => company.slug === 'pq-learning'), 'the signed-in Administrator reads the Companies');
- const storage = await fetch(`http://127.0.0.1:${gatewayPort}/storage/v1/bucket`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
+ const storage = await fetch(`${front.address}/storage/v1/bucket`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
  assert.notEqual(storage.status, 502, 'Storage answered, not the gateway');
 });
 
@@ -154,5 +154,5 @@ test('a stopped lane gateway removes its containers and network, freeing the lan
  assert.equal(left, '');
  if (stackRuns) assert.doesNotMatch(spawnSync('docker', ['inspect', '-f', '{{json .NetworkSettings.Networks}}', `supabase_auth_${stack}`], { encoding: 'utf8' }).stdout, new RegExp(namesOf(lane).network), 'the stack left the lane\'s network');
  assert.notEqual(spawnSync('docker', ['network', 'inspect', namesOf(lane).network], { stdio: 'ignore' }).status, 0);
- assert.equal(await fetch(`http://127.0.0.1:${gatewayPort}/`).then(() => 'answered', () => 'nothing listens'), 'nothing listens');
+ assert.equal(await fetch(`${front.address}/`).then(() => 'answered', () => 'nothing listens'), 'nothing listens');
 });

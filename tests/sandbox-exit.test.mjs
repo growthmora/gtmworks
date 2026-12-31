@@ -1,7 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createServer, connect } from 'node:net';
+import { connect } from 'node:net';
+import { ownAddress } from './lane.mjs';
 import { until } from './until.mjs';
 
 // A Company's work sandbox reaches the internet through one exit (#394, ADR 0018): sandbox/exit.py, run by the Company's
@@ -33,22 +34,22 @@ test('the exit refuses private, shared, link-local, loopback, metadata and reser
  assert.deepEqual(verdicts('1.1.1.1','8.8.8.8','2606:4700:4700::1111','203.0.113.80'),['allowed','allowed','allowed','allowed']);
 });
 
-const freePort=()=>new Promise(resolve=>{ const server=createServer(); server.listen(0,'127.0.0.1',()=>{ const {port}=server.address(); server.close(()=>resolve(port)); }); });
-let child, port, logged='';
+// The exit's address, one no other test file can take before the exit listens (#5634).
+const exit=ownAddress();
+let child, logged='';
 before(async () => {
- port=await freePort();
- child=spawn('python3',[exitProgram],{env:{...process.env,EXIT_LISTEN:'127.0.0.1',EXIT_PORT:String(port)},stdio:['ignore','pipe','pipe']});
+ child=spawn('python3',[exitProgram],{env:{...process.env,EXIT_LISTEN:exit.host,EXIT_PORT:String(exit.port)},stdio:['ignore','pipe','pipe']});
  child.stdout.on('data',chunk=>{ logged+=chunk; });
  child.stderr.on('data',chunk=>{ logged+=chunk; });
  await until(()=>logged.includes('listening'),'the exit to listen');
- assert.match(logged,/exit: listening on 127\.0\.0\.1:/);
+ assert.ok(logged.includes(`exit: listening on ${exit.host}:${exit.port}`),logged);
 });
 after(() => child?.kill());
 
 /** What the exit answers on one connection to `request`, until it closes; `then` is written after its first answer;
- * `at` is the exit's port. */
-const ask=(request,then,at=port)=>new Promise((resolve,reject)=>{
- const socket=connect({host:'127.0.0.1',port:at});
+ * `at` is the exit's address. */
+const ask=(request,then,at=exit)=>new Promise((resolve,reject)=>{
+ const socket=connect({host:at.host,port:at.port});
  const chunks=[];
  let followed=false;
  socket.setTimeout(10000,()=>{ socket.destroy(); reject(new Error('the exit kept the connection open')); });
@@ -117,19 +118,19 @@ asyncio.open_connection = open_connection
 runpy.run_path(sys.argv[1], run_name='__main__')`;
 
 test('a name that resolves to a public and a refused address is reached only at the public one, and a name with none is refused', async () => {
- const standInPort=await freePort();
- const standIn=spawn('python3',['-c',resolverStandIn,exitProgram],{env:{...process.env,EXIT_LISTEN:'127.0.0.1',EXIT_PORT:String(standInPort)},stdio:['ignore','pipe','pipe']});
+ const own=ownAddress();
+ const standIn=spawn('python3',['-c',resolverStandIn,exitProgram],{env:{...process.env,EXIT_LISTEN:own.host,EXIT_PORT:String(own.port)},stdio:['ignore','pipe','pipe']});
  let said='';
  standIn.stdout.on('data',chunk=>{ said+=chunk; });
  standIn.stderr.on('data',chunk=>{ said+=chunk; });
  try {
   await until(()=>said.includes('listening'),'the exit to listen');
-  assert.match(await ask('GET http://mixed.exit.test/ HTTP/1.1\r\n\r\n',undefined,standInPort),/^HTTP\/1\.1 502 /);
+  assert.match(await ask('GET http://mixed.exit.test/ HTTP/1.1\r\n\r\n',undefined,own),/^HTTP\/1\.1 502 /);
   const hello=Buffer.from([0x16,0x03,0x01,0x00,0x40,0x01]);
-  assert.equal(await ask('CONNECT mixed.exit.test:443 HTTP/1.1\r\n\r\n',hello,standInPort),'HTTP/1.1 200 Connection Established\r\n\r\n');
+  assert.equal(await ask('CONNECT mixed.exit.test:443 HTTP/1.1\r\n\r\n',hello,own),'HTTP/1.1 200 Connection Established\r\n\r\n');
   await until(()=>said.includes('unreachable mixed.exit.test:443'),'unreachable mixed.exit.test:443');
   assert.deepEqual(said.match(/^upstream .*$/gm),['upstream 203.0.113.7:80','upstream 203.0.113.7:443']);
-  assert.match(refusal(await ask('CONNECT refused.exit.test:443 HTTP/1.1\r\n\r\n',undefined,standInPort)),/it is a private address/);
+  assert.match(refusal(await ask('CONNECT refused.exit.test:443 HTTP/1.1\r\n\r\n',undefined,own)),/it is a private address/);
   assert.equal(said.match(/^upstream .*$/gm).length,2,'a name with no public address is never connected to');
  } finally { standIn.kill(); }
 });
