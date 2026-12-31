@@ -31,6 +31,8 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
+  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783).
+  { name: 'device-size', command: 'node scripts/device-size.mjs' },
   // `npm test`'s files. `Full suite after merge` reads their failures to name them (#3633). CI gives them runners of their
   // own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
   { name: 'node', command: nodeTests('node', '${NODE_SHARD:+--test-shard="$NODE_SHARD"} ', "'tests/**/*.test.mjs'"), yields: true },

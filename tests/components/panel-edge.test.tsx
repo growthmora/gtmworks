@@ -18,7 +18,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 document.head.insertAdjacentHTML('beforeend', '<style>*,::before,::after{box-sizing:border-box}</style>');
 
 // #4436: the side panel's edge. The person drags it, moves it by the arrow keys or double-clicks it back; what they chose is
-// kept on this device, and the server draws it (app/shell.tsx reads the cookie).
+// kept on this device, and the first frame is drawn so (app/c/[slug]/frame-read.ts reads the cookie).
 const kept = (part: PanelPart = 'side') => document.cookie.split('; ').find(one => one.startsWith(`${panelParts[part].cookie}=`))?.split('=')[1];
 const forget = () => { for (const { cookie } of Object.values(panelParts)) document.cookie = `${cookie}=; path=/; max-age=0`; };
 afterEach(forget);

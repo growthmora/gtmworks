@@ -84,6 +84,10 @@ As an Engine starts, `scripts/engine-after-stop.sh` ends the leases its dead pro
 the files root took. It names two tables of the Engine's own store. The pull request that bumps the pin runs
 `sh docs/engine-probes/after-stop/run.sh` (about two minutes); it exits non-zero when an answer changed.
 
+It also releases, through Hermes's own reclaim, the Tasks a container of another host name was running (#5850). The same pull
+request runs `sh docs/engine-probes/replaced-engine/run.sh` (about two and a half minutes): a Task whose Engine's container is made again
+while its worker runs goes on. It exits non-zero when an answer changed.
+
 ## Every Engine pin bump: the whole call a request asks about
 
 Run `sh docs/engine-probes/asked-calls/run.sh` (about two minutes, #5144). gtmworks's plugin knows the call by the rule key and the queue of the Engine's own code; when either changed, a card falls back to the Engine's cut text and says so.

@@ -13,7 +13,7 @@ import { AgentPermissionsPart } from '@/app/whiteboard-permissions';
 import { AgentRoutines } from '@/app/agent-routines';
 import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
-import { AgentActivity, AgentLogLines } from '@/app/agent-activity';
+import { AgentActivity, AgentLogLines, AgentLogUnread } from '@/app/agent-activity';
 import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 import { AgentConversations } from '@/app/agent-conversations';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
@@ -24,7 +24,7 @@ export type DetailsOf={company:string,companyName:string,agent:string,name:strin
 
 // Each part of the details on its own (#3707): the Agent's page in the Agents place gives each its own tab, where the
 // panel beside a chat puts them in five. Drawn from what was read of the Agent (lib/agent-details-read.ts) and nothing else, so it reads nothing itself.
-export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,slug,me,role,conversation,own=false,tests,asked=0,memoryAsHelp=false,appLinks=false}:DetailsOf,{state,run,recent,log}:{state:AgentFaceState}&Partial<AgentDetailsRead>):Parameters<typeof detailsTabs>[0] {
+export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,slug,me,role,conversation,own=false,tests,asked=0,memoryAsHelp=false,appLinks=false}:DetailsOf,{state,run,recent,log,unread}:{state:AgentFaceState}&Partial<AgentDetailsRead>):Parameters<typeof detailsTabs>[0] {
  const writer=canCreateCard({role});
  const manager=roleAtLeast(role,'manager'), owner=roleAtLeast(role,'owner');
  return {t,slug,agent,agentName:name,
@@ -34,7 +34,7 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   usage:<AgentUsagePart key={`usage-${agent}`} company={company} agent={agent} asked={asked}/>,
   conversations:<AgentConversations key={`conversations-${agent}-${conversation??''}`} company={company} agent={agent} agentName={name} slug={slug} writer={writer} asked={asked} ownChat={own?conversation:undefined}/>,
   // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
-  activity:<AgentActivity agent={agent} state={state} run={run} recent={recent} slug={slug} role={role}/>,
+  activity:<AgentActivity agent={agent} state={state} run={run} recent={recent} unread={unread} slug={slug} role={role}/>,
   tools:<ConnectedTools company={company} agent={agent} owner={owner} tests={tests===true} slug={appLinks?slug:undefined} canOpen={writer}/>,
   // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
   routines:<AgentRoutines key={agent} company={company} person={me} agent={agent} name={name} canManage={manager} canWrite={writer}/>,
@@ -50,11 +50,12 @@ export function agentDetailsParts(t:I18n['t'],{company,companyName,agent,name,sl
   // Engine session, as the thread's own files are (#880).
   files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
   memory:<AgentMemoryPart key={agent} company={company} person={me} agent={{id:agent,name}} canReset={owner} canEdit={manager} canForget={owner} knowledgeHref={companyKnowledgeHref(slug,role)} introAsHelp={memoryAsHelp}/>,
-  log:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:log?.count??0};
+  // A log that could not be read says so in both parts drawn from it, and its count is unknown (#5845).
+  log:unread?<AgentLogUnread/>:log?.entries.length?<AgentLogLines entries={log.entries} me={me} slug={slug} role={role}/>:undefined,logCount:unread?null:log?.count??0};
 }
 
 /** The details as a chat's read answers them (app/agent-details-server.ts, #5784): plain data, which the page, a picked Agent and a
  * screen's route all take. `of`: whose they are and who reads them. */
-export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,of:DetailsOf}&Omit<AgentDetailsRead,'unread'>;
+export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,of:DetailsOf}&AgentDetailsRead;
 /** One tab of the details panel, drawn in the browser from what was read. */
 export const AgentDetailsTab=({view:{status,of,...read},tab}:{view:AgentDetailsView,tab:DetailsTab}):ReactNode=>detailsTabs(agentDetailsParts(i18n().t,of,{state:status,...read}))[tab];

@@ -95,8 +95,9 @@ type Reading={status:AgentFaceState};
 // missing for a reader who may not write. `chat` is the chat's own first read of its messages, which goes before the panel's
 // reads (app/details-after.ts, #4510). `pen`: a new private chat with the Agent, for a writer whose chat has no other way to one.
 // The strip opens this panel in place of the Agent's card while its chat is open, so what the card offers is here too: the
-// Agent's page, its screen (in Activity) and that new chat (#4548).
-export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,suggest,pen=false}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,chat?:ChatRead,pen?:boolean,suggest?:(sentence:string)=>void}) {
+// Agent's page, its screen (in Activity) and that new chat (#4548). `reread` reads the details again where the browser
+// holds them, not the page (#5845).
+export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,suggest,reread,pen=false}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,chat?:ChatRead,pen?:boolean,suggest?:(sentence:string)=>void,reread?:()=>Promise<void>}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
  const {overlay,open:show,close:hide}=panel; const tabBox=useRef<HTMLDivElement>(null); const {gate,drawn}=useGateAfterChat(panel.expanded,tabBox,chatRead);
@@ -106,10 +107,11 @@ export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,s
  // "Try writing" leaves the panel where it sits beside the chat, and closes it where it covers the chat. What the tabs are
  // handed stays one value while the chat draws itself again: a context that changes while a tab still streams in makes React
  // draw that tab a second time beside its streamed copy (#172, #4182).
- const now=useRef({suggest,overlay,hide});
- useEffect(()=>{ now.current={suggest,overlay,hide}; });
- const writes=!!suggest;
- const chat=useMemo(()=>({suggest:writes?(sentence:string)=>{ const {suggest:put,overlay:covers,hide:shut}=now.current; if(covers) shut(); put?.(sentence); }:undefined}),[writes]);
+ const now=useRef({suggest,reread,overlay,hide});
+ useEffect(()=>{ now.current={suggest,reread,overlay,hide}; });
+ const writes=!!suggest, rereads=!!reread;
+ const chat=useMemo(()=>({suggest:writes?(sentence:string)=>{ const {suggest:put,overlay:covers,hide:shut}=now.current; if(covers) shut(); put?.(sentence); }:undefined,
+  reread:rereads?async()=>{ await now.current.reread?.(); }:undefined}),[writes,rereads]);
  // The tab that has the focus decides where an arrow goes, not the tab the last draw holds: a press that lands as the
  // tabs change still moves on from the one it was pressed on (#219).
  const move=(event:KeyEvent<HTMLDivElement>)=>{

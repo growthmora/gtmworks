@@ -1,8 +1,8 @@
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { personRow, signedInUser, supabase } from './supabase';
-import { mustRead } from './read-failed';
 import { once } from './shared-reads.mjs';
+import { mustRead } from './read-failed';
 import { photoHref } from './person-profile.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { companyMembers, companyPageReads, startCompanyPageReads } from './company-page-reads';
@@ -18,11 +18,11 @@ export const removedHref=(company:string)=>`/no-company?removed=${encodeURICompo
 
 // The signed-in person, the Companies they belong to and the one the address names, read together once per request;
 // signed out it is null, and a Company they do not belong to has no `company`, but `removed` names it when they were
-// removed from it (#3405). The Company's page reads go out with them (lib/company-page-reads, #3672): the Shell and the
-// page take theirs from it once the sign-in check names the person.
-// Asked once too for a screen's route, where React's cache keeps nothing (lib/one-request.mjs, #5784).
-export const companyOf=cache(async(slug:string)=>{ const db=await supabase(); return once(db,`companyOf:${slug}`,()=>companyRead(db,slug)); });
-async function companyRead(db:Awaited<ReturnType<typeof supabase>>,slug:string) {
+// removed from it (#3405). The Company's page reads go out with them (lib/company-page-reads, #3672): the frame's read and
+// the page take theirs from it once the sign-in check names the person.
+export const companyOf=cache(async(slug:string)=>{ const db=await supabase(); return once(db,`companyOf:${slug}`,()=>companyOfWith(db,slug)); });
+// Asked once too for a request answered as one (lib/one-request.mjs), where React's cache keeps nothing: the frame's read by its route (#5783).
+async function companyOfWith(db:Awaited<ReturnType<typeof supabase>>,slug:string) {
  startCompanyPageReads(db,slug);
  // The person's own row (lib/supabase personRow) goes out with the sign-in check, by the id their session's token names
  // (#3672): companyReader keeps it only once the check confirms that id, which then reads the same, kept read.

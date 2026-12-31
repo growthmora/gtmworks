@@ -1,15 +1,12 @@
 import type { supabase } from '@/lib/supabase';
 import { pickTab } from '@/lib/agent-details.mjs';
 import { agentDetailsSeen, type AgentDetailsSeen } from '@/lib/agent-details-read';
-import { ReadFailed } from '@/lib/read-failed';
 import type { AgentDetailsView, DetailsOf } from '@/app/agent-details-drawn';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 
 /** What the details beside a chat are drawn from (AgentDetailsTab), as plain data, open on `tab`. */
-export function agentDetailsView(of:DetailsOf,{state,unread,...read}:AgentDetailsSeen,tab?:string):AgentDetailsView {
- // A log that could not be read is not an empty one (#5801), as on the Agent's page.
- if(unread) throw new ReadFailed('the Agent\'s part of the Activity log');
+export function agentDetailsView(of:DetailsOf,{state,...read}:AgentDetailsSeen,tab?:string):AgentDetailsView {
  return {status:state,tab:pickTab(tab),of,...read};
 }
 

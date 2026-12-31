@@ -14,7 +14,7 @@ beforeEach(() => { asked = []; vi.stubGlobal('fetch', readsApart(url => { asked.
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const entry: AgentDetailsView['log']['entries'][number] = { id: 1, at: '2026-12-30T10:00:00.000Z', who: { kind: 'person', id: 'p-1', name: 'Omar' }, act: ['logActAgentProvided'], obj: 'Mona', link: { kind: 'agent', id: 'ag-1' } };
-const read: AgentDetailsView = { status: 'idle', tab: 'activity', of: { company: 'co-1', companyName: 'Harbour Courses', slug: 'pq', agent: 'ag-1', name: 'Mona', me: 'p-1', role: 'owner' }, run: null, recent: [], log: { entries: [], count: 0 } };
+const read: AgentDetailsView = { status: 'idle', tab: 'activity', of: { company: 'co-1', companyName: 'Harbour Courses', slug: 'pq', agent: 'ag-1', name: 'Mona', me: 'p-1', role: 'owner' }, run: null, recent: [], log: { entries: [], count: 0 }, unread: false };
 /** As it arrives from the route: through JSON. */
 const arrived = (over: Partial<AgentDetailsView> = {}) => JSON.parse(JSON.stringify({ ...read, ...over })) as AgentDetailsView;
 const draw = (view: AgentDetailsView, tab: AgentDetailsView['tab']) => render(<div className="gw"><AgentDetailsTab view={view} tab={tab}/></div>);
@@ -30,6 +30,13 @@ test('what the Agent did lately and its log are drawn from the entries that arri
  await log.unmount();
  const none = await draw(arrived(), 'log');
  expect(none.container.querySelector('.panel-empty')).not.toBeNull();
+ await none.unmount();
+ // A log the server could not read arrives as that, and says so in both tabs (#5845).
+ for (const tab of ['activity', 'log'] as const) {
+  const unread = await draw(arrived({ unread: true }), tab);
+  await expect.element(unread.getByRole('alert').filter({ hasText: 'The Agent’s log can’t be read right now.' })).toBeVisible();
+  await unread.unmount();
+ }
 });
 
 test('the files of the Conversation it is opened from are read, and outside one there are none to read', async () => {

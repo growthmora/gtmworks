@@ -72,10 +72,13 @@ test('a person of another Company, one that is not there, and one of another Com
 
 test('a read that failed is 503, and never signed out or "not found"',async t=>{
  t.mock.method(console,'error',()=>{});
- for(const [who,query,names] of /** @type {const} */([['owner',at(chats.owner),['session_person','companies','members','conversations','hermes_agents','company_log']],['owner',at(chats.viewer),['is_company_owner']],['left',at(chats.owner),['removed_company']]])) for(const name of names) {
+ for(const [who,query,names] of /** @type {const} */([['owner',at(chats.owner),['session_person','companies','members','conversations','hermes_agents']],['owner',at(chats.viewer),['is_company_owner']],['left',at(chats.owner),['removed_company']]])) for(const name of names) {
   down.add(name);
   try { assert.deepEqual(await ask(who,query),{status:503,cache:'no-store',body:{error:'screenUnread'}},name); } finally { down.delete(name); }
  }
+ // The Agent's log alone unread is told as that in its details, never as an empty log, and the Conversation is answered (#5845).
+ down.add('company_log');
+ try { const {status,body:{data}}=await ask('owner',at(chats.owner)); assert.deepEqual([status,data.frame.conversation.agent_name,data.details.unread,data.details.log],[200,'Mira',true,{entries:[],count:0}]); } finally { down.delete('company_log'); }
 });
 
 test('an Agent that left the Company leaves its Conversation, with no details',async()=>{

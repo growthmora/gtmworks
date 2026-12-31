@@ -45,7 +45,7 @@ async function readerView(db:Db,company:string,person:string):Promise<{admin:boo
 // none yet, its first words. An Administrator whose stored view filters Conversations by Everyone or chosen people reads
 // those people's Conversations too (#3904), each with its owner's name and photo; the marks stay the reader's own. All
 // conversations holds the rest, and the archived. Null when the read failed (#776): the sidebar keeps the list it shows.
-// The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar), since the Shell is drawn once by
+// The Shell draws them (app/shell.tsx, from app/c/[slug]/frame-read.ts), and its poll reads them again (app/api/sidebar), since the Shell is drawn once by
 // the Company's layout and a page move draws it no more (#789).
 export const recentChats=async(db:Db,company:string,person?:string)=>(await chatsAndTabs(db,company,person))?.chats??null;
 

@@ -10,7 +10,7 @@ import { useShellPlace } from '@/app/shell-place';
 // in the chat's head. It is a store and not a context value, as the Shell's place is (app/shell-place): a value that changes
 // while a page streams in would make React draw that page a second time (#172).
 //
-// From 1024px up the panel stands beside the chat as the person left it, kept in a cookie the Shell reads, so the first paint
+// From 1024px up the panel stands beside the chat as the person left it, kept in a cookie the frame's read has, so the first paint
 // is theirs; below that it slides over the chat, starts closed, and opening it leaves the kept choice alone
 // (design-reference: state.detailsOpen, overlayDetails, @media (max-width: 1023px) .details). So it does in a chat that shares
 // the window with another page, whatever the window's width (app/shell/beside.css).
@@ -54,7 +54,7 @@ function panelStore(first:boolean) {
 type PanelStore=ReturnType<typeof panelStore>;
 const DetailsContext=createContext<PanelStore|null>(null);
 
-/** Holds the panel's state around the top bar, the Agent strip and the page (app/frame.tsx). `open`: the kept choice, as the Shell read it. */
+/** Holds the panel's state around the top bar, the Agent strip and the page (app/frame.tsx). `open`: the kept choice, as the frame's read had it. */
 export function DetailsHold({open,children}:{open:boolean,children:ReactNode}) {
  const [store]=useState(()=>panelStore(open));
  return <DetailsContext value={store}>{children}</DetailsContext>;
