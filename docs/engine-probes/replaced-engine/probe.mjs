@@ -39,6 +39,7 @@ await main(async()=>{
  for(let left=6;left;left--) { await tick(); await sleep(3000); }
  const {task,runs}=await read(id), run=runs.find(one=>one.id===first);
  say(`the Run the old container began: ${run.ended_at?`ended, ${run.outcome}`:'still open'}`);
- say(`the Task: ${run.ended_at?'free to go on':`${task.status}, held by the container that is gone`}`);
+ say(`the Task: ${run.ended_at?['ready','running'].includes(task.status)?'free to go on':task.status:`${task.status}, held by the container that is gone`}`);
+ assert.ok(['ready','running'].includes(task.status),task.status);
  assert.equal(run.ended_at?run.outcome:task.status,{unnamed:'running',named:'crashed',renamed:'reclaimed'}[kind]);
 });

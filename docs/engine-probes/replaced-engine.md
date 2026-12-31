@@ -21,7 +21,9 @@ well past the claim's time. An answer other than the recorded one exits non-zero
   container's first process (`_process_fingerprint`), so the same number in the new container is another process.
 - **Nothing leans on the name being the container's id.** gtmworks's start hooks and plugin never read it, and a container that
   is only restarted has always kept its name. Of Hermes's other readers, a Routine's claim (`cron/scheduler_ownership.py`) asks
-  the same question and gains the same answer, and the file locks add the pid namespace to the name (`filelock`). Settings
-  shows it beside the Engine's system.
+  the same question and gains the same answer, and the file locks add the pid namespace to the name (`filelock`). The others
+  only label with it (`cron/jobs.py`, `agent/turn_author.py`, `tui_gateway/session_reaper.py`, `gateway/relay`,
+  `plugins/platforms/a2a`), use it where there is no `/proc` (`agent/idle_schedule.py`) or ask about a browser of the Engine's
+  own (`browser/launcher.py`), whose lock from this name is then rightly an old one. Settings shows it beside the Engine's system.
 - **Why the hook may release every other host's claim.** One container uses the volume, and the hook runs before any of its
   processes, so a claim under another name is of a container that is gone.
