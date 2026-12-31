@@ -131,3 +131,10 @@ test('a page whose code did not come is asked again when it is opened again', as
  router.push(home); drawn(); router.push('/c/saltmarsh/work/whiteboards'); drawn();
  expect(await state.reads.draw).toBeTypeOf('function');
 });
+
+test('a page that is not there says so, wherever the frame would send the person', async () => {
+ answers = address => address.startsWith('/api/screens/frame') ? go('/no-company?removed=Elsewhere') : address.startsWith('/api/screens/plan') ? Response.json({ kind: 'missing' }) : undefined;
+ router.push('/c/removed/plan/c/k1'); drawn();
+ expect(await state.reads.to).toBeNull();
+ expect(await state.reads.screen).toBeNull();
+});

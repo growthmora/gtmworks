@@ -62,9 +62,10 @@ export function readsOf(place:Place,{frame,...how}:{frame?:Reads['frame']}&How):
  // A screen that stands alone (a Guest's Plan board, a public board's) has no word of the frame's: its page has none around it either.
  const to=screenRead.then(async screen=>{
   if(screen.kind==='go') return screen.to;
-  if(screen.kind==='screen'&&screen.alone) return null;
+  // A page that is not there is so whatever the frame says, as the server's is: a removed Member's too.
+  if(screen.kind==='missing'||screen.alone) return null;
   const around=await frameRead;
-  return around.kind==='go'?around.to:screen.kind==='screen'&&around.kind==='screen'&&screen.person!==around.person?place.href:null;
+  return around.kind==='go'?around.to:around.kind==='screen'&&screen.person!==around.person?place.href:null;
  });
  const drawn=async<Data>(read:Promise<Read<Data>>)=>{ if(await to!==null) return never; const found=await read; return found.kind==='screen'?found:null; };
  const framed=screenRead.then(screen=>screen.kind==='screen'&&screen.alone?null:drawn(frameRead));

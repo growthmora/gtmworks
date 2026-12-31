@@ -199,11 +199,9 @@ test('a Guest sees the boards they are on and nothing else of gtmworks, the same
  } finally { await guest.close(); }
 });
 
-test('empty, refused, unread and at 390 px, each screen says so in its place',async({page,context,browser,clientErrors})=>{
+/** Each state of a screen in its turn, given to `picture` as it stands. */
+async function states({page,context,browser,clientErrors}:Pick<Parameters<Parameters<typeof test>[2]>[0],'page'|'context'|'browser'|'clientErrors'>,picture:(of:Page,name:string)=>Promise<unknown>) {
  test.setTimeout(150000); clientErrors.expect({source:'error-page',message:/screens\/(numbers|kanban) was answered with status 503/});
- // For the delivery record, when DELIVERY_SHOTS is set.
- const pictures='design/compare/5792';
- const picture=async(of:Page,name:string)=>{ if(!process.env.DELIVERY_SHOTS) return; mkdirSync(pictures,{recursive:true}); await of.evaluate(()=>document.fonts.ready); await of.screenshot({path:`${pictures}/${name}.png`,animations:'disabled'}); };
  await page.setViewportSize({width:1440,height:900}); await signIn(page,'omar@example.com',`${at}/numbers`); await chooseDoor(context,'device');
  await page.goto(`${at}/log?who=p:20000000-0000-0000-0000-00000000dead`); await expect(page.locator('.lgp-empty')).toBeVisible(); await picture(page,'empty-activity-log');
  // A person no Whiteboard is shown to yet: the others here are each their maker's own.
@@ -227,4 +225,11 @@ test('empty, refused, unread and at 390 px, each screen says so in its place',as
   await page.goto(at+path); await expect(page.locator('[data-workspace]')).toBeVisible(); await page.waitForLoadState('networkidle');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth),`${name} fits the phone`).toBeLessThanOrEqual(390); await picture(page,`phone-${name}`);
  }
+}
+test('empty, refused, unread and at 390 px, each screen says so in its place',({page,context,browser,clientErrors})=>states({page,context,browser,clientErrors},async()=>{}));
+
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',({page,context,browser,clientErrors})=>{
+ const pictures='design/compare/5792'; mkdirSync(pictures,{recursive:true});
+ return states({page,context,browser,clientErrors},async(of,name)=>{ await of.evaluate(()=>document.fonts.ready); await of.screenshot({path:`${pictures}/${name}.png`,animations:'disabled'}); });
 });

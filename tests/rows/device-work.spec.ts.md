@@ -5,6 +5,7 @@ promise: Opened, loaded again, Back and Forward give the same address, the same 
 promise: A Plan card, a Task and a Whiteboard opened by a link of their own open over their board, after a sign-in on the way too (#5792).
 promise: A Guest sees through the Device app what the pages show them: the boards they are on, and "Page not found" for the rest (#5792).
 promise: An empty screen, a refused one, a read that failed and a phone's width of 390 px are each drawn in their place (#5792).
+promise: With DELIVERY_SHOTS=1 a test defined only then writes the delivery screenshots of those states (#5792).
 runtime: 100 s
 also guarded by: each screen's own specs, which run through the Device app's door too (tests/doors.ts); device-router.test.tsx and device-leaving.test.tsx for the router's own rules
 decision: new (#5792)
