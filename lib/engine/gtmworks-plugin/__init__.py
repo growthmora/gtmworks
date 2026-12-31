@@ -145,6 +145,7 @@ from . import live_reply
 from . import colleagues
 from . import vault
 from . import sandbox_away
+from . import owned_commands
 from . import steers
 
 logger = logging.getLogger(__name__)
@@ -1874,6 +1875,11 @@ def register(ctx) -> None:
         vault.register(ctx, _home)
     except Exception:  # noqa: BLE001 - an Agent then has no saved sign-in to use, and everything else it had
         vault.logger.warning("gtmworks: the saved sign-ins are not there", exc_info=True)
+    # A command there ends with the Engine process that waits for it, a Task's worker too (owned_commands.py).
+    try:
+        owned_commands.register()
+    except Exception:  # noqa: BLE001 - a command then outlives its Task's worker, as it did
+        owned_commands.logger.warning("gtmworks: a command in the sandbox may outlive its Engine process", exc_info=True)
     # What the Agent left running in the work sandbox before the Engine restarted (kept_commands.py).
     kept_commands.find(Path(_home()))
     if MAIN_PROFILE.match(_profile()):

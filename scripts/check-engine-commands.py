@@ -306,6 +306,33 @@ def a_background_command_after_a_restart() -> None:
          said == '[[3, "long"], [4, "short"], "killed", true]', said or then.stderr[-300:])
 
 
+def a_command_whose_engine_process_ends() -> None:
+    """A Task's worker is ended by ending the process that runs its Agent, with no word to its command (Archive, Ready, a
+    time limit). The command ends there with it (gtmworks-plugin/owned_commands.py), as one on Hermes's own machine does.
+    What it left in the background on purpose, and another process's command, go on."""
+    import subprocess
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a command ends with the Engine process that runs it", False, "this Engine has no Agent")
+    code = ("import os, threading, time; from hermes_cli.plugins import discover_plugins; discover_plugins(); import model_tools\n"
+            "def run(**args): return model_tools.handle_function_call('terminal', args, task_id='owned')\n"
+            "run(command='(sleep 1241 &); echo left')\n"
+            "run(command='sleep 1242', background=True)\n"
+            "run(command='tmux new-session -d -s owned sleep 1243')\n"
+            "threading.Thread(target=run, kwargs={'command': 'sleep 1240', 'timeout': 600}, daemon=True).start()\n"
+            "time.sleep(5); os._exit(1)")
+    join = begin(terminal("other"), "sleep 14; echo whole")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    other = join()
+    env = terminal("owned-after")
+    there = [env.execute(f"pgrep -xc -f 'sleep {n}'")["output"].strip() for n in (1240, 1241, 1242, 1243)]
+    env.execute("tmux kill-session -t owned; pkill -xf 'sleep 124[0-3]'")
+    told("a command ends with the Engine process that runs it, and what it left running on purpose does not",
+         there == ["0", "1", "1", "1"], there if any(n != "0" for n in there) else ran.stderr[-300:])
+    told("and another process's command goes on", other["returncode"] == 0 and other["output"].strip() == "whole", other)
+
+
 def two_chats_and_one_file() -> None:
     """A chat of the first Agent there is writes a file another of its chats made (gtmworks-plugin/file_versions.py), through
     Hermes's own dispatch of a tool call."""
@@ -351,6 +378,7 @@ all_that_code_prints()
 what_a_command_leaves_running()
 a_screen_that_is_taken()
 a_background_command_after_a_restart()
+a_command_whose_engine_process_ends()
 two_chats_and_one_file()
 as_long_as_hermes_says()
 sys.exit(1 if failed else 0)

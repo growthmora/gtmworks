@@ -93,7 +93,7 @@ const offeredTo=profile=>{
  assert.equal(ran.status,0,ran.stderr);
  // The plugin logs a part that cannot register and goes on, so its tools would be missing here unseen (#5402). These two need
  // Hermes itself and register no tool; any other is a fault of this test's stand-ins.
- assert.deepEqual(ran.stderr.split('\n').filter(line=>line.startsWith('gtmworks: ')),['gtmworks: the tools of full webhooks were not refreshed','gtmworks: the plugins on trial were not read'],ran.stderr);
+ assert.deepEqual(ran.stderr.split('\n').filter(line=>line.startsWith('gtmworks: ')),['gtmworks: the tools of full webhooks were not refreshed','gtmworks: the plugins on trial were not read','gtmworks: a command in the sandbox may outlive its Engine process'],ran.stderr);
  const tools=JSON.parse(ran.stdout);
  assert.deepEqual(tools.filter(([,toolset])=>toolset!=='gtmworks'),[],'every tool is in the plugin\'s toolset');
  return tools.map(([name])=>name).sort();
