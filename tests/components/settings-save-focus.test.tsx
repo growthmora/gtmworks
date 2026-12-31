@@ -17,6 +17,8 @@ import { DeleteAgent } from '@/app/settings-delete-agent';
 import { YourProfile } from '@/app/settings-profile';
 import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
 import { ToolKeys } from '@/app/settings-tool-keys';
+import MemberNote from '@/app/member-note';
+import SetPasswordForm from '@/app/set-password-form';
 import type { Routine } from '@/lib/engine.mjs';
 import { openRows } from './open-rows';
 import '@/app/tokens.css';
@@ -30,11 +32,13 @@ import '@/app/settings.css';
 // it wait (aria-disabled) with the focus on it, presses it again for nothing, and sees where the focus is once it ends.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/settings', useParams: () => ({ slug: 'pq-learning' }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-const actions = vi.hoisted(() => ({ revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
+const actions = vi.hoisted(() => ({ saveMemberNote: vi.fn(), updateUser: vi.fn(), revokeOutsideAssistant: vi.fn(), revokeCompanyOutsideAssistant: vi.fn(), installAddon: vi.fn(), editBusinessLine: vi.fn(), makeBusinessLine: vi.fn() }));
 vi.mock('@/app/outside-assistant-actions', () => ({ revokeOutsideAssistant: actions.revokeOutsideAssistant, revokeCompanyOutsideAssistant: actions.revokeCompanyOutsideAssistant }));
 vi.mock('@/app/addons-actions', () => ({ installAddon: actions.installAddon, updateAddon: vi.fn(), removeAddon: vi.fn(), deleteAddonData: vi.fn() }));
 vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: actions.editBusinessLine, makeBusinessLine: actions.makeBusinessLine, countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
+vi.mock('@/app/member-note-actions', () => ({ saveMemberNote: actions.saveMemberNote }));
+vi.mock('@/lib/browser-supabase', () => ({ browserSupabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }), mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: null }) }, updateUser: actions.updateUser } }) }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.values(actions).forEach(action => action.mockReset()); });
 
 const company = '10000000-0000-0000-0000-000000000001';
@@ -324,4 +328,30 @@ test('Tools\' keys: Save key keeps the focus while it is sent, then gives it to 
  page.finish(json({ name: 'FAL_KEY', agents: [] }));
  await expect.element(save).not.toBeInTheDocument();
  await expect.element(screen.getByRole('button', { name: 'Give a key · FAL' })).toHaveFocus();
+});
+
+test('Your account: Save note keeps the focus while it is sent, then gives it to the note', async () => {
+ const { saving, finish } = held<string>();
+ actions.saveMemberNote.mockReturnValue(saving);
+ const screen = await render(en(<MemberNote company={company} note=""/>));
+ const note = screen.getByRole('textbox', { name: 'Your note for the agents' }), save = screen.getByRole('button', { name: 'Save note' });
+ await note.fill('Answer briefly.');
+ await pressedWhileSaving(save, '{Enter}', () => actions.saveMemberNote.mock.calls.length);
+ finish('memberNoteSaved');
+ await expect.element(save).toBeDisabled();
+ await expect.element(note).toHaveFocus();
+});
+
+test('Your account: Save password keeps the focus while it is sent, and after a failure', async () => {
+ const { saving, finish } = held<{ error: { code: string } }>();
+ actions.updateUser.mockReturnValue(saving);
+ const screen = await render(en(<SetPasswordForm/>));
+ await screen.getByLabelText('New password').fill('a-long-password');
+ await screen.getByLabelText('Confirm password').fill('a-long-password');
+ const save = screen.getByRole('button', { name: 'Save password' });
+ await pressedWhileSaving(save, '{Enter}', () => actions.updateUser.mock.calls.length);
+ finish({ error: { code: 'unexpected_failure' } });
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(save).not.toHaveAttribute('aria-disabled');
+ await expect.element(save).toHaveFocus();
 });

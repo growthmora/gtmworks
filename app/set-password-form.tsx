@@ -6,6 +6,7 @@ import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { reportClientError } from '@/lib/client-errors';
 import { pagePerson } from '@/app/session-lost';
+import { whileSaving } from '@/app/while-saving';
 // The Supabase browser client is large: it loads only when a password is saved.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
 // Sets the signed-in person's password: after a reset link or from their own settings. The password
@@ -20,6 +21,7 @@ export default function SetPasswordForm({done}:{done?:string}) {
  const [askCode,setAskCode]=useState(false);
  async function save(event:React.FormEvent<HTMLFormElement>) {
   event.preventDefault();
+  if(pending) return;
   const form=event.currentTarget, data=new FormData(form);
   const problem=passwordProblem(data.get('password'),data.get('confirm') ?? '');
   if(problem) {setMessage({key:problem});return;}
@@ -57,7 +59,7 @@ export default function SetPasswordForm({done}:{done?:string}) {
   <label className="block text-xs text-muted-foreground">{t('newPassword')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="new-password" required/></label>
   <label className="block text-xs text-muted-foreground">{t('confirmPassword')}<Input className="field max-md:min-h-11" dir="ltr" name="confirm" type="password" autoComplete="new-password" required/></label>
   {askCode && <label className="block text-xs text-muted-foreground">{t('verificationCode')}<Input className="field max-md:min-h-11" dir="ltr" name="code" inputMode="numeric" autoComplete="one-time-code" required/></label>}
-  <Button className="max-md:min-h-11" type="submit" disabled={pending}>{t('savePassword')}</Button>
+  <Button className="max-md:min-h-11 aria-disabled:opacity-50" type="submit" {...whileSaving(pending)}>{t('savePassword')}</Button>
   {message && <p role={message.saved?'status':'alert'}>{t(message.key)}</p>}
  </form>;
 }
