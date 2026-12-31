@@ -1,0 +1,8 @@
+{
+ "issue": 5774,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Update now takes minutes less when your agents can stay as they are",
+  "body": "On the main channel, Update now and gtmworks update copy only the database when the new version leaves the agents alone and a full backup from the last 26 hours exists. The agents go on working and take the version once they have finished."
+ }
+}

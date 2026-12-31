@@ -365,7 +365,7 @@ how much memory it adds.
 ## Update
 
 ```sh
-gtmworks update                              # back up, then move to the latest stable release
+gtmworks update                              # back up (or copy only the database, as below), then move to the latest stable release
 gtmworks update --version vX.Y.Z             # or to that release
 gtmworks update --channel stable             # a main install back to the latest stable release
 ```
@@ -451,8 +451,15 @@ says so. Going back moves the people and leaves the data: whatever was written s
 Every other update takes the full backup and moves everything together, once no Agent works: one
 that applies a cutover, pins another Engine, changes a service around the app or a file it reads, or
 whose pages are not proven with the version some Company's Agents run, and one the updater cannot tell.
-Update now, `gtmworks update`, and every update of an install that follows tagged releases do so too,
-the first two at once.
+So does every update of an install that follows tagged releases.
+
+**Update now and `gtmworks update`** on the main channel come in the same two parts, but start at once, whoever uses
+gtmworks and whichever Agent works. They take the full backup instead, and the log says why, in the cases above and when:
+
+- no full backup was finished in the last 26 hours;
+- you name a version or another channel;
+- the updater is not installed on the server, as it is what gives the Agents the version later;
+- nothing newer is out and some Company's Agents still wait: they then all take the version at once.
 
 An update that takes the full backup prints the archive's path (`--no-backup` skips it). It
 downloads the new release's two files, pulls its images by digest, applies its
@@ -635,7 +642,7 @@ before then, by hand or by an update, ends the notice.
 
 | | Full backup, `gtmworks-<date>-<number>.tgz` | Copy of the database, `database-<date>-<number>.dump` |
 | --- | --- | --- |
-| Taken | every night, by `gtmworks backup`, and before every update but the ones beside | before an automatic update on the main channel that moves the pages alone, and before a copy is restored |
+| Taken | every night, by `gtmworks backup`, and before every update but the ones beside | before an update on the main channel that moves the pages alone, and before a copy is restored |
 | Holds | the database, the stored files, every Company's Agents with their memory, skills, history and work folders, the keys and settings | the database alone: people, Companies, each Conversation's record, boards, Settings |
 | Does not hold | the tool caches and links named above, and the Screen's browser with its sign-ins | the stored files, anything of the Agents, the keys and settings |
 | What a restore loses | everything written since it was taken, by people and Agents | what went into the database since it was taken; files and the Agents' own work stay as they are |

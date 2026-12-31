@@ -114,7 +114,9 @@ case "$op" in
 esac
 # Only the database was copied, and something of the Agents changed since the first asking (#4493).
 if [ -n "\${GTMWORKS_DATABASE_COPY:-}" ] && [ -n "\${AGENTS_CHANGED:-}" ]; then
- echo 'The automatic update waits: only the database was copied, and it starts the Engine again. Nothing was migrated: the next try takes the full backup.'; exit 76
+ if [ -n "\${GTMWORKS_AUTOMATIC_UPDATE:-}" ]; then echo 'The automatic update waits: only the database was copied, and it starts the Engine again. Nothing was migrated: the next try takes the full backup.'
+ else echo 'The update starts again with the full backup: only the database was copied, and it starts the Engine again. Nothing was migrated.'; fi
+ exit 76
 fi
 [ -z "\${GTMWORKS_AGENTS_FOLLOW:-}" ] || echo 'pages alone' >> "$INSTALLER_LOG"
 # The pages switch beside the ones that serve (#4495): SWITCH_END is how the installer ends then, after its migrations.

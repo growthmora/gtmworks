@@ -30,7 +30,11 @@ function made(name:string):Store {
  let kept:ChatTabs=noTabs; let shown=nothingShown; let here:string|null=null;
  // The tab on screen that another window closed, and its place; and the new chat on screen that is a Conversation already.
  let held:{tab:ChatTab,at:number}|null=null; let became:{from:string,to:string}|null=null;
- let waiting:ChatTab[]=[];
+ // What waits is kept for this window too (#5765): a page left by a full load before it was told of its board or chat has its tab
+ // once the next page is told, rather than none.
+ const waitingName=`${name}.waiting`;
+ let waiting:ChatTab[]=[]; try { waiting=readTabs({tabs:JSON.parse(sessionStorage.getItem(waitingName)??'[]')}).tabs; } catch { /* nothing kept */ }
+ const wait=(next:ChatTab[])=>{ waiting=next; try { if(next.length) sessionStorage.setItem(waitingName,JSON.stringify(next)); else sessionStorage.removeItem(waitingName); } catch { /* this page's alone */ } };
  const listeners=new Set<()=>void>();
  // Storage is the browser's to refuse, a read or a write: this visit's list stands then, and what is stored, older, is not read over it.
  let refused=false;
@@ -60,20 +64,20 @@ function made(name:string):Store {
    // The strip is just drawn and not listening yet: what other windows did since it last was is read first.
    if(!listeners.size) read();
    const from=at(); here=tab?.key??null; held=null; became=null;
-   if(tab&&!kept.tabs.some(one=>one.key===tab.key)) waiting=[...waiting.filter(one=>one.key!==tab.key),{...tab,...(from?{from}:{})}];
+   if(tab&&!kept.tabs.some(one=>one.key===tab.key)) wait([...waiting.filter(one=>one.key!==tab.key),{...tab,...(from?{from}:{})}]);
    tell();
   },
   settle(open,drop) {
    if(!open.length&&!drop.length) return;
-   waiting=waiting.filter(one=>!drop.includes(one.key)&&!open.some(tab=>tab.key===one.key));
+   wait(waiting.filter(one=>!drop.includes(one.key)&&!open.some(tab=>tab.key===one.key)));
    self.change(state=>open.reduce(openTab,state)); tell();
   },
   lose(keys) {
    const open=holds(kept).tabs.find(tab=>tab.key===at()&&keys.includes(tab.key));
-   if(open) waiting=[...waiting,open];
+   if(open) wait([...waiting,open]);
    self.change(state=>loseTabs(state,keys)); tell();
   },
-  beside(key) { if(kept.tabs.some(one=>one.key===key)||waiting.some(one=>one.key===key)) return; waiting=[...waiting,{key,...(at()?{from:at()!}:{})}]; tell(); },
+  beside(key) { if(kept.tabs.some(one=>one.key===key)||waiting.some(one=>one.key===key)) return; wait([...waiting,{key,...(at()?{from:at()!}:{})}]); tell(); },
   became(key,into) { self.change(state=>becomeTab(state,key,into)); tell(); },
   becomes(key,into,left) { if(!left) became={from:key,to:into.key}; self.change(state=>becomeTab(state,key,into,left&&here===key)); tell(); },
  };
