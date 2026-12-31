@@ -152,6 +152,7 @@ test('at 1440 px the keyboard alone comments on words, a point and a second; a r
   await panel.locator('video').evaluate((video:HTMLVideoElement)=>{ video.currentTime=6.4; });
   await press(panel.getByRole('button',{name:fill(en.contentCommentVideoOf,isolated('reel.mp4'),'0:06')}));
   await page.keyboard.type('Cut before this');
+  await expect(inner.locator('#content-comment-label')).toHaveText(`3${fill(en.contentCommentNumber,3)}`);
   await page.keyboard.press('Escape');
   // One opened and left empty is no comment; one made and removed leaves the numbers in order.
   await press(panel.getByRole('button',{name:fill(en.contentCommentPicture,isolated('cover.png'))}));
@@ -203,7 +204,17 @@ test('at 1440 px the keyboard alone comments on words, a point and a second; a r
   const before=inner.locator('#content-before');
   await expect(before.getByRole('heading')).toHaveText(fill(en.contentCommentsBefore,1));
   await expect(before.locator('.content-still')).toHaveText([en.contentCommentGoneWords,en.contentCommentStillFile,en.contentCommentGoneFile]);
+  await expect(before.getByRole('img',{name:'Facebook'})).toHaveCount(3);
+  // Another comment removed while one is open: the open one says its new number, as its place in the text does.
+  for(const [word,note] of [['خصم','One'],['مكانك','Two']] as const) {
+   await inner.getByRole('tabpanel').locator('.content-text').evaluate((text,[from,size])=>getSelection()!.setBaseAndExtent(text.firstChild!,from,text.firstChild!,from+size),[arabic.indexOf(word),word.length]);
+   await inner.locator('#content-select').click();
+   await box(inner).fill(note);
+  }
   await shot('next-version');
+  await inner.getByRole('button',{name:fill(en.contentCommentRemove,1)}).click();
+  await expect(inner.locator('#content-comment-label')).toHaveText(`1${fill(en.contentCommentNumber,1)}`);
+  expect(await marksWords(inner,1,arabic.indexOf('مكانك'),5)).toBe(true);
  } finally { for(const one of [admin,reviewer]) await one.context.close(); }
 });
 
@@ -324,5 +335,20 @@ test('a comment is spoken as the note is, no answer is saved while it is recorde
   await inner.getByRole('button',{name:en.contentRequestChanges}).click();
   await expect(inner.locator('#content-none-left')).toBeVisible();
   expect((await contentOf(admin.request,card)).submissions[0].answer).toMatchObject({answer:'changes',comments:[]});
+
+  // A piece taken back while a comment is written, and the page loaded again: with nothing left to review, the comment is still there to read, until it is let go.
+  const taken=await cardIn(admin.request,made.list,'Taken back');
+  await submitted(admin.request,taken,[{name:'Main page',platform:'x',text:'Doors open at nine'}]);
+  await feedOpen(page,inner,made.board);
+  await inner.getByRole('tabpanel').locator('.content-text').evaluate(text=>getSelection()!.setBaseAndExtent(text.firstChild!,0,text.firstChild!,5));
+  await inner.locator('#content-select').click();
+  await box(inner).fill('Which doors?');
+  expect((await call(admin.request,'DELETE',`cards/${taken}/content`)).status).toBe(200);
+  await feedOpen(page,inner,made.board);
+  await expect(inner.locator('#content-none-left #content-unsent .content-comment')).toContainText('Which doors?');
+  await inner.locator('#content-unsent-dismiss').click();
+  await feedOpen(page,inner,made.board);
+  await expect(inner.locator('#content-none-left')).toBeVisible();
+  await expect(inner.locator('#content-unsent')).toHaveCount(0);
  } finally { for(const one of [admin,reviewer]) await one.context.close(); }
 });

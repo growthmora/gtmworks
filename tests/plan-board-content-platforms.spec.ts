@@ -65,7 +65,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
  try {
   const {board,list}=await boardWith(admin.request,`Everywhere ${width}`);
   const all=await cardIn(admin.request,list,'Every platform'), twice=await cardIn(admin.request,list,'Two pages'), none=await cardIn(admin.request,list,'Not submitted'), plain=await cardIn(admin.request,list,'No platform');
-  const due='2027-03-10T22:30:00.000Z';
+  const due=new Date().toISOString(); // in the month the Calendar opens on
   for(const card of [all,twice]) expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due,repeat:null,reminder:null}})).status).toBe(200);
   // The thirteen are more than one submission holds: ten and three, each channel called by a name that is not its platform's but the first, called as its platform is.
   const channels=named.map((one,at)=>({name:at?`Channel ${at+1}`:one.said,platform:one.key,text:`Text ${at+1}`}));
@@ -90,6 +90,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   const section=inner.locator('.card-content'), items=section.locator('.content-channels li');
   await expect(items).toHaveCount(10);
   await expect(items.nth(0)).toMatchAriaSnapshot('- listitem: Facebook');
+  await expect(items.nth(0).getByRole('img')).toHaveCount(0);
   await expect(items.nth(1)).toMatchAriaSnapshot(`- listitem:\n  - img "Instagram"\n  - text: Channel 2`);
   await section.scrollIntoViewIfNeeded();
   await shot(admin,'card-section');
@@ -119,7 +120,6 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   expect(joined.channels).toEqual([{name:'Main page',platform:'facebook'},{name:'Courses page',platform:'facebook'}]);
   expect((await call(admin.request,'PUT',`boards/${board}/view`,{view:'calendar'})).status).toBeLessThan(300);
   await page.reload();
-  for(let month=0;month<15&&!await inner.locator('.cal-piece').count();month++) { await inner.getByRole('button',{name:en.nextMonth}).click(); }
   const entry=inner.locator('.cal-piece');
   await expect(entry.getByRole('button',{name:/^Facebook Main page, Facebook Courses page: /})).toBeVisible();
   // Named "Facebook" with no platform: the name alone, no logo guessed.

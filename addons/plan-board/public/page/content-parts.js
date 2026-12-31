@@ -27,7 +27,7 @@ export const isolated = name => `\u2068${name}\u2069`;
 export function platformLogo(platform, beside = '') {
   if (!platform || !Object.hasOwn(platforms, platform)) return null;
   const name = t(platforms[platform]), said = name.toLowerCase() === beside.trim().toLowerCase();
-  return el('img', { class: 'platform-logo', src: `platforms/${platform}.svg`, alt: said ? '' : name, title: name, draggable: 'false' });
+  return el('img', { class: 'platform-logo', src: `platforms/${platform}.svg`, alt: said ? '' : name, title: said ? null : name, draggable: 'false' });
 }
 /** A channel as it is named everywhere: its platform's logo, when it has one, and its name. @param {{name:string,platform?:string|null}} channel */
 export const channelNamed = ({ name, platform }) => el('span', { class: 'channel-named' }, platformLogo(platform, name), el('bdi', { text: name }));

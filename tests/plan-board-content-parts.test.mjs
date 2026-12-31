@@ -59,6 +59,8 @@ test('beside a newer version, each comment of the one before says whether its wo
  const before=[{channel:'Facebook',note:'a',quote:'buy two',start:9},{channel:'Facebook',note:'b',quote:'Buy one',start:0},{channel:'Facebook',note:'c',attachment:picture,x:0,y:0},{channel:'Old',note:'d',quote:'Watch',start:0},{channel:'Reel',note:'e',attachment:video,second:1}];
  const now=[{name:'Facebook',text:'Take one, buy two',attachments:[picture]},{name:'Reel',text:'Buy one. Watch',attachments:[]}];
  assert.deepEqual(commentsSince(before,now).map(one=>[one.number,one.still]),[[1,true],[2,false],[3,true],[4,true],[5,false]]);
+ // Each says the platform its channel had in the version it was written on.
+ assert.deepEqual(commentsSince(before.slice(3),now,[{name:'Old',platform:'threads',text:'',attachments:[]}]).map(one=>one.platform),['threads',undefined]);
  assert.deepEqual(commentsSince(null,now),[]);
 });
 

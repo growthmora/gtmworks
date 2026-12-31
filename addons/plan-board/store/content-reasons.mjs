@@ -63,9 +63,11 @@ export async function reasonsChosen(db,board,given) {
  return chosen;
 }
 
+/** Whether a person asks in their own session: no Agent, no rule and nobody signed out. @param {Asker} by */
+export const inPerson=by=>Boolean(by.person&&!by.agent&&!by.rule&&by.role!==agentRole);
 /** Whether the person may change a board's reasons: its Admin or its reviewer, in their own session. @param {Connection} db @param {Asker} by @param {import('./access.mjs').Access} access */
 async function mayChange(db,by,access) {
- if(!by.person||by.agent||by.rule||by.role===agentRole) return false;
+ if(!inPerson(by)) return false;
  return access.role==='admin'||(await reviewerOf(db,access.id))?.id===by.person;
 }
 /** The board, locked for a change of its list by whoever may make it, or refused. @param {Connection} db @param {Asker} by @param {string} board @param {{lock?:boolean}} [options] */

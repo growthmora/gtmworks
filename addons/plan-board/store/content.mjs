@@ -1,11 +1,11 @@
-import { agentRole, uuid } from '../contract.mjs';
+import { uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { platforms, platformsOf } from '../public/platforms.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardFor, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { commentsGiven, commentsPlaced, commentsRead, commentsSince, sameComments } from './content-comments.mjs';
-import { readyWords, reasonsChosen, reasonsGiven, reasonsOf } from './content-reasons.mjs';
+import { inPerson, readyWords, reasonsChosen, reasonsGiven, reasonsOf } from './content-reasons.mjs';
 import { reviewerFrom, reviewerOf, reviews } from './reviewer.mjs';
 import { aboutCard, iso } from './rows.mjs';
 
@@ -68,7 +68,7 @@ async function checkAttachments(db,card,channels) {
 
 /** Refuses anyone but the board's reviewer in their own session: no Agent, and no rule of theirs. @param {Connection} db @param {Asker} by @param {string} board */
 async function reviewerAlone(db,by,board) {
- if(!by.person||by.agent||by.rule||by.role===agentRole||(await reviewerOf(db,board))?.id!==by.person) throw new Refused(403,'contentReviewerOnly');
+ if(!inPerson(by)||(await reviewerOf(db,board))?.id!==by.person) throw new Refused(403,'contentReviewerOnly');
 }
 
 /** The attachments a submission holds, by their ids. @param {Connection} db @param {string} submission @returns {Promise<Map<string,{name:string,type:string}>>} */
@@ -94,12 +94,12 @@ export async function waitingContent(db,by,{board,reviewer}={}) {
  // ponytail: whole pieces even where only their number is shown; count in SQL once a reviewer holds hundreds.
  const rows=await db.query(`select s.id,s.version,s.channels,s.checked_by as "checkedBy",s.submitted_at as at,${nameOf('s.submitted_by')} as by,c.id as card,c.due_at as due,json_build_object('id',b.id,'name',b.name) as board,
    (select coalesce(json_agg(json_build_object('id',a.id,'name',a.name,'type',a.type,'file',a.file)),'[]') from plan_board.attachments a where a.id=any(s.attachments)) as files,
-   (select json_build_object('version',o.version,'comments',o.comments) from plan_board.content_submissions o where o.card_id=s.card_id and o.version<s.version and o.answer is not null order by o.version desc limit 1) as before
+   (select json_build_object('version',o.version,'comments',o.comments,'channels',o.channels) from plan_board.content_submissions o where o.card_id=s.card_id and o.version<s.version and o.answer is not null order by o.version desc limit 1) as before
   from ${submissionFrom} join (select r.board_id from ${reviewerFrom} where r.company_id=$1 and r.person_id=$2) mine on mine.board_id=b.id
   where s.company_id=$1 and ($3::uuid is null or b.id=$3) and ${waits} order by s.submitted_at,s.id`,[by.company,reviewer??by.person,board??null]);
  return rows.map(({files,channels,at,due,before,...row})=>{
   const held=new Map(files.map((/** @type {{id:string}} */ file)=>[file.id,file]));
-  return {...row,at:iso(at),due:iso(due),before:before?.comments?{version:before.version,comments:commentsSince(before.comments,channels)}:null,channels:channels.map((/** @type {Channel} */ channel)=>({...channel,attachments:channel.attachments.map(id=>held.get(id))}))};
+  return {...row,at:iso(at),due:iso(due),before:before?.comments?{version:before.version,comments:commentsSince(before.comments,channels,before.channels)}:null,channels:channels.map((/** @type {Channel} */ channel)=>({...channel,attachments:channel.attachments.map(id=>held.get(id))}))};
  });
 }
 

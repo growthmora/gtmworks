@@ -1,4 +1,6 @@
 import { api, el, say, t } from './shared.js';
+import { readOrder } from './read-order.js';
+import { reading, region } from './settled.js';
 import { contentRefused, isolated } from './content-parts.js';
 import { icon } from './plan-icons.js';
 import { icon as signs } from '../auto-icons.mjs';
@@ -10,8 +12,8 @@ import { icon as signs } from '../auto-icons.mjs';
 /** @typedef {{id:string,words:string}} Reason */
 /**
  * The list, drawn and kept in one element. @param {string} board
- * @param {{reasons?:Reason[]|null,changed?:(reasons:Reason[],mine:boolean)=>void}} [options] `reasons` as known already, read when missing; `changed` hears each
- * list the server answers, and whether it is this person's own change that made it
+ * @param {{reasons?:Reason[]|null,changed?:(reasons:Reason[],own:string|null)=>void}} [options] `reasons` as known already, read when missing; `changed` hears each
+ * list the server answers, and the id of the reason this person themself renamed or removed, null for any other change
  */
 export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
   /** @type {Reason[]|null} */
@@ -19,6 +21,7 @@ export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
   /** The reason being renamed: its id, the words it was read with, and what is typed. @type {{id:string,was:string,words:string}|null} */
   let naming = null;
   let adding = '';
+  const reads = readOrder();
   /** The change being sent, which the next one waits for. @type {Promise<unknown>|null} */
   let busy = null;
   /** What held the keyboard when the change was sent: it is given back only to a person who has not moved on meanwhile. */
@@ -28,7 +31,7 @@ export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
   const box = el('div', { class: 'content-reason-editor' }, el('p', { class: 'note', text: t('contentReasonsSaid') }), list, problem);
   const at = focus => list.querySelector(`[data-focus="${CSS.escape(focus)}"]`);
   const give = focus => { const on = document.activeElement; if (!list.contains(on) || on.dataset.focus === from) at(focus)?.focus(); };
-  const take = (answered, mine) => { if (Array.isArray(answered?.reasons)) { now = answered.reasons; changed(answered.reasons, mine); } };
+  const take = (answered, own = null) => { if (Array.isArray(answered?.reasons)) { now = answered.reasons; changed(answered.reasons, own); } };
 
   /** One change sent; the list as it is after it, or why it was refused. @returns {Promise<boolean>} whether it was made */
   async function send(method, body) {
@@ -37,11 +40,11 @@ export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
     busy = new Promise(resolve => { done = () => resolve(null); });
     from = document.activeElement?.dataset?.focus ?? ''; problem.textContent = ''; draw();
     try {
-      take(await api(method, `boards/${board}/content-reasons`, body), true);
+      take(await api(method, `boards/${board}/content-reasons`, body), body.was === undefined ? null : body.reason);
       say(t('contentReasonSaved'));
       return true;
     } catch (error) {
-      take(error?.answered, false);
+      take(error?.answered);
       const gone = naming && now && !now.some(one => one.id === naming.id);
       // The reason someone removed meanwhile has no box any more: what was typed for it stands in the box of a new one.
       if (gone) { adding ||= naming.words; naming = null; } else if (naming && now) naming.was = now.find(one => one.id === naming.id)?.words ?? naming.was;
@@ -95,6 +98,12 @@ export function reasonList(board, { reasons = null, changed = () => {} } = {}) {
       } }, field(adding, t('contentReasonNew'), 'content-reason-new', words => { adding = words; }), el('button', { type: 'submit', 'data-focus': 'content-reason-add', text: t('contentReasonAdd') })) : el('p', { class: 'note', text: t('contentReasonsMany') }));
   }
   draw();
-  if (!now) api('GET', `boards/${board}/content-reasons`).then(answer => take(answer, false), error => { problem.textContent = contentRefused(error); list.replaceChildren(); }).then(() => now && draw());
+  region('content-reasons', () => box);
+  if (!now) reading('content-reasons', async () => {
+    try {
+      const read = await reads.take(() => api('GET', `boards/${board}/content-reasons`));
+      if (read) { take(read.answer); draw(); }
+    } catch (error) { problem.textContent = contentRefused(error); list.replaceChildren(); }
+  });
   return box;
 }

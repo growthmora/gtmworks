@@ -142,17 +142,23 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   expect((await contentOf(admin.request,card)).submissions[0].answer).toBeNull();
 
   // From Review content itself, the reviewer renames the one they chose, which stays chosen, and adds one without waiting for it: what is typed stays where it is typed.
+  await choose('Wording');
   const open=feed.locator('#content-reasons-edit');
   if(byKeys) { await open.focus(); await reviewer.page.keyboard.press('Enter'); } else await open.tap();
   const over=editorIn(reviewer.page,feed,byKeys);
   await over.press(isolate(en.contentReasonRename,'Picture'));
-  await over.editor.locator('#content-reason-name').fill('الصورة'); await reviewer.page.keyboard.press('Enter');
+  // Meanwhile the Admin renames another one the reviewer chose: that one is let go and said, and never stands for the new words.
+  await over.editor.locator('#content-reason-name').fill('الصورة');
+  expect((await call(admin.request,'PATCH',`boards/${board}/content-reasons`,{reason:'wording',words:'Too long',was:'Wording'})).status).toBe(200);
+  await reviewer.page.keyboard.press('Enter');
   await over.editor.locator('#content-reason-new').focus(); await reviewer.page.keyboard.type('Missing the date'); await reviewer.page.keyboard.press('Enter');
-  await expect.poll(over.rows).toEqual(['Wording','Voice of the brand','Facts are wrong','الصورة','Reel','Not our brand','Missing the date']);
+  await expect.poll(over.rows).toEqual(['Too long','Voice of the brand','Facts are wrong','الصورة','Reel','Not our brand','Missing the date']);
   await shot(reviewer,'over-review');
   if(byKeys) await reviewer.page.keyboard.press('Escape'); else await feed.getByRole('dialog').getByRole('button',{name:en.close}).tap();
   await expect(open).toBeFocused();
   await expect(feed.getByRole('button',{name:'الصورة',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(feed.getByRole('button',{name:'Too long',exact:true})).toHaveAttribute('aria-pressed','false');
+  await expect(feed.locator('#content-problem')).toHaveText(isolate(en.contentReasonGone,'Wording'));
   await choose('Missing the date');
   await shot(reviewer,'chosen');
   await feed.getByRole('button',{name:en.contentRequestChanges}).click();

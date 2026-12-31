@@ -65,9 +65,10 @@ export const commentsRead=comments=>(comments??[]).map((one,at)=>({number:at+1,.
 /**
  * The comments of an earlier version beside a newer one: each with whether the words it quotes, or the file it is on, are
  * still there (`still`), in the channel of the same name, or in any where none has that name now.
- * @param {Comment[]|null} comments @param {Channel[]} channels the newer version's
+ * @param {Comment[]|null} comments @param {Channel[]} channels the newer version's @param {Channel[]} [before] the earlier one's own, whose platform each comment's channel is read with
  */
-export const commentsSince=(comments,channels)=>commentsRead(comments).map(one=>{
+export const commentsSince=(comments,channels,before=[])=>commentsRead(comments).map(one=>{
  const named=channels.filter(channel=>channel.name===one.channel), among=named.length?named:channels;
- return {...one,still:among.some(channel=>one.quote!==undefined?channel.text.includes(one.quote):channel.attachments.includes(/** @type {string} */(one.attachment)))};
+ const platform=before.find(channel=>channel.name===one.channel)?.platform;
+ return {...one,...platform?{platform}:{},still:among.some(channel=>one.quote!==undefined?channel.text.includes(one.quote):channel.attachments.includes(/** @type {string} */(one.attachment)))};
 });

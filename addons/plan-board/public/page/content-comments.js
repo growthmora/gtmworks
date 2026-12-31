@@ -29,13 +29,13 @@ async function copy(comments) {
  */
 export const unsentComments = (comments, dismiss = null) => el('section', { class: 'content-unsent', id: 'content-unsent', 'aria-labelledby': 'content-unsent-title' },
   el('h2', { id: 'content-unsent-title', text: t('contentCommentsUnsent') }),
-  el('ol', { class: 'content-comment-list' }, comments.map((one, at) => commentShown({ ...one, number: at + 1 }, { channel: { name: one.channel } }))),
+  el('ol', { class: 'content-comment-list' }, comments.map((one, at) => commentShown({ ...one, number: at + 1 }, { channel: { name: one.channel, platform: one.platform } }))),
   el('div', { class: 'content-unsent-acts' }, el('button', { type: 'button', id: 'content-unsent-copy', text: t('contentCommentsCopy'), onclick: () => copy(comments) }),
     dismiss && el('button', { type: 'button', id: 'content-unsent-dismiss', text: t('contentCommentsDismiss'), onclick: dismiss })));
 /** The comments of the version answered before this one, each with whether its words or its file are still here; null without any. @param {{version:number,comments:any[]}|null} before */
 export const commentsBefore = before => before && el('section', { class: 'content-before', id: 'content-before', 'aria-labelledby': 'content-before-title' },
   el('h2', { id: 'content-before-title', text: t('contentCommentsBefore', String(before.version)) }),
-  el('ol', { class: 'content-comment-list' }, before.comments.map(one => commentShown(one, { channel: { name: one.channel } },
+  el('ol', { class: 'content-comment-list' }, before.comments.map(one => commentShown(one, { channel: { name: one.channel, platform: one.platform } },
     el('p', { class: 'content-still', 'data-still': String(one.still), text: t(`contentComment${one.still ? 'Still' : 'Gone'}${one.quote !== undefined ? 'Words' : 'File'}`) })))));
 
 /**
@@ -56,7 +56,7 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
   const partOf = one => `${channelAt(one)}:${one.attachment ?? 'text'}`;
   const fileOf = one => piece.channels[channelAt(one)]?.attachments.find(file => file.id === one.attachment);
   /** A comment with its number and its file's name, as it is read. */
-  const read = one => ({ ...one, number: comments.indexOf(one) + 1, ...one.attachment ? { name: fileOf(one)?.name ?? '' } : {} });
+  const numbered = one => ({ ...one, number: comments.indexOf(one) + 1, ...one.attachment ? { name: fileOf(one)?.name ?? '' } : {} });
   const busy = () => Boolean(open && (recordingIn(open.area) || writingIn(open.area)));
   const focusOn = name => document.querySelector(`#content-feed [data-focus="${CSS.escape(name)}"]`)?.focus();
 
@@ -64,14 +64,17 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
   const heading = el('h2', { id: 'content-comments-title', tabindex: '-1', 'data-focus': 'comments' }), rows = el('ol', { class: 'content-comment-list' });
   const element = el('section', { class: 'content-comments', id: 'content-comments', 'aria-labelledby': 'content-comments-title' }, heading, el('p', { class: 'content-optional', text: t('contentCommentHow') }), rows);
   function drawList() {
+    // Another one removed: the open one's number is its place now, as on its part and in the list.
+    if (open) document.getElementById('content-comment-label')?.replaceChildren(...labelOf(comments.indexOf(open.one) + 1));
     const off = locked || busy();
     heading.textContent = comments.length ? t('contentCommentCount', String(comments.length)) : t('contentComments');
     rows.hidden = !comments.length;
-    rows.replaceChildren(...comments.map((one, at) => commentShown(read(one), { channel: piece.channels.length > 1 ? piece.channels[channelAt(one)] : null }, el('div', { class: 'content-comment-acts' },
+    rows.replaceChildren(...comments.map((one, at) => commentShown(numbered(one), { channel: piece.channels.length > 1 ? piece.channels[channelAt(one)] : null }, el('div', { class: 'content-comment-acts' },
       el('button', { type: 'button', 'data-focus': `comment-edit-${at + 1}`, disabled: off, 'aria-label': t('contentCommentEdit', String(at + 1)), text: t('edit'), onclick: () => { show(channelAt(one), one.attachment); write(one, `comment-edit-${at + 1}`); } }),
       el('button', { type: 'button', 'data-focus': `comment-remove-${at + 1}`, disabled: off, 'aria-label': t('contentCommentRemove', String(at + 1)), text: t('remove'), onclick: () => remove(one, 'comments') })))));
     rows.querySelector(`[data-comment="${open ? comments.indexOf(open.one) + 1 : 0}"]`)?.setAttribute('data-open', 'true');
   }
+  const labelOf = number => [numberMark(number), t('contentCommentNumber', String(number))];
   const redraw = () => { drawList(); for (const drawPart of draws.values()) drawPart(); };
 
   // ---------- one comment, made, written and closed ----------
@@ -98,7 +101,6 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
     if (open) close(false);
     for (const slot of slots.values()) slot.replaceChildren();
     if (!comments.includes(one)) comments.push(one);
-    const number = comments.indexOf(one) + 1;
     const area = Object.assign(el('textarea', { id: 'content-comment', 'data-focus': 'comment', dir: 'auto', rows: '3', placeholder: t('contentCommentHint'), 'aria-describedby': 'content-comment-on',
       oninput: () => { one.note = area.value; changed(); drawList(); } }), { value: one.note });
     open = { one, area, back };
@@ -106,8 +108,8 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
     const acts = [el('button', { type: 'button', class: 'primary', id: 'content-comment-done', text: t('contentCommentDone'), onclick: () => close() }),
       el('button', { type: 'button', id: 'content-comment-remove', text: t('remove'), onclick: () => remove(one, back) })];
     const box = el('div', { class: 'content-comment-box dictating-box', id: 'content-comment-box', role: 'group', 'aria-labelledby': 'content-comment-label', onkeydown: event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); close(); } } },
-      el('div', { class: 'content-note-head' }, el('label', { for: 'content-comment', id: 'content-comment-label' }, numberMark(number), t('contentCommentNumber', String(number))), mic),
-      el('p', { class: one.quote !== undefined ? 'content-quote' : 'content-comment-about', id: 'content-comment-on', dir: 'auto', text: commentAbout(read(one)) }), area, el('div', { class: 'content-comment-acts' }, acts));
+      el('div', { class: 'content-note-head' }, el('label', { for: 'content-comment', id: 'content-comment-label' }, labelOf(comments.indexOf(one) + 1)), mic),
+      el('p', { class: one.quote !== undefined ? 'content-quote' : 'content-comment-about', id: 'content-comment-on', dir: 'auto', text: commentAbout(numbered(one)) }), area, el('div', { class: 'content-comment-acts' }, acts));
     slots.get(partOf(one))?.replaceChildren(box);
     redraw();
     (first === 'point' ? document.getElementById('content-point') : area)?.focus({ preventScroll: true });
@@ -253,8 +255,8 @@ export function commentsOf(piece, { kept, changed, follow, show }) {
     element, pickButton, textPart, mediaPart, mediaSlot, dictating: busy,
     /** The comments as they are written, none of them empty. */
     written: () => comments.filter(one => one.note.trim()),
-    /** The same, each with the name of its file, to be read once the piece is no longer here. */
-    toRead: () => comments.filter(one => one.note.trim()).map(one => { const { number: _, ...said } = read(one); return said; }),
+    /** The same, each with its channel's platform and the name of its file, to be read once the piece is no longer here. */
+    toRead: () => comments.filter(one => one.note.trim()).map(one => ({ ...one, platform: piece.channels[channelAt(one)]?.platform, name: fileOf(one)?.name })),
     /** Nothing is written, made or removed while the answer is being saved. @param {boolean} now */
     lock(now) {
       if (locked === now) return;

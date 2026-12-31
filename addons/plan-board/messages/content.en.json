@@ -196,7 +196,7 @@
  "contentCommentGoneWords": "These words are no longer there",
  "contentCommentStillFile": "This file is still there",
  "contentCommentGoneFile": "This file is no longer there",
- "contentCommentsUnsent": "Comments you wrote on an earlier version. They were not sent.",
+ "contentCommentsUnsent": "Comments you wrote on a piece that changed. They were not sent.",
  "contentCommentsCopy": "Copy the comments",
  "contentCommentsCopied": "Comments copied",
  "contentCommentsDismiss": "Dismiss"

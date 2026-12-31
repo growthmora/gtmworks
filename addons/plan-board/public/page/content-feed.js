@@ -3,7 +3,7 @@ import { api, cutShort, el, say, t, readLimit } from './shared.js';
 import { commentsBefore, commentsOf, unsentComments } from './content-comments.js';
 import { answerWords, channelNamed, contentRefused, isolated, isVideo, mediaSrc } from './content-parts.js';
 import { when } from './activity-words.js';
-import { keepWords, keptWords } from './kept-words.js';
+import { keepWords, keptUnder, keptWords } from './kept-words.js';
 import { micFor, recordingIn, writingIn } from './dictation.js';
 import { icon } from './plan-icons.js';
 import { reading, region } from './settled.js';
@@ -86,10 +86,19 @@ function carousel(media, drawOne) {
 }
 const pauseIn = box => { for (const video of box.querySelectorAll('video')) video.pause(); };
 
+/** With no piece left, the comments never sent of a piece of this board that stopped waiting while they were written (#5839); null without any. */
+function leftOver() {
+  const left = keptUnder('content:').filter(([, words]) => words.board === boardId), said = left.flatMap(([, words]) => [...words.unsent ?? [], ...words.comments ?? []]);
+  const box = said.length ? unsentComments(said, () => {
+    for (const [place, words] of left) keepWords(place, words.text || words.reasons?.length ? { ...words, comments: [], unsent: [] } : null);
+    box.remove(); main.querySelector('h1').focus();
+  }) : null;
+  return box;
+}
 /** The first piece that waits drawn, or that none is left. */
 function draw() {
   const piece = waiting[0];
-  if (!piece) { nothing('content-none-left', t('contentNoneLeft'), t('contentNoneLeftSaid')); return; }
+  if (!piece) { nothing('content-none-left', t('contentNoneLeft'), t('contentNoneLeftSaid'), leftOver()); return; }
   // Kept by its card, not by the version: what was written is still there for the version that takes this one's place, whenever it comes.
   const place = `content:${piece.card}`, kept = keptWords(place);
   /** The reasons chosen, each with the words it was chosen by; one that left the list or was renamed since is said, never sent. @type {Map<string,string>} */
@@ -162,7 +171,7 @@ function draw() {
   // The reviewer's words: the ready-made reasons and a note, kept as they are written.
   const keep = () => {
     const said = comments.toRead();
-    keepWords(place, note.value || chosen.size || said.length || unsent.length ? { text: note.value, reasons: [...chosen].map(([id, words]) => ({ id, words })), comments: said, submission: piece.id, unsent } : null);
+    keepWords(place, note.value || chosen.size || said.length || unsent.length ? { text: note.value, reasons: [...chosen].map(([id, words]) => ({ id, words })), comments: said, submission: piece.id, unsent, board: boardId } : null);
   };
   const written = () => { problem.textContent = ''; again.hidden = true; failed = null; keep(); };
   const note = Object.assign(el('textarea', { id: 'content-note', dir: 'auto', rows: '3', placeholder: t('contentNoteHint'), oninput: written }), { value: kept?.text ?? '' });
@@ -188,12 +197,13 @@ function draw() {
     const close = () => { box.close(); box.remove(); editReasons.focus(); };
     const box = el('dialog', { class: 'content-form content-reasons-window', 'aria-modal': 'true', 'aria-labelledby': 'content-reasons-window-title' },
       el('div', { class: 'content-form-head' }, el('h2', { id: 'content-reasons-window-title', text: t('contentReasonsTitle') }), el('button', { type: 'button', class: 'content-close', 'aria-label': t('close'), onclick: close }, icon('close'))),
-      el('div', { class: 'content-form-body' }, reasonList(boardId, { reasons, changed: (now, mine) => {
+      el('div', { class: 'content-form-body' }, reasonList(boardId, { reasons, changed: (now, own) => {
         reasons = now;
-        if (mine) for (const { id, words } of now) if (chosen.has(id)) chosen.set(id, words);
+        const kept = now.find(one => one.id === own);
+        if (chosen.has(own)) { if (kept) chosen.set(own, kept.words); else chosen.delete(own); }
         const gone = drawReasons();
         keep();
-        if (gone.length && !mine) problem.textContent = gone.join(' ');
+        if (gone.length) problem.textContent = gone.join(' ');
       } })));
     box.addEventListener('cancel', event => { event.preventDefault(); close(); });
     main.append(box);
