@@ -1,0 +1,5 @@
+{
+ "issue": 5710,
+ "date": "2026-12-31",
+ "en": { "title": "An old routine result that is gone says so", "body": "When the Engine no longer keeps a routine run, its row now says that, instead of saying the run wrote nothing." }
+}
