@@ -1,0 +1,5 @@
+{
+ "issue": 5689,
+ "date": "2026-12-31",
+ "en": { "title": "Moving a task no longer undoes what just happened to it", "body": "If a task moved since your board drew it, for example because its Agent finished it, your move is not made and you are told." }
+}
