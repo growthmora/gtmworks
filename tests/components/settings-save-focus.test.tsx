@@ -17,7 +17,9 @@ import { DeleteAgent } from '@/app/settings-delete-agent';
 import { YourProfile } from '@/app/settings-profile';
 import { AgentAbout, AgentSaveBar } from '@/app/settings-agent-form';
 import { ToolKeys } from '@/app/settings-tool-keys';
-import { SpeechToText } from '@/app/settings-models';
+import { SpeechToText, DefaultEffort, FallbackModel, type AgentModels } from '@/app/settings-models';
+import { CompanyArchive } from '@/app/settings-company-archive';
+import { InviteLinkSection } from '@/app/invite-link-section';
 import { CompanyProviders } from '@/app/settings-providers';
 import { AgentsStatus } from '@/app/settings-providers-status';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
@@ -412,6 +414,69 @@ test('Providers: Check now gives the focus back once the card has its button aga
  await expect.element(check()).not.toBeInTheDocument();
  await screen.rerender(card(answering(false)));
  await expect.element(check()).toHaveFocus();
+});
+
+const agent = (id: string): AgentModels => ({ id, name: 'Lead', own: true, choosable: true, model: 'openrouter/a', effort: 'medium', settings: [],
+ options: [{ provider: 'openrouter', providerName: 'OpenRouter', model: 'a' }, { provider: 'openrouter', providerName: 'OpenRouter', model: 'b' }] });
+const openHead = () => document.querySelector<HTMLButtonElement>('.md-row__head')!.click();
+
+test('Providers: a model and a thinking level keep the focus while applied, and answering the offer leaves it on the level', async () => {
+ let page = server((url, init) => init.method === 'POST');
+ const fallback = await render(en(<FallbackModel company={company} owner agents={[agent('a1')]} options={agent('a1').options??null} readAt={Date.now()}/>));
+ openHead();
+ const model = fallback.getByRole('radio', { name: /^b/ });
+ await expect.element(model).toBeVisible();
+ (model.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(model).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(model).toHaveFocus();
+ page.finish(json({ agents: [] }));
+ await fallback.unmount();
+
+ page = server((url, init) => init.method === 'POST');
+ const effort = await render(en(<DefaultEffort company={company} owner effort="medium" agents={[agent('a1')]} readAt={Date.now()}/>));
+ openHead();
+ const high = effort.getByRole('radio', { name: /^High/ });
+ await expect.element(high).toBeVisible();
+ (high.element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(high).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(high).toHaveFocus();
+ page.finish(json({ effort: 'high' }));
+ const dismiss = () => document.querySelectorAll<HTMLButtonElement>('#md-effort-apply .panel-form__row button')[0];
+ await expect.poll(dismiss).toBeTruthy();
+ dismiss().focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(high).toHaveFocus();
+});
+
+test('Company: the archive choice keeps the focus while it is applied', async () => {
+ const page = server((url, init) => init.method === 'POST', url => url.includes('kept=1') ? { kept: false } : { data: { state: 'found', agents: [{ agent: 'a1', name: 'Lead', value: 'off' }] }, readAt: Date.now() });
+ const screen = await render(en(<CompanyArchive company="10000000-0000-0000-0000-000000000991" owner asked={1}/>));
+ const select = screen.getByRole('combobox');
+ await expect.poll(() => (select.element() as HTMLSelectElement).value).toBe('off');
+ (select.element() as HTMLElement).focus();
+ await select.selectOptions('0.5');
+ await expect.element(select).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(select).toHaveFocus();
+ page.finish(json({ value: '0.5', savedAt: Date.now(), agents: [] }));
+});
+
+test('Members: making an invite link keeps the focus on its button while it is made', async () => {
+ let finish!: (answer: { link: string }) => void;
+ const make = vi.fn(() => new Promise<{ link: string }>(resolve => { finish = resolve; }));
+ const screen = await render(en(<InviteLinkSection company={company} agents={[]} make={make}/>));
+ await screen.getByRole('button').first().click();
+ await screen.getByRole('textbox').fill('Sara');
+ const go = document.querySelector<HTMLButtonElement>('.inv-go')!;
+ go.focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => make.mock.calls.length).toBe(1);
+ expect(go.getAttribute('aria-disabled')).toBe('true');
+ expect(document.activeElement).toBe(go);
+ await userEvent.keyboard('{Enter}');
+ expect(make).toHaveBeenCalledTimes(1);
+ finish({ link: 'http://127.0.0.1:3000/join#code=x' });
 });
 
 test('Your account: Save note keeps the focus while it is sent, then gives it to the note', async () => {

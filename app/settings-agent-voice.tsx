@@ -5,6 +5,7 @@ import type { AgentVoice as AgentVoiceRead } from '@/lib/agent-voice.mjs';
 import { seedDraft, setDraftValue, useDraftState, useDraftValue } from './settings-draft';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
+import { whileSaving } from './while-saving';
 
 // An Agent's Voice in Settings (#162; design-reference: voiceSetHTML): the voice of the profile's provider with the
 // reference's Listen, and the speed; the language it listens in is the Company's, on Settings → Voice (#863). Each control is one setting of the Agent's own
@@ -81,7 +82,7 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
       :<select className="set-input vc-select" id="set-voice" value={voice.voice??''} disabled aria-describedby="set-voice-hint set-voice-no-list" aria-label={t('settingsVoice')}>
        <option value={voice.voice??''}>{shownVoice||'—'}</option>
       </select>}
-     <button type="button" className="btn btn--secondary btn--sm vc-play" id="set-voice-play" aria-pressed={playing} disabled={dirty||loading} onClick={listen}>
+     <button type="button" className="btn btn--secondary btn--sm vc-play" id="set-voice-play" aria-pressed={playing} disabled={!loading&&dirty} {...whileSaving(loading)} onClick={()=>{ if(!loading) listen(); }}>
       <SettingsIcon name={playing?'stopFill':'play'}/><span>{playing?t('settingsVoiceStop'):t('settingsVoiceListen')}</span></button>
     </div>
     {!choices&&<span className="set-hint" id="set-voice-no-list">{voice.provider==='elevenlabs'?t('settingsVoiceNoKey'):t('settingsVoiceNoList')}</span>}

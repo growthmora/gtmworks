@@ -7,6 +7,7 @@ import { SettingsIcon } from './settings-icons';
 import { useSettingsPart, firstReading, PartReading } from './settings-part-read';
 import { holdSaved, savedAt, savedToast, send, useSave } from './settings-saved';
 import { toast } from './toast';
+import { whileSaving } from './while-saving';
 
 // An Agent's Advanced settings tab (#1211, spec #1126): every setting the Engine publishes for the Agent's profile,
 // grouped in the Engine's own category order, each with Hermes's description, its value and its choices. The frame (the
@@ -95,8 +96,8 @@ function AdvancedValue({company,agent,setting,readAt}:{company:string,agent:stri
   {control}
   {saved.saving&&<span className="set-hint is-saving" role="status">{t('settingsSaving')}</span>}
   {saved.error&&<span className="set-err adv-err" id={described} role="alert">{t(refusalKey(saved.error,problem))}</span>}
-  {kept&&!saved.saving&&!saved.error&&<button type="button" className="btn btn--secondary btn--sm adv-every" id={`${id}-every`} disabled={applying}
-   onClick={applyEvery}>{applying?t('settingsApplying'):t('advancedApplyEvery')}</button>}
+  {kept&&!saved.saving&&!saved.error&&<button type="button" className="btn btn--secondary btn--sm adv-every" id={`${id}-every`} {...whileSaving(applying)}
+   onClick={()=>{ if(!applying) applyEvery(); }}>{applying?t('settingsApplying'):t('advancedApplyEvery')}</button>}
   {applyError&&<span className="set-err adv-err" role="alert">{applyError}</span>}
   {missed.length>0&&<span className="set-err adv-err" role="alert">{t('settingsApplyNotWritten',missed.join(', '))}</span>}
  </span>;

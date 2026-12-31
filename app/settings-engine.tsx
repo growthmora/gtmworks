@@ -5,6 +5,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingsIcon } from './settings-icons';
 import { FactRow } from './settings-page-parts';
+import { whileSaving } from './while-saving';
 
 // Settings › Engine logs and system (#3707 closing slice; design-reference-layout/app/settings-engine.js "Engine logs and
 // system"): the install owner reads the Engine's logs, runs its doctor, security audit and prompt-size actions, sees its
@@ -47,6 +48,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
  useEffect(()=>hookReads.ask(()=>getOps(company,'hooks').then(answer=>answer.ok&&Array.isArray(answer.body.hooks)?answer.body.hooks:null),
   value=>setHooks({state:'found',value}),{failed:()=>setHooks({state:'failed',value:[]})}),[company,hookReads]);
  const run=async(action:'doctor'|'audit'|'prompt',key:string)=>{
+  if(out?.state==='running') return;
   setOut({key,state:'running',lines:[]});
   try {
    const response=await fetch('/api/engine-ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,action})});
@@ -90,9 +92,9 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
    <h4 className="dp-label" id="en-h-health"><span>{t('engineHealth')}</span></h4>
    <div className="panel-card">
     <div className="od-row ag-wrap engine-actions">
-     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('doctor','doctor')}>{t('engineDoctor')}</button>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('audit','audit')}>{t('engineAudit')}</button>
-     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('prompt','prompt')}>{t('enginePrompt')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(out?.state==='running')} onClick={()=>run('doctor','doctor')}>{t('engineDoctor')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(out?.state==='running')} onClick={()=>run('audit','audit')}>{t('engineAudit')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(out?.state==='running')} onClick={()=>run('prompt','prompt')}>{t('enginePrompt')}</button>
      {out?.state==='running'&&<span className="set-hint is-saving" role="status">{t('engineRunning')}</span>}
     </div>
     {out&&tray}

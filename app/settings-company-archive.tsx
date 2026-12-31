@@ -7,6 +7,7 @@ import { FactRow, Label } from './settings-page-parts';
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';
 import { ApplyAgain, useCompanyApply } from './company-apply';
 import { send } from './settings-saved';
+import { whileSaving } from './while-saving';
 
 // The Company's auto-archive (#3912): one choice for every Agent, in the approved Company layout's field look. Every
 // Member who opens Company reads it; an Administrator alone changes it (the route checks the Role again). Saving writes
@@ -38,7 +39,7 @@ function CompanyArchiveControl({company,owner,agents,readAt}:{company:string,own
  return <div className="panel-card set-card"><div className="set-field">
   <label className="set-label" htmlFor="co-archive">{t('settingsCompanyArchiveLabel')}</label>
   <div className="vc-row">
-   <select className="set-input" id="co-archive" value={chosen} disabled={apply.applying} aria-busy={apply.applying||undefined}
+   <select className="set-input" id="co-archive" value={chosen} {...whileSaving(apply.applying)} aria-busy={apply.applying||undefined}
     onChange={event=>{ if(event.target.value!==chosen) apply.pick(event.target.value); }}>
     {choices.map(([value,label])=><option key={value} value={value}>{t(label)}</option>)}
     {extra&&<option value={extra}>{t('settingsCompanyArchiveOther',extra)}</option>}
