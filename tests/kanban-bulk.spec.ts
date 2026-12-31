@@ -369,7 +369,7 @@ test('on a phone the bar fits the width, its checkboxes a 44px tap area',async({
 test('a Task finished while it is carried is not reopened by the drop, and the board draws it in Done',async({page})=>{
  await open(page);
  const id=fake.settings.kanban.task({title:'Carried while finished',status:'ready'}).id;
- await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}')`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}')`);
  await page.reload(); await page.setViewportSize({width:3200,height:900});
  await expect(inColumn(page,'ready',id)).toBeVisible();
  const from=(await onBoard(page,id).boundingBox())!;
@@ -391,7 +391,7 @@ const undo=(page:Page)=>toast(page).getByRole('button',{name:'Undo'}).click();
 // A Task of this file's own in Todo, drawn on a board wide enough to carry it.
 async function ownTask(page:Page,title:string,assignee?:string) {
  const id=fake.settings.kanban.task({title,status:'todo',assignee}).id;
- await query(`insert into public.kanban_cards(company_id,task_id) values ('${rs}','${id}') on conflict do nothing`);
+ await query(`insert into public.kanban_cards(company_id,task_id) values ('${pq}','${id}') on conflict do nothing`);
  await open(page); await page.setViewportSize({width:3200,height:900});
  return id;
 }
