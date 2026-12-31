@@ -3,6 +3,7 @@ import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
+import { named } from '@/lib/bidi';
 import { useSiteConsent } from '@/lib/embed-consent';
 import { artifactKey, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
 import { MdBlock, MarkdownBlocks } from '@/app/reply-markdown';
@@ -55,7 +56,7 @@ function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifac
  const title=card.title||card.name||c(artifactKinds[card.type]);
  const lines=c(...counted('artifactLines',card.lines));
  const meta=generating?<Generating lines={card.lines} c={c}/>:unfinished?<bdi>{c('artifactUnfinished',lines)}</bdi>
-  :card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
+  :card.name?<bdi>{named(c,'artifactMeta',card.name,lines)}</bdi>:lines;
  const end=card.open?null:<>
   {version>0&&<span className="tcard__badge" aria-label={c('artifactVersion',version)}>{c('artifactVersionShort',version)}</span>}
   <button type="button" className="tcard__btn" onClick={event=>openMade({card,version},event.currentTarget)}>{c('artifactOpen')}</button></>;

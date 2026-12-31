@@ -31,6 +31,7 @@ import { RoutineAsk } from './routine-ask';
 import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
 import { CauseFix, routineCauseKey } from './run-cause';
+import { named } from '@/lib/bidi';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -370,7 +371,7 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
     {canManage&&!done&&!tuning&&<button type="button" className="link-btn rt-tune" ref={tuneButton} {...whileSaving(pending)} aria-label={t('routineOptionsLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(false); setTuning(true); }}>{t('routineOptions')}</button>}</span>
    {canManage?<span className="rt-chat">
      <button type="button" className="switch" role="switch" aria-checked={routine.toTeamChat} aria-label={t('routineToTeamChatLabel',title)} aria-describedby={`${id}-chat-d`} {...whileSaving(pending)} onClick={()=>act('deliver',{routine:routine.id,toTeamChat:!routine.toTeamChat})}/>
-     <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}><bdi>{t('routineToTeamChatCost',agentName)}</bdi></span></span></span>
+     <span className="rt-chat__text"><span className="rt-chat__t" aria-hidden="true">{t('routineToTeamChat')}</span><span className="rt-chat__d" id={`${id}-chat-d`}>{named(t,'routineToTeamChatCost',agentName)}</span></span></span>
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {editingText&&<RoutineEditor t={t} company={company} person={person} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}

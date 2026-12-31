@@ -45,6 +45,7 @@ test('the Engine restarted mid-Turn: the Turn and the message queued behind it e
   await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.pending.size===1,'the Turn to wait mid-way');
   const queued=await sendTurn({conversation,text:'REPLY queued'});
   assert.equal(queued.state,'queued');
+  const held=fake.settings.sessions.get(session).messages;
   // A page follows the Turn open as the Engine restarts.
   const told=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(20000))) told.push(line); })();
   fake.settings.chat.restart();
@@ -62,6 +63,7 @@ test('the Engine restarted mid-Turn: the Turn and the message queued behind it e
   assert.ok(rows.some(row=>row.role==='tool'&&row.tool_name==='skills_list'));
   // The resume retired the queued one's row, so no read draws it as waiting beside its "Not sent".
   assert.ok(!rows.some(row=>row.content==='REPLY queued'));
+  assert.equal(rows,held,'the session keeps its one list, so a row a test adds to it later is read (#5722)');
   const next=await sendTurn({conversation,text:'REPLY after the restart'});
   assert.equal(next.state,'started');
   await ended(conversation,3);

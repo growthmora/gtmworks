@@ -1,0 +1,8 @@
+{
+ "issue": 5718,
+ "date": "2026-12-31",
+ "en": {
+  "title": "Long names and Arabic names keep their place",
+  "body": "A sentence that opens with an Arabic name now reads in order, a long Agent name stays inside the dock, the Agents page and the sidebar, and saving a Company's profile keeps the keyboard's place."
+ }
+}

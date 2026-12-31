@@ -1,4 +1,5 @@
 import type { I18n } from '@/lib/i18n.mjs';
+import { named } from '@/lib/bidi';
 import { Group, SubLabel } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
@@ -22,7 +23,7 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
  // lowercased; #1569).
  const handle=`@${agent.name.trim().toLowerCase()}`;
  // The main mark is a row of Identity (#615): it is the Company's own Agent, and it is read for every Role.
- const mainRow=isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>:null;
+ const mainRow=isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{named(t,'settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>:null;
  return <>
    {/* The page in five groups by what is being changed (#615): Identity, How it works, Thinking, Voice, and More, closed
        until opened, with the voice's speed, Pause and Delete (named Advanced until the Advanced settings tab, #1211, so
