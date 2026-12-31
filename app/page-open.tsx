@@ -1,14 +1,14 @@
 'use client';
 import { useEffect } from 'react';
 import { inDockFrame } from '@/lib/early-frame';
-import { bringOver, notePage, quiet } from '@/lib/page-quiet';
+import { bringOver, notePage, quiet } from '@/lib/quiet-moment';
 
 // An open page's one socket to the web process of the build that drew it (#4495, lib/page-open.mjs): while it is open that
 // build keeps running, so a page from before a new version goes on working. The browser says nothing on it. One that drops
 // is opened again after a pause, longer each time.
 //
 // What comes on it is the build that serves for good now, told to a page of another (#5814): the page loads itself, at the
-// address it is at, at its first quiet moment (lib/page-quiet.ts), so it does not hold the next version. It waits a random
+// address it is at, at its first quiet moment (lib/quiet-moment.ts), so it does not hold the next version. It waits a random
 // part of a minute first, as every open page is told in the same second. Two looks in a row find the moment quiet, so what
 // one act hands to the next (a message sent, then its reply) is no moment between them. Only while its socket is open: the
 // server is there to load from. Once for a version: a page that comes back of the old build all the same stays as it is.

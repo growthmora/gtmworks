@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
-import { hide } from './held-page';
+import { hide, holdsPage } from './held-page';
 import { laneHermes } from './lane-hermes';
 import { secondWeb } from './second-web';
 import { signIn } from './sign-in';
@@ -60,6 +60,20 @@ test('a reply that runs is never cut: the page loads once it ended, and the repl
  await expect(page.locator('.msg[data-author=agent]').filter({ hasText: 'All three' })).toHaveCount(1);
 });
 
+test('a Team chat\'s reply holds the page while it runs, and a new chat\'s first message until its Conversation is on screen', async ({ page }) => {
+ test.setTimeout(90000); await signIn(page, 'omar@example.com', `${at}/team/${lead}`); await ready(page); await expect.poll(() => holdsPage(page)).toBe(false);
+ fake.settings.liveHold = true; await box(page).fill('Hold this one'); await box(page).press('Enter');
+ const run = () => fake.settings.runs.find(each => String(each.input).includes('Hold this one')); await expect.poll(() => !!run()).toBe(true); await page.waitForTimeout(2000);
+ expect(await holdsPage(page)).toBe(true); fake.settings.liveHold = false; fake.settings.release(run()!.id); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
+ // Taken by the server, its Conversation's page still on its way: no request of the page's writes any more.
+ await page.goto(`${at}/chat/${lead}`); await ready(page); let go = () => {}; const held = new Promise<void>(resolve => { go = resolve; });
+ await page.route(url => url.searchParams.has('_rsc') && /\/conversations\//.test(url.pathname), async route => { await held; await route.continue().catch(() => {}); });
+ const taken = page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations' && response.request().method() === 'POST');
+ await box(page).fill('REPLY Good morning.'); await box(page).press('Enter'); expect((await taken).ok()).toBe(true); await page.waitForTimeout(1500);
+ expect(new URL(page.url()).pathname).toBe(`${at}/chat/${lead}`); expect(await holdsPage(page)).toBe(true); go();
+ await expect(page).toHaveURL(/\/conversations\//, { timeout: 20000 }); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
+});
+
 test('the place in a long Conversation is the same, and one read at its end opens at its end', async ({ page }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 700 }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(1)}`); await ready(page);
  const view = page.locator('.transcript'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
@@ -68,7 +82,7 @@ test('the place in a long Conversation is the same, and one read at its end open
  const left = await reads(); await expect(view.getByText('Answer 59.')).not.toBeInViewport(); await mark(page); await hide(page); await told(); await loaded(page); await expect.poll(async () => await view.count() ? reads() : null, { timeout: 20000 }).toEqual(left);
  await page.waitForTimeout(1000); expect(await reads()).toEqual(left);
  // The person's own reload opens it at its last message, as ever.
- await page.evaluate(() => sessionStorage.removeItem('gtmworks:over-load')); await page.reload(); await expect(view.getByText('Answer 59.')).toBeInViewport({ timeout: 20000 });
+ await page.reload(); await expect(view.getByText('Answer 59.')).toBeInViewport({ timeout: 20000 });
 });
 
 test('the place in All conversations is the same, with the rows Show more added', async ({ page }) => {

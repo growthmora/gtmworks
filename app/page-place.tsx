@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { broughtOver, goesOver } from '@/lib/page-quiet';
+import { broughtOver, goesOver } from '@/lib/quiet-moment';
 
 // Back and Forward bring a page back as far down as it was left (#5363), as a browser does for a page that scrolls by itself:
 // these scroll inside a box of their own, which the browser's keeping does not cover. A page opened by a link stands at its
@@ -13,9 +13,9 @@ const boxes=['.sov-main','.ag-page','.lib-page','.wbl','.app-content'];
 // What a page holds may arrive after it is drawn, and move as it does: it is brought to its place, and held there until nothing on
 // it is being read and it has stood there for a moment.
 const placeWait=8000, stands=300;
-const overBoxes=[...boxes,'.cvp','.lgp'];
+const boxesAtLoad=[...boxes,'.cvp','.lgp'];
 type Left={box:string,top:number};
-const over='place:', left=new Map(broughtOver<Left>(over));
+const mark='place:', left=new Map(broughtOver<Left>(mark));
 const here=()=>`${location.pathname}${location.search}`;
 let loaded=left.size?here():null;
 
@@ -32,9 +32,9 @@ export function PagePlace() {
    const name=boxes.find(each=>box.matches(each)); if(name) left.set(shown.current,{box:name,top:box.scrollTop});
   };
   loaded=null;
-  const loads=goesOver(given=>{
-   for(const [at,place] of left) given[over+at]=place;
-   const name=overBoxes.find(each=>document.querySelector(each)?.scrollTop); given[over+here()]=name&&{box:name,top:document.querySelector(name)!.scrollTop};
+  const loads=goesOver(over=>{
+   for(const [at,place] of left) over[mark+at]=place;
+   const name=boxesAtLoad.find(each=>document.querySelector(each)?.scrollTop); over[mark+here()]=name&&{box:name,top:document.querySelector(name)!.scrollTop};
   });
   window.addEventListener('popstate',back); document.addEventListener('scroll',note,{capture:true,passive:true});
   return ()=>{ loads(); window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };

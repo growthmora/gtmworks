@@ -15,7 +15,7 @@ import { agentPageHref } from '@/lib/agent-page.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 import { named } from '@/lib/bidi';
-import { keepsPage } from '@/lib/page-quiet';
+import { keepsPage } from '@/lib/quiet-moment';
 
 type Text=(key:string,...values:unknown[])=>string;
 // The Conversation's own catalogue, each {n} filled with its value.

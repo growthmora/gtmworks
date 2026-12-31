@@ -13,7 +13,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { startWakeCapture, type WakeCapture } from '@/lib/wake-capture';
 import { toast } from '@/app/toast';
 import { movedCode } from '@/lib/holding.mjs';
-import { useKeepsPage } from '@/lib/page-quiet';
+import { useKeepsPage } from '@/lib/quiet-moment';
 import { textOf, useReadAloudPlace } from './read-aloud';
 import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-voice';
 

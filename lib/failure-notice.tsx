@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { unstable_isUnrecognizedActionError as isOfOlderBuild } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { reportClientError } from '@/lib/client-errors';
-import { keepsPage } from '@/lib/page-quiet';
+import { keepsPage } from '@/lib/quiet-moment';
 
 // What the notice says (#5250). `unsent`: the request could not be sent. `answered`: an answer came, and it was an error.
 // `other`: another account has signed in on this browser, so proxy.ts refused it. `updated`: this page is of an older
@@ -54,7 +54,7 @@ export function FailureNotice() { const {t}=useI18n();
   // What fetch itself threw: a rejection nobody handled is the connection's only when it is one of these.
   const unsent=new WeakSet<object>();
   const original=window.fetch;
-  // A message, a file or a save on its way holds the page (lib/page-quiet.ts): every request that is no read.
+  // A message, a file or a save on its way holds the page (lib/quiet-moment.ts): every request that is no read.
   let sending=0; const free=keepsPage(()=>sending>0);
   window.fetch=async (input,init)=>{
    const action=new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).has('next-action');

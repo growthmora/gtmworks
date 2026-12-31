@@ -10,7 +10,7 @@ import { toast } from '@/app/toast';
 import type { AgentScreen as Screen } from '@/lib/agent-screen.mjs';
 import { useScreenLive } from '@/app/screen-live';
 import { typeInto } from '@/app/screen-typing';
-import { useKeepsPage } from '@/lib/page-quiet';
+import { useKeepsPage } from '@/lib/quiet-moment';
 
 // The "Agent's screen" card at the top of an Agent's details' Activity tab, and its large view (#712; design-reference:
 // screenSecHTML, scrStatusHTML, scrLine, scrScreenHTML, renderViewer, openViewer, scrWake, closeDlg, the viewer's close

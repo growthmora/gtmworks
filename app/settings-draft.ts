@@ -1,6 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
-import { wordsKept } from '@/lib/page-quiet';
+import { wordsKept } from '@/lib/quiet-moment';
 import { toast } from './toast';
 
 // One draft for the Agent page in Settings (#161), shared by its fields and its save bar: every field the page edits is

@@ -2,7 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { noChange } from '@/lib/hydrated';
-import { keepsPage, useKeepsPage } from '@/lib/page-quiet';
+import { keepsPage, useKeepsPage } from '@/lib/quiet-moment';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { settingsHref } from '@/lib/settings-sections.mjs';

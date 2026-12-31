@@ -40,6 +40,7 @@ import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { useFitBox } from '@/lib/fit-box';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
+import { useKeepsPage } from '@/lib/quiet-moment';
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, keepSending, readDraft, readDraftFiles, type KeptDraft } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
@@ -501,6 +502,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // A browser cuts the request off before it says the page goes, so the message is let go here only once the box has been drawn
  // with its answer, a refused one back in it.
  const going=useRef<Omit<KeptDraft,'sent'|'from'>|null>(null);
+ // An edit of a queued message is kept nowhere until it is saved: the page does not load itself over it.
+ useKeepsPage(editingQueued);
  useEffect(()=>{ if(!busy) going.current=null; },[busy]);
  useEffect(()=>{
   if(!keepPerson||!keepPlace) return;

@@ -4,7 +4,7 @@ import PageOpen from '@/app/page-open';
 import { FailureNotice } from '@/lib/failure-notice';
 import { keepDraft, keepDraftFiles } from '@/lib/unsent-draft';
 import { seedDraft, setDraftValue } from '@/app/settings-draft';
-import { goesOver, useKeepsPage } from '@/lib/page-quiet';
+import { goesOver, useKeepsPage } from '@/lib/quiet-moment';
 
 // #5814: a page told that a newer build serves loads itself at its first quiet moment, once for that build. The server's half (when a
 // page is told) is tests/page-open.test.mjs; what is there after the load is tests/page-loads-itself.spec.ts.
@@ -103,6 +103,21 @@ test('words typed in an open window hold the page, kept in the browser or not, u
  const screen = await render(page(true)); type(field('Details'), 'Call the printer'); keepDraft('p', 'new-card', 'Call the printer', []);
  told(); await seconds(90); expect(load).not.toHaveBeenCalled();
  await screen.rerender(page(false)); await seconds(3); expect(load).toHaveBeenCalledOnce();
+});
+
+test('a file chosen in an open window holds the page, though its field was emptied once the file was taken in', async () => {
+ hidden = true; const page = (open: boolean) => <><PageOpen build="gA" load={load}/><input type="file" aria-label="Attach"/>{open && <div role="dialog" aria-label="Import"><input type="file" aria-label="File"/></div>}</>;
+ const screen = await render(page(true)); for (const name of ['Attach', 'File']) document.querySelector(`[aria-label="${name}"]`)!.dispatchEvent(new Event('input', { bubbles: true }));
+ told(); await seconds(90); expect(load).not.toHaveBeenCalled();
+ await screen.rerender(page(false)); await seconds(3); expect(load).toHaveBeenCalledOnce();
+});
+
+test('a video that plays holds the page, and so does the keyboard in a frame it cannot read', async () => {
+ await draw(<><video aria-label="Reel"/><iframe title="A page an Agent made" sandbox="allow-scripts" srcDoc="<button>Play</button>"/></>); told();
+ const video = document.querySelector('video')!; let paused = false; Object.defineProperty(video, 'paused', { get: () => paused });
+ await seconds(150); expect(load).not.toHaveBeenCalled(); paused = true;
+ vi.spyOn(document, 'hasFocus').mockReturnValue(true); document.querySelector('iframe')!.focus(); await seconds(90); expect(load).not.toHaveBeenCalled();
+ document.querySelector('iframe')!.blur(); await seconds(3); expect(load).toHaveBeenCalledOnce();
 });
 
 test('a window nobody typed in holds nothing, nor does a box emptied again or a search over a list', async () => {

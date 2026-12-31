@@ -19,7 +19,7 @@ import { isStopPhrase, turnDetector } from '@/lib/live-voice-turns.mjs';
 import { LiveSession } from '@/lib/voice-live-session';
 import { playThinkingSound } from '@/lib/thinking-sound';
 import { useZone } from '@/app/agent-made';
-import { keepsPage } from '@/lib/page-quiet';
+import { keepsPage } from '@/lib/quiet-moment';
 import { toast } from '@/app/toast';
 import { audioUrl, type DictationTarget } from './composer-mic';
 import { conversingIn, speakReply, stopReading, textOf, useReadAloudPlace, type Ended, type ReadAloudWhere } from './read-aloud';

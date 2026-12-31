@@ -392,14 +392,14 @@ sw_fault() {
   for sa_try in 1 2 3; do ! sw_answers || return 1; [ "$sa_try" = 3 ] || sleep 2; done
   return 0
 }
-# 3: the new version was at fault, and the version before serves again. `sb_well` says it was seen to answer.
+# 3: the new version was at fault, and the version before serves again. `sb_answers` says it was seen to answer.
 sw_back_on_fault() {
-  sb_well=
+  sb_answers=
   # Just after the server itself started again nothing answers yet, and that is no version's fault: the one before has not
   # run for two minutes either.
   sb_started=$(docker inspect -f '{{.State.StartedAt}}' "$(sw_get old_web)" 2> /dev/null) && sb_started=$(date -d "$sb_started" +%s 2> /dev/null) || sb_started=0
   [ "$(sw_age "$sb_started")" -ge 120 ] || return 0
-  sw_fault || { sb_well=yes; return 0; }
+  sw_fault || { sb_answers=yes; return 0; }
   if [ -z "${1:-}" ] || ! sw_can_go_back; then
     # The switch is long done, or a Company's Agents have moved on, so the version before only stands in: it held again when
     # the new app stopped, and the new one takes over once more now that Docker started it.
@@ -435,7 +435,7 @@ sw_tick() {
     kept)
       if sw_is_new; then sw_back_on_fault back || return $?; return 0; fi
       sw_back_on_fault
-      [ -z "$sb_well" ] || sw_tell
+      [ -z "$sb_answers" ] || sw_tell
       ! sw_gone || sw_say 'Nobody is connected to the version before: it is removed.';;
     retiring) sw_gone;;
     undone) ! sw_gone || sw_say 'Nobody is connected to the version that was taken back: it is removed.';;

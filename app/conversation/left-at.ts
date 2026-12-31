@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAgentState, useSidebarChats, useSidebarTabs, useSidebarTeam } from '@/app/sidebar-live';
 import { standingOf, type Standing } from '@/lib/sidebar.mjs';
-import { heldFor, holdFor } from '@/app/visit-state';
-import { goesOver } from '@/lib/page-quiet';
+import { heldFor, heldUnder, holdFor } from '@/app/visit-state';
+import { broughtOver, goesOver } from '@/lib/quiet-moment';
 import { messageParam } from '@/lib/team-chat-sought';
 
 // Where a reader left each chat they were not at the end of (#5339), so that a look at another chat costs them nothing: it opens
@@ -12,7 +12,10 @@ import { messageParam } from '@/lib/team-chat-sought';
 // for them, then. The open page's memory alone (app/visit-state.ts): a reload begins with none, and opens
 // at the last message (#3891); only a load the page makes of itself, for a new version, brings them along (#5814).
 type Left={message:number,gap:number,newest:number|undefined,count:number,stands:Standing};
-const keyOf=(chat:string)=>`left:${chat}`;
+const mark='left:', keyOf=(chat:string)=>mark+chat;
+// Every chat's place goes over the load a page makes of itself (#5814); the open one's is as it stands then, below.
+for(const [chat,left] of broughtOver<Left>(mark)) holdFor(keyOf(chat),left);
+goesOver(over=>Object.assign(over,Object.fromEntries(heldUnder(mark))));
 // How far a turn's top is from the view's: where it stands, not where it is drawn while it still rises into its place (lib/arrivals).
 const gapOf=(view:HTMLElement,turn:Element)=>turn.getBoundingClientRect().top-new DOMMatrix(getComputedStyle(turn).transform).m42-view.getBoundingClientRect().top;
 const turnOf=(message:number)=>`.turns > li:is([data-prompt="${message}"],[data-reply="${message}"])`;

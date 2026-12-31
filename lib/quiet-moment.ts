@@ -9,14 +9,17 @@ import { useEffect } from 'react';
 //  - nothing says it is busy: a part that is (a reply that runs, a write on its way, a microphone that is open) refuses the
 //    event `gtmworks:may-load` while it is (`keepsPage`), so each part answers for itself, a frame's page in its own way;
 //  - no field holds words typed into it. One that keeps them in the browser, or asks before they are lost, says so as it
-//    does (`wordsKept`) and no longer counts. In an open window they always do: the window itself does not come back;
-//  - and the page is out of sight, or was not touched for a minute.
+//    does (`wordsKept`) and no longer counts. In an open window they always do, and so does a file chosen there: the window
+//    itself does not come back;
+//  - no sound or video plays on it;
+//  - and the page is out of sight, or was not touched for a minute. What a person does in a frame of another site, or in a
+//    page an Agent made, is not told here: while the keyboard is in one, the page counts as touched.
 // What only the page's memory holds and is to be there after the load goes over with it: `bringOver` asks each part for its
 // own (`goesOver`), and the page loaded finds it (`broughtOver`).
 const mayLoad='gtmworks:may-load', loads='gtmworks:loads';
 const untouched=60_000;
 const windows='dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"],[popover]';
-const notWords=new Set(['checkbox','radio','range','color','file','button','submit','reset','image','hidden']);
+const notWords=new Set(['checkbox','radio','range','color','button','submit','reset','image','hidden']);
 const touches=['pointerdown','pointermove','keydown','wheel','touchstart'] as const;
 
 // On the document, where the page around a frame finds what the frame's own code or itself noted there.
@@ -44,8 +47,12 @@ const wordsOf=(field:Element)=>('value' in field?String(field.value):field.textC
 function holdsWords(page:Noting) {
  const {typed}=note(page);
  for(const field of typed) if(!field.isConnected||notWords.has((field as HTMLInputElement).type)||field.tagName==='SELECT') typed.delete(field);
- return [...typed].some(field=>wordsOf(field)&&(field.closest(windows)||(field as HTMLInputElement).type!=='search'));
+ // A file input is often emptied once its file is taken in.
+ return [...typed].some(field=>{ const {type}=field as HTMLInputElement, inWindow=!!field.closest(windows); return type==='file'?inWindow:wordsOf(field)&&(inWindow||type!=='search'); });
 }
+/** Whether the keyboard is in a frame this page cannot read. */
+const inOther=(page:Document)=>{ const at=page.activeElement; return at?.tagName==='IFRAME'&&page.hasFocus()&&!pageIn(at); };
+const plays=(page:Document)=>[...page.querySelectorAll<HTMLMediaElement>('audio,video')].some(one=>!one.paused&&!one.ended&&!one.muted);
 /** Whether a part of this page is busy, or would ask the person before they left. */
 function refuses(page:Document) {
  const view=page.defaultView; if(!view) return false;
@@ -55,7 +62,7 @@ function refuses(page:Document) {
 /** Whether this moment is quiet. */
 export function quiet(page:Document=document):boolean {
  const all=(at:Document):Document[]=>[at,...framesOf(at).flatMap(all)]; const pages=all(page), now=Date.now();
- return (page.hidden||pages.every(one=>now-note(one).touched>=untouched))&&!pages.some(one=>holdsWords(one)||refuses(one));
+ return (page.hidden||pages.every(one=>now-note(one).touched>=untouched&&!inOther(one)))&&!pages.some(one=>holdsWords(one)||plays(one)||refuses(one));
 }
 
 /** While `busy` answers yes, the page does not load itself. Answers how to end it. */
@@ -78,6 +85,9 @@ type Over=Record<string,unknown>;
 const brought:Map<string,unknown>=(()=>{
  try { const {at,over}=JSON.parse(sessionStorage.getItem(overKey)??'null') as {at:number,over:Over}; return new Map(Object.entries(Date.now()-at<overFor?over:{})); } catch { return new Map(); }
 })();
+// Gone with the page that found it, so the person's own reload of that page begins as any other. The page in a frame reads it too.
+const forget=()=>{ try { sessionStorage.removeItem(overKey); } catch { /* none was kept */ } };
+if(brought.size&&window.top===window.self) window.addEventListener('pagehide',forget);
 /** What went over this page's load under names that begin with `name`, once: [the rest of its name, its value]. */
 export function broughtOver<T>(name:string):[string,T][] {
  const found=[...brought].filter(([key])=>key.startsWith(name)); for(const [key] of found) brought.delete(key);
@@ -92,5 +102,5 @@ export function goesOver(give:(over:Over)=>void):()=>void {
 /** Takes over what the parts of this page, and of the pages in its frames, give. */
 export function bringOver(page:Document=document) {
  const over:Over={}; const ask=(at:Document)=>{ at.defaultView?.dispatchEvent(new CustomEvent(loads,{detail:over})); framesOf(at).forEach(ask); };
- ask(page); try { sessionStorage.setItem(overKey,JSON.stringify({at:Date.now(),over})); } catch { /* the page opens as any other */ }
+ ask(page); window.removeEventListener('pagehide',forget); try { sessionStorage.setItem(overKey,JSON.stringify({at:Date.now(),over})); } catch { /* the page opens as any other */ }
 }

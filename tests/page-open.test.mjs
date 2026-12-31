@@ -92,7 +92,9 @@ test('after the pages went back no page is told anything, whichever way the vers
   setWebPlace({as:'owner',holder:null,...place});
   assert.deepEqual([await (await pageAt(t,at('gA')))(),await (await pageAt(t,at('gBnew')))()],[[],[]]);
  }
- // Told before, by hand gone back after: the word is void while this one holds.
- enter('follower','http://new:3000'); await says({ask:'serves',build:'gBnew'}); enter('holder');
- assert.deepEqual(await (await pageAt(t,at('gA')))(),[]);
+ // Told before, by hand gone back after: the word is void from the moment this one begins to take back.
+ enter('follower','http://new:3000'); await says({ask:'serves',build:'gBnew'});
+ for(const next of /** @type {const} */(['taking','claiming','holder'])) { enter(next,next==='holder'?null:'http://new:3000'); assert.deepEqual(await (await pageAt(t,at('gA')))(),[],next); }
+ // Started again by Docker, the one kept beside is a page process, and its pages are told as before.
+ enter('page','http://new:3000'); assert.deepEqual(await (await pageAt(t,at('gA')))(),['gBnew']);
 });

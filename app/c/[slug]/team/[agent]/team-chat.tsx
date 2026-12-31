@@ -13,7 +13,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import type { Selected } from '@/app/conversation/cite-words';
 import { useTeamLive } from './team-live';
-import { useKeepsPage } from '@/lib/page-quiet';
+import { useKeepsPage } from '@/lib/quiet-moment';
 import { useTeamPlace } from './team-place';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
