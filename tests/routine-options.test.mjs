@@ -114,6 +114,28 @@ test('a one-time Routine whose moment passed while the Engine was off runs once 
  } finally { await fake.close(); }
 });
 
+test('a finished one-time Routine is started again at its new time, and takes no repeating one', async () => {
+ const fake=await twoAgents();
+ try {
+  const on=at(fake,adsProfile), iso=ms=>new Date(ms).toISOString().replace(/\.\d+Z$/,'Z'), when=Date.now()+3600e3;
+  const {routine:made}=await createRoutine(on,{name:'Once',prompt:'Post the launch',schedule:iso(when)});
+  await fake.stop(); await fake.start(when+6*3600e3);
+  let done=null; for(let asked=0;!done&&asked<5;asked++) done=(await readRoutines(on)).routines?.find(each=>each.id===made.id);
+  assert.equal(done.state,'completed');
+  // As one made outside gtmworks, with no rule of its own for a missed run.
+  const job=fake.settings.cron.get(adsProfile).find(each=>each.id===made.id); delete job.catch_up;
+  const next=iso(Date.now()+2*864e5);
+  const set=await changeRoutine(on,{id:made.id,schedule:next});
+  assert.deepEqual([set.state,set.routine?.state,set.routine?.nextRunAt,set.routine?.options.catchUp],['done','scheduled',new Date(next).toISOString(),true]);
+  Object.assign(job,{state:'completed',next_run_at:null});
+  assert.equal((await changeRoutine(on,{id:made.id,schedule:'2020-01-01T09:00:00Z'})).state,'refused');
+  assert.equal((await changeRoutine(on,{id:made.id,schedule:'0 9 * * *'})).state,'refused');
+  // An Engine whose plugin is of the release before has no such route: it says so, not that the Routine is gone.
+  fake.settings.earlierPlugin={revision:'000000000000',lacks:[`POST /routine-again/${made.id}`]};
+  assert.equal((await changeRoutine(on,{id:made.id,schedule:next})).state,'older');
+ } finally { await fake.close(); }
+});
+
 test('the channels a result may go to are the Engine\'s connected platforms, never the task or a team chat', async () => {
  const fake=await twoAgents();
  try {

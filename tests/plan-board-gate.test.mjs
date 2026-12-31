@@ -177,6 +177,18 @@ test('a Member\'s page admitted in full warms the minute for the files it asks f
  assert.ok(member.asked>before);
 });
 
+test('a write another site\'s page sends is the missing page, and the Add-on is passed nothing',async()=>{
+ forgetKeptFiles();
+ member.removed=false;
+ const path='/api/boards/70000000-0000-4000-8000-000000000001/lists';
+ assert.equal((await memberAsk(path,{method:'POST',headers:{origin:'http://app.test',host:'app.test'}})).status,200,'the page\'s own write passes');
+ const passed=said.passed;
+ for(const origin of ['http://evil.test','null']) {
+  assert.equal((await memberAsk(path,{method:'POST',headers:{origin,host:'app.test'}})).status,404,origin);
+ }
+ assert.equal(said.passed,passed);
+});
+
 // #3429: an update whose pinned Add-on did not start leaves the one before it running beside the new gate. The gate asks
 // the Add-on which contract it was built with and passes nothing on to one built with another, or one from before the
 // question (the missing page): the board's page says it is being updated and loads again, anything else is 503. Once the

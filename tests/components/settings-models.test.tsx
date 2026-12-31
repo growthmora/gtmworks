@@ -551,6 +551,28 @@ test('in the apply offer an Agent override stays untouched unless chosen', async
  await screen.unmount();
 });
 
+test('an Agent that did not take the new thinking level stays offered, and only it is written again', async () => {
+ const sent: unknown[] = [];
+ let away = true;
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  if (url === '/api/company-effort') return Promise.resolve(new Response(JSON.stringify({ effort: body.effort, savedAt: Date.now() + 10 }), { status: 200 }));
+  sent.push(body.agent);
+  return Promise.resolve(away && body.agent === 'a2' ? new Response(JSON.stringify({ error: 'settingFailed' }), { status: 503 })
+   : new Response(JSON.stringify({ state: 'written', value: body.value, savedAt: Date.now() + 20 }), { status: 200 }));
+ });
+ const crew = [agent({ id: 'a1', name: 'Lead', effort: 'medium' }), agent({ id: 'a2', name: 'Writer', effort: 'medium' })];
+ const screen = await renderNode(<><ToastHost/><DefaultEffort company="20000000-0000-0000-0000-000000000964" owner effort="medium" agents={crew} readAt={Date.now()}/></>);
+ await screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortHigh}`) }).click();
+ await screen.getByRole('button', { name: en.settingsEffortApplyTwo }).click();
+ await expect.element(page.getByText(en.settingsEffortApplyMissed.replace('{0}', 'Writer'))).toBeVisible();
+ away = false;
+ await screen.getByRole('button', { name: en.settingsEffortApplyOne }).click();
+ await expect.poll(() => document.querySelector('#md-effort-apply')).toBeNull();
+ expect(sent).toEqual(['a1', 'a2', 'a2']);
+ await screen.unmount();
+});
+
 test('a Member who is not an Owner reads the default thinking level as a fact, never as radios or a check list', async () => {
  const screen = await renderNode(<DefaultEffort company="20000000-0000-0000-0000-000000000963" owner={false} effort="medium" agents={[]} readAt={Date.now()}/>);
  expect(document.querySelectorAll('#md-effort [role=radio]')).toHaveLength(0);

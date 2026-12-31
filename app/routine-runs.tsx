@@ -69,7 +69,7 @@ function RunHistoryList({runs,agent,routine,timezone,now}:{runs:RoutineRunSummar
     <span className={`rt-runs__outcome is-${run.outcome}`}>{t(outcomeKeys[run.outcome])}</span>
     {run.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(run.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
    </span>
-   {run.result?<span className="rt-result__text" dir="auto">{run.result}</span>:<span className="rt-runs__none">{t('routineRunNoResult')}</span>}
+   {run.result?<span className="rt-result__text" dir="auto">{run.result}</span>:<span className="rt-runs__none">{t(run.gone?'routineResultGone':'routineRunNoResult')}</span>}
   </li>;
  })}</ol>;
 }

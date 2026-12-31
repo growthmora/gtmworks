@@ -120,13 +120,13 @@ export type RoutineOptions={repeat:{times:number|null,completed:number},graceMin
 export type RoutineBlueprintField={name:string,type:'time'|'enum'|'text'|'weekdays',label:string,help:string,optional:boolean,default:string,options:string[]};
 export type RoutineBlueprint={key:string,title:string,description:string,category:string,fields:RoutineBlueprintField[]};
 // A Routine's last result (#1029), read from the Engine when a person asks for it: null when it has not run yet.
-export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older'};
+export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'gone'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older'};
 // One earlier run of a Routine (#3996): when it started, how long it took, how it ended and the text it answered.
-export type RoutineRunSummary={at:string|null,duration:number|null,outcome:'running'|'failed'|'cancelled'|'missed'|'finished',result:string|null,session:string|null};
+export type RoutineRunSummary={at:string|null,duration:number|null,outcome:'running'|'failed'|'cancelled'|'missed'|'finished',result:string|null,session:string|null,gone?:true};
 // `next` reads the runs before these (`before`, in Unix seconds), null when there are none.
 export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[],next:number|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older',runs:null,next:null};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};
-export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
+export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'older'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).
 export type SessionMark='marked'|'missing'|'refused'|'unreachable';
 export type Engine={

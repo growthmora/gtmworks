@@ -198,3 +198,22 @@ test.for([['ltr', 1280], ['rtl', 1280], ['ltr', 390], ['rtl', 390]] as const)('t
  expect(bar.width).toBe(whole.width); expect(bar.top).toBeGreaterThan(title('gauge').bottom);
  await page.viewport(1280, 800);
 });
+
+// A row whose options the Engine did not answer for says that, never that the Agent has no profile, and reads them again.
+test.for([['silent', 'chatOptionFailed', 'The Engine did not answer. Try again.'], ['none', 'chatOptionNoEngine', 'This Agent’s Engine profile is not ready.']] as const)('options that were not read say why (%s)', async ([kind, error, words]) => {
+ let answers = false; let reads = 0;
+ vi.stubGlobal('fetch', readsApart(vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('kept=1')) return Response.json({ kept: false });
+  if (address.includes('part=agentConversations')) return Response.json({ data: { state: 'found', conversations: [{ id: `cv-${kind}`, title: 'Plan' }] }, readAt: 1 });
+  if (!address.startsWith('/api/conversation-options?')) return new Response('{}', { status: 404 });
+  reads++;
+  if (!answers) return Response.json({ error }, { status: 502 });
+  return Response.json({ state: 'found', options: { showReasoning: false }, usage: {}, models: [] });
+ })));
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent={`ag-why-${kind}`} agentName="Lead" slug="pq-learning" writer asked={1}/></div></div>);
+ await expect.element(screen.getByText(words)).toBeVisible();
+ answers = true;
+ if (kind === 'silent') await expect.poll(() => screen.container.querySelector('[data-conversation] button'), { timeout: 8000 }).not.toBeNull();
+ else { await new Promise(resolve => setTimeout(resolve, 4000)); expect(reads).toBe(1); }
+});

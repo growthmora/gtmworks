@@ -2131,8 +2131,12 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
  // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
  // nothing for five minutes, which the Engine lists as active no more.
+ // A session the test marks `pruned` is one the Engine no longer keeps: the fire is left as its output document's row, whose
+ // preview is the document's head, the prompt among it (_reconcile_cron_runs, _list_cron_output_runs). The document is read
+ // by its path, unless the test marks `undocumented` too.
+ const fireStem=found=>new Date((found.started_at??0)*1000).toISOString().slice(0,19).replace('T','_').replaceAll(':','-');
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>found.pruned?{id:`cron_output:${id}:${fireStem(found)}`,source:'cron_output',started_at:found.started_at??0,ended_at:found.ended_at??found.started_at??0,is_active:false,title:'COMPLETED · # Cron Job: x',preview:'# Cron Job: x **Job ID:** x ## Prompt'}:({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
@@ -2784,6 +2788,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(url.pathname==='/api/plugins/gtmworks/routine-after'&&request.method==='GET') {
    const jobs=new Set(cronStore(url.searchParams.get('profile')).map(job=>job.id));
    return send(response,200,{after:[...settings.starts.values()].filter(row=>jobs.has(row.job))});
+  }
+  // gtmworks's `cron resume --at` (routine-again, cron/jobs.py rearm_oneshot): a one-time job only, at a moment not gone by.
+  if(url.pathname.startsWith('/api/plugins/gtmworks/routine-again/')&&request.method==='POST') {
+   const owner=String(url.searchParams.get('profile')); const job=cronStore(owner).find(each=>each.id===url.pathname.split('/').at(-1));
+   if(!job) return send(response,404,{detail:'no such Routine'});
+   let parsed; try { parsed=parseCron(body?.at); } catch(failure) { return send(response,400,{detail:failure.message}); }
+   if(parsed?.kind!=='once'||job.schedule.kind!=='once') return send(response,400,{detail:'Cannot re-arm recurring jobs: re-arm is one-shot-only'});
+   Object.assign(job,{schedule:parsed,schedule_display:parsed.display,repeat:{...job.repeat,completed:0},enabled:true,state:'scheduled',paused_at:null,next_run_at:parsed.run_at});
+   return send(response,200,annotated(job,owner));
   }
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
@@ -4469,6 +4482,15 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(url.pathname==='/api/files/read'&&request.method==='GET') {
     const path=url.searchParams.get('path')||'';
     if(!path.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    // A fire's output document (cron/scheduler_prompt.py): its prompt, then its answer, each framed by its length.
+    const fire=path.match(/\/cron\/output\/([0-9a-f]+)\/([0-9_-]+)\.md$/);
+    if(fire) {
+     const run=[...settings.sessions].find(([session,held])=>session.startsWith(`cron_${fire[1]}_`)&&held.pruned&&!held.undocumented&&fireStem(held)===fire[2])?.[1];
+     if(!run) return send(response,404,{detail:'File not found'});
+     const answer=run.messages.findLast(message=>message.role==='assistant')?.content||'(No response generated)';
+     const body=Buffer.from(`# Cron Job: x\n\n**Prompt Characters:** 6\n## Prompt\n\nSay it\n\n**Response Characters:** ${[...answer].length}\n## Response\n\n${answer}\n`);
+     return send(response,200,{name:`${fire[2]}.md`,path,size:body.length,mime_type:'text/markdown',data_url:`data:text/markdown;base64,${body.toString('base64')}`});
+    }
     const found=fileAt(path,path); if(!found) return;
     const type=found.file.type??mimeOf(found.entry.name); const bytes=Buffer.from(found.file.body);
     return send(response,200,{name:found.entry.name,path,size:bytes.length,mime_type:type,data_url:`data:${type};base64,${bytes.toString('base64')}`});
@@ -4626,6 +4648,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const updates=body?.updates; if(!updates||typeof updates!=='object') return send(response,422,{detail:'updates'});
      let parsedSchedule=null;
      if('schedule' in updates) { try { parsedSchedule=parseCron(updates.schedule); } catch(failure) { return send(response,400,{detail:failure.message}); } if(!parsedSchedule) return send(response,400,{detail:`Invalid schedule '${updates.schedule}'`}); }
+     // A finished job takes no new time (cron/jobs.py _reject_terminal_activation).
+     if(parsedSchedule&&job.state==='completed') return send(response,400,{detail:'Cannot activate a completed job; use `cron resume --run-now` or `--at` for a one-shot'});
      // How it runs beyond its schedule (#3707, cron/jobs.py _UPDATE_FIELD_NORMALIZERS, validate_schedule_knobs and
      // web_routers/cron.py _validate_dashboard_cron_context_from), each checked before anything is written.
      const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'];

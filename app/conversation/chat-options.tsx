@@ -24,17 +24,19 @@ type Options={model?:string|null,provider?:string|null,fast?:boolean,showReasoni
 type Key='model'|'effort'|'fast'|'reasoning';
 type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number,estimated?:true}};
 type Model={provider:string,providerName:string,model:string,levels?:string[]};
-type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[]};
+// `noEngine`: the route found no Engine profile for the Agent; any other failed read is the Engine's silence.
+type Read={state:'reading'|'found'|'gone'|'failed',options:Options|null,usage:Usage,models:Model[],noEngine?:boolean};
 const compact=(value:number)=>value>=1_000_000?`${(value/1_000_000).toFixed(1).replace(/\.0$/,'')}M`:value>=1000?`${(value/1000).toFixed(value>=100000?0:1).replace(/\.0$/,'')}k`:String(value);
 const keyOf=(model?:string|null,provider?:string|null)=>model&&provider?`${provider}/${model}`:model??'';
 const optionReads=partQueue(mostTogether,{after:settingsReads});
+const againAfter=[3000,10000,30000];
 // What this tab last read of each chat, the oldest let go past `mostKept`.
 const last=new Map<string,Read>(); const mostKept=200;
 async function fetchOptions(company:string,conversation:string,models:boolean,signal:AbortSignal):Promise<Read>{
  try {
   const response=await readRoute(`/api/conversation-options?${new URLSearchParams({company,conversation,...(models?{models:'1'}:{})})}`,{signal});
-  const body=await response.json().catch(()=>({})) as {state?:string,options?:Options,usage?:Usage,models?:Model[]};
-  if(!response.ok) return {state:'failed',options:null,usage:{},models:[]};
+  const body=await response.json().catch(()=>({})) as {state?:string,options?:Options,usage?:Usage,models?:Model[],error?:string};
+  if(!response.ok) return {state:'failed',options:null,usage:{},models:[],noEngine:body.error==='chatOptionNoEngine'};
   if(body.state!=='found'||!body.options) return {state:'gone',options:null,usage:{},models:[]};
   return {state:'found',options:body.options,usage:body.usage??{},models:Array.isArray(body.models)?body.models:[]};
  } catch(error) { if(signal.aborted) throw error; return {state:'failed',options:null,usage:{},models:[]}; }
@@ -58,9 +60,16 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
  },[onScreen]);
  useEffect(()=>{
   if(!refresh||!onScreen) return;
+  // A read that failed is asked again while the row is drawn, after a Settings part's pauses, so the row comes back once its
+  // Engine answers (#5356); no profile is no silence, and is not asked again.
+  let timer:ReturnType<typeof setTimeout>|undefined; let tries=0; let leave=()=>{};
   // A read that failed, or found the session gone, never takes away what is shown; the models an open panel read stay.
-  return reads.ask(signal=>optionReads(()=>fetchOptions(company,conversation,false,signal),signal),
-   found=>setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found));
+  const ask=()=>{ leave=reads.ask(signal=>optionReads(()=>fetchOptions(company,conversation,false,signal),signal),found=>{
+   setRead(was=>found.state==='found'?{...found,models:was.models}:was.state==='found'?was:found);
+   if(found.state==='failed'&&!found.noEngine) timer=setTimeout(ask,againAfter[Math.min(tries++,againAfter.length-1)]);
+  }); };
+  ask();
+  return ()=>{ clearTimeout(timer); leave(); };
  },[company,conversation,refresh,onScreen,setRead,reads]);
  // The person is waiting on these: asked at once, in no queue.
  useEffect(()=>{
@@ -86,7 +95,7 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh,children
  const {options,usage,models}=read;
  if(!options) return <div className="chat-options" ref={place}>
   <div className="chat-options__head">{children}</div>
-  {read.state==='failed'&&<p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p>}
+  {read.state==='failed'&&<p className="chat-usage" role="status">{t(read.noEngine?'chatOptionNoEngine':'chatOptionFailed')}</p>}
  </div>;
  // A chat with no turn yet has no gauge: the Engine's read leaves its context out (lib/engine/turns/options.mjs), as it does
  // while it cannot count one.

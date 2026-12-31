@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useSyncExternalStore } from 'react';
-import { noChange } from '@/lib/hydrated';
+import { noChange, useServerNow } from '@/lib/hydrated';
 import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
@@ -42,7 +42,8 @@ export function AgentMadeToast({company,slug,agent}:{company:string,slug:string,
 // hydrated the reader's own zone picks today or the day.
 export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' as string|undefined);
 // The reader's day, which goes on while a page is left open: looked at each minute and when the page is come back to, so a
-// time read yesterday never stands as today's. A part is drawn again only when the day it gave has changed.
+// time read yesterday never stands as today's. A part is drawn again only when the day it gave has changed. The server's draw,
+// and the browser's first over it, take the day from the server's clock (lib/hydrated ServerNow).
 const dayWatchers=new Set<()=>void>(); let dayTimer:ReturnType<typeof setInterval>|undefined;
 const lookAtDay=()=>{ if(document.visibilityState==='visible') dayWatchers.forEach(watcher=>watcher()); };
 const watchDay=(watcher:()=>void)=>{
@@ -51,7 +52,8 @@ const watchDay=(watcher:()=>void)=>{
  return ()=>{ dayWatchers.delete(watcher);
   if(!dayWatchers.size) { clearInterval(dayTimer); document.removeEventListener('visibilitychange',lookAtDay); window.removeEventListener('focus',lookAtDay); } };
 };
-export const useToday=(zone:string|undefined)=>{ const today=()=>dayOf(new Date().toISOString(),zone); return useSyncExternalStore(watchDay,today,today); };
+export const useToday=(zone:string|undefined)=>{ const server=useServerNow(); const dayAt=(at:number)=>dayOf(new Date(at).toISOString(),zone);
+ return useSyncExternalStore(watchDay,()=>dayAt(Date.now()),()=>dayAt(server??Date.now())); };
 // A time in the reader's own zone, the one way every screen draws it (#719): in UTC and hidden on the server and the first
 // browser render (globals.css), then in the reader's zone once the page hydrates, so it hydrates without a text mismatch
 // outside UTC (#520, #586). On another day than today's, `orDay` gives the day in the time's place, as a card says when it was
@@ -59,7 +61,7 @@ export const useToday=(zone:string|undefined)=>{ const today=()=>dayOf(new Date(
 export function ReaderTime({at,className,orDay=false,withDay=false,clock}:{at:string,className?:string,orDay?:boolean,withDay?:boolean,clock?:string}) {
  const zone=useZone(); const today=useToday(zone);
  const past=(orDay||withDay)&&today!==dayOf(at,zone);
- const text=past?withDay?`${madeDay(at,zone)}, ${clock??clockOf(at,zone)}`:madeDay(at,zone):clock??clockOf(at,zone);
+ const text=past?withDay?`${madeDay(at,zone,today)}, ${clock??clockOf(at,zone)}`:madeDay(at,zone,today):clock??clockOf(at,zone);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
 // A sentence with a time in it (#4660): `words` says it around the time, which alone is hidden until the reader's zone is known,
@@ -76,8 +78,9 @@ const timeMark='{time}';
 export function clockOf(at:string|Date,zone:string|undefined) {
  return dateFormatter(locale,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at));
 }
-export function madeDay(at:string,zone:string|undefined) {
- const thisYear=dayOf(new Date().toISOString(),zone).slice(0,4)===dayOf(at,zone).slice(0,4);
+// The day, its year said when it is not `today`'s (useToday).
+export function madeDay(at:string,zone:string|undefined,today:string) {
+ const thisYear=today.slice(0,4)===dayOf(at,zone).slice(0,4);
  return dateFormatter(locale,{day:'numeric',month:'short',...(thisYear?{}:{year:'numeric'}),timeZone:zone}).format(new Date(at));
 }
 
@@ -90,12 +93,12 @@ export function useSaidWhen(at:string) {
  const day=dayOf(at,zone); const today=useToday(zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
  const time=clockOf(at,zone);
- return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,zone)};
+ return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,zone,today)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const {t}=useI18n(); const zone=useZone();
- const today=useToday(zone)===dayOf(made.at,zone);
- const when=today?clockOf(made.at,zone):madeDay(made.at,zone);
+ const day=useToday(zone); const today=day===dayOf(made.at,zone);
+ const when=today?clockOf(made.at,zone):madeDay(made.at,zone,day);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }

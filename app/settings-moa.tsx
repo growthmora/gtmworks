@@ -61,8 +61,8 @@ function Preset({company,data,options}:{company:string,data:MoaData,options:Mode
    <div className="set-field"><label className="set-label" htmlFor="md-moa-combiner">{t('moaCombiner')}</label>
     {select('md-moa-combiner',t('moaCombiner'),now.aggregator,next=>edit({...now,aggregator:next}))}</div>
    {twice&&<p className="set-err" role="alert" id="md-moa-twice">{t('moaTwice')}</p>}
-   <button type="button" className="btn btn--primary btn--sm" disabled={!valid||line===apply.value||apply.applying} aria-busy={apply.applying||undefined}
-    onClick={()=>{ if(line) { setDraft(null); void apply.pick(line); } }}>{t('moaSave')}</button>
+   <button type="button" className="btn btn--primary btn--sm" disabled={!valid||line===apply.value&&!apply.uneven||apply.applying} aria-busy={apply.applying||undefined}
+    onClick={()=>{ if(line) void apply.choose(line,{restore:apply.restorable}).then(done=>{ if(done) setDraft(null); }); }}>{t('moaSave')}</button>
   </div>}
   <AppliedLines apply={apply} id="md-moa" owner ownerOnly={t('moaOwnerOnly')} nameOf={pair=>pair===null?t('moaNone'):<bdi dir="ltr">{pair.split(' → ').map(part=>part.split(' + ').map(nameOf).join(' + ')).join(' → ')}</bdi>}
    words={{differKey:'moaDiffer',unread:t('moaUnread','{0}'),error:code=>t(code==='moaNotAllowed'?'moaOwnerOnly':code==='moaNotEnabled'?'moaNotEnabled':'moaError')}}/>

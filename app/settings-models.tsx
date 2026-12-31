@@ -310,7 +310,7 @@ function SideJobRow({company,owner,agents,job:listed,options:choices,readAt}:{co
  const choice=t('settingsSideJobsEngineChoice');
  // A select fires no change when its shown value is chosen again: while the Agents hold different models, or one was left
  // unwritten, it shows "choose one", so any model, the one most hold included, applies to every Agent or retries.
- const mixed=!apply.applying&&(apply.differ>0||apply.missed.length>0||apply.missing.length>0);
+ const mixed=apply.uneven;
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="md-job__head"><span className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></span>
    {apply.saved&&<span className="md-saved" role="status">{t('settingsSavedTick')}</span>}</p>
@@ -386,10 +386,11 @@ export function DefaultEffort({company,owner,effort,agents,readAt}:{company:stri
   setApplying(true);
   const answers=await Promise.all(chosen.map(async id=>({id,answer:await send('/api/agent-settings',{company,agent:id,setting:'agent.reasoning_effort',value:offer.to})})));
   setApplying(false);
-  const failed=answers.filter(found=>!found.answer.ok).map(found=>names.get(found.id)??found.id);
+  const failed=answers.filter(found=>!found.answer.ok);
+  // The offer stays for the Agents that did not take the level, those alone ticked, so it can be pressed again.
+  if(failed.length) { setPicked(new Set(failed.map(found=>found.id))); toast(t('settingsEffortApplyMissed',failed.map(found=>names.get(found.id)??found.id).join(', '))); return; }
   setOffer(null); setPicked(null);
-  if(failed.length) toast(t('settingsEffortApplyMissed',failed.join(', ')));
-  else if(chosen.length) toast(t('settingsEffortApplied'));
+  if(chosen.length) toast(t('settingsEffortApplied'));
  };
  return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))} saved={tick}>
   <div className="panel-card" role="radiogroup" aria-label={t('settingsThinkingRow')} aria-busy={saved.saving||undefined}>

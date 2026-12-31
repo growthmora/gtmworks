@@ -15,6 +15,7 @@ import { earlyErrorsScript } from '@/lib/early-errors';
 import { earlyFrameScript } from '@/lib/early-frame';
 import { cookies, headers } from 'next/headers';
 import { Wired } from '@/lib/wired';
+import { ServerNow } from '@/lib/hydrated';
 import type { Viewport } from 'next';
 import { connection } from 'next/server';
 import { phoneViewport } from '@/lib/phone-viewport.mjs';
@@ -32,4 +33,4 @@ export async function generateViewport(): Promise<Viewport> { return { themeColo
 const densities=new Set(['compact','comfortable']);
 // The person's Reduce motion (#3704, Settings › Your account): `<html data-reduce-motion>` while they chose it, from the cookie that
 // mirrors their own row (app/reduce-motion-mark.tsx), so a page is drawn calm from its first paint.
-export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><KeyboardOpen /><CopiedLook /><ToastHost /><TabTitle />{children}<Wired /></body></html>; }
+export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><KeyboardOpen /><CopiedLook /><ToastHost /><TabTitle /><ServerNow at={new Date().getTime()}>{children}</ServerNow><Wired /></body></html>; }

@@ -366,6 +366,9 @@ export function sessionCalls(ctx) {
    let continued=null;
    if(!chat) {
     chat=liveChat(stored,profile); chat.titled=found.messages.length>0;
+    // As Hermes does (tui_gateway/session_registry.py, retire_undrained_queue_rows): a cold resume retires the rows of the
+    // queued messages that never ran. The queue was in memory, so nothing is left to run them.
+    found.messages=found.messages.filter(row=>row.display_metadata?._queued_prompt!==true);
     // Only a session a Run made gets the Engine's own row on its first resume, dated now, and every list then draws its
     // Conversation as active now, so unread. One a test put here is a Conversation's, which the socket made (#1511), unless
     // the test says a Run did (`byRun`): opening it, or a list that counts it, leaves it as it was (#4182).

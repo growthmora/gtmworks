@@ -6,7 +6,7 @@ import type { SavedSignIn } from '@/lib/engine/saved-sign-ins.mjs';
 import { isolate } from '@/lib/bidi';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { signInSite, siteWords } from '@/lib/sign-in-site.mjs';
-import { madeDay, ReaderLine } from './agent-made';
+import { madeDay, ReaderLine, useToday, useZone } from './agent-made';
 import { send } from './settings-saved';
 import { firstReading, partUrl, PartReading, useSettingsPart } from './settings-part-read';
 import { Label } from './settings-page-parts';
@@ -77,7 +77,7 @@ function SignInFields({id,words,error,saving,hint}:{id:string,words:{name:string
 function SignInRow({company,signIn,changed}:{company:string,signIn:SavedSignIn,changed:()=>void}) {
  const {t}=useI18n();
  const [open,setOpen]=useState<'change'|'remove'|null>(null); const [error,setError]=useState(''); const [saving,setSaving]=useState(false); const [gone,setGone]=useState(false);
- const id=`si-${signIn.id}`; const site=siteWords(signIn.site);
+ const id=`si-${signIn.id}`; const site=siteWords(signIn.site); const today=useToday(useZone());
  const toggle=(which:'change'|'remove')=>{ if(saving) return; setError(''); setOpen(open===which?null:which); };
  const close=()=>{ if(saving||!open) return; toggle(open); focusBack(document.getElementById(`${id}-${open}`),document.getElementById(`${id}-form`)); };
  // True once there is nothing left to do here. A sign-in someone removed or changed meanwhile is read again; one gone takes its row
@@ -106,7 +106,7 @@ function SignInRow({company,signIn,changed}:{company:string,signIn:SavedSignIn,c
   <span className="panel-row__text">
    <span className="panel-row__t"><bdi dir="ltr">{site}</bdi></span>
    <span className="panel-row__d"><bdi>{signIn.name}</bdi>{signIn.label&&<> · <bdi>{signIn.label}</bdi></>}</span>
-   {signIn.savedAt&&<span className="panel-row__d"><ReaderLine at={signIn.savedAt} words={day=>t('signInsSaved',day)} format={(at,zone)=>madeDay(String(at),zone)}/></span>}
+   {signIn.savedAt&&<span className="panel-row__d"><ReaderLine at={signIn.savedAt} words={day=>t('signInsSaved',day)} format={(at,zone)=>madeDay(String(at),zone,today)}/></span>}
   </span>
   {button('change','signInsChange','signInsChangeLabel')}{button('remove','signInsRemove','signInsRemoveLabel')}
   {open==='change'&&<form className="sub-step" id={`${id}-form`} method="post" autoComplete="off" onSubmit={save} aria-busy={saving||undefined} aria-label={t('signInsChangeLabel',signIn.name,site)}>
