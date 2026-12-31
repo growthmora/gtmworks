@@ -54,3 +54,5 @@
 .gw .reply-media__said summary { width: fit-content; color: var(--gw-text-2); min-height: 24px; font-size: var(--gw-fs-sm); cursor: pointer; }
 .gw .reply-media__said p { margin: 4px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw .reply-media__name { font-size: var(--gw-fs-sm); color: var(--gw-text-2); overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+/* A file's chip is pressed to open it: a finger's 44px on a phone. */
+@media (max-width: 767px) { .gw :is(a, button).file-chip { min-height: 44px; } }

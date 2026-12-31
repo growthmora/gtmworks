@@ -47,7 +47,7 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
     {clientSite && <p>{t('consentClientSite', clientSite)}</p>}
    </div>}
    {failed && <p role="alert">{t('consentFailed')}</p>}
-   <form action={decideOutsideAssistant} className="flex gap-2">
+   <form action={decideOutsideAssistant} className="consent-act flex gap-2">
     <input type="hidden" name="authorization_id" value={authorizationId}/>
     <button className="btn btn--primary" name="decision" value="approve">{t('approve')}</button>
     <button className="btn btn--secondary" name="decision" value="deny">{t('deny')}</button>

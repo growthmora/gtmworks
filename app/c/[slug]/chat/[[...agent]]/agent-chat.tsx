@@ -44,6 +44,7 @@ import { ProviderLimitLine } from '@/app/provider-limit';
 import { startedHere } from '@/app/conversation-places';
 import type { ProviderLimits } from '@/lib/provider-limit';
 import { useTabName } from '@/app/tab-name';
+import { useKeepsPage } from '@/lib/quiet-moment';
 
 const ReadyMade=later(()=>import('@/app/ready-made'),file=>file.default);
 
@@ -159,7 +160,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // to the box; an accepted one stays drawn until the page has moved to its Conversation, which draws it from there.
  const frame={conversation:{id:conversation,agent_id:current?.id??null,agent_name:current?.name??'',face:current?.id??''},messages:[],usage:null,pending:false,failed:false,working:null,canStop:false};
  const {record,sending:draw}=useConversationRecord({company,initial:frame});
- const drawing=record.messages.length>0;
+ const drawing=record.messages.length>0; useKeepsPage(drawing);
  // The message drawn and the Agent working under it are at the transcript's end, in view on a short screen too (#2784 review).
  useEffect(()=>{ const box=transcript.current; if(drawing&&box) box.scrollTop=box.scrollHeight; },[drawing]);
  // "/" for the Agent on screen (#4828), so another one picked from the chips lists its own Skills.

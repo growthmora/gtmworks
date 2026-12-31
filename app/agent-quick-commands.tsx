@@ -2,7 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { sendAct, withinLimit } from '@/lib/within-limit';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useFocusNext } from './while-saving';
+import { useFocusNext, whileSaving } from './while-saving';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentsOlder, agentsOlder } from './agents-older';
 
@@ -44,6 +44,7 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
  };
  const add=async(event:FormEvent)=>{
   event.preventDefault();
+  if(busy) return;
   const key=name.trim().toLowerCase(), value=target.trim();
   if(!nameOk.test(key)||!targetOk.test(value)||value.split(/\s+/)[0]===`/${key}`) { setError('quickCommandsInvalid'); return; }
   if(await act({action:'create',name:key,target:value})) { setName(''); setTarget(''); }
@@ -70,12 +71,12 @@ export function AgentQuickCommands({company,agent,owner}:{company:string;agent:s
   </li>)}</ul>}
   {read.state==='older'?null:owner?<form className="ag-list__add quick-add" onSubmit={add} noValidate>
    <label className="sr-only" htmlFor="quick-name">{t('quickCommandsName')}</label>
-   <input className="set-input" id="quick-name" dir="ltr" value={name} placeholder={t('quickCommandsNamePlaceholder')} maxLength={32} disabled={busy}
+   <input className="set-input" id="quick-name" dir="ltr" value={name} placeholder={t('quickCommandsNamePlaceholder')} maxLength={32} readOnly={busy}
     aria-invalid={!!error&&!nameOk.test(name.trim().toLowerCase())||error==='quickCommandsInvalid'||undefined} onChange={event=>{ setName(event.target.value); setError(''); }}/>
    <label className="sr-only" htmlFor="quick-target">{t('quickCommandsTarget')}</label>
-   <input className="set-input" id="quick-target" dir="ltr" value={target} placeholder={t('quickCommandsTargetPlaceholder')} maxLength={232} disabled={busy}
+   <input className="set-input" id="quick-target" dir="ltr" value={target} placeholder={t('quickCommandsTargetPlaceholder')} maxLength={232} readOnly={busy}
     aria-invalid={!!error&&!targetOk.test(target.trim())||error==='quickCommandsInvalid'||undefined} onChange={event=>{ setTarget(event.target.value); setError(''); }}/>
-   <button type="submit" className="btn btn--secondary btn--sm" disabled={busy}>{t('quickCommandsAdd')}</button>
+   <button type="submit" className="btn btn--secondary btn--sm" {...whileSaving(busy)}>{t('quickCommandsAdd')}</button>
   </form>:<p className="ag-note">{t('quickCommandsAdminOnly')}</p>}
   {error===agentsOlder&&read.state!=='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&error!==agentsOlder&&<p className="set-err" role="alert">{t(error)}</p>}
  </>;

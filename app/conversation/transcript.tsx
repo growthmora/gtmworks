@@ -49,6 +49,7 @@ import { useReaderPlace } from '@/app/conversation/scroll-place';
 import { useAskAgain } from '@/app/conversation/ask-again';
 import { keptSend, useWaitingKept } from '@/app/conversation/waiting-kept';
 import { useAtWork } from '@/app/conversation/left-at';
+import { useKeepsPage } from '@/lib/quiet-moment';
 
 // The transcript once its record is read, in place of the placeholder.
 // A first read of the messages that failed (#768), with no earlier read kept in this browser: one line with "Try again",
@@ -412,7 +413,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const busy=(run.working&&!run.view?.background)||!!run.retry||sent.waiting.some(message=>!message.ended);
  const held=!!run.retry;
  // What waits on the person's answer is not at work: they have seen the question.
- useAtWork(conversation.id,busy&&!(run.asking&&!run.asking.settled));
+ const atWork=busy&&!(run.asking&&!run.asking.settled); useAtWork(conversation.id,atWork); useKeepsPage(atWork);
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
  const placeholder=!engine.page&&engine.mode==='reading';

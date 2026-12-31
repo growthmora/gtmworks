@@ -16,8 +16,11 @@ In this order:
    head and `rest` a promise of the rest, which its route answers as one through `wholeRead`. One that draws more than one part
    as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
    (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
+   A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
+   the address opens, which asks for no other's; the page asks the two together, and each has its route.
    Example: `conversationsScreen` in `app/c/[slug]/conversations/screen-read.ts`; in parts, `logScreen` in
-   `app/c/[slug]/log/screen-read.ts`.
+   `app/c/[slug]/log/screen-read.ts`; of sections, `settingsFrame` and `settingsSection` in
+   `app/c/[slug]/settings/screen-read.ts` (#5786).
 2. **Return plain data.** `person` is the signed-in person's id; `data` holds only what JSON carries: `null` and never
    `undefined`, no `Date`, `Map` or `Set`, no element, no function, no server action. A choice only some Roles have is `null`
    for the others, so the answer never tells them more than their page shows: a row that holds more than its line says is

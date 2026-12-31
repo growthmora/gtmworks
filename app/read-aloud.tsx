@@ -15,6 +15,7 @@ import { agentPageHref } from '@/lib/agent-page.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 import { named } from '@/lib/bidi';
+import { keepsPage } from '@/lib/quiet-moment';
 
 type Text=(key:string,...values:unknown[])=>string;
 // The Conversation's own catalogue, each {n} filled with its value.
@@ -40,6 +41,7 @@ const listeners=new Set<()=>void>();
 const set=(next:Partial<State>)=>{ state={...state,...next}; listeners.forEach(listener=>listener()); };
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const useReadAloud=()=>useSyncExternalStore(subscribe,()=>state,()=>state);
+keepsPage(()=>state.reading!==null);
 
 // The reading now: its turn (a later reading or Stop moves it on), what fetches its parts, and the sound playing.
 let turn=0;

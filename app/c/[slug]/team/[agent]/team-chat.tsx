@@ -13,6 +13,7 @@ import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
 import type { Selected } from '@/app/conversation/cite-words';
 import { useTeamLive } from './team-live';
+import { useKeepsPage } from '@/lib/quiet-moment';
 import { useTeamPlace } from './team-place';
 import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
@@ -549,6 +550,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const sendNow=useRef(send); useEffect(()=>{ sendNow.current=send; });
  const pageTalk=useMemo<PageTalk>(()=>({press:(words,page)=>writer?sendNow.current(words,crypto.randomUUID(),[],page):'pagePressNotYours',...(writer?{quote:(text:string)=>box.current?.insert(text)}:{})}),[writer]);
  const writing=open&&!unread;
+ // What waits on a Member's answer is not at work, as in a private Conversation.
+ useKeepsPage((writing||live.working)&&!live.asking.some(asking=>!asking.settled));
  if(lost) return <div className="convo team-chat"><AgentNoAccess name={agentName}/></div>;
  return <div className="convo team-chat">
   <div className="chat">
