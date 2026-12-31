@@ -1,8 +1,9 @@
-import { agentRole, guest, uuid } from '../contract.mjs';
+import { agentRole, uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardFor, idOf, lockedCard, notFound, readBoard, readCardFile } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { reviewerFrom, reviewerOf, reviews } from './reviewer.mjs';
 import { aboutCard, iso } from './rows.mjs';
 
 // A Plan card's finished content, answered by its board's reviewer one piece at a time (#5555). A board's Admin names one
@@ -57,15 +58,6 @@ async function checkAttachments(db,card,channels) {
  }
 }
 
-/**
- * Whether the row `r` of plan_board.content_reviewers still answers, `m` its member row and `p` its person, in SQL: on the
- * board as a Member or an Admin, and in the Company as neither a Guest nor a Viewer, who change nothing of its work.
- */
-const reviews=`(p.role='owner' or (m.role<>'observer' and p.role not in ('${guest}','viewer')))`;
-const reviewerFrom=`plan_board.content_reviewers r join plan_board.members m on m.board_id=r.board_id and m.person_id=r.person_id
- join plan_board.people p on p.company_id=r.company_id and p.person_id=r.person_id and ${reviews}`;
-/** A board's reviewer now, or null. @param {Connection} db @param {string} board @returns {Promise<{id:string,name:string}|null>} */
-const reviewerOf=async(db,board)=>(await db.query(`select p.person_id as id,p.name from ${reviewerFrom} where r.board_id=$1`,[board]))[0]??null;
 /** Refuses anyone but the board's reviewer in their own session: no Agent, and no rule of theirs. @param {Connection} db @param {Asker} by @param {string} board */
 async function reviewerAlone(db,by,board) {
  if(!by.person||by.agent||by.rule||by.role===agentRole||(await reviewerOf(db,board))?.id!==by.person) throw new Refused(403,'contentReviewerOnly');

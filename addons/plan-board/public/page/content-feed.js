@@ -3,6 +3,7 @@ import { api, cutShort, el, say, t, readLimit } from './shared.js';
 import { answerWords, contentRefused, isVideo, mediaSrc, reasons } from './content-parts.js';
 import { when } from './activity-words.js';
 import { keepWords, keptWords } from './kept-words.js';
+import { micFor, recordingIn, writingIn } from './dictation.js';
 import { icon } from './plan-icons.js';
 import { reading, region } from './settled.js';
 import { openInNewTabs } from './card-tab.js';
@@ -11,7 +12,9 @@ import { openInNewTabs } from './card-tab.js';
 // one at a time, the oldest first (../../store/content.mjs waitingContent). A piece is what its audience will see and
 // nothing else: each channel's text, its pictures as a carousel, its video in a player. Accept is off until every picture
 // and video of it has loaded. The next piece comes only once the answer is saved; until then the note and the reasons are
-// kept in this browser (kept-words.js), so a failed save or a reload loses nothing.
+// kept in this browser (kept-words.js), so a failed save or a reload loses nothing. The note takes dictation (dictation.js,
+// #5809), and no answer is sent while it records or its words are being written. Opened from the notification of one piece
+// (`?piece=<submission>`), that piece is first while it waits.
 /** @typedef {{id:string,name:string,type:string,file:string}} Media */
 /** @typedef {{id:string,version:number,card:string,by:string|null,at:string,checkedBy:string,channels:{name:string,text:string,attachments:Media[]}[]}} Piece */
 const main = document.getElementById('content-feed');
@@ -21,6 +24,9 @@ openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('hr
 
 /** The pieces that wait, as last read; the first is the one shown. @type {Piece[]} */
 let waiting = [];
+const asked = new URLSearchParams(location.search).get('piece');
+/** What waits, as read: the oldest first, the piece the address names before them all. @param {Piece[]} pieces */
+const askedFirst = pieces => [...pieces.filter(piece => piece.id === asked), ...pieces.filter(piece => piece.id !== asked)];
 const reads = readOrder();
 const backToBoard = () => el('a', { class: 'content-back', href: `b/${boardId}` }, icon('chevLeft'), el('span', { text: t('contentBackToBoard', `\u2068${boardName}\u2069`) }));
 /** A page with nothing to answer on it: why, and the way back to the board. */
@@ -37,7 +43,7 @@ const read = () => reading('content-feed', async () => {
   try {
     const taken = await reads.take(() => api('GET', `boards/${boardId}/content`));
     if (!taken) return;
-    waiting = taken.answer.waiting;
+    waiting = askedFirst(taken.answer.waiting);
     draw();
   } catch (error) {
     if (!ended(error)) nothing('content-load-failed', t('contentReview'), t('loadFailed'), el('button', { type: 'button', text: t('tryAgain'), onclick: () => read() }));
@@ -88,9 +94,12 @@ function draw() {
     const missing = piece.channels.filter((_, at) => [...states].some(([key, state]) => key.startsWith(`${at}:`) && state === 'failed')).map(channel => `\u2068${channel.name}\u2069`);
     const loading = [...states.values()].includes('loading');
     stateSaid.textContent = missing.length ? t('contentMediaMissing', missing.join(', ')) : loading ? t('contentMediaLoading') : '';
-    accept.disabled = saving || loading || missing.length > 0;
+    // An answer waits for the words being spoken, so none is saved without them.
+    const busy = saving || dictating();
+    accept.disabled = busy || loading || missing.length > 0;
+    for (const one of [request, reject, again]) one.disabled = busy;
     // The words are the ones being sent: none is changed until they are saved or refused.
-    for (const one of [request, reject, again, ...reasonBoxes.children]) one.disabled = saving;
+    for (const one of [mic.querySelector('button'), ...reasonBoxes.children]) one.disabled = saving;
     note.readOnly = saving;
   };
   const drawMedia = (key, media) => {
@@ -139,6 +148,8 @@ function draw() {
   const keep = () => keepWords(place, note.value || chosen.size ? { text: note.value, reasons: [...chosen] } : null);
   const written = () => { problem.textContent = ''; again.hidden = true; failed = null; keep(); };
   const note = Object.assign(el('textarea', { id: 'content-note', dir: 'auto', rows: '3', placeholder: t('contentNoteHint'), oninput: written }), { value: kept?.text ?? '' });
+  const dictating = () => recordingIn(note) || writingIn(note);
+  const mic = micFor(note, 'card', () => follow());
   const reasonBoxes = el('div', { class: 'content-reason-list', role: 'group', 'aria-labelledby': 'content-reasons-title', 'aria-describedby': 'content-optional' }, Object.entries(reasons).map(([reason, word]) =>
     el('button', { type: 'button', class: 'content-reason', 'data-reason': reason, 'aria-pressed': String(chosen.has(reason)), text: t(word), onclick: event => {
       if (!chosen.delete(reason)) chosen.add(reason);
@@ -150,7 +161,7 @@ function draw() {
 
   /** The answer saved, and the next piece once it is; not saved, everything stays as it was written. */
   async function answer(given) {
-    if (saving) return;
+    if (saving || dictating()) return;
     saving = true; problem.textContent = ''; again.hidden = true; main.dataset.saving = given; follow();
     say(t('contentSaving'));
     try {
@@ -159,7 +170,7 @@ function draw() {
       keepWords(place, null);
       delete main.dataset.saving;
       if (cutShort(saved)) { await read(); return; }
-      waiting = saved.waiting;
+      waiting = askedFirst(saved.waiting);
       draw();
       say(t('contentAnswerSaved', t(answerWords[given])));
     } catch (error) {
@@ -180,7 +191,7 @@ function draw() {
       try {
         const taken = await reading('content-feed', () => reads.take(() => api('GET', `boards/${boardId}/content`)));
         if (!taken) return;
-        waiting = taken.answer.waiting;
+        waiting = askedFirst(taken.answer.waiting);
         draw();
       } catch (error) { go.disabled = false; if (!ended(error)) problem.textContent = t('loadFailed'); }
     } });
@@ -192,7 +203,8 @@ function draw() {
   const request = el('button', { type: 'button', id: 'content-request', text: t('contentRequestChanges'), onclick: () => answer('changes') });
   const reject = el('button', { type: 'button', id: 'content-reject', text: t('contentReject'), onclick: () => answer('rejected') });
   const answerBox = el('section', { class: 'content-answer', id: 'content-answer', 'aria-label': t('contentAnswer') },
-    el('div', { class: 'content-words' }, el('h2', { id: 'content-reasons-title', text: t('contentReasons') }), el('p', { class: 'content-optional', id: 'content-optional', text: t('contentOptional') }), reasonBoxes, el('label', { for: 'content-note', text: t('contentNote') }), note),
+    el('div', { class: 'content-words' }, el('h2', { id: 'content-reasons-title', text: t('contentReasons') }), el('p', { class: 'content-optional', id: 'content-optional', text: t('contentOptional') }), reasonBoxes,
+      el('div', { class: 'content-note-box dictating-box' }, el('div', { class: 'content-note-head' }, el('label', { for: 'content-note', text: t('contentNote') }), mic), note)),
     el('div', { class: 'content-bar' }, stateSaid, el('div', { class: 'content-bar-problem' }, problem, again), el('div', { class: 'content-bar-buttons' }, accept, request, reject)));
   const heading = el('h1', { id: 'content-title', tabindex: '-1', text: t('contentReview') });
   main.replaceChildren(

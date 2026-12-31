@@ -291,6 +291,64 @@ test('through the gate, an answer is kept once with its reasons and note or neit
  } finally { await admin.context.close(); await reviewer.context.close(); }
 });
 
+type Told={kind:string,read:boolean,card:{id:string}|null,actor:{name:string|null}|null,about:{submission?:string}};
+/** What a person is told of a submission of the card, the newest first. */
+const toldOf=async(request:APIRequestContext,card:string)=>((await call(request,'GET','notifications')).body.notifications as Told[]).filter(note=>note.kind==='contentSubmitted'&&note.card?.id===card);
+
+test('a card\'s content submitted tells the board\'s reviewer as named then, once for each submission, and nobody else, and pressing it in the Inbox opens that piece first in Review content (#5809)',async({browser,request})=>{
+ test.setTimeout(180000);
+ const admin=await signedIn(browser,'manager@example.com'), reviewer=await signedIn(browser,'reviewer@example.com'), member=await signedIn(browser,'multi@example.com');
+ try {
+  const {board,list}=await boardWith(admin.request,'Who is told');
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{agent:nour.id,role:'member'})).status).toBe(201);
+  const earlier=await cardIn(admin.request,list,'Earlier'), card=await cardIn(admin.request,list,'Told');
+  await submitted(admin.request,earlier,[{name:'Instagram',text:'The older piece'}]);
+  // An Agent submits, twice the same: one unread notification, by the Agent's name.
+  const send=(text:string)=>tool(request,'POST',`cards/${card}/content`,{channels:[{name:'Instagram',text}],checkedBy:'Nour'});
+  expect((await send('First try')).status).toBe(201);
+  const first=(await contentOf(admin.request,card)).submissions[0].id;
+  expect(await toldOf(reviewer.request,card)).toMatchObject([{read:false,actor:{name:nour.name},about:{submission:first}}]);
+  expect((await send('First try')).body.repeated).toBe(true);
+  expect(await toldOf(reviewer.request,card)).toHaveLength(1);
+  // Changes asked for, and a corrected version: one more, about the new submission.
+  expect((await answer(reviewer.request,first,'changes')).status).toBe(200);
+  expect((await send('Second try')).status).toBe(201);
+  const second=(await contentOf(admin.request,card)).submissions[0].id;
+  expect((await toldOf(reviewer.request,card)).map(note=>note.about.submission)).toEqual([second,first]);
+  // Nobody but the reviewer, who is told nothing of what they submit by hand.
+  for(const other of [admin,member]) expect(await toldOf(other.request,card)).toEqual([]);
+  const own=await cardIn(admin.request,list,'By the reviewer');
+  await submitted(reviewer.request,own);
+  expect(await toldOf(reviewer.request,own)).toEqual([]);
+
+  // In the Inbox it says who submitted what, and opens that piece, though an older one waits; the rest follow, the oldest first.
+  const {page,inner}=reviewer;
+  await page.goto('/c/pq-learning/approvals?view=updates');
+  const row=page.locator('.inbox-card').filter({hasText:'Nour submitted Told for your review'}).first();
+  await row.getByRole('link',{name:'Open Review content'}).click();
+  await expect(page).toHaveURL(new RegExp(`/plan/b/${board}/content\\?piece=${second}$`));
+  await settled(inner.locator('#content-feed'),'Review content');
+  await expect(inner.locator('.content-page')).toHaveAttribute('data-submission',second);
+  await expect(inner.locator('.content-text')).toHaveText('Second try');
+  await expect(inner.locator('#content-left')).toHaveText(fill(en.contentLeft,3));
+  await loaded(inner);
+  await inner.locator('#content-accept').click();
+  await expect(inner.locator('.content-text')).toHaveText('The older piece');
+  // Answered, its notification opens the feed as it is now.
+  await page.goto(`${frame}/b/${board}/content?piece=${second}`);
+  await settled(inner.locator('#content-feed'),'Review content');
+  await expect(inner.locator('.content-text')).toHaveText('The older piece');
+
+  // Another reviewer is told of what is submitted from then on.
+  expect((await call(admin.request,'PUT',`boards/${board}/content-reviewer`,{person:people.multi})).status).toBe(200);
+  const later=await cardIn(admin.request,list,'Later');
+  await submitted(admin.request,later);
+  expect(await toldOf(member.request,later)).toHaveLength(1);
+  expect(await toldOf(reviewer.request,later)).toEqual([]);
+ } finally { for(const one of [admin,reviewer,member]) await one.context.close(); }
+});
+
 test('an attached MP4 is read a range at a time from the Company\'s own storage by whoever reads the board, and by nobody else (#5555)',async({browser,request})=>{
  const admin=await signedIn(browser,'manager@example.com'), reviewer=await signedIn(browser,'reviewer@example.com'), stranger=await signedIn(browser,'multi@example.com');
  try {
