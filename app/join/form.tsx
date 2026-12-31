@@ -94,7 +94,8 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   }
  }
  if(signingIn) return <>
-  <form onSubmit={joinWithAccount} className="mt-6 space-y-4">
+  {/* Each form is keyed, so neither takes over the other's fields, with what was typed or filled in them. */}
+  <form key="signin" onSubmit={joinWithAccount} className="mt-6 space-y-4">
    <JoinIntro checked={checked} t={t}/>
    <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254}/></label>
    <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="current-password" required/></label>
@@ -108,7 +109,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
    <input type="hidden" name="mode" value="signin"/>
   </form>
  </>;
- return <form action="/join/submit" method="post" onSubmit={event=>{ keepTyped(event.currentTarget,code); setPending(true); }} className="mt-6 space-y-4">
+ return <form key="account" action="/join/submit" method="post" onSubmit={event=>{ keepTyped(event.currentTarget,code); setPending(true); }} className="mt-6 space-y-4">
   <JoinIntro checked={checked} t={t}/>
   <input type="hidden" name="code" value={code}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name||checked.label||''}/></label>
