@@ -167,6 +167,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/board.py',
   'lib/engine/gtmworks-plugin/board_manage.py',
   'lib/engine/gtmworks-plugin/builds.py',
+  'lib/engine/gtmworks-plugin/code_output.py',
   'lib/engine/gtmworks-plugin/code_shell.py',
   'lib/engine/gtmworks-plugin/colleagues.py',
   'lib/engine/gtmworks-plugin/connections.py',
