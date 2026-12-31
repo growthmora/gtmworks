@@ -1,5 +1,5 @@
 'use client';
-import { readOrder } from '@/lib/read-order';
+import { readOrder, unreadAfter } from '@/lib/read-order';
 import { withinLimit } from '@/lib/within-limit';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
@@ -78,8 +78,6 @@ const pollFor=5*60*1000;
 // How long a read of the chat may take before it counts as one that failed: one whose answer never comes (a phone changed
 // network, a computer slept) would keep its connection for good, and a browser has six to one address (#5012).
 const answerWithin=20000;
-// How many reads in a row may fail before the page says the chat cannot be read (#4214): one is a moment on the network.
-const unreadAfter=3;
 // How many pages before the newest a read goes back through for the last message seen (#5161), each at least `earlierLeast`
 // messages long: a chat that moved on by more starts again on its newest page.
 const reachBack=3;
