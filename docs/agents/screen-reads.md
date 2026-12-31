@@ -31,7 +31,8 @@ In this order:
    Example: `app/c/[slug]/conversations/page.tsx`.
 5. **Add the route**, one `GET` that passes the address's values, each read with `givenOnce`, to the same function through `screenAnswer`
    (`lib/screen-answer.ts`, which no page loads), which answers it as one request (`lib/one-request.mjs`), never cached. The read writes
-   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`).
+   nothing of its own; `companyReader` notes the Member as active, as opening the page does (`lib/member-activity.mjs`). One thing is made by
+   being opened: an Agent's Team chat, on the Engine, the first time either door reads it (`teamChatScreen`, #5785).
    Example: `app/api/screens/conversations/route.ts`.
 6. **Name the route in the permission table** as `{ GET: 'public' }`: the read decides who is answered what, as the page
    does, and the table's test fails a screen's route that does not answer through `screenAnswer`.
