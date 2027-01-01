@@ -83,7 +83,23 @@ test('the version that serves tells a page of neither build as it connects, neve
  await says({ask:'settled'}); assert.deepEqual(await (await pageAt(t,at('gOlderStill')))(),['gBnew']); assert.deepEqual(await own(),[]);
 });
 
-test('after the pages went back no page is told anything, whichever way the version before holds again',async t=>{
+test('after the pages went back a page of the version taken back is told the one before, and a page of the serving build nothing (#5906)',async t=>{
+ alone(t);
+ // The process that was taken back: it had said its own build before, and follows now.
+ enter('holder'); setWebPlace({as:'owner',from:'http://old:3000'});
+ const {at}=await serving(t,signedIn,'gBnew');
+ const page=await pageAt(t,at('gBnew')); await says({ask:'serves',build:'gBnew'}); assert.deepEqual(await page(),[]);
+ enter('follower','http://old:3000'); setWebPlace({as:'page',holder:'http://old:3000',from:null});
+ assert.deepEqual(await page(),[],'nothing by itself');
+ for(let minute=0;minute<2;minute++) assert.equal(await says({ask:'serves',build:'gAold'}),200);
+ assert.deepEqual(await page(),['gAold'],'once');
+ // The same word at the version before, which holds again: its own pages are told nothing.
+ enter('holder'); setWebPlace({as:'owner',holder:null,from:'http://new:3000'});
+ const before=await serving(t,signedIn,'gAold'), own=await pageAt(t,before.at('gAold')), other=await pageAt(t,before.at('gBnew'));
+ await says({ask:'serves',build:'gAold'}); assert.deepEqual([await own(),await other()],[[],['gAold']]);
+});
+
+test('after the pages went back no page is told anything before the updater says so, whichever way the version before holds again',async t=>{
  alone(t);
  const {at}=await serving(t,signedIn,'gA');
  enter('holder');

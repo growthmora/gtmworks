@@ -17,6 +17,7 @@ import { followTeamRun, following, tellWith } from '../lib/team-chat-told.mjs';
 import { isLooking, looks } from '../lib/looking.mjs';
 import { screenStreamPath, screenStreams } from '../lib/screen-stream.mjs';
 import { boardStreamPath, boardStreams } from '../lib/board-stream.mjs';
+import { pageOpenPath, pagesOpen } from '../lib/page-open.mjs';
 
 // One web process of gtmworks for the takeover's proof (#4494, tests/takeover.test.mjs), started twice as two processes
 // of the machine: the door, the takeover, the Turns' holder and the streams are the app's own, wired as
@@ -63,6 +64,8 @@ const server=createServer(holdingDoor(async(request,response)=>{
  const gone=new AbortController(); response.once('close',()=>gone.abort());
  const answer=(/** @type {unknown} */ body)=>{ response.writeHead(200,{'content-type':'application/json'}); response.end(JSON.stringify(body)); };
  if(url.pathname==='/kill') { process.kill(process.pid,'SIGKILL'); return; }
+ // How many connections this process's web server holds, as scripts/pages-switch.mjs `open` counts them, but the one that asks.
+ if(url.pathname==='/open') { server.getConnections((_error,open)=>answer({open:open-1})); return; }
  if(url.pathname==='/seen') return answer({phase:phase(),turn:query.conversation?openTurn(query.conversation):null,watches:held.watches?.size??0,memory:held.chats.get(query.conversation)?.events.map((/** @type {any} */ event)=>event.kind==='delta'?event.text:event.kind)??null,ends:held.chats.get(query.conversation)?.events.filter((/** @type {any} */ event)=>event.kind==='end')??[],fields:Object.keys(held.chats.get(query.conversation)??{})});
  if(['/api/who','/api/screens/conversations','/api/actions/archiveConversations'].includes(url.pathname)) return answer({by:phase()});
  if(url.pathname==='/api/conversation-live') {
@@ -93,6 +96,7 @@ const upgrade=webUpgrades({dev:false,page:()=>!follows(),streams:{
 }});
 // Node hands an upgrade to a server that listens for one, as Next's does.
 server.on('upgrade',()=>{});
-guardUpgrades(server,webUpgrade({upgrade:holdingUpgrades(upgrade)}));
+const joined=holdingUpgrades(upgrade), pageOpen=pagesOpen({person:async()=>/** @type {any} */(watcher('p'))});
+guardUpgrades(server,webUpgrade({upgrade:(url,request,socket,head)=>url.pathname===pageOpenPath?(void pageOpen(request,socket,head),true):joined(url,request,socket,head)}));
 server.listen(Number(process.env.TAKEOVER_PORT??0),'127.0.0.1',()=>console.log(`listening ${/** @type {any} */(server.address()).port}`));
 process.on('SIGTERM',()=>{ void handBack().then(()=>process.exit(0)); });
