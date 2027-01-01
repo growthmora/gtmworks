@@ -20,10 +20,10 @@ import { CiteCards } from '@/app/conversation/cites';
 export function FirstPreview({first,children}:{first?:Promise<EngineRead>,children:ReactNode}) {
  const hydrated=useHydrated();
  // Drawn first from the server's HTML (not reached inside the page, where it is hydrated already).
- const [withPage]=useState(!hydrated);
- if(!first) return children;
- if(hydrated) return <OpenedWithPage value={withPage}>{children}</OpenedWithPage>;
- return <FirstMessages read={use(first)}/>;
+ const [withPage]=useState(!hydrated&&!!first);
+ if(first&&!hydrated) return <FirstMessages read={use(first)}/>;
+ // In one place with or without them: a page read again has no first messages, and its transcript goes on as it is.
+ return <OpenedWithPage value={withPage}>{children}</OpenedWithPage>;
 }
 
 function FirstMessages({read}:{read:EngineRead}) {

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
@@ -19,12 +20,13 @@ export function ScreenNotesMount({ slug, company, person, admin, agent, version 
   return () => { mounted.unmount(); if (controller.current === mounted) controller.current = null; };
  }, [slug, company, person, admin, agent, version]);
  // Open on the page before, which was another document (lib/quiet-moment.ts handsOn): open here as they were there. Once the page is
- // hydrated, and the Shell knows a phone's screen, whose Back closes them.
+ // hydrated, and the Shell knows a phone's screen, whose Back closes them: they are seen with that step of Back already theirs, or a
+ // Back pressed as they appear would leave the page.
  const hydrated = useHydrated();
  useEffect(() => {
   if (!hydrated) return;
   const handed = handsOn('screen-notes', () => { const { mode, picking } = screenNotesState(); return mode ? { picking } : null; });
-  if (handed) queueMicrotask(() => { controller.current?.open(); if (!handed.picking) controller.current?.toggle(); });
+  if (handed) queueMicrotask(() => { flushSync(() => controller.current?.open()); if (!handed.picking) controller.current?.toggle(); });
  }, [hydrated]);
  useEffect(() => {
   if (first.current) { first.current = false; return; }

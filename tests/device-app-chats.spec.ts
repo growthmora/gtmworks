@@ -157,6 +157,24 @@ test('words asked for on a page that has not moved are in the box of the chat th
  expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('handed-on')))).toEqual([]);
 });
 
+test('Screen notes open on a phone go over to a page that has not moved, and are seen there with Back already theirs',async({page,context})=>{
+ await chooseDoor(context,'device');
+ await page.setViewportSize({width:390,height:844});
+ // What the page's own history says at the moment the notes' bar is first seen: 1 is a step of Back that closes them.
+ await page.addInitScript(()=>{ new MutationObserver((_,seen)=>{ if(!document.querySelector('.sn-bar:not([hidden])')) return; seen.disconnect(); (window as unknown as {__back?:number}).__back=Number((history.state as Record<string,unknown>|null)?.gwOverlay)||0; }).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']}); });
+ await signIn(page,'omar@example.com',`${at}/conversations`);
+ await expect(page.locator('.sn-layer')).toHaveCount(1);
+ await page.locator('.mobile-menu').click(); await page.locator('#drawer-notes').click();
+ await expect(page.locator('.sn-bar')).toBeVisible();
+ await page.locator('.sn-bar [data-sn="pick"]').click();
+ await page.locator('.shell-tabbar').getByRole('link',{name:'Inbox'}).click();
+ await expect(page).toHaveURL(`${at}/approvals`); await expect(page.locator('.sn-bar')).toBeVisible();
+ expect(await drawnBy(page)).toBe('server');
+ expect(await page.evaluate(()=>(window as unknown as {__back?:number}).__back)).toBe(1);
+ await page.goBack();
+ await expect(page.locator('.sn-bar')).toBeHidden(); await expect(page).toHaveURL(`${at}/approvals`);
+});
+
 test('empty, refused and failed, on a phone too, each says so in the Device app',async({page,context,clientErrors},info)=>{
  clientErrors.expect({source:'error-page',message:/screens\/(conversation|new-chat|team-chat) was answered with status 503/});
  test.setTimeout(150000);
@@ -220,8 +238,8 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
    expect(await drawnBy(page)).toBe(door);
    // The Agent's details beside it read theirs one after the other: the use of its tokens, and how full each Conversation listed is.
    if(width>=1024) {
-    await expect(page.locator('#details .agent-use__figures')).toBeVisible();
-    await expect(page.locator('#details').getByText(/of 200k tokens/)).toHaveCount(await page.locator('#details').getByRole('link',{name:/^(Plan of the week|One short word)/}).count());
+    await expect(page.locator('#details .agent-use__figures')).toBeVisible(); await expect(page.locator('#details .agent-convos')).not.toHaveAttribute('aria-busy');
+    await expect(page.locator('#details').getByText(/of 200k tokens/)).toHaveCount(await page.locator('#details .agent-convo').count());
    }
    const shot=await pictured(page,()=>quiet(`the page of the ${door}`)); titles.push(await page.title());
    await info.attach(`${width}-${door}.png`,{body:shot,contentType:'image/png'}); shots.push(shot);
