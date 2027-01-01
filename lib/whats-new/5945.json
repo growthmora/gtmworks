@@ -1,0 +1,5 @@
+{
+ "issue": 5945,
+ "date": "2027-01-01",
+ "en": { "title": "A Task you archive over the Inbox stays on screen", "body": "On a Task opened by a link over the Inbox, archiving it could turn its window to another board, where the Task was missing; the window now stays on the Task, with Restore at hand." }
+}

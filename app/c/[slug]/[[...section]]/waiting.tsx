@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { isTaskId } from '@/lib/task-id.mjs';
@@ -46,8 +46,14 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
  const params=useSearchParams();
  const opened=params.get('card'); const open=isTaskId(opened)?opened:null;
  const namedBoard=boardSlugOf(params.get('board')??'');
- const openCard=open?every.cards?.find(card=>card.id===open&&(!namedBoard||card.board?.slug===namedBoard))??null:null;
- const openBoard=namedBoard??openCard?.board?.slug;
+ // The board the read named stays the open Task's until it closes: a Task archived from its window leaves that read (#5945).
+ // A board named in the address needs no keeping: the address holds it.
+ const openKey=`${company}:${open}`;
+ const [kept,setKept]=useState<{key:string,board?:string}>({key:openKey});
+ const taskBoard=namedBoard??(kept.key===openKey?kept.board:undefined);
+ const openCard=open?every.cards?.find(card=>card.id===open&&(!taskBoard||card.board?.slug===taskBoard))??null:null;
+ const openBoard=taskBoard??openCard?.board?.slug;
+ if(kept.key!==openKey||(!namedBoard&&kept.board!==openBoard)) setKept({key:openKey,board:namedBoard?undefined:openBoard});
  // Until either names it, the window reads the board this browser chose, so it is drawn again only when the Task's board
  // turns out to be another one: a field opened meanwhile stays open when the read says the same board (#5944).
  const chosenBoard=useBoardChoice(company); const windowBoard=openBoard??chosenBoard;
