@@ -90,6 +90,14 @@ function page(at,path,stored=()=>'') {
 /** The page of a Conversation whose Turn runs, reached through `at`. @param {()=>string} at @param {{conversation:string,session:string}} on */
 const pageOn=(at,{conversation,session})=>page(at,`/api/conversation-live?${new URLSearchParams({company,agent,profile,conversation,session})}`,
  ()=>fake.settings.sessions.get(session).messages.findLast((/** @type {any} */ row)=>row.role==='assistant')?.content??'');
+/** Waits until each page has all the words written so far, and gives the wait for them to have those again after the process
+ * changes. A Turn let go before that ends with no page on it: the page then draws the row the fake Engine keeps, which lacks
+ * the words before its HOLD (#5931). @param {string} words @param {...ReturnType<typeof page>} pages */
+async function drawnSoFar(words,...pages) {
+ await until(()=>pages.every(({drawn})=>drawn.reply===words),'all the first words');
+ const at=pages.map(({drawn})=>drawn.lines.length);
+ return ()=>until(()=>pages.every(({drawn},of)=>drawn.reply===words&&drawn.lines.slice(at[of]).some(line=>line.delta)),'the page to have them again');
+}
 /** A message sent as the page sends it. @param {Web} on @param {string} text @param {object} [more] */
 async function sends(on,text,more={}) {
  const conversation=randomUUID();
@@ -134,8 +142,7 @@ test('a reply being written goes on in the new process: whole, once and in order
  let front=a.at;
  const on=await sends(a,'PARTIAL The plan is \nHOLD\nREPLY ready to read.');
  const reading=pageOn(()=>front,on), late=pageOn(()=>a.at,on);
- await until(()=>reading.drawn.reply&&late.drawn.reply,'the first words');
- const first=reading.drawn.reply; const at=[reading.drawn.lines.length,late.drawn.lines.length];
+ const again=await drawnSoFar('The plan is ',reading,late);
  // The Engine keeps a session's last 512 events: the Turn's start is gone from it.
  chatOf(on.session).ring.splice(0);
  assert.equal(await takeOver(b,a),'took');
@@ -143,12 +150,11 @@ test('a reply being written goes on in the new process: whole, once and in order
  assert.deepEqual([(await seen(a)).phase,(await seen(b)).phase],['follower','holder']);
  await until(()=>reading.drawn.moves===1&&late.drawn.moves===1,'both pages to be told');
  // Its words so far are told together to a page that comes back (#5220).
- await until(()=>[reading,late].every((each,of)=>each.drawn.lines.slice(at[of]).some(line=>line.delta?.endsWith('is '))),'both pages to have it again');
+ await again();
  await release(on.session);
  for(const each of [reading,late]) {
   await until(()=>each.drawn.ends.length,'the end');
   assert.equal(each.drawn.reply,'The plan is ready to read.');
-  assert.ok(first&&each.drawn.reply.startsWith(first));
   assert.deepEqual(each.drawn.runs,[on.turn],'the Turn keeps its name');
   assert.equal(each.drawn.ends[0].run,on.turn);
   // The message is known by the Engine's own uid of it, before and after (#4477).
@@ -380,15 +386,17 @@ test('a new process that dies after it took: the old one takes back what it gave
  const a=await web('owner'), b=await web('page');
  const on=await sends(a,'PARTIAL Half of it, \nHOLD\nREPLY then the rest.');
  const reading=pageOn(()=>a.at,on);
- await until(()=>reading.drawn.reply,'the first words');
+ const through=await drawnSoFar('Half of it, ',reading);
  assert.equal(await takeOver(b,a),'took');
- await until(()=>reading.drawn.moves===1&&reading.drawn.runs.length,'the page to read through to the new process');
+ await until(()=>reading.drawn.moves===1,'the page to be told'); await through();
+ const back=await drawnSoFar('Half of it, ',reading);
  const died=performance.now(); await b.stop('SIGKILL');
  // Sent while nobody holds yet: it waits for the one that takes back.
  const waited=await sends(a,'sent as it died\nREPLY done');
  t.diagnostic(`the new process gone: a message was answered ${Math.round(performance.now()-died)} ms after it died`);
  assert.ok(performance.now()-died<2000); assert.equal(promptsOf(waited.session).length,1);
  assert.equal((await seen(a)).phase,'holder');
+ await back();
  await release(on.session);
  await until(()=>reading.drawn.ends.length,'the end');
  assert.equal(reading.drawn.reply,'Half of it, then the rest.'); assert.ok(reading.drawn.longest<2000);
@@ -399,9 +407,10 @@ test('a new process told to stop gives back first, with what began under it, and
  assert.equal(await takeOver(b,a),'took');
  const on=await sends(b,'PARTIAL Begun there, \nHOLD\nREPLY ended here.');
  const reading=pageOn(()=>a.at,on);
- await until(()=>reading.drawn.reply,'the first words');
+ const again=await drawnSoFar('Begun there, ',reading);
  await b.stop('SIGTERM');
  assert.equal((await seen(a)).phase,'holder');
+ await until(()=>reading.drawn.moves===1,'the page to be told'); await again();
  await release(on.session);
  await until(()=>reading.drawn.ends.length,'the end');
  assert.equal(reading.drawn.reply,'Begun there, ended here.');
