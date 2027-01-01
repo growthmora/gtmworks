@@ -214,6 +214,9 @@ let reasonsPanel = null;
 let choices = null, choosing = false;
 /** Who is picked in the panel and not yet saved, kept over its redraws: a closed select changes with each arrow press (#5887); null while nobody is. @type {string|null} */
 let picked = null;
+/** The reviewer the panel was last drawn with: one named elsewhere meanwhile draws it again, and no other change does, so a select held open stays open. */
+let drawnWith = '';
+const named = () => held.board?.content?.reviewer?.id ?? '';
 async function readChoices() {
   try {
     const taken = await memberReads.take(() => api('GET', `boards/${boardId}/members`));
@@ -244,15 +247,17 @@ async function choose(person) {
 function drawPanel(body) {
   body.append(el('p', { class: 'note', text: t('contentReviewerSaid') }));
   if (!choices) { body.append(el('p', { class: 'empty', text: '…' })); return; }
-  const named = () => held.board.content.reviewer?.id ?? '', shown = picked ?? named();
-  const select = el('select', { id: 'content-reviewer', disabled: choosing, onchange: () => { picked = select.value; save.disabled = picked === named(); } },
+  drawnWith = named();
+  if (picked === drawnWith) picked = null;
+  const shown = picked ?? drawnWith;
+  const select = el('select', { id: 'content-reviewer', disabled: choosing, onchange: () => { picked = select.value === named() ? null : select.value; save.disabled = picked === null; } },
     el('option', { value: '', selected: !shown, text: t('contentReviewerNone') }), choices.map(one => el('option', { value: one.id, selected: one.id === shown, text: one.name })));
   const save = el('button', { type: 'button', class: 'primary', id: 'save-content-reviewer', disabled: choosing || select.value === named(), text: t('save'), onclick: () => choose(select.value) });
   body.append(el('label', { for: 'content-reviewer', text: t('contentReviewer') }), el('div', { class: 'row' }, select, save),
     el('p', { class: 'note', text: t('contentReviewerChoices') }));
 }
 morePanels.push({
-  name: 'content', title: 'contentReviewer', draw: drawPanel, open: () => { picked = null; readChoices(); },
+  name: 'content', title: 'contentReviewer', draw: drawPanel, open: () => { picked = null; readChoices(); }, live: () => !choosing && drawnWith !== named(),
   item: () => !isAdmin || closed || !held.board?.content ? null : el('button', { type: 'button', id: 'menu-content', text: t('contentReviewer'), onclick: () => showPanel('content') }),
 });
 morePanels.push({

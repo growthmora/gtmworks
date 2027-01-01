@@ -717,6 +717,19 @@ test('in the board menu, an Admin passes people with the arrow keys and names on
   await expect(save).toBeEnabled();
   for(const at of [1,2,3]) { await page.keyboard.press('ArrowDown'); await expect(choice).toHaveValue(order[at]); }
   await expect(save).toBeDisabled();
+  // Named elsewhere meanwhile, the panel follows; a pick not yet saved stays, and is off once it is the one named.
+  const elsewhere=async(person:string)=>expect((await call(admin.request,'PUT',`boards/${board}/content-reviewer`,{person})).status).toBe(200);
+  await elsewhere(order[1]);
+  await expect(choice).toHaveValue(order[1]);
+  await expect(save).toBeDisabled();
+  await choice.selectOption(order[2]);
+  await elsewhere(order[3]);
+  await expect(choice).toHaveValue(order[2]);
+  await expect(save).toBeEnabled();
+  await elsewhere(order[2]);
+  await expect(save).toBeDisabled();
+  await elsewhere(order[3]);
+  await expect(choice).toHaveValue(order[3]);
   // A pick left without Save is gone when the panel is opened again.
   await page.keyboard.press('ArrowUp');
   await inner.locator('#board-menu-back').click();
@@ -724,6 +737,6 @@ test('in the board menu, an Admin passes people with the arrow keys and names on
   await expect(choice).toHaveValue(order[3]);
   await page.setViewportSize(phone);
   await testInfo.attach('phone',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
-  expect([writes.length,await named(),await history()]).toEqual([1,order[3],1]);
+  expect([writes.length,await named(),await history()]).toEqual([1,order[3],5]);
  } finally { await admin.context.close(); }
 });
