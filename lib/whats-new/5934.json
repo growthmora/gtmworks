@@ -1,0 +1,5 @@
+{
+ "issue": 5934,
+ "date": "2027-01-01",
+ "en": { "title": "A picture an Agent gives its sub-agent arrives", "body": "When an Agent hands part of its work to a sub-agent, the sub-agent now sees the pictures attached for it, and the Agent is told when one cannot be read." }
+}

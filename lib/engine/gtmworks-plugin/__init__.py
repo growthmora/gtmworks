@@ -82,6 +82,9 @@ error (screen_turns.py).
 
 A command left running in the work sandbox is found again after the Engine restarts, and its end is told (kept_commands.py).
 
+A picture of the work folder an Agent attaches for its sub-agent is put where the Engine reads it, and one that cannot be read
+stops the call (helper_images.py).
+
 ``write_file`` refuses to write over a file of the work sandbox the chat has not seen as it is now, as Hermes says it does and
 does only for a file on its own machine (file_versions.py).
 
@@ -138,7 +141,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, helper_images, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1570,7 +1573,8 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
     starts in a Team chat (#5330, webhook_turns.refused). A Skill's folder or a saved answer of the Engine's that the
     call names is brought into the sandbox first, where the call looks for it (told_files.brought). The files a patch
     names, and the one a read names, are named in full (patch_paths.whole). A Screen that cannot start, as another Agent of the Company has the one
-    there is, says so (screen_turns.taken). A write over a file of the work sandbox that the chat has not seen as it is
+    there is, says so (screen_turns.taken). A picture attached for a sub-agent is put where the Engine reads it, or the call
+    is refused with its name (helper_images.brought). A write over a file of the work sandbox that the chat has not seen as it is
     now is refused, as Hermes says it is (file_versions.refused). What Hermes began to ask about in v1.1.0, and gtmworks
     never did, is not asked (granted.before)."""
     try:
@@ -1607,6 +1611,8 @@ def _checked(tool_name="", args=None, session_id="", **kwargs):
         except Exception:  # noqa: BLE001 - who has the Screen could not be asked: the call goes on and says what it meets
             taken = None
         return {"action": "block", "message": taken} if taken else None
+    if tool_name == helper_images.TOOL:
+        return helper_images.brought(args)
     if tool_name == routine_looks.SCHEDULER:
         try:
             refused = routine_looks.refusal(args) or webhook_tool.its_own(args)
