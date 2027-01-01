@@ -94,6 +94,8 @@ case "$1" in
       create) mkdir -p "$D/volumes/$name"; exit 0;;
       inspect) [ -d "$D/volumes/$name" ]; exit $?;;
       rm)
+        # A helper Docker is still removing (removing) keeps its volume.
+        [ ! -s "$D/removing" ] || { echo "Error response from daemon: remove $name: volume is in use" >&2; exit 1; }
         [ -d "$D/volumes/$name" ] || exit 0
         # What a backup kept on this server at its largest, but for restic's own lists, is read as it goes.
         "$REAL" run --rm -v "$D/volumes:/volumes" ${alpineImage} sh -c 'cd "/volumes/$1" && find . -path ./cache -prune -o -type f -exec stat -c "%s %n" {} +; rm -rf "/volumes/$1"' sh "$name" >> "$D/staged"

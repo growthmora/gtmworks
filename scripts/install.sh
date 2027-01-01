@@ -2914,6 +2914,8 @@ backup_begin() {
   backup_release || { echo 'A container an earlier backup held could not run again yet, so nothing was archived: run the install command again.' >&2; return 1; }
   backup_list || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
   # A staging volume an earlier run left (a machine that stopped mid-copy) goes first; one that cannot go is never reused.
+  # So does the helper that run left, which would keep it.
+  helper_gone "$store_helper"; helper_gone "$backup_helper"
   docker volume rm -f "$backup_staging" > /dev/null \
     || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
   docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
@@ -3394,7 +3396,7 @@ store_checked() {
     none) echo "The backup store holds no backup named $1: gtmworks backups lists what it holds." >&2; return 1;;
     part) echo "The backup $1 is not whole: a part of it is missing from the store." >&2; return 1;;
   esac
-  helper_gone "$store_helper"
+  helper_gone "$store_helper"; helper_gone "$backup_helper"
   docker volume rm -f "$backup_staging" > /dev/null && docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the staging volume for the backup.' >&2; return 1; }
   backup_staged=yes
   store_read "$1"
