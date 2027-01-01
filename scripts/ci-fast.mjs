@@ -9,11 +9,12 @@ import { rules } from './ci-classify.mjs';
 export const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
-// as one command that CI, an agent and a person run alike; only `networkTests` below wait for the component tests.
+// as one command that CI, an agent and a person run alike; only `device-size` waits for the types, and `networkTests`
+// below for the component tests.
 // Each step keeps its own output and result, so a red step is shown whole and the others stay green. Each step's output
 // is also written to $LEDGER/<step>.log as it runs.
 // The steps share the runner's four cores: one that `yields` runs at a lower CPU priority, so the one-thread checks
-// (lint, types) keep a core each and the test runners, which spread over every core, fill what is left.
+// (lint, types) keep a core each and the Device app's build and the test runners, which spread over every core, fill what is left.
 export const steps = [
   // The gate: a test file no runner discovers is named before any other step starts.
   { name: 'discovery', command: 'node scripts/check-test-discovery.mjs', gate: true },
@@ -31,8 +32,10 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
-  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783).
-  { name: 'device-size', command: 'node scripts/device-size.mjs' },
+  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783). Started with the
+  // others, it held every core while the component tests' browser started, which on a slow runner then never connected in
+  // Vitest's 60 s (#5791): by the end of the types that browser is long up.
+  { name: 'device-size', command: 'node scripts/device-size.mjs', yields: true, after: 'typecheck' },
   // `npm test`'s files. `Full suite after merge` reads their failures to name them (#3633). CI gives them runners of their
   // own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
   { name: 'node', command: nodeTests('node', '${NODE_SHARD:+--test-shard="$NODE_SHARD"} ', "'tests/**/*.test.mjs'"), yields: true },
