@@ -133,8 +133,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   its own last write, and reads every profile once every five minutes for drift.
 - `"event":"app_sign_in_failed"`: the Engine could not start an app's sign-in (#914), one line per attempt. Fields:
   `company`, `agent`, `app` (the app's key, such as `meta-ads`), `reason` (`registration`: the vendor refuses OAuth
-  dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`, or it
-  refused both ways back and named the address in neither answer (#5888); `redirect`: the vendor
+  dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`; also a
+  vendor that refuses both ways back and names the address in neither answer (#5888); `redirect`: the vendor
   registers an App, but neither with gtmworks's way back nor with one on the person's own computer (#4621,
   [ADR 0084](adr/0084-a-vendor-that-takes-no-public-way-back-gets-a-loopback-one.md)); `silent`: the
   vendor could not be reached or gave no sign-in page in time; `other`: the vendor answered otherwise; `engine`: the Engine's

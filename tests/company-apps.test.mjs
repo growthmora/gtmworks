@@ -13,7 +13,7 @@ import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { callbackOf, changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer, serverOf } from '../lib/company-servers.mjs';
 import { loopbackBack } from '../lib/app-loopback.mjs';
-import { unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
+import { notOffered, unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -1869,7 +1869,6 @@ test('a vendor that refuses both ways back is told by the refusal that names the
  const starts=()=>fake.settings.managementRequests.filter(one=>one.method==='POST'&&one.path==='/api/plugins/gtmworks/app-sign-ins/start').length;
  try {
   fake.settings.wayBackTaken.klaviyo='none';
-  const notOffered='Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}';
   for(const [words,said,reason,asked] of /** @type {[any,string,string,number][]} */([
    [{public:unnamedRefusal,loopback:unnamedRefusal},'appsRegistrationUnsupported','registration',2],
    [{public:unnamedRefusal},'appsVendorApproves','redirect',2],

@@ -6,7 +6,7 @@ import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { appByKey, apps, openDesignGuide } from '../lib/app-catalogue.mjs';
 import { sandboxCommandOf, sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { loopbackBack } from '../lib/app-loopback.mjs';
-import { unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
+import { notOffered, unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
@@ -968,8 +968,7 @@ test('a vendor that refuses only the way back is told from one that registers no
    assert.ok(!said.otherBack,`another way back changes nothing: ${words}`);
   }
   // #5888: a refused field that may be the address is worth the other way back; registration said to be not offered is not.
-  for(const [words,otherBack] of [[unnamedRefusal,true],
-   ['Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}',false],
+  for(const [words,otherBack] of [[unnamedRefusal,true],[notOffered,false],
    ['Registration failed: 400 {"error":"invalid_client_metadata","error_description":"This server does not support automatic client registration"}',false]]) {
    fake.settings.appAuthError.klaviyo=words;
    const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));
