@@ -89,22 +89,29 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await page.goto(`${frame}/c/${all}`);
   const section=inner.locator('.card-content'), items=section.locator('.content-channels li');
   await expect(items).toHaveCount(10);
-  await expect(items.nth(0)).toMatchAriaSnapshot('- listitem: Facebook');
+  await expect(items.nth(0).getByRole('heading')).toMatchAriaSnapshot('- heading "Facebook" [level=4]');
   await expect(items.nth(0).getByRole('img')).toHaveCount(0);
-  await expect(items.nth(1)).toMatchAriaSnapshot(`- listitem:\n  - img "Instagram"\n  - text: Channel 2`);
+  await expect(items.nth(1).getByRole('heading')).toMatchAriaSnapshot('- heading "Instagram Channel 2" [level=4]');
   await section.scrollIntoViewIfNeeded();
   await shot(admin,'card-section');
-  // The form keeps what was chosen, and changes one by the keyboard; the last three are on their own logos too.
+  // A channel's editor keeps what was chosen, and changes it by the keyboard; the last three are on their own logos too.
+  const editor=section.locator('.content-editor'), choice=editor.getByLabel(en.contentPlatform,{exact:true});
+  await section.getByRole('button',{name:fill(en.contentChannelEdit,'Channel 2')}).click();
+  await expect(choice.locator('option')).toHaveText([en.contentPlatformNone,...named.map(one=>one.said)]);
+  await expect(choice).toHaveValue('instagram');
+  await editor.getByRole('button',{name:en.cancel,exact:true}).click();
+  for(const [at,one] of named.slice(10).entries()) {
+   await section.getByRole('button',{name:fill(en.contentChannelEdit,channels[at].name),exact:true}).click();
+   await choice.focus(); await page.keyboard.type(one.said); await expect(choice).toHaveValue(one.key);
+   expect((await logosIn(editor)).map(logo=>logo.file)).toEqual([one.key]);
+   if(!at) await shot(admin,'form');
+   await editor.getByRole('button',{name:en.save,exact:true}).click();
+   await expect(editor).toHaveCount(0);
+  }
   await section.getByRole('button',{name:en.contentSubmitAgain}).click();
-  const form=inner.getByRole('dialog',{name:en.contentFormTitle}), choice=form.getByLabel(en.contentPlatform,{exact:true});
-  await expect(choice.first().locator('option')).toHaveText([en.contentPlatformNone,...named.map(one=>one.said)]);
-  await expect(choice.nth(1)).toHaveValue('instagram');
-  for(const [at,one] of named.slice(10).entries()) { await choice.nth(at).focus(); await page.keyboard.type(one.said); await expect(choice.nth(at)).toHaveValue(one.key); }
-  expect((await logosIn(form)).slice(0,4).map(one=>one.file)).toEqual([...named.slice(10).map(one=>one.key),named[3].key]);
-  await shot(admin,'form');
-  await form.getByLabel(en.contentCheckedBy).fill('Sami');
-  await form.getByRole('button',{name:en.contentSubmit}).click();
-  await expect(form).toHaveCount(0);
+  await section.getByLabel(en.contentCheckedBy).fill('Sami');
+  await section.locator('.content-submit').getByRole('button',{name:en.contentSubmit}).click();
+  await expect(section.locator('.content-submit')).toHaveCount(0);
   expect((await contentOf(admin.request,all)).submissions[0].channels.slice(0,3).map(one=>one.platform)).toEqual(named.slice(10).map(one=>one.key));
 
   // In Focus, and in the Calendar, where the two cards are one piece due at one minute.

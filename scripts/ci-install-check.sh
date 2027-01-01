@@ -1531,8 +1531,9 @@ docker exec -d "$boundary_sandbox" sh -c 'mkdir -p "/work/$1/boundary" && n=0 &&
   || fail 'write to the work folder through the backup'
 slow_prepare=20
 if [[ -n $store ]]; then
-  # The archives the areas before this one left in the checkout, in a whole run.
-  archives_before=$(find backups -name '*.tgz' 2> /dev/null | sort)
+  # The archives the areas before this one left in the checkout, in a whole run; alone on its machine there is no
+  # `backups` folder yet, and the area's own `set -e` and pipefail would end it here without a word.
+  archives_before=$({ find backups -name '*.tgz' 2> /dev/null || true; } | sort)
   store=http://127.0.0.1:7075/backups
   docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
   docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$PWD/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
