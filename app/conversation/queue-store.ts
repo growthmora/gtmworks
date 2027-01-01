@@ -1,6 +1,7 @@
 'use client';
 import type { BoardCarried } from '@/lib/carried-boards.mjs';
 import { useCallback, useSyncExternalStore } from 'react';
+import { entryKey, queuedElsewhere } from './queued-elsewhere';
 
 // The queue above the box (#1500; spec #1460 A98-A107; design-reference-conversation: 3-steer-queue-shelf, "Queue"): the
 // messages a person sends while a Turn runs, each waiting its own Turn in the order sent. The pinned Engine's socket
@@ -44,7 +45,6 @@ export type Waiting={key:string,run:string,text:string,at:string,before:number[]
 export type Queue={entries:Queued[],paused:boolean,next?:string,waiting?:Waiting[]};
 type Entry={person:string,queues:Record<string,Queue>};
 
-const entryKey='gtmworks:queued';
 // The message the queue hands on next: the first one not kept in doubt, and in a paused queue the first written since.
 export const nextUp=(queue:Queue)=>queue.entries.find(each=>!each.doubt&&(!queue.paused||each.fresh));
 const empty:Queue={entries:[],paused:false};
@@ -87,11 +87,12 @@ export function changeQueue(person:string,conversation:string,change:(queue:Queu
  writeEntry({person,queues});
  return next;
 }
+/** Whether the queue this browser keeps is this person's still: another who signed in since has begun their own. */
+export const ownsQueue=(person:string)=>readEntry()?.person===person;
 function subscribe(listener:()=>void) {
  listeners.add(listener);
- const stored=(event:StorageEvent)=>{ if(event.key===entryKey||event.key===null) listener(); };
- window.addEventListener('storage',stored);
- return ()=>{ listeners.delete(listener); window.removeEventListener('storage',stored); };
+ const off=queuedElsewhere(listener);
+ return ()=>{ listeners.delete(listener); off(); };
 }
 // What a message keeps whatever becomes of its words or its key.
 const alongOf=(entry:Queued)=>({...(entry.cut?{cut:entry.cut}:{}),...(entry.carries?{carries:entry.carries}:{}),...(entry.fresh?{fresh:entry.fresh}:{})});

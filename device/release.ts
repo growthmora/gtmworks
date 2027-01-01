@@ -7,8 +7,9 @@ import { bringOver } from '@/lib/quiet-moment';
 const within=60_000;
 let here=false;
 const listeners=new Set<()=>void>();
-/** Takes the release that is here; null while there is none. */
-const take=()=>{ bringOver(); location.reload(); };
+/** Takes the release that is here; null while there is none. What could not be handed to the page to come would be lost by the load: the
+ * browser then asks the person first, as it does of any page with unsaved work. */
+const take=()=>{ if(!bringOver()) addEventListener('beforeunload',event=>event.preventDefault(),{once:true}); location.reload(); };
 export const useRelease=()=>useSyncExternalStore(changed=>{ listeners.add(changed); return ()=>{ listeners.delete(changed); }; },()=>here?take:null);
 
 /** The newest release's files, once they are on the device, or are found not to come. */
