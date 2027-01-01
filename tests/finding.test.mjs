@@ -1105,8 +1105,12 @@ test('an order is read however a fix words it, and words that give none are not 
     'Draw it as #412 does for the first row.', 'Reuse the helper #412 added to the first column.', 'It does not have to wait for #412.', 'Do not wait until #412 merges.', 'Do it now, not after #412.', 'Never build it on top of #412.', 'It no longer depends on #412.', 'Do not wait for #412 before building this.', 'Do not wait for #412, #413 and #414 before building this.', 'It does not have to wait for #412 or #413 before starting.']) {
     assert.deepEqual(after(text), [], text);
   }
-  const started = performance.now();
-  after(`after ${'#1, '.repeat(20000)} ${'after the '.repeat(20000)} ${'[('.repeat(20000)}`);
-  after(`${'not a word '.repeat(6000)}${'#1 is '.repeat(10000)}${'until wait '.repeat(6000)}${'x'.repeat(60000)}`);
-  assert.ok(performance.now() - started < 1000, 'a long run is not read quadratically');
+  // A fault holds 65,536 characters at most. The processor time is read, not the clock, which a busy runner stretches.
+  for (const run of ['#1, ', '#1 and ', '#1 is ', 'after the ', 'not a word ', 'until wait ', 'needs ', '[(', 'x']) {
+    const text = `after ${run.repeat(Math.ceil(65536 / run.length))}`;
+    const before = process.cpuUsage();
+    after(text);
+    const { user, system } = process.cpuUsage(before);
+    assert.ok(user + system < 1_000_000, `65,536 characters of ${JSON.stringify(run)} are not read quadratically`);
+  }
 });
