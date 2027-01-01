@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # A backup can go to a store outside the server, in two parts of one moment
 
-From #5818. It adds a second place to [ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md), whose
+From #5818, and #5819 for items 9 to 12. It adds a second place to [ADR 0057](0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md), whose
 hold and whose check stay as they are.
 
 ## Context
@@ -37,16 +37,33 @@ hold and whose check stay as they are.
    lists the data it had sent, so nothing is sent twice.
 6. **The newest backup of each of 7 days, 4 weeks and 3 months stays** (UTC, weeks from Monday). gtmworks picks them itself
    (`lib/backup-store.mjs`), only after a good backup, and lets both parts of its others go, with those of its runs that never became one.
-7. **A restore first makes an archive.** `gtmworks restore <name>` checks both parts, downloads them, puts them together and writes the archive
+7. **A restore into an empty install, or to another release, first makes an archive.** `gtmworks restore <name>` checks both parts, downloads them, puts them together and writes the archive
    the same backup would have been. From there everything is ADR 0057's: the same refusals, `--version`, and finishing a restore that was
    cut off. The archive goes once the restore is over.
 8. **Keys and password are read from a mounted file by restic's own container**, never given in an argument or an environment that
    `docker inspect` shows, and they are left out of every settings file another container gets. A restore keeps the store this server names, never the
    one the backup's own settings name.
+9. **With a store named, its last good backup is the install's last full backup** (#5819): for the 26 hours an update of the pages alone
+   asks for, for `gtmworks status`, and for what the updates window and a failed night say. An archive on the server no longer counts. An
+   update of the pages alone asks the store nothing, so one that does not answer never holds it up.
+10. **An update that needs a full backup, and the one before a migration that drops tables, take it in the store**, with the same check, in
+   that same run, before anything changes. When the store does not answer, nothing changes. The backup of the last update, one a
+   waiting update keeps and one a restore goes back to stay in the store whatever item 6 would let go.
+11. **Going back to the release a backup was made on is done in place** (#5819). The data volumes stay; what the backup does not name is
+   removed, and restic writes only the files that differ, each compared by its content. The held part is written last. The same checks
+   come first, and what was written since the backup is saved first, as with an archive (ADR 0058). A run that stops in the middle leaves
+   `.install-restoring`: nothing serves, the line says what to run, and the same run goes on from there, the updater's own within the hour.
+12. **After seven good nightly backups in the store the archives gtmworks made in `backups/` are removed**, each named in the log. A failed night does
+   not count and does not begin the count again; naming another store does. An owner's own file, the copies of the database and what was
+   written since a backup stay.
 
 ## The price
 
-- **A full restore downloads all it puts back first**, and needs room for the data, the archive and the restored copy at once.
+- **A restore into an empty install, or to another release than the backup's, downloads all it puts back first**, and needs room for the data, the
+  archive and the restored copy at once.
+- **Going back in place reads every file here to compare it**, and brings a file that differs back from the pieces the server does not hold; restic
+  counts such a file whole. While it runs there is no second whole copy of the data on the server.
+- **An update that needs a full backup now needs the store.** While it does not answer, only the pages alone can move.
 - The password is a second thing to keep. Without it nobody reads the backups, gtmworks included.
 - A store is meant for one install. Each install has a name of its own there (`.gtmworks-backup-store-id`, in its folder and in no backup), on
   its locks and its parts of a backup, so a second server that names the same store, such as one a backup was tried on, never removes a
@@ -56,7 +73,6 @@ hold and whose check stay as they are.
   lists from the store again.
 - A store that stops answering in the middle is waited for by restic for about 15 minutes, then that night's backup fails. One that does not
   answer at the start fails within a minute.
-- The backup an update takes for itself is still an archive on the server: it is what the update goes back to within minutes.
 
 ## Alternatives not taken
 
@@ -65,6 +81,8 @@ hold and whose check stay as they are.
 - **One part, read while the install is held.** The hold would last as long as the network takes.
 - **One part, read live.** The database, the files and the Engines would each be of another moment.
 - **restic's own `forget --keep-daily`.** It counts snapshots, and knows neither that two make one backup nor which was checked.
-- **Restoring from the store straight into the volumes.** A second restore path, with refusals of its own to keep equal to the first.
+- **Restoring every backup from the store straight into the volumes.** A backup of another release needs that release's migrations and
+  Engines settled first, which the archive's path does. Item 11 takes the straight way only where nothing of that is asked.
+- **Keeping the update's own archive on the server beside the store.** It is a second full copy of all the data, taken for minutes of use.
 - **Keeping restic's lists on the server between nights.** It saves a download of a few megabytes, and leaves a cache beside the data that
   only this one tool can clean.
