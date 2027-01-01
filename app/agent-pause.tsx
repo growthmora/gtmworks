@@ -12,6 +12,7 @@ import { useSaidWhen } from './agent-made';
 import { useCallableAgents } from './composer-place';
 import { markHolder } from './holder-mark';
 import { useShellPlace } from './shell-place';
+import { useReads } from './settled';
 import { useSidebarPauses, useSidebarRefresh } from './sidebar-live';
 import { toast } from './toast';
 
@@ -85,16 +86,14 @@ export function PauseButton({company,slug,agent,where='head',id}:{company:string
 // The window of the press: what it stops, why (optional), and for the whole team that the ads already running go on, with the way to them where
 // the Company has them: its Meta Ads app, as Numbers reads it.
 function PauseAsk({company,slug,agent,answered}:{company:string,slug:string,agent?:Agent,answered:(reason:string|null)=>void}) {
- const {t}=useI18n(); const box=useRef<HTMLDialogElement>(null); const why=useRef<string|null>(null); const [reason,setReason]=useState(''); const [ads,setAds]=useState(false);
+ const {t}=useI18n(); const box=useRef<HTMLDialogElement>(null); const why=useRef<string|null>(null); const [reason,setReason]=useState(''); const [ads,setAds]=useState(false); const [reads]=useReads();
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const whole=!agent;
  useEffect(()=>{
   if(!whole) return;
-  const stop=new AbortController();
-  void fetch(`/api/numbers/spend?company=${company}&period=7`,{cache:'no-store',signal:stop.signal}).then(response=>response.ok?response.json():null)
-   .then(said=>setAds(['read','pick','unread'].includes(said?.state))).catch(()=>undefined);
-  return ()=>stop.abort();
- },[company,whole]);
+  return reads.ask<{state?:string}>(signal=>fetch(`/api/numbers/spend?company=${company}&period=7`,{cache:'no-store',signal}).then(response=>response.ok?response.json():null),
+   said=>setAds(['read','pick','unread'].includes(said.state??'')));
+ },[company,whole,reads]);
  const close=(go:boolean)=>{ why.current=go?reason.trim():null; box.current?.close(); };
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="pause-title" aria-describedby="pause-says" onClose={()=>answered(why.current)}
   // Escape closes this window only, not the Settings under it, as app/archive-confirm.tsx says.
