@@ -5,7 +5,7 @@
   "toolKeysWaiting": "Not on {0} yet. Save the key again.",
   "toolKeysLeftover": "Still on {0}. Remove it again.",
   "toolKeysUnknown": "Couldn't read {0}, so whether they hold each key is unknown.",
-  "toolKeysUnread": "Couldn't read the Engine's keys. Try again shortly.",
+  "toolKeysUnread": "Couldn't read the Engine's keys.",
   "toolKeysNone": "The Engine lists no tool keys.",
   "toolKeysInvalid": "That doesn't look like a key. Paste it again.",
   "toolKeysOwnerOnly": "Only an Administrator changes the tools’ keys.",

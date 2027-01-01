@@ -8,6 +8,7 @@ import { channelShown, drawChannels, writeChannel, writingChannel } from './cont
 import { unsentCards, unsentNote } from './sent-marks.js';
 import { focusChanged } from './focus-view.js';
 import { when } from './activity-words.js';
+import { pickAndSave } from './pick-save.js';
 import { icon } from './plan-icons.js';
 import { reasonList } from './reason-list.js';
 import { hold } from './settled.js';
@@ -211,12 +212,7 @@ const memberReads = readOrder();
 /** The board's reasons for an answer in the menu's panel (#5838), one list for as long as the panel is open. */
 let reasonsPanel = null;
 /** Who may be chosen: the board's Admins and Members who are people of the Company; null until read. */
-let choices = null, choosing = false;
-/** Who is picked in the panel and not yet saved, kept over its redraws: a closed select changes with each arrow press (#5887); null while nobody is. @type {string|null} */
-let picked = null;
-/** The reviewer the panel was last drawn with: one named elsewhere meanwhile draws it again, and no other change does, so a select held open stays open. */
-let drawnWith = '';
-const named = () => held.board?.content?.reviewer?.id ?? '';
+let choices = null;
 async function readChoices() {
   try {
     const taken = await memberReads.take(() => api('GET', `boards/${boardId}/members`));
@@ -233,31 +229,16 @@ export async function nameReviewer(person) {
   drawHead();
   return made ? null : refused ?? {};
 }
-async function choose(person) {
-  choosing = true;
-  held.menuSaid = '';
-  drawBoardMenu();
-  const refused = await nameReviewer(person || null);
-  held.menuSaid = refused ? contentRefused(refused) : t('contentReviewerSaved');
-  if (!refused) picked = null;
-  choosing = false;
-  drawBoardMenu();
-  document.getElementById('content-reviewer')?.focus();
-}
+const choice = pickAndSave({ id: 'content-reviewer', label: 'contentReviewer', none: 'contentReviewerNone', saved: 'contentReviewerSaved', options: () => choices ?? [], named: () => held.board?.content?.reviewer?.id ?? '',
+  save: async person => { const refused = await nameReviewer(person); return refused && contentRefused(refused); } });
 function drawPanel(body) {
   body.append(el('p', { class: 'note', text: t('contentReviewerSaid') }));
   if (!choices) { body.append(el('p', { class: 'empty', text: '…' })); return; }
-  drawnWith = named();
-  if (picked === drawnWith) picked = null;
-  const shown = picked ?? drawnWith;
-  const select = el('select', { id: 'content-reviewer', disabled: choosing, onchange: () => { picked = select.value === named() ? null : select.value; save.disabled = picked === null; } },
-    el('option', { value: '', selected: !shown, text: t('contentReviewerNone') }), choices.map(one => el('option', { value: one.id, selected: one.id === shown, text: one.name })));
-  const save = el('button', { type: 'button', class: 'primary', id: 'save-content-reviewer', disabled: choosing || select.value === named(), text: t('save'), onclick: () => choose(select.value) });
-  body.append(el('label', { for: 'content-reviewer', text: t('contentReviewer') }), el('div', { class: 'row' }, select, save),
-    el('p', { class: 'note', text: t('contentReviewerChoices') }));
+  choice.draw(body);
+  body.append(el('p', { class: 'note', text: t('contentReviewerChoices') }));
 }
 morePanels.push({
-  name: 'content', title: 'contentReviewer', draw: drawPanel, open: () => { picked = null; readChoices(); }, live: () => !choosing && drawnWith !== named(),
+  name: 'content', title: 'contentReviewer', draw: drawPanel, open: () => { choice.open(); readChoices(); }, live: choice.live,
   item: () => !isAdmin || closed || !held.board?.content ? null : el('button', { type: 'button', id: 'menu-content', text: t('contentReviewer'), onclick: () => showPanel('content') }),
 });
 morePanels.push({

@@ -62,3 +62,10 @@ test('a search cut at the best matches says how many are shown, and one that is 
  await expect.poll(() => document.querySelector('#skill-hub-more')).toBeNull();
  expect(document.querySelectorAll('#skill-hub-results li').length).toBe(1);
 });
+
+// Where a Skill is installed, unread: the words ask for nothing, since Try again stands beside them.
+test('the hub whose installed places cannot be read says so beside Try again, once', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+ await render(<SkillHub company="pq-learning" text={words()}/>);
+ await expect.poll(() => [...document.querySelectorAll('[role="status"]')].map(node => node.textContent)).toContain('The hub can’t be reached right now. Try again');
+});

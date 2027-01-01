@@ -260,7 +260,7 @@ test('when the Engine does not answer, the part says it cannot be read, with no 
   await signIn(page,'manager@example.com','/c/pq-learning/settings?section=knowledge');
   const overlay=page.getByRole('main',{name:'Settings'});
   await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
-  await expect(overlay.locator('.know-unread')).toHaveText('The Company knowledge can’t be read right now.');
+  await expect(overlay.locator('.know-unread')).toHaveText('The Company knowledge can’t be read right now. Try again'); await expect(overlay.locator('.know-unread').getByRole('button',{name:'Try again'})).toBeVisible();
   await expect(overlay.locator('#know-tab-voice')).toHaveAttribute('aria-pressed','true');
   await expect(overlay.locator('#know-edit-btn')).toHaveCount(0);
   await expect(overlay.locator('.know-body')).toHaveCount(0);

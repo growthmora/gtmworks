@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { readOrder } from '@/lib/read-order';
+import { useFocusNext, whileSaving } from '@/app/while-saving';
 import '@/app/orchestration.css';
 
 // The board's orchestration settings (spec #2118, #2163; ADR 0050 item 6): an Administrator opens them from the board's
@@ -30,7 +31,7 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
  const [data,setData]=useState<Data|null>(null); const [failed,setFailed]=useState('');
  const [notice,setNotice]=useState<{ok:boolean,text:string}|null>(null);
  // The one write open now: the settings, or one Agent's description saved or generated.
- const [busy,setBusy]=useState('');
+ const [busy,setBusy]=useState(''); const focusNext=useFocusNext();
  const [drafts,setDrafts]=useState<Record<string,string>>({});
  const [version,setVersion]=useState(0);
  // The order of the dialog's reads. A read that was on its way when a change began answers from before it, so it is
@@ -91,6 +92,8 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
   if(result.ok) {
    const kept=result.body?.saved?.description;
    if(typeof kept==='string') engineHolds(agent.id,kept);
+   // Its Save leaves with the change it saved: the keyboard goes to the words it was for.
+   focusNext(()=>document.getElementById(`orch-save-${agent.id}`)?null:document.getElementById(`orch-text-${agent.id}`));
    return saved(result.body?.logged);
   }
   setBusy(''); reload(); setNotice({ok:false,text:t('orchestrationSaveFailed')});
@@ -121,11 +124,11 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
     {data&&<>
      <div className="orch-section">
       <AgentChoice id="orch-orchestrator" label={t('orchestrationOrchestrator')} value={data.settings.orchestrator} unsure={unsure.has('orchestrator')} agents={data.agents}
-       resolved={nameOf(data.settings.orchestratorUses)} disabled={!!busy} onChange={value=>void save({orchestrator:value})}/>
+       resolved={nameOf(data.settings.orchestratorUses)} waiting={!!busy} onChange={value=>void save({orchestrator:value})}/>
       <AgentChoice id="orch-default" label={t('orchestrationDefaultAgent')} value={data.settings.defaultAssignee} unsure={unsure.has('defaultAssignee')} agents={data.agents}
-       resolved={nameOf(data.settings.defaultAssigneeUses)} disabled={!!busy} onChange={value=>void save({defaultAssignee:value})}/>
-      <SettingCheck label={t('orchestrationAutoDecompose')} checked={data.settings.autoDecompose} unsure={unsure.has('autoDecompose')} disabled={!!busy} onChange={on=>void save({autoDecompose:on})}/>
-      <SettingCheck label={t('orchestrationAutoPromote')} checked={data.settings.autoPromoteChildren} unsure={unsure.has('autoPromoteChildren')} disabled={!!busy} onChange={on=>void save({autoPromoteChildren:on})}/>
+       resolved={nameOf(data.settings.defaultAssigneeUses)} waiting={!!busy} onChange={value=>void save({defaultAssignee:value})}/>
+      <SettingCheck label={t('orchestrationAutoDecompose')} checked={data.settings.autoDecompose} unsure={unsure.has('autoDecompose')} waiting={!!busy} onChange={on=>void save({autoDecompose:on})}/>
+      <SettingCheck label={t('orchestrationAutoPromote')} checked={data.settings.autoPromoteChildren} unsure={unsure.has('autoPromoteChildren')} waiting={!!busy} onChange={on=>void save({autoPromoteChildren:on})}/>
      </div>
      <section className="orch-section" aria-labelledby="orch-roster">
       <h3 className="orch-heading" id="orch-roster">{t('orchestrationRoster')}</h3>
@@ -136,12 +139,12 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
          {agent.main&&<span className="orch-tag">{t('mainAgent')}</span>}
          {agent.descriptionAuto&&agent.description&&<span className="orch-tag orch-tag--auto">{t('orchestrationAutoReview')}</span>}</span>
         <input className="set-input orch-agent__text" type="text" dir="auto" maxLength={2000} value={drafts[agent.id]??''}
-         aria-label={t('orchestrationDescriptionOf',agent.name)} placeholder={t('orchestrationNoDescription')} disabled={!!busy}
+         aria-label={t('orchestrationDescriptionOf',agent.name)} placeholder={t('orchestrationNoDescription')} readOnly={!!busy} id={`orch-text-${agent.id}`}
          onChange={event=>setDrafts(now=>({...now,[agent.id]:event.target.value}))}/>
         <span className="orch-agent__acts">
-         {(busy===`save:${agent.id}`||(drafts[agent.id]??'')!==agent.description)&&<button type="button" className="btn btn--secondary btn--sm" disabled={!!busy} onClick={()=>void saveDescription(agent)}>
+         {(busy===`save:${agent.id}`||(drafts[agent.id]??'')!==agent.description)&&<button type="button" className="btn btn--secondary btn--sm" id={`orch-save-${agent.id}`} {...whileSaving(!!busy)} onClick={()=>void saveDescription(agent)}>
           {busy===`save:${agent.id}`?t('orchestrationSaving'):t('orchestrationSave')}</button>}
-         <button type="button" className="btn btn--secondary btn--sm" disabled={!!busy} onClick={()=>void describe(agent)}>
+         <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(!!busy)} onClick={()=>void describe(agent)}>
           {busy===`auto:${agent.id}`?t('orchestrationGenerating'):t('orchestrationGenerate')}</button>
         </span>
        </li>)}</ul>}
@@ -156,11 +159,11 @@ export default function BoardOrchestration({company,onClose}:{company:string,onC
 
 /** One switch of the orchestration mode. Not confirmed, it is mixed, neither on nor off, and says it cannot be trusted
  * until a read succeeds (#2984). */
-function SettingCheck({label,checked,unsure,disabled,onChange}:{label:string,checked:boolean,unsure:boolean,disabled:boolean,onChange:(on:boolean)=>void}) {
+function SettingCheck({label,checked,unsure,waiting,onChange}:{label:string,checked:boolean,unsure:boolean,waiting:boolean,onChange:(on:boolean)=>void}) {
  const {t}=useI18n(); const id=useId(); const box=useRef<HTMLInputElement>(null);
  useEffect(()=>{ if(box.current) box.current.indeterminate=unsure; },[unsure]);
  return <>
-  <label className="orch-check"><input ref={box} type="checkbox" checked={!unsure&&checked} disabled={disabled} aria-describedby={unsure?id:undefined} onChange={event=>onChange(event.target.checked)}/>
+  <label className="orch-check"><input ref={box} type="checkbox" checked={!unsure&&checked} {...whileSaving(waiting)} aria-describedby={unsure?id:undefined} onChange={event=>{ if(!waiting) onChange(event.target.checked); }}/>
    <span>{label}</span></label>
   {unsure&&<p className="set-err" id={id}>{t('orchestrationUnconfirmed')}</p>}
  </>;
@@ -169,12 +172,12 @@ function SettingCheck({label,checked,unsure,disabled,onChange}:{label:string,che
 /** One Agent choice: the Engine's own choice, with the Agent it takes now, or one of the Company's Agents. An Agent chosen
  * that the Engine does not use now is said under it. Not confirmed, no choice is drawn as chosen, and it says it cannot
  * be trusted until a read succeeds (#2984). */
-function AgentChoice({id,label,value:held,unsure,agents,resolved,disabled,onChange}:{id:string,label:string,value:string,unsure:boolean,agents:Agent[],resolved:string|null,disabled:boolean,onChange:(value:string)=>void}) {
+function AgentChoice({id,label,value:held,unsure,agents,resolved,waiting,onChange}:{id:string,label:string,value:string,unsure:boolean,agents:Agent[],resolved:string|null,waiting:boolean,onChange:(value:string)=>void}) {
  const {t}=useI18n(); const chosen=agents.find(agent=>agent.id===held);
  const said=unsure?t('orchestrationUnconfirmed'):chosen&&resolved&&resolved!==chosen.name?t('orchestrationUses',resolved):'';
  return <div className="orch-choice">
   <label className="orch-legend" htmlFor={id}>{label}</label>
-  <select className="set-input" id={id} value={unsure?unconfirmedValue:held} disabled={disabled} aria-describedby={said?`${id}-said`:undefined} onChange={event=>onChange(event.target.value)}>
+  <select className="set-input" id={id} value={unsure?unconfirmedValue:held} {...whileSaving(waiting)} aria-describedby={said?`${id}-said`:undefined} onChange={event=>{ if(!waiting) onChange(event.target.value); }}>
    {unsure&&<option value={unconfirmedValue} disabled/>}
    <option value="">{!held&&!unsure&&resolved?t('orchestrationEngineChoiceNow',resolved):t('orchestrationEngineChoice')}</option>
    {agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}

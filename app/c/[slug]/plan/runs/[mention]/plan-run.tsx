@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { commentPath } from '@/addons/plan-board/public/page/note-path.js';
 import { AgentFace } from '@/components/agent-face';
 import { namedTitle } from '@/lib/bidi';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 import type { PlanRunScreen } from './screen-read';
 
 /** What the Agent mentioned in a Plan card's comment did (#1384), from the screen's read. */
@@ -19,7 +20,7 @@ export function PlanRun({slug,run:{agent,asked,state,comment,steps}}:{slug:strin
    </div>
    <Link className="btn btn--secondary" href={`/c/${slug}/plan/${commentPath(comment.card,comment.id)}`}>{t('planRunBack')}</Link>
   </header>
-  {steps===null?<p className="plan-run-note" role="status">{t('planRunUnread')}</p>
+  {steps===null?<p className="plan-run-note" role="status"><span>{t('planRunUnread')}</span> <SettingsReadAgain/></p>
    :!steps.length?<p className="plan-run-note">{t(state==='waiting'?'planRunNotStarted':'planRunEmpty')}</p>
    :<ol className="plan-run-steps">{steps.map((step,index)=><li key={index} className={`plan-run-step ${step.kind}`}>
     {step.kind==='tool'?<p><span className="plan-run-tool">{t('planRunTool')}</span> <code dir="ltr">{step.text}</code></p>

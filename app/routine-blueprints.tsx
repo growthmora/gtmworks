@@ -18,6 +18,7 @@ import { toast } from './toast';
 import { warnUnlogged } from './settings-routines';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 type T=(key:string,...values:unknown[])=>string;
 type Read={state:'loading'}|{state:'unread'}|{state:'found',blueprints:RoutineBlueprint[]};
@@ -29,7 +30,7 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
  const [pending,startTransition]=useTransition();
  const [who,setWho]=useState(agent);
  const [read,setRead]=useState<Read>({state:'loading'});
- const [reads]=useState(readOrder);
+ const [reads]=useState(readOrder); const [tries,setTries]=useState(0);
  const [key,setKey]=useState('');
  const [values,setValues]=useState<Record<string,string>>({});
  const [toChat,setToChat]=useState(true);
@@ -38,7 +39,7 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
   return reads.ask(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store',signal})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.blueprints)?{state:'found' as const,blueprints:body.blueprints as RoutineBlueprint[]}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),setRead);
- },[company,who,reads]);
+ },[company,who,reads,tries]);
  useEffect(()=>{ document.getElementById('rt-bp-pick')?.focus(); },[read.state]);
  const chosen=read.state==='found'?read.blueprints.find(each=>each.key===key)??null:null;
  // The delivery slot is the team chat's switch here; every other slot is the person's.
@@ -88,7 +89,7 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-bp-agent">{t('routineAgent')}</label>
    <select className="set-input" id="rt-bp-agent" value={who} onChange={event=>{ setWho(event.target.value); setRead({state:'loading'}); setKey(''); setFailed(null); }}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}
   {read.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineBlueprintLoading')}</p>}
-  {read.state==='unread'&&<p className="set-hint" role="status">{t('routineBlueprintUnread')}</p>}
+  {read.state==='unread'&&<p className="set-hint" role="status"><span>{t('routineBlueprintUnread')}</span> <TryAgain again={()=>setTries(count=>count+1)}/></p>}
   {read.state==='found'&&(read.blueprints.length?<div className="rt-field"><label className="rt-field__l" htmlFor="rt-bp-pick">{t('routineBlueprintPick')}</label>
    <select className="set-input" id="rt-bp-pick" value={key} aria-describedby={chosen?'rt-bp-about':undefined} onChange={event=>choose(event.target.value)}>
     <option value="">{t('routineBlueprintChoose')}</option>

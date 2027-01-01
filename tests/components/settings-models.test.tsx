@@ -1051,7 +1051,7 @@ test('an Agent\'s page whose own choices are unread shows the model it holds and
   await renderNode(<AgentModel readAt={Date.now()} company={company} agent="a-1" name="Writer" model="openrouter/openai/gpt-5.5" options={null} choosable owner/>);
   expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
   expect(document.getElementById('set-model')?.textContent).toContain('gpt-5.5');
-  expect(document.querySelector('.md-choices-unread')?.textContent).toBe(en.settingsModelsUnread);
+  expect(document.querySelector('.md-choices-unread')?.textContent).toBe(`${en.settingsModelsUnread} ${en.tryAgain}`);
 });
 
 // #2997: the Company's first read asks no Agent's own model list; each Agent's picker reads its own once the Owner reaches

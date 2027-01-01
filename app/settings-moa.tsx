@@ -8,6 +8,7 @@ import { AppliedLines, useCompanyApply } from './company-apply';
 import { SettingRow } from './settings-models-rows';
 import type { ModelOption } from './settings-models';
 import { useFocusNext, whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // Settings › Models' "Mixture of Agents" (#3707, the Models slice): the models every Agent asks for a hard question and
 // the one that combines their answers, applied to every Agent at once and never stored (lib/moa-preset.mjs). An
@@ -26,7 +27,7 @@ export function MixtureOfAgents({company,owner,options,asked}:{company:string,ow
  const read=useSettingsPart<MoaData>(owner?`/api/moa?${new URLSearchParams({company})}`:null,asked,good);
  if(!owner) return <SettingRow id="md-moa" title={t('moaTitle')} value={t('moaOwnerOnly')}><p className="set-hint">{t('moaHint')}</p></SettingRow>;
  const data=read.data&&good(read.data)?read.data:undefined;
- if(!data) return <SettingRow id="md-moa" title={t('moaTitle')} value={t(read.state==='reading'?'moaReading':'moaUnreadNow')}><p className="set-hint">{t('moaHint')}</p></SettingRow>;
+ if(!data) return <SettingRow id="md-moa" title={t('moaTitle')} value={t(read.state==='reading'?'moaReading':'moaUnreadNow')}><p className="set-hint"><span>{t('moaHint')}</span>{read.state!=='reading'&&<> <TryAgain again={read.again} asking={read.asking}/></>}</p></SettingRow>;
  return <Preset company={company} data={data} options={options}/>;
 }
 

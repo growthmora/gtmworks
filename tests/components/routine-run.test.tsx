@@ -136,7 +136,7 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div></>);
  await openRows();
  await again.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
- await expect.element(again.getByText('The earlier runs could not be read. Try again in a moment.')).toBeVisible();
+ await expect.element(again.getByText('The earlier runs could not be read.')).toBeVisible();
 });
 
 const running:RoutineRunData={agent,agentName:'Meta Ads',routine:routine.id,routineName:'Weekly report',outcome:'running',
@@ -182,7 +182,7 @@ test('the earlier runs go on past the first ten, to the first run there is', asy
  await expect.element(more).toBeVisible();
  // A read that fails keeps what is listed and the way to try again.
  down=true; await more.click();
- await expect.element(screen.getByText('The earlier runs could not be read. Try again in a moment.')).toBeVisible();
+ await expect.element(screen.getByText('The earlier runs could not be read.')).toBeVisible();
  expect(document.querySelectorAll('.rt-runs__run').length).toBe(2);
  down=false; await more.click();
  await expect.element(screen.getByText('Report 4')).toBeVisible();
@@ -330,7 +330,7 @@ test('a last result and earlier runs whose read is never answered say they could
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await untilDrawn(() => document.querySelectorAll('.rt-result .shimmer').length===2, 'both loading lines');
  await vi.advanceTimersByTimeAsync(65_000);
- await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the earlier runs unread');
+ await untilDrawn(() => said('The earlier runs could not be read.'), 'the earlier runs unread');
  await untilDrawn(() => document.querySelectorAll('.rt-result[role="alert"]').length===2, 'the last result unread');
 });
 
@@ -346,7 +346,7 @@ test('older runs whose read is never answered say so, and are asked again with a
  fakeClock();
  await more.click();
  await vi.advanceTimersByTimeAsync(65_000);
- await untilDrawn(() => said('The earlier runs could not be read. Try again in a moment.'), 'the older runs unread');
+ await untilDrawn(() => said('The earlier runs could not be read.'), 'the older runs unread');
  await more.click();
  await untilDrawn(() => said('Report 2'), 'the older runs');
 });

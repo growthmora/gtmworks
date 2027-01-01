@@ -22,6 +22,7 @@ import { useVisitState } from './visit-state';
 import { RowChevron } from './row-opener';
 import { named } from '@/addons/plan-board/public/meant.mjs';
 import { focusBack, useFocusNext, whileSaving } from './while-saving';
+import { SettingsReadAgain } from './settings-read-again';
 
 export type Named={agent:string|null,name:string|null};
 export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:(Named&{providers:string[]})[]|null,unknown:Named[]|null};
@@ -150,8 +151,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   </ul>
   {owner&&adding!==false&&<AddAccount company={company} companyName={companyName} subs={subs} keys={keys} chosen={adding} choose={setAdding} close={()=>setAdding(false)}/>}
   {/* A read that failed is said under the list for every Role, so no Provider reads as absent when it is only unread. */}
-  {!subs.signIns&&<p className="set-hint" id="pv-no-profile">{t(subs.available?'signInUnknown':'signInNoProfile')}</p>}
-  {!keys?.keys&&<p className="set-hint" id="pv-keys-unread">{t(keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</p>}
+  {!subs.signIns&&<p className="set-hint" id="pv-no-profile"><span>{t(subs.available?'signInUnknown':'signInNoProfile')}</span> <SettingsReadAgain/></p>}
+  {!keys?.keys&&<p className="set-hint" id="pv-keys-unread"><span>{t(keys?'settingsModelsKeyUnread':'settingsModelsKeyNoEngine')}</span> <SettingsReadAgain/></p>}
   {waiting.length>0&&<ul className="set-hint md-waiting">{waiting.map((name,at)=><li key={at}>{t('settingsModelsKeyWaiting')} <bdi>{name}</bdi></li>)}</ul>}
   {left.map(one=><LeftKey key={one.provider} company={company} {...one}/>)}
   {!owner&&<p className="set-hint">{t('providersOwnerOnly')}</p>}
@@ -351,7 +352,7 @@ function PlaceFacts({company,owner,entry,placed,gate}:{company:string,owner:bool
  const id=`pv-d-${entry.id}-place`;
  if(gate.unread) return <>
   <h6 className="pv-group" id={`${id}-h`}>{t('providersOrder')}</h6>
-  <div className="panel-card"><p className="panel-empty" id={`${id}-unread`}>{t('providersOrderUnread')}</p></div>
+  <div className="panel-card"><p className="panel-empty" id={`${id}-unread`}><span>{t('providersOrderUnread')}</span> <SettingsReadAgain/></p></div>
  </>;
  const save=async(body:object):Promise<boolean>=>{
   setBusy(true); setError('');
@@ -406,7 +407,7 @@ function ProviderModels({panel,models}:{panel:string,models:ProviderModelsData[s
  const {t}=useI18n();
  const id=`pv-d-${panel}-models`;
  return <details className="pv-adv" id={`${id}-open`}><summary className="link-btn pv-adv__s" id={`${id}-h`}><SettingsIcon name="forward"/><span>{models?.length?t('providersModelsCount',String(models.length)):t('providersModels')}</span></summary>
-  {models===null?<div className="panel-card"><p className="panel-empty">{t('providersModelsUnread')}</p></div>
+  {models===null?<div className="panel-card"><p className="panel-empty"><span>{t('providersModelsUnread')}</span> <SettingsReadAgain/></p></div>
    :!models.length?<div className="panel-card"><p className="panel-empty">{t('providersModelsNone')}</p></div>
    :<ul className="panel-card" id={id} aria-labelledby={`${id}-h`}>{models.map(({model})=>
     <li className="panel-row" key={model}><span className="panel-row__text"><span className="panel-row__t"><bdi dir="ltr">{model}</bdi></span></span></li>)}</ul>}

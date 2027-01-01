@@ -89,8 +89,16 @@ test('one press sends the reply quoted and the added line to this chat, and a se
  // The window closed on its way and the same asked again is the send already on its way.
  await userEvent.keyboard('{Enter}'); await userEvent.keyboard('{Escape}'); await expect.poll(dialog).toBeNull();
  await screen.getByRole('button', { name: /^More for / }).last().click(); await screen.getByRole('menuitem', { name: 'Put on a whiteboard' }).click(); await expect.poll(chosen).toBe('Launch map');
- await screen.getByRole('textbox', { name: 'Anything to add? (optional)' }).fill('Under pricing'); await screen.getByRole('button', { name: 'Put it there' }).click(); await expect.element(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled(); await expect.element(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+ await screen.getByRole('textbox', { name: 'Anything to add? (optional)' }).fill('Under pricing'); await screen.getByRole('button', { name: 'Put it there' }).click(); await expect.element(screen.getByRole('button', { name: 'Sending…' })).toHaveAttribute('aria-disabled', 'true'); await expect.element(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
  await new Promise(done => setTimeout(done, 200)); expect(sent).toHaveBeenCalledTimes(1); answer(null); await expect.poll(dialog).toBeNull();
+});
+
+test('the press keeps the keyboard while the reply is sent, and after a refusal', async () => {
+ routes(); whiteboardOpened('p-1', 'co-1', launch); let answer = (_: string | null) => {};
+ const screen = await open({ send: () => new Promise<string | null>(done => { answer = done; }) }); await expect.poll(chosen).toBe('Launch map');
+ const go = screen.getByRole('button', { name: 'Put it there' }).element() as HTMLElement; go.focus(); await userEvent.keyboard('{Enter}');
+ await expect.poll(() => which().getAttribute('aria-disabled')).toBe('true'); expect(document.activeElement).toBe(go);
+ await expect.poll(() => go.textContent).toBe('Sending…'); answer('conversationFailed'); await expect.element(screen.getByRole('alert')).toBeVisible(); expect(document.activeElement).toBe(go);
 });
 
 test('a board archived while the window is open says so, is offered no more, and what was added stays', async () => {

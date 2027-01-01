@@ -1,11 +1,12 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingsIcon } from './settings-icons';
 import { FactRow } from './settings-page-parts';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // Settings › Engine logs and system (#3707 closing slice; design-reference-layout/app/settings-engine.js "Engine logs and
 // system"): the install owner reads the Engine's logs, runs its doctor, security audit and prompt-size actions, sees its
@@ -36,17 +37,21 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
  const [hooks,setHooks]=useState<{state:'reading'|'found'|'failed';value:Hook[]}>({state:'reading',value:[]});
  const [logReads]=useState(readOrder); const [systemReads]=useState(readOrder); const [hookReads]=useState(readOrder);
  const [out,setOut]=useState<{key:string;state:'running'|'done'|'failed';lines:string[];error?:string}|null>(null);
+ // Each read is asked by its effect, and again by the "Try again" on its own line, which stands until the answer.
+ const readLogs=useCallback(()=>logReads.ask(()=>getOps(company,'logs',{file,level}).then(answer=>answer.ok&&Array.isArray(answer.body.entries)?answer.body.entries:null),
+  entries=>setLogs({state:'found',entries}),{failed:()=>setLogs({state:'failed',entries:[]})}),[company,file,level,logReads]);
+ const readSystem=useCallback(()=>systemReads.ask(()=>getOps(company,'system').then(answer=>answer.ok&&answer.body.system?answer.body.system:null),
+  value=>setSystem({state:'found',value}),{failed:()=>setSystem({state:'failed',value:null})}),[company,systemReads]);
+ const readHooks=useCallback(()=>hookReads.ask(()=>getOps(company,'hooks').then(answer=>answer.ok&&Array.isArray(answer.body.hooks)?answer.body.hooks:null),
+  value=>setHooks({state:'found',value}),{failed:()=>setHooks({state:'failed',value:[]})}),[company,hookReads]);
  useEffect(()=>{
   // Another file or level is a new question: what was asked for the one before is not drawn under it.
-  const leave=logReads.ask(()=>getOps(company,'logs',{file,level}).then(answer=>answer.ok&&Array.isArray(answer.body.entries)?answer.body.entries:null),
-   entries=>setLogs({state:'found',entries}),{failed:()=>setLogs({state:'failed',entries:[]})});
+  const leave=readLogs();
   let left=false; queueMicrotask(()=>{ if(!left) setLogs({state:'reading',entries:[]}); });
   return ()=>{ left=true; leave(); };
- },[company,file,level,logReads]);
- useEffect(()=>systemReads.ask(()=>getOps(company,'system').then(answer=>answer.ok&&answer.body.system?answer.body.system:null),
-  value=>setSystem({state:'found',value}),{failed:()=>setSystem({state:'failed',value:null})}),[company,systemReads]);
- useEffect(()=>hookReads.ask(()=>getOps(company,'hooks').then(answer=>answer.ok&&Array.isArray(answer.body.hooks)?answer.body.hooks:null),
-  value=>setHooks({state:'found',value}),{failed:()=>setHooks({state:'failed',value:[]})}),[company,hookReads]);
+ },[readLogs]);
+ useEffect(()=>readSystem(),[readSystem]);
+ useEffect(()=>readHooks(),[readHooks]);
  const run=async(action:'doctor'|'audit'|'prompt',key:string)=>{
   if(out?.state==='running') return;
   setOut({key,state:'running',lines:[]});
@@ -75,7 +80,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
      </div>
     </div>
     {logs.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
-     :logs.state==='failed'?<p className="panel-empty" role="alert">{t('engineLogUnread')}</p>
+     :logs.state==='failed'?<p className="panel-empty" role="alert"><span>{t('engineLogUnread')}</span> <TryAgain again={readLogs}/></p>
      :logs.entries.length?<ul className="ag-lines st-logs" aria-label={t('engineLogs')}>{logs.entries.map((entry,index)=>
        <li key={index} className="st-log" title={entry.raw}>
         {entry.timestamp?<>
@@ -100,7 +105,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
     {out&&tray}
     <h5 className="dp-label engine-sub">{t('engineSystem')}</h5>
     {system.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
-     :!stats?<p className="panel-empty" role="alert">{t('engineSystemUnread')}</p>
+     :!stats?<p className="panel-empty" role="alert"><span>{t('engineSystemUnread')}</span> <TryAgain again={readSystem}/></p>
      :<ul className="panel-card engine-system">
       {stats.version&&<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('engineVersion')}</span></span><span className="panel-row__meta">{stats.version}</span></li>}
       {stats.os&&<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{stats.os}</span></span><span className="panel-row__meta">{[stats.arch,stats.hostname].filter(Boolean).join(' · ')}</span></li>}
@@ -115,7 +120,7 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
    <h4 className="dp-label" id="en-h-hooks"><span>{t('engineHooks')}</span></h4>
    <div className="panel-card">
     {hooks.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
-     :hooks.state==='failed'?<p className="panel-empty" role="alert">{t('engineHooksUnread')}</p>
+     :hooks.state==='failed'?<p className="panel-empty" role="alert"><span>{t('engineHooksUnread')}</span> <TryAgain again={readHooks}/></p>
      :!hooks.value.length?<p className="panel-empty">{t('engineHooksNone')}</p>
      :<ul>{hooks.value.map((hook,index)=><li key={index} className="panel-row">
       <span className="panel-row__text"><span className="panel-row__t"><code>{hook.event}</code></span><span className="panel-row__d"><code dir="ltr">{hook.command}</code></span></span>

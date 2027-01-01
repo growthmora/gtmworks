@@ -1,7 +1,7 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
 import { withinLimit } from '@/lib/within-limit';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -32,6 +32,7 @@ import { BlueprintPicker } from './routine-blueprints';
 import { RowOpener, useOpenRow } from './row-opener';
 import { CauseFix, routineCauseKey } from './run-cause';
 import { named } from '@/lib/bidi';
+import { TryAgain } from './try-again';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The row a Routine was just made in (#205, #1782) keeps the one flash class for this long, in Settings and in the Agent's
@@ -64,7 +65,7 @@ let justMade:{company:string,id:string,at:number}|null=null;
 // reader sees, grouped by Agent, main Agent first, read from each Agent's own Engine profile. The Owner and the Managers
 // switch one off or on, run one now, change when it runs, delete it, or add one; anyone else reads them, each marked On
 // or Off. Every change goes through /api/agent-routines, which the database checks and logs.
-export function RoutinesSection({company,person='',state,agents,canManage,canWrite=canManage,now,agent:wantedAgent,routine:wantedRoutine}:{company:string,person?:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,canWrite?:boolean,now:string,agent?:string,routine?:string}) {
+export function RoutinesSection({company,person='',state,agents,canManage,canWrite=canManage,now,agent:wantedAgent,routine:wantedRoutine,retry}:{retry?:ReactNode,company:string,person?:string,state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[],canManage:boolean,canWrite?:boolean,now:string,agent?:string,routine?:string}) {
  const {t}=useI18n();
  const withAny=agents.filter(agent=>agent.routines?.length);
  const all=withAny.reduce((count,agent)=>count+(agent.routines?.length??0),0);
@@ -141,7 +142,7 @@ export function RoutinesSection({company,person='',state,agents,canManage,canWri
  const itemsOf=(agent:string)=>ordered.filter(item=>item.agent===agent);
  const anyShown=(agent:string)=>itemsOf(agent).some(item=>!hides(item));
  return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')} meta={count} extra={extra}/>
-  {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status">{t('routineNoEngine')}</p></div>:<>
+  {state!=='found'?<div className="panel-card"><p className="panel-empty" role="status"><span>{t('routineNoEngine')}</span>{retry&&<> {retry}</>}</p></div>:<>
    {adding!==null&&<NewRoutine t={t} company={company} person={person} agents={addable} agent={adding} onClose={()=>setAdding(null)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
    {fromBlueprint&&<BlueprintPicker t={t} company={company} agents={addable} agent={addable[0]?.agent??''} onClose={()=>setFromBlueprint(false)} onAdded={routine=>{ justMade=routine?{company,id:routine.id,at:Date.now()}:null; if(routine) reset(); }}/>}
    {listed.length>0&&bar}{none&&<div className="panel-card">{none}</div>}
@@ -152,7 +153,7 @@ export function RoutinesSection({company,person='',state,agents,canManage,canWri
    </section>)}
    {!narrowed&&unread.map(agent=><section key={agent.agent} className="dp-sec" aria-labelledby={`rt-h-${agent.agent}`}>
     <h4 className="dp-label" id={`rt-h-${agent.agent}`}><span className="sov-ag-l"><AgentFace agent={agent.agent} size={20}/><bdi>{agent.name}</bdi></span></h4>
-    <div className="panel-card"><p className="panel-empty">{t('routineUnread')}</p></div></section>)}
+    <div className="panel-card"><p className="panel-empty"><span>{t('routineUnread')}</span>{retry&&<> {retry}</>}</p></div></section>)}
    {!withAny.length&&!unread.length&&adding===null&&<div className="panel-card"><p className="panel-empty">{t('settingsRoutinesEmpty')}</p></div>}
   </>}</>;
 }
@@ -182,10 +183,10 @@ export const warnUnlogged=(t:T,unlogged:boolean)=>{ if(unlogged) toast(t('routin
 // opens from it (#1825), with its steps and what it ended with, read-only; and a person who can write takes the result to a
 // new Conversation with the Agent (#5155, app/routine-ask.tsx).
 type LastRead={state:'loading'}|{state:'unread',older?:boolean}|{state:'found',result:Extract<RoutineLastResult,{state:'found'}>['result']};
-function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,id:string,agent:string,routine:string,title:string,read:LastRead,timezone:string|null,now:string,canWrite:boolean}) {
+function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite,retry}:{retry:()=>void,t:T,id:string,agent:string,routine:string,title:string,read:LastRead,timezone:string|null,now:string,canWrite:boolean}) {
  const {locale}=useI18n(); const {slug}=useParams<{slug:string}>(); const reader=useReaderZone();
  if(read.state==='loading') return <span className="rt-result" id={id} role="status"><span className="shimmer">{t('routineLastResultLoading')}</span></span>;
- if(read.state==='unread') return <span className="rt-result" id={id} role="alert">{t('routineLastResultUnread')}</span>;
+ if(read.state==='unread') return <span className="rt-result" id={id} role="alert"><span>{t('routineLastResultUnread')}</span> <TryAgain again={retry}/></span>;
  const result=read.result;
  if(!result) return <span className="rt-result" id={id} data-outcome="none">{t('routineLastResultNone')}</span>;
  const said={silent:'routineLastResultSilent',empty:'routineLastResultEmpty',gone:'routineResultGone',failed:'routineLastResultFailed',running:'routineLastResultRunning'} as const;
@@ -203,9 +204,9 @@ function LastResult({t,id,agent,routine,title,read,timezone,now,canWrite}:{t:T,i
 // long it took, how it ended and the result it answered, newest first. A run the Engine keeps a session for opens its
 // run page, as the last result does.
 type RunsRead={state:'loading'}|RunsPart;
-function EarlierRuns({t,id,company,agent,routine,read,timezone,now}:{t:T,id:string,company:string,agent:string,routine:string,read:RunsRead,timezone:string|null,now:string}) {
+function EarlierRuns({t,id,company,agent,routine,read,timezone,now,retry}:{retry:()=>void,t:T,id:string,company:string,agent:string,routine:string,read:RunsRead,timezone:string|null,now:string}) {
  if(read.state==='loading') return <span className="rt-result rt-runs" id={id} role="status"><span className="shimmer">{t('routineEarlierRunsLoading')}</span></span>;
- if(read.state==='unread') return <span className="rt-result rt-runs" id={id} role="alert">{t('routineEarlierRunsUnread')}</span>;
+ if(read.state==='unread') return <span className="rt-result rt-runs" id={id} role="alert"><span>{t('routineEarlierRunsUnread')}</span> <TryAgain again={retry}/></span>;
  if(!read.runs.length) return <span className="rt-result rt-runs" id={id}>{t('routineEarlierRunsNone')}</span>;
  return <div className="rt-result rt-runs" id={id}><RunHistory first={read.runs} next={read.next} company={company} agent={agent} routine={routine} timezone={timezone} now={now}/></div>;
 }
@@ -388,8 +389,8 @@ export function RoutineRow({t,company,person='',agent,agentName,routine,canManag
    {editing&&!ended&&<SchedulePicker t={t} idPrefix={`${idPrefix}-e-${routine.id}`} onlyOnce={done} timeLabel={inZone(t,t('routineTime'),routine.timezone,reader,routine.nextRunAt)} initial={done?null:routine.schedule.kind==='once'&&routine.nextRunAt?onceFormOf(routine.nextRunAt):formOf(routine.schedule.expr)} busy={pending} submitLabel={t('routineSave')}
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
-   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
-   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
+   {lastResult?.state==='unread'&&lastResult.older?<span className="rt-result" id={`${id}-last`}><AgentsOlder company={company} onUpdated={layLast}/></span>:lastResult&&<LastResult retry={layLast} t={t} id={`${id}-last`} agent={agent} routine={routine.id} title={title} read={lastResult} timezone={routine.timezone} now={now} canWrite={canWrite}/>}
+   {lastRuns?.state==='unread'&&lastRuns.older?<span className="rt-result rt-runs" id={`${id}-runs`}><AgentsOlder company={company} onUpdated={layRuns}/></span>:lastRuns&&<EarlierRuns retry={layRuns} t={t} id={`${id}-runs`} company={company} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    </div>
   </div>
   {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
@@ -514,13 +515,15 @@ function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChange
  // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
  const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'}); const [reads]=useState(readOrder);
- useEffect(()=>{
-  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
+ // Asked as the form opens, and again by the "Try again" on the line that says it could not be read.
+ const readChoices=useCallback(()=>reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.models)&&Array.isArray(body?.skills)?{state:'found' as const,...body}:{state:'unread' as const}; }))
-   .catch(()=>({state:'unread' as const})),setChoices);
+   .catch(()=>({state:'unread' as const})),setChoices),[company,agent,reads]);
+ useEffect(()=>{
+  const leave=readChoices();
   document.getElementById(`${idPrefix}-name`)?.focus();
   return leave;
- },[company,agent,idPrefix,reads]);
+ },[readChoices,idPrefix]);
  const found=choices.state==='found'?choices:null;
  // What the Routine holds is always a choice, even one no longer offered, so the form never shows it as changed.
  const held=modelText(routine.model);
@@ -578,7 +581,7 @@ function RoutineEditor({t,company,person,agent,routine,idPrefix,onClose,onChange
     onChange={event=>{ setText(event.target.value); kept.write(event.target.value,opened.current.prompt); if(empty) setEmpty(false); }} onKeyDown={saveFormKey}/></div>
   {empty&&<span className="panel-form__err" id={`${idPrefix}-err`}>{t('routineWhatEmpty')}</span>}
   {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
-  {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}
+  {choices.state==='unread'&&<p className="set-hint" role="status"><span>{t('routineChoicesUnread')}</span> <TryAgain again={readChoices}/></p>}
   {found&&<>
    <div className="rt-field"><label className="rt-field__l" htmlFor={`${idPrefix}-model`}>{t('routineModel')}</label>
     <select className="set-input" id={`${idPrefix}-model`} value={model} onChange={event=>setModel(event.target.value)}>

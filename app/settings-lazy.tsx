@@ -90,8 +90,8 @@ export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return
 export function KnowledgeEditedAt(props:{at:string}) { return <Held part={LazyEditedAt} props={props}/>; }
 /** @param {{agent:string,name:string,description:string}} props */
 export function AgentAbout(props:{agent:string,name:string,description:string}) { return <Held part={LazyAbout} props={props}/>; }
-/** @param {{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean}} props */
-export function AgentSkills(props:{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean}) { return <Held part={LazySkills} props={props}/>; }
+/** @param {{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean,retry?:import('react').ReactNode}} props */
+export function AgentSkills(props:{agent:string,name:string,slug:string,learning:boolean,skills:import('./settings-agent-form').AgentSkillRow[]|null,editable:boolean,retry?:import('react').ReactNode}) { return <Held part={LazySkills} props={props}/>; }
 /** @param {{agent:string,name:string,instructions:string,sectionChars:number,limit:number}} props */
 export function AgentInstructions(props:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) { return <Held part={LazyInstructions} props={props}/>; }
 /** @param {{instructions:string,empty:string}} props */

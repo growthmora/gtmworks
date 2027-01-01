@@ -38,7 +38,7 @@
   "settingsEffort": "How much it thinks before replying",
   "settingsApplying": "Applying…",
   "settingsApplyNotWritten": "Not written to {0}. Apply again.",
-  "settingsAgentToolsUnread": "The Engine’s tools can’t be read right now. Try again in a minute.",
+  "settingsAgentToolsUnread": "The Engine’s tools can’t be read right now.",
   "settingsAgentToolsNone": "The Engine lists no tools for {0}.",
   "settingsAgentToolOff": "Off",
   "settingsSkillsSearch": "Search skills",

@@ -15,6 +15,7 @@ import { yearSaid } from '@/lib/work-date.mjs';
 import { useDrawnNow } from '@/lib/hydrated';
 import { useZone } from '@/app/agent-made';
 import { useTabName } from '@/app/tab-name';
+import { SettingsReadAgain } from './settings-read-again';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
 // what it lists"): its own context panel, Waiting on you, Mentions, Board updates and Done, each with the count of what
@@ -93,7 +94,7 @@ export function InboxDone({items,failed=false}:{items:DoneItem[],failed?:boolean
  const zone=useZone(); const now=new Date(useDrawnNow());
  const when=(at:string)=>new Date(at).toLocaleString(locale,{day:'numeric',month:'short',...yearSaid(at,zone,now),hour:'numeric',minute:'2-digit',timeZone:zone});
  return <div className="inbox-list" role="region" aria-label={t('inboxDone')}>
-  {failed&&<p role="alert" className="board-status">{t('inboxDoneFailed')}</p>}
+  {failed&&<p role="alert" className="board-status"><span>{t('inboxDoneFailed')}</span> <SettingsReadAgain/></p>}
   {!failed&&!items.length&&<div className="board-bare" role="note"><p>{t('inboxNoDone')}</p></div>}
   {!failed&&items.map(item=><article key={`${item.kind}:${item.id}`} className="inbox-card inbox-card--done" data-kind={item.kind}>
    <div className="inbox-card__body">

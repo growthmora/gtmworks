@@ -117,7 +117,7 @@ test('a save the Engine did not confirm says so and reads the list again, never 
 test('an Engine that cannot be read says so', async () => {
  vi.stubGlobal('fetch', () => json({ data: { keys: null, unknown: null }, readAt: Date.now() }));
  const screen = await page();
- await expect.element(screen.getByText('Couldn\'t read the Engine\'s keys. Try again shortly.')).toBeVisible();
+ await expect.element(screen.getByText('Couldn\'t read the Engine\'s keys.')).toBeVisible();
 });
 
 // #4465: a removed key an Agent still holds is a warning, so it and the Remove it asks for stay on the closed row.

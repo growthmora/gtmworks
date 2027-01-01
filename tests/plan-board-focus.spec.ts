@@ -316,6 +316,7 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
   const select=inner.locator('#schedule-list');
   await expect(select).toBeVisible();
   await select.selectOption({label:'Posting plan'});
+  await inner.getByRole('button',{name:en.save,exact:true}).click();
   await expect(count(inner,'scheduled')).toHaveText('1');
   await expect(sectionOf(inner,'scheduled').locator('.focus-card')).toHaveAttribute('data-card-id',dated);
   await expect(select).toHaveValue(lists['Posting plan']);
@@ -347,6 +348,75 @@ test('an Admin names the schedule list in the board menu, a Member puts a card o
   await expect(observer.inner.locator('.card-window')).toBeVisible();
   await expect(observer.inner.locator('[data-focus="content-hold"],[data-focus="content-release"],[data-focus="piece-leave"]')).toHaveCount(0);
  } finally { await observer.context.close(); await admin.context.close(); }
+});
+
+test('in the board menu, an Admin passes lists with the arrow keys and names only the one they save as the schedule list (#5891)',async({browser},testInfo)=>{
+ const admin=await signedIn(browser,'manager@example.com'), {page,inner,request}=admin;
+ try {
+  const {board,lists}=await boardWith(request,'Lists by the arrows',['Ready','A schedule list with a name far longer than the panel of the board menu is wide','خطة النشر']);
+  const order=['',...Object.values(lists)];
+  const named=async()=>(await done(request,'GET',`boards/${board}`)).content.schedule as string|null;
+  const history=async()=>(await done(request,'GET',`boards/${board}/activity`) as {kind:string}[]).filter(entry=>entry.kind==='board.schedule_list').length;
+  const writes:string[]=[];
+  page.on('request',sent=>{ if(sent.method()==='PUT'&&sent.url().endsWith('/schedule-list')) writes.push(sent.postData()??''); });
+  await page.goto(`${frame}/b/${board}`);
+  await inner.locator('#board-menu-button').click();
+  await inner.locator('#menu-schedule').click();
+  const choice=inner.getByRole('combobox',{name:en.scheduleList,exact:true}), save=inner.getByRole('button',{name:en.save,exact:true});
+  expect(await choice.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(order);
+  await expect(save).toBeDisabled();
+
+  // Over two lists to the third: each is only picked, and nothing is asked of the board until Save.
+  await choice.focus();
+  for(const at of [1,2,3]) { await page.keyboard.press('ArrowDown'); await expect(choice).toHaveValue(order[at]); await expect(choice).toBeFocused(); await expect(save).toBeEnabled(); }
+  expect([writes,await named(),await history()]).toEqual([[],null,0]);
+  await testInfo.attach('picked',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(inner.getByRole('status').filter({hasText:en.scheduleSaved})).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(choice).toBeFocused();
+  expect([writes,await named(),await history()]).toEqual([[JSON.stringify({list:order[3]})],order[3],1]);
+
+  // Up over every list to "None" and back: the one named is still named, and there is nothing to save.
+  for(const at of [2,1,0]) { await page.keyboard.press('ArrowUp'); await expect(choice).toHaveValue(order[at]); }
+  await expect(save).toBeEnabled();
+  for(const at of [1,2,3]) { await page.keyboard.press('ArrowDown'); await expect(choice).toHaveValue(order[at]); }
+  await expect(save).toBeDisabled();
+  expect([writes.length,await named(),await history()]).toEqual([1,order[3],1]);
+
+  // Named elsewhere meanwhile, the panel follows; a pick not yet saved stays, and is off once it is the one named.
+  const elsewhere=(list:string)=>done(request,'PUT',`boards/${board}/schedule-list`,{list});
+  await elsewhere(order[1]);
+  await expect(choice).toHaveValue(order[1]);
+  await expect(save).toBeDisabled();
+  await choice.selectOption(order[2]);
+  await elsewhere(order[3]);
+  await expect(choice).toHaveValue(order[2]);
+  await expect(save).toBeEnabled();
+  // The keyboard on Save as it turns off goes to the select, not out of the menu.
+  await save.focus();
+  await elsewhere(order[2]);
+  await expect(save).toBeDisabled();
+  await expect(choice).toBeFocused();
+
+  // A pick left without Save is gone when the panel is opened again, and so is one whose list was archived meanwhile.
+  await choice.selectOption(order[1]);
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-schedule').click();
+  await expect(choice).toHaveValue(order[2]);
+  await choice.selectOption(order[1]);
+  await done(request,'PATCH',`lists/${order[1]}`,{archived:true});
+  await expect(choice.locator('option')).toHaveCount(3);
+  await expect(choice).toHaveValue(order[2]);
+  await expect(save).toBeDisabled();
+  await page.setViewportSize(phone);
+  await testInfo.attach('phone',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
+  const drawer=(await inner.locator('.board-menu').boundingBox())!, button=(await save.boundingBox())!;
+  expect(button.x+button.width).toBeLessThanOrEqual(drawer.x+drawer.width);
+  expect([writes.length,await named()]).toEqual([1,order[2]]);
+ } finally { await admin.context.close(); }
 });
 
 /** A drag with the mouse from the middle of one element to another, in steps, as a person drags. */

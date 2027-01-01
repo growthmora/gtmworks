@@ -9,7 +9,7 @@
 // the Engine when the form opens (/api/agent-routines/choices).
 import { readOrder } from '@/lib/read-order';
 import { withinLimit } from '@/lib/within-limit';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
 import { AgentsOlder, agentsOlder } from './agents-older';
@@ -20,6 +20,7 @@ import type { NewReader } from '@/lib/agent-seers.mjs';
 import { toast } from './toast';
 import { send, warnUnlogged } from './settings-routines';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 type T=(key:string,...values:unknown[])=>string;
 type Found=Omit<Extract<RoutineChoices,{state:'found'}>,'state'>&{starts?:AfterChoices|null};
@@ -83,17 +84,20 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
  // Whether it runs only when something is new (#4204), a change of its own beside the job's fields.
  const [look,setLook]=useState(()=>draftOf(routine.look??null));
  const routineId=routine.id; const heldNow=useRef(held.after);
- useEffect(()=>{
-  const leave=reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routineId)}`,{cache:'no-store',signal})
+ // Asked as the form opens, and again by the "Try again" on a line that says a part of it could not be read. What the
+ // person has chosen since stays.
+ const readChoices=useCallback(()=>reads.ask<Choices>(asked=>withinLimit(asked,signal=>fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routineId)}`,{cache:'no-store',signal})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&body&&Array.isArray(body.models)?{state:'found' as const,...body}:{state:'unread' as const}; }))
    .catch(()=>({state:'unread' as const})),read=>{
     setChoices(read);
     const now=read.state==='found'?heldAfter(read.starts,agent,heldNow.current):null;
-    setBase(now); setLinks(now);
-   });
+    setBase(was=>was??now); setLinks(was=>was??now);
+   }),[company,agent,routineId,reads]);
+ useEffect(()=>{
+  const leave=readChoices();
   document.getElementById(`${idPrefix}-runs`)?.focus();
   return leave;
- },[company,agent,routineId,idPrefix,reads]);
+ },[idPrefix,readChoices]);
  const found=choices.state==='found'?choices:null;
  const once=['once','event'].includes(routine.schedule.kind);
  const cron=routine.schedule.kind==='cron';
@@ -184,20 +188,20 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
    <select className="set-input" id={field('effort')} value={effort} onChange={event=>setEffort(event.target.value)}>
     <option value="">{t('routineEffortModel')}</option>{efforts.map(level=><option key={level} value={level}>{t(`routineEffort.${level}`)}</option>)}</select></div>
   {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
-  {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}
+  {choices.state==='unread'&&<p className="set-hint" role="status"><span>{t('routineChoicesUnread')}</span> <TryAgain again={readChoices}/></p>}
   <fieldset className="rt-field rt-group">
    <legend className="rt-field__l">{t('routineTools')}</legend>
    <label className="rt-skill"><input type="radio" name={field('tools')} checked={!someTools} onChange={()=>setSomeTools(false)}/><span className="rt-skill__text">{t('routineToolsAll')}</span></label>
    <label className="rt-skill"><input type="radio" name={field('tools')} checked={someTools} disabled={!found?.toolsets&&!someTools} onChange={()=>setSomeTools(true)}/><span className="rt-skill__text">{t('routineToolsSome')}</span></label>
    {someTools&&(toolChoices.length?<div className="rt-checks">{toolChoices.map(toolset=><label key={toolset.name} className="rt-skill"><input type="checkbox" checked={toolsets.includes(toolset.name)} onChange={event=>toggle(toolsets,setToolsets,toolset.name,event.target.checked)}/>
-     <span className="rt-skill__text"><bdi>{toolset.label}</bdi></span></label>)}</div>:<span className="set-hint">{t('routineToolsUnread')}</span>)}
+     <span className="rt-skill__text"><bdi>{toolset.label}</bdi></span></label>)}</div>:<span className="set-hint"><span>{t('routineToolsUnread')}</span> <TryAgain again={readChoices}/></span>)}
    {someTools&&!toolsets.length&&<span className="set-hint">{t('routineToolsNone')}</span>}
   </fieldset>
   <fieldset className="rt-field rt-group">
    <legend className="rt-field__l">{t('routineAlsoTo')}</legend>
    {targetChoices.length?targetChoices.map(target=><label key={target.id} className="rt-skill"><input type="checkbox" checked={alsoTo.includes(target.id)} disabled={!target.ready&&!alsoTo.includes(target.id)} onChange={event=>toggle(alsoTo,setAlsoTo,target.id,event.target.checked)}/>
      <span className="rt-skill__text"><bdi>{target.name}</bdi>{!target.ready&&<span className="rt-skill__d">{t('routineTargetNoHome')}</span>}</span></label>)
-    :found&&<span className="set-hint">{found.targets?t('routineTargetsNone'):t('routineTargetsUnread')}</span>}
+    :found&&<span className="set-hint">{found.targets?t('routineTargetsNone'):<><span>{t('routineTargetsUnread')}</span> <TryAgain again={readChoices}/></>}</span>}
   </fieldset>
   <div className="rt-field"><label className="rt-field__l" htmlFor={field('failures')}>{t('routineFailuresTo')}</label>
    <select className="set-input" id={field('failures')} value={failuresTo} onChange={event=>setFailuresTo(event.target.value)}>
@@ -208,13 +212,13 @@ export function RoutineOptionsForm({t,company,agent,agentName,routine,idPrefix,o
   {!look.on&&gates&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
    <span className="set-err" id={field('watch-d')} hidden={wrong!=='watch'}>{wrong==='watch'?t('routineWatchWrong'):null}</span></div>}
-  {links&&base&&found?.starts?<AfterFields t={t} idPrefix={idPrefix} agent={agent} schedule={routine.schedule} zone={routine.timezone} starts={found.starts} base={base} draft={links} wrong={wrong==='after'} onChange={next=>{ setLinks(next); setWrong(null); setAsks(null); setFailed(null); }}/>
+  {links&&base&&found?.starts?<AfterFields retry={readChoices} t={t} idPrefix={idPrefix} agent={agent} schedule={routine.schedule} zone={routine.timezone} starts={found.starts} base={base} draft={links} wrong={wrong==='after'} onChange={next=>{ setLinks(next); setWrong(null); setAsks(null); setFailed(null); }}/>
    :<fieldset className="rt-field rt-group rt-after">
    <legend className="rt-field__l">{t('routineAfter')}</legend>
    {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} disabled={!!routine.startsAfter&&!after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
      <span className="rt-skill__text"><bdi>{other.name}</bdi>{other.gone&&<span className="rt-skill__d">{t('routineAfterGone')}</span>}</span></label>)
     :found&&<span className="set-hint">{t('routineAfterNone')}</span>}
-   {routine.startsAfter&&choices.state!=='loading'&&<span className="set-hint">{t(choices.state==='unread'||found?.starts?'routineStartsAfterUnread':'routineStartsAfterHint')}</span>}
+   {routine.startsAfter&&choices.state!=='loading'&&<span className="set-hint"><span>{t(choices.state==='unread'||found?.starts?'routineStartsAfterUnread':'routineStartsAfterHint')}</span>{(choices.state==='unread'||found?.starts)&&<> <TryAgain again={readChoices}/></>}</span>}
   </fieldset>}
   {held.onEngineDisk&&<p className="set-hint">{t('routineEngineDiskHint')}</p>}
   {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}

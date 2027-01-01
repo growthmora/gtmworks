@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { SubLabel } from './settings-page-parts';
 import type { Toolset } from '@/lib/engine/toolsets.mjs';
 import { partUrl, useSettingsPart, foundRead, firstReading, PartReading } from './settings-part-read';
+import { TryAgain } from './try-again';
 
 // The Engine's own tools for an Agent's profile (#2514): a view only, nothing here switches a toolset (ADR 0020), and
 // gtmworks keeps none of it (ADR 0033).
@@ -20,7 +21,7 @@ export function AgentToolsetsPart({company,agent,name,asked}:{company:string,age
  const read=useSettingsPart<Toolsets>(partUrl(company,'toolsets',{agent}),asked,foundRead as (data:Toolsets)=>boolean);
  const toolsets=read.data?.state==='found'?read.data.toolsets:null;
  const body=firstReading(read)?<PartReading/>
-  :!toolsets?<Line>{t('settingsAgentToolsUnread')}</Line>
+  :!toolsets?<Line><span>{t('settingsAgentToolsUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></Line>
   :!toolsets.length?<Line>{t('settingsAgentToolsNone',name)}</Line>
   :<ul className="panel-card">{toolsets.map(toolset=><li key={toolset.name} className="panel-row set-toolset" data-toolset={toolset.name} data-on={toolset.enabled}>
    <span className="panel-row__text"><span className="panel-row__t" dir="auto">{toolset.label}</span>

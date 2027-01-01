@@ -4,7 +4,7 @@
   "consentSendsBackTo": "Approving sends you back to {0}.",
   "consentClientSite": "Website: {0}",
   "consentNoRoles": "You’re in no Company yet, so it sees nothing until you join one.",
-  "consentRolesUnread": "Your Companies could not be read. Try again.",
+  "consentRolesUnread": "Your Companies could not be read.",
   "consentInvalidTitle": "This sign-in request has ended",
   "consentInvalid": "Start again from your assistant.",
   "consentFailed": "Not connected. Try again."

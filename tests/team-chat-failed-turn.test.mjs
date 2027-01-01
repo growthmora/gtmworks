@@ -78,6 +78,15 @@ test('the Engine\'s line for a turn that failed or was cut short is never the Ag
  }
 });
 
+// A new tab knows no Run to ask: the Engine's own line still says why (#5856).
+test('the line of a turn that failed keeps why, for a page that names no Run',()=>{
+ const why=meta=>draw([person('Omar','lost hello',omarDelivery,0),boundary(3,meta)]).at(-1).why;
+ const surface=(code,more)=>({error:'HTTP 4xx',error_surface:{layer:'provider',code,...more}});
+ assert.deepEqual(why(surface('billing')),{cause:'noCredit'});
+ assert.deepEqual(why(surface('rate_limit',{resets_at:start+3600})),{limited:true,resets:new Date((start+3600)*1000).toISOString()});
+ assert.deepEqual(why(surface('server_error')),{});
+});
+
 // The Run's record holds the provider's words alone, which name no cause: the code on the Engine's line does.
 test('a failed message says why, by the code the Engine marks its turn with, never another message\'s',()=>{
  const coded=(code,seconds)=>boundary(seconds,{error:'HTTP 4xx',error_surface:{layer:'provider',code}});
