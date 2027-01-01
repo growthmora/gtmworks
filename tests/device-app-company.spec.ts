@@ -165,7 +165,8 @@ test('with no connection the way to a page of the server\'s says so and keeps wh
  await signIn(page,'omar@example.com',`${at}/settings?section=lines`);
  const name=page.locator('main').getByRole('textbox',{name:'Name'});
  await name.fill('Evening courses');
- // Numbers is a page the server still draws.
+ // The app is turned off meanwhile in another tab: the next page is the server's.
+ await chooseDoor(context,'server');
  await context.setOffline(true);
  await place(page,'Numbers').click();
  await expect(page.getByText('Something went wrong. Check your connection and try again.')).toBeVisible();

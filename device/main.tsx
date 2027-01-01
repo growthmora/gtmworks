@@ -4,11 +4,13 @@ import '@/app/reduce-motion.css';
 import '@/app/print.css';
 import { createRoot } from 'react-dom/client';
 import { DeviceApp } from './app';
-import { opened } from './router';
 import { bring } from './apart';
+import { countWrites } from './leaving';
+import { opened } from './router';
 
 // The Device app starts (#5783): app/device/route.ts answers an address of a moved screen with a page that holds this script
 // alone. The page is drawn once what it shows has come, whole, as the server sends one.
+countWrites();
 const first=opened();
 if(!first) location.replace('/');
 // Never awaited at the top of this file: a screen's code that comes apart imports what starts the app, and would wait for this

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { InboxHead, InboxNotes } from '@/app/inbox';
+import { InboxHead, InboxNotes } from '@/app/inbox-page';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/c/pq/approvals', useSearchParams: () => new URLSearchParams('view=mentions') }));
 vi.mock('next/link', () => ({ __esModule: true, default: (props: ComponentProps<'a'>) => <a {...props}/> }));

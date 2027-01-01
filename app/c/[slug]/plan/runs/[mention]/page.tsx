@@ -1,8 +1,5 @@
-import { i18n } from '@/lib/i18n.mjs';
-import Page from '@/app/page-frame';
-import { namedTitle } from '@/lib/bidi';
 import { drawnFrom } from '@/lib/screen-read';
-import { PlanRun } from './plan-run';
+import { PlanRunView } from './screen';
 import { planRunScreen } from './screen-read';
 
 // The Run behind an Agent's comment on a Plan card (#1384, spec #1365): what the Agent a Member mentioned there did, read
@@ -14,7 +11,5 @@ import { planRunScreen } from './screen-read';
 export const dynamic='force-dynamic';
 export default async function PlanRunPage({params}:{params:Promise<{slug:string,mention:string}>}) {
  const {slug,mention}=await params;
- const {data:run}=drawnFrom(await planRunScreen({slug,mention}));
- const {t}=i18n();
- return <Page title={t('planRunTitle',run.agent.name)} shown={namedTitle(t,'planRunTitle',run.agent.name)}><PlanRun slug={slug} run={run}/></Page>;
+ return <PlanRunView slug={slug} {...drawnFrom(await planRunScreen({slug,mention}))}/>;
 }

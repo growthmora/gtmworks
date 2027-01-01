@@ -53,12 +53,15 @@ function holdsWords(page:Noting) {
 /** Whether the keyboard is in a frame this page cannot read. */
 const inOther=(page:Document)=>{ const at=page.activeElement; return at?.tagName==='IFRAME'&&page.hasFocus()&&!pageIn(at); };
 const plays=(page:Document)=>[...page.querySelectorAll<HTMLMediaElement>('audio,video')].some(one=>!one.paused&&!one.ended&&(one.tagName==='VIDEO'||!one.muted));
-/** Whether a part of this page is busy, or would ask the person before they left. */
-function refuses(page:Document) {
- const view=page.defaultView; if(!view) return false;
+/** Whether this page would ask the person before they left. */
+function asksFirst(page:Document) {
  const leaving=page.createEvent('BeforeUnloadEvent') as BeforeUnloadEvent; leaving.initEvent('beforeunload',false,true);
- return !view.dispatchEvent(leaving)||leaving.returnValue!==''||!view.dispatchEvent(new Event(mayLoad,{cancelable:true}));
+ return !!page.defaultView&&(!page.defaultView.dispatchEvent(leaving)||leaving.returnValue!=='');
 }
+/** Whether a part of this page is busy, or would ask the person before they left. */
+const refuses=(page:Document)=>asksFirst(page)||page.defaultView?.dispatchEvent(new Event(mayLoad,{cancelable:true}))===false;
+/** Whether this page, or one of gtmworks's own in a frame of it, holds what is not saved yet. */
+export const unsaved=(page:Document=document):boolean=>asksFirst(page)||framesOf(page).some(unsaved);
 /** Whether this moment is quiet. */
 export function quiet(page:Document=document):boolean {
  const all=(at:Document):Document[]=>[at,...framesOf(at).flatMap(all)]; const pages=all(page), now=Date.now();

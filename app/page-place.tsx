@@ -21,15 +21,17 @@ const scrolledBox=(names:string[]):Left|undefined=>{
  for(const box of names) { const top=document.querySelector(box)?.scrollTop; if(top) return {box,top}; }
 };
 const here=()=>`${location.pathname}${location.search}`;
-let loaded=left.size?here():null;
+// The address Back or Forward is on its way to. Heard of from the start, so before the page's router hears: the Device app holds what a
+// page is drawn from, and has it on screen again before the next one is told (#5792).
+let coming=left.size?here():null;
+if(typeof window!=='undefined') window.addEventListener('popstate',()=>{ coming=here(); });
 
 export function PagePlace() {
  const pathname=usePathname(), search=useSearchParams().toString();
- // `coming`: the address Back or Forward is on its way to; `shown`: the one drawn, whose place is noted; `putting`: it is being
- // brought to its place, so a scroll the browser makes meanwhile says nothing. `own`: the last place of a box that keeps its own.
- const coming=useRef(loaded), shown=useRef(''), putting=useRef(false), own=useRef<Left&{at:string}>(null);
+ // `shown`: the address drawn, whose place is noted; `putting`: it is being brought to its place, so a scroll the browser makes
+ // meanwhile says nothing. `own`: the last place of a box that keeps its own.
+ const shown=useRef(''), putting=useRef(false), own=useRef<Left&{at:string}>(null);
  useEffect(()=>{
-  const back=()=>{ coming.current=here(); };
   const note=({target:box}:Event)=>{
    // Nor does a page out of sight, or under the frame of the one on its way.
    if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
@@ -37,7 +39,6 @@ export function PagePlace() {
    // One that keeps its own place is noted beside, but where an earlier page's was brought along: that one goes on being used.
    if(boxes.includes(name)||left.get(shown.current)) left.set(shown.current,{box:name,top:box.scrollTop}); else own.current={at:shown.current,box:name,top:box.scrollTop};
   };
-  loaded=null;
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
    // Under the frame of the page on its way, a box says it stands at its top: the last place seen of it is the one it was left at.
@@ -49,11 +50,11 @@ export function PagePlace() {
   // A page of the Device app and one of the server's load each other (#5793): Back finds these there too.
   const leaves=()=>leaveBehind([mark,'list-reach:']);
   window.addEventListener('pagehide',leaves);
-  window.addEventListener('popstate',back); document.addEventListener('scroll',note,{capture:true,passive:true});
-  return ()=>{ loads(); window.removeEventListener('pagehide',leaves); window.removeEventListener('popstate',back); document.removeEventListener('scroll',note,{capture:true}); };
+  document.addEventListener('scroll',note,{capture:true,passive:true});
+  return ()=>{ loads(); window.removeEventListener('pagehide',leaves); document.removeEventListener('scroll',note,{capture:true}); };
  },[]);
  useLayoutEffect(()=>{
-  const at=here(), back=coming.current===at; shown.current=at; coming.current=null;
+  const at=here(), back=coming===at; shown.current=at; coming=null;
   // Opened by a link, it stands where it does now, and no longer where an earlier visit left it: a box at its top tells no scroll. One
   // whose address alone changed may be down the page still.
   if(!back) { const kept=scrolledBox(boxesOfOwn); left.set(at,scrolledBox(boxes)); own.current=kept?{at,...kept}:null; return; }

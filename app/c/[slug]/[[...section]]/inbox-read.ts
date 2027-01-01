@@ -7,7 +7,7 @@ import type { ScreenRead } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
 import { planBoardOffered, sectionBack, type Asked } from './section-read';
 
-type InboxScreen={
+export type InboxScreen={
  company:string,
  /** Whether the reader may write: every Role but Viewer. */
  writer:boolean,

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { agreementOf, readState, sameWords } from '../lib/whiteboards/agreement.mjs';
-import { dayOf } from '../lib/activity-log.mjs';
+import { dayOf } from '../lib/date-format.mjs';
 import { asked } from '../lib/whiteboards/agent-acts.mjs';
 import { opened, play, proposedIn, take } from '../lib/whiteboards/doc.mjs';
 import { reverse, deedOf } from '../lib/whiteboards/undo.mjs';

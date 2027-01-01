@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useZone } from '@/app/agent-made';
 import { CardDescription } from '@/app/card-description';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { directionOf } from '@/lib/bidi';
 import { locale } from '@/lib/i18n.mjs';
 import { unreadUnder, workUnder } from '@/lib/whiteboards/came-back.mjs';

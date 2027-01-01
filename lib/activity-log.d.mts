@@ -25,8 +25,6 @@ export function parseBefore(value: unknown): { at: string, id: string } | null;
 export type LogPeriod = { key: 'all' } | { key: 'today' | '7' | '30' | 'range', zone: string, fromDay: string, toDay: string, from: string, to: string };
 export function parseLogPeriod(value?: { period?: unknown, from?: unknown, to?: unknown, tz?: unknown }, now?: Date): LogPeriod;
 export function matchesFilters(row: Pick<LogRow, 'actor_kind' | 'actor_id' | 'agent_id' | 'card_id'>, who: Who, card: number | null): boolean;
-export function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
-export function dayOf(iso: string, timeZone?: string): string;
 export function dayEnd(day: string, zone?: string): string;
 export function daysBack(day: string, today: string): number;
 export function groupByDay<T extends { id: number, created_at: string }>(rows: T[], timeZone?: string): { day: string, items: T[] }[];

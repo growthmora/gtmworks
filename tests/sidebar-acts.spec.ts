@@ -1,3 +1,4 @@
+import { readAheadHeader } from '../lib/read-ahead.mjs';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Locator, type Page } from './fresh-seed';
@@ -106,7 +107,8 @@ test('Undo after Snooze brings an unread row back to its place in Finished, also
 
 test('resting on a row opens the whole of it beside the panel, from the list\'s own read, and leaving, Escape and scrolling close it',async({page})=>{
  await open(page);
- const asked:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(/^\/api\/(?!sidebar$)/.test(path)) asked.push(path); });
+ // The page of the row pointed at is prepared, as through the server's door: that is no read of the card's.
+ const asked:string[]=[]; page.on('request',request=>{ const path=new URL(request.url()).pathname; if(/^\/api\/(?!sidebar$)/.test(path)&&!request.headers()[readAheadHeader]) asked.push(path); });
  const focused=()=>page.evaluate(()=>document.activeElement?.outerHTML.slice(0,80));
  const before=await focused(); asked.length=0;
  await row(page,long).hover();

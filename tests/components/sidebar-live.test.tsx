@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { act, useState, type ComponentProps, type ComponentType } from 'react';
+import { act, useEffect, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
-import { SidebarLive, SidebarRegion, AgentTile, useAgentLost } from '@/app/sidebar-live';
+import { SidebarLive, SidebarRegion, AgentTile, askForTabs, useAgentLost, useSidebarBoards, useSidebarRefresh } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
 import { ToastHost } from '@/app/toast';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
@@ -379,4 +379,20 @@ test('on a server slower than the poll, the regions settle as an answer is drawn
  await expect.element(region).toHaveAttribute('aria-busy', 'false');
  land[1]('stuck');
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Stuck' })).toBeVisible();
+});
+
+// #5792: the Device app draws a page whole at once, so its parts' effects run before the sidebar's own, which starts the poll.
+test('what a part of the page asks for as it is first drawn is asked at once, not at the next poll', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const asked = vi.fn<(url: string) => void>(), board = 'work/kanban?board=launch';
+ vi.stubGlobal('fetch', async (url: string) => { asked(url); return Response.json({ agents: { reach: 'idle' }, boards: { [board]: 'Launch' } }); });
+ function Tab() {
+  const ask = useSidebarRefresh();
+  useEffect(() => { askForTabs([], [board]); ask?.(); return () => askForTabs([], []); }, [ask]);
+  return <p>{useSidebarBoards()?.[board] ?? 'Not named yet'}</p>;
+ }
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><Tab/></SidebarLive>);
+ // Before a wait, which moves the poll's own clock on.
+ expect(asked.mock.calls).toEqual([[`/api/sidebar?company=co-1&person=p-1&boards=${encodeURIComponent(board)}`]]);
+ await expect.element(screen.getByText('Launch', { exact: true })).toBeVisible();
 });

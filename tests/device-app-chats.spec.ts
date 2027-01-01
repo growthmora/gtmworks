@@ -143,10 +143,11 @@ test('a new chat becomes its Conversation without loading the page again and wit
  await page.reload(); await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Name three teas/,{timeout:20000});
 });
 
-test('words asked for on a page that has not moved are in the box of the chat that opens in the Device app',async({page,context})=>{
- await chooseDoor(context,'device');
+test('words asked for on a page of the server\'s are in the box of the chat that opens in the Device app',async({page,context})=>{
  await signIn(page,'omar@example.com',`${at}/numbers`);
  expect(await drawnBy(page)).toBe('server');
+ // Turned on meanwhile in another tab.
+ await chooseDoor(context,'device');
  await page.keyboard.press('ControlOrMeta+k');
  await page.getByRole('combobox',{name:'Search'}).fill('zebra budget');
  await page.getByRole('dialog',{name:'Search'}).getByRole('button',{name:/^Ask Lead about/}).click();
@@ -157,7 +158,7 @@ test('words asked for on a page that has not moved are in the box of the chat th
  expect(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('handed-on')))).toEqual([]);
 });
 
-test('Screen notes open on a phone go over to a page that has not moved, and are seen there with Back already theirs',async({page,context})=>{
+test('Screen notes open on a phone go over to a page of the server\'s, and are seen there with Back already theirs',async({page,context})=>{
  await chooseDoor(context,'device');
  await page.setViewportSize({width:390,height:844});
  // What the page's own history says at the moment the notes' bar is first seen: 1 is a step of Back that closes them.
@@ -167,6 +168,8 @@ test('Screen notes open on a phone go over to a page that has not moved, and are
  await page.locator('.mobile-menu').click(); await page.locator('#drawer-notes').click();
  await expect(page.locator('.sn-bar')).toBeVisible();
  await page.locator('.sn-bar [data-sn="pick"]').click();
+ // Turned off meanwhile in another tab.
+ await chooseDoor(context,'server');
  await page.locator('.shell-tabbar').getByRole('link',{name:'Inbox'}).click();
  await expect(page).toHaveURL(`${at}/approvals`); await expect(page.locator('.sn-bar')).toBeVisible();
  expect(await drawnBy(page)).toBe('server');

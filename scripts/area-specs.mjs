@@ -88,7 +88,7 @@ export const AREA_SPECS = {
   board: ['board*.spec.ts', CONTRAST_SPEC],
   routines: ['routines*.spec.ts', CONTRAST_SPEC],
   // The Device app (#5783): its own spec, and the screens its door opens, whose specs run through both (tests/doors.ts).
-  ...Object.fromEntries(['device', 'screens', 'actions'].map(area => [area, ['device-app*.spec.ts', 'all-conversations*.spec.ts', 'sidebar-doors*.spec.ts']])),
+  ...Object.fromEntries(['device', 'screens', 'actions'].map(area => [area, ['device-app*.spec.ts', 'device-work*.spec.ts', 'all-conversations*.spec.ts', 'sidebar-doors*.spec.ts']])),
   // What the install keeps of a person's open tabs (#5795): the strip's specs.
   'open-tabs': ['chat-tabs*.spec.ts'],
   // The pages of Work with a folder of their own are the whiteboards' (#5050).
@@ -146,6 +146,7 @@ export const NO_BROWSER_SPECS = [
   'lib/composer-mentions.mjs',
   'lib/composer-undo.mjs',
   'lib/cookie-session.mjs',
+  'lib/date-format.mjs',
   'lib/default-model.mjs',
   'lib/diagnostics.mjs',
   'lib/embed-consent.ts',

@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { deviceAppOn } from '@/lib/device-door';
 import { deviceCookie, movedScreens } from '@/lib/device-screens.mjs';
 import { whileSaving } from './while-saving';
 import { useSettingsRedraw } from './settings-redraw';
@@ -44,7 +45,6 @@ export function DensityChoice() {
 // that moved (lib/device-screens.mjs) is answered with the app. Turned on, it opens at the first of those screens; turned off, this
 // page, the server's, stays, and so is the next one. A browser that never pressed it keeps no cookie.
 const deviceAppChanged=new Set<()=>void>();
-const deviceAppOn=()=>document.cookie.split('; ').includes(`${deviceCookie}=on`);
 export function DeviceAppSwitch({slug}:{slug:string}) {
  const {t}=useI18n(); const id=useId();
  const on=useSyncExternalStore(changed=>{ deviceAppChanged.add(changed); return ()=>{ deviceAppChanged.delete(changed); }; },deviceAppOn,()=>false);

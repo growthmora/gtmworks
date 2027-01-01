@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useZone } from '@/app/agent-made';
 import { CardDescription } from '@/app/card-description';
 import { useReads } from '@/app/settled';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { directionOf } from '@/lib/bidi';
 import { locale } from '@/lib/i18n.mjs';
 import type { Mark } from '@/lib/whiteboards/agreement.mjs';
