@@ -1,28 +1,18 @@
 'use client';
 import { createContext, useContext, useState } from 'react';
-import { later } from '@/lib/later';
 import { useI18n } from '@/lib/i18n-client';
 import type { FigureName } from '@/lib/numbers.mjs';
-import type { OwnFigure, Press, Pressed, SavedFigure, Targeted } from '@/lib/engine/figures.mjs';
-import { browserZone } from '@/lib/time-zone.mjs';
-import { toast } from '@/app/toast';
-import { ask } from './app-read';
+import type { OwnFigure, SavedFigure, Targeted } from '@/lib/engine/figures.mjs';
+import TargetDialog from './target-dialog';
 import { daysLeft, pressedBy, say, soFar, targetLine, verdictLine, type Figures } from './saved-words';
 
 // A figure's Target on Numbers (#5940, ADR 0112): what it asks for, where the figure stands now and the verdicts before, under a tile of
-// the page's own and in a Saved figure's card alike. An Administrator sets it in its dialog.
-const TargetDialog=later(()=>import('./target-dialog'),file=>file.default);
+// the page's own and in a Saved figure's card alike. An Administrator sets it in its
+// dialog, which comes with the screen: a file of its own would be one more name in the Device app's first load (scripts/device-size.mjs).
 
 /** The Saved figures and Targets as the page read them, for its tiles; null while there are none to show. `again` reads them anew, and asks one figure's App again when it is named. */
 export type TargetsOfPage={company:string,owner:boolean,figures:Figures,reading:boolean,again:(figure?:string)=>void}|null;
 export const PageTargets=createContext<TargetsOfPage>(null);
-
-/** An Administrator's press, told to the Engine: whether it was kept. One that was not says why and the page is read again. */
-export async function press(company:string,act:Press):Promise<Pressed> {
- return await ask<Pressed>('/api/numbers/figures',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...act,tz:browserZone()})})??{state:'unread'};
-}
-/** What a press came to, said at the foot of the page. */
-export const told=(said:Pressed)=>{ toast(say(said.state==='saved'?'numbersSavedPressed':said.state==='changed'||said.state==='refused'?'numbersSavedChanged':'numbersSavedUnsaved'),said.state==='saved'?{icon:'check'}:{icon:'x'}); };
 
 /** One window's Target. `stands` is the page's own figure it is on: a Saved figure's card shows its value itself. */
 function OneTarget({target,figures,stands}:{target:Targeted,figures:Figures,stands:string|null}) {

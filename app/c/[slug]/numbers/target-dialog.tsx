@@ -7,7 +7,7 @@ import { whileSaving } from '@/app/while-saving';
 import { directionOf } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
 import { CheckedBy, Doubts, Windows } from './saved-parts';
-import { press, told } from './target';
+import { press, told } from './press';
 import { say, type Figures } from './saved-words';
 
 // A figure's Target and the Agent that looks after it (#5940, ADR 0112), an Administrator's to set. A Saved figure is shown with what it

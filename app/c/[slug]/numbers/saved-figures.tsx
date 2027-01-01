@@ -11,7 +11,8 @@ import { FeedWhen } from '../log/log-client';
 import type { AppRead } from './app-read';
 import { CheckedBy, Doubts, FigureChart, Windows } from './saved-parts';
 import { agentName, amount, dayOf, daysLeft, pressedBy, say, spanSaid, whyUnread } from './saved-words';
-import { press, Targets, told, type TargetsOfPage } from './target';
+import { press, told } from './press';
+import { Targets, type TargetsOfPage } from './target';
 
 // The Company's Saved figures on Numbers (#5940, ADR 0102 item 1): each with its value now, its source, what it counts and leaves out, its
 // Target, its windows before and who stands behind it. One that waits, or a correction that does, shows what an Administrator decides
