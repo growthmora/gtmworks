@@ -16,7 +16,9 @@ export function playwrightSandbox(t, name, changes) {
  symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir');
  mkdirSync(join(dir, 'tests'));
  writeFileSync(join(dir, 'playwright.config.ts'), `import base from ${JSON.stringify(resolve('playwright.config.ts'))};
-export default { ...base, webServer: undefined, ${changes} };
+// A stand-in may have the name of a screen's spec (tests/doors.ts), and runs once all the same.
+const projects = base.projects.map(project => project.name === 'device' ? { ...project, testMatch: /^$/ } : project);
+export default { ...base, projects, webServer: undefined, ${changes} };
 `);
  return dir;
 }

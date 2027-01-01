@@ -16,8 +16,7 @@ function sandbox(t, { functional, firstRun = true, measured }) {
 test('${name} first', async () => { await new Promise(r => setTimeout(r, 30)); expect(${passes}).toBe(true); });
 test('${name} second', async () => { await new Promise(r => setTimeout(r, 30)); });
 `;
- // No spec of tests/doors.ts, which would run in `device` as well.
- writeFileSync(join(dir, 'tests/app.spec.ts'), spec('board', functional));
+ writeFileSync(join(dir, 'tests/board.spec.ts'), spec('board', functional));
  writeFileSync(join(dir, 'tests/first-run.spec.ts'), spec('empty install', firstRun));
  if (measured !== undefined) writeFileSync(join(dir, 'tests/navigation.spec.ts'), spec('navigation budget', measured));
  return dir;
