@@ -8,8 +8,8 @@ import { settingsHref } from './settings-sections.mjs';
 
 /** One thing that waits on a person: who asks ('' when nobody is named), one line of what, since when, and its address on this install. */
 type WaitingThing={key:string,who:string,what:string,since:string,address:string};
-/** What waits in one Company. `count` is null when some of it could not be read, and `things` is then what could be. */
-type CompanyWaiting={company:string,name:string,count:number|null,things:WaitingThing[]};
+/** What waits in one Company. `count` is null when some of it could not be read: `unread` names the part, the Tasks (whose keys start `task:`) or the other rows, and `things` is what could be. */
+type CompanyWaiting={company:string,name:string,count:number|null,unread:('rows'|'tasks')[],things:WaitingThing[]};
 
 const cardsWithin=12_000;
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -33,8 +33,8 @@ async function companyWaiting(db:Database,{id,slug,name}:{id:string,slug:string,
    address:`/c/${slug}/approvals?card=${encodeURIComponent(card.id)}${card.board?`&board=${encodeURIComponent(card.board.slug)}`:''}`})),
  ];
  // A Company with no Engine has no Task, as the Inbox reads it (app/api/board/every).
- const whole=rows.available&&(cards?.state==='found'||cards?.state==='noEngine');
- return {company:slug,name,count:whole?things.length:null,things};
+ const unread:CompanyWaiting['unread']=[...rows.available?[]:['rows' as const],...cards?.state==='found'||cards?.state==='noEngine'?[]:['tasks' as const]];
+ return {company:slug,name,count:unread.length?null:things.length,unread,things};
 }
 
 /**

@@ -46,7 +46,7 @@ export function installSaid(body) {
 }
 
 /** @typedef {{ key: string, who: string, what: string, since: string, address: string }} Thing one thing that waits */
-/** @typedef {{ company: string, name: string, count: number | null, things: Thing[] }} CompanyWaiting `count` is null when some of it could not be read */
+/** @typedef {{ company: string, name: string, count: number | null, unread: ('rows' | 'tasks')[], things: Thing[] }} CompanyWaiting `count` is null when some of it could not be read, which `unread` names */
 
 const text = (/** @type {unknown} */ value, most = 300) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, most) : '';
 /** An address on the install that said it, never another site's: a path alone. @param {unknown} value */
@@ -61,6 +61,7 @@ export function waitingSaid(body) {
   if (typeof said?.person !== 'string' || !Array.isArray(said.companies)) return null;
   return { person: said.person, companies: said.companies.flatMap((/** @type {any} */ one) => typeof one?.company === 'string' && Array.isArray(one.things) ? [{
     company: one.company, name: text(one.name) || one.company, count: Number.isInteger(one.count) ? one.count : null,
+    unread: /** @type {const} */ (['rows', 'tasks']).filter(part => Array.isArray(one.unread) && one.unread.includes(part)),
     things: one.things.flatMap((/** @type {any} */ thing) => {
       const address = pathOf(thing?.address);
       return typeof thing?.key === 'string' && address && !Number.isNaN(Date.parse(thing.since)) ? [{ key: thing.key, who: text(thing.who), what: text(thing.what), since: thing.since, address }] : [];

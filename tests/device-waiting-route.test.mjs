@@ -85,6 +85,6 @@ test('what could not be read is never told as nothing',async t=>{
  t.mock.method(console,'error',()=>{});
  down.add('companies'); try { assert.deepEqual(await ask('owner'),{status:503,cache:'no-store',body:{error:'waitingUnread'}}); } finally { down.delete('companies'); }
  // One list of two: what was read is told, with no count.
- down.add('waiting_list'); try { const [here]=(await ask('owner')).body.companies; assert.deepEqual([here.count,here.things.length],[null,3]); } finally { down.delete('waiting_list'); }
- down.add('members'); try { const [here]=(await ask('owner')).body.companies; assert.deepEqual([here.count,here.things.length],[null,3]); } finally { down.delete('members'); }
+ down.add('waiting_list'); try { const [here]=(await ask('owner')).body.companies; assert.deepEqual([here.count,here.unread,here.things.length],[null,['rows'],3]); } finally { down.delete('waiting_list'); }
+ down.add('members'); try { const [here]=(await ask('owner')).body.companies; assert.deepEqual([here.count,here.unread,here.things.length],[null,['tasks'],3]); } finally { down.delete('members'); }
 });

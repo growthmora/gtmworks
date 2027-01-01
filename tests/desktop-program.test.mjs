@@ -12,7 +12,7 @@ import { countOf, heard, linesOf } from '../desktop/src/waiting.mjs';
 // What the Desktop program makes of what it is told, apart from its window: what waits in each install (#5797) and which
 // release carries a newer program (#5798). The program itself is desktop/tests/.
 const thing=(key,since='2026-01-02T10:00:00.000Z')=>({key,who:'Mira',what:'A thing',since,address:'/c/a/approvals'});
-const company=(things,given={})=>({company:'a',name:'A Company',count:things.length,things,...given});
+const company=(things,given={})=>({company:'a',name:'A Company',count:things.length,unread:[],things,...given});
 const read=(companies,person='nour')=>/** @type {const} */({state:'read',person,companies});
 
 test('what waits at the first answer is no news, and only what was not there before is', () => {
@@ -35,12 +35,13 @@ test('an install that does not answer keeps what it last said, marked, and one s
  // What came while it was silent is news once it answers.
  assert.deepEqual(heard(silent.held,read([company([thing('one'),thing('two')])])).fresh,['a two']);
  for(const state of /** @type {const} */(['signedOut','behind'])) assert.deepEqual(heard(held,{state}),{held:{state,person:null,companies:[],known:null},fresh:[]});
- // A Company whose list was read in part shows what was read, and keeps, marked, what was there before and is not in it.
- const some=heard(held,read([company([thing('two')],{count:null})]));
- assert.deepEqual([linesOf([['x',some.held]]).map(line=>[line.key,line.stale]),some.fresh],[[['x a two',false],['x a one',true]],['a two']]);
- const part=company([],{count:null});
- assert.deepEqual(linesOf([['x',heard(held,read([part])).held]]).map(line=>[line.key,line.stale]),[['x a one',true]]);
- assert.equal(countOf(heard(undefined,read([company([thing('one')],{count:null})])).held),1);
+ // Of a Company read in part, what was there before of the part that was not read is kept, marked; an answered row is gone.
+ const both=heard(undefined,read([company([thing('one'),thing('task:a')])])).held, part=(/** @type {any[]} */ things,/** @type {string[]} */ unread)=>read([company(things,{count:null,unread})]);
+ const some=heard(both,part([thing('two')],['tasks']));
+ assert.deepEqual([linesOf([['x',some.held]]).map(line=>[line.key,line.stale]),some.fresh],[[['x a two',false],['x a task:a',true]],['a two']]);
+ // Read whole for the first time later, what was there all along is no news, and what came since is.
+ const first=heard(undefined,part([],['tasks']),Date.parse('2026-01-05T00:00:00Z')).held;
+ assert.deepEqual(heard(first,read([company([thing('task:old','2026-01-01T00:00:00Z'),thing('task:new','2026-01-06T00:00:00Z')])])).fresh,['a task:new']);
 });
 
 test('the list is every install\'s, the oldest first, each line with its own key', () => {
@@ -53,7 +54,7 @@ test('an address an install says is a path of its own, whatever it wrote', () =>
  assert.deepEqual(said('/c/a/approvals?card=t#x'),['/c/a/approvals?card=t#x']);
  for(const address of ['https://elsewhere.example/a','//elsewhere.example','/\\elsewhere.example','javascript:alert(1)',undefined]) assert.ok(said(address)?.every(one=>one.startsWith('/')&&new URL(`https://own.example${one}`).origin==='https://own.example'),String(address));
  for(const body of ['','null','[]','{}','{"person":1,"companies":[]}','{"person":"p"}']) assert.equal(waitingSaid(body),null,body);
- assert.deepEqual(waitingSaid('{"person":"p","companies":[null,{"company":"a"},{"company":"b","things":[{},{"key":"k","address":"/","since":"no"}]}]}'),{person:'p',companies:[{company:'b',name:'b',count:null,things:[]}]});
+ assert.deepEqual(waitingSaid('{"person":"p","companies":[null,{"company":"a"},{"company":"b","things":[{},{"key":"k","address":"/","since":"no"}]}]}'),{person:'p',companies:[{company:'b',name:'b',count:null,unread:[],things:[]}]});
 });
 
 const asset=(name,at='https://files.example')=>({name,browser_download_url:`${at}/${name}`});

@@ -177,7 +177,7 @@ test('what waits in two installs is counted on their marks, listed oldest first 
     await expect.poll(() => drawn(app, `${first}/c/pq-learning/conversations/${chats[0]}`), { timeout: 30000 }).toBe(true);
     await up(1);
     await all.click();
-    await expect(mark('Harbour Foods')).toHaveAccessibleDescription(/^1 waiting$/, { timeout: 30000 });
+    await expect(mark('Harbour Foods')).toHaveAccessibleDescription(/^1 waiting(?!.*not answering)/, { timeout: 30000 });
     await lines.filter({ hasText: titles[1] }).click();
     await expect.poll(() => drawn(app, `${second}/c/pq-learning/conversations/${chats[1]}`), { timeout: 30000 }).toBe(true);
   } finally {

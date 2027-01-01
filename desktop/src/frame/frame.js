@@ -33,12 +33,13 @@ function sum(total) {
 
 function drawStrip(state) {
   side.hidden = !state.strip.length;
-  Object.assign(waiting, { title: [say('waiting'), counted(state.total)].join(', '), ariaLabel: say('waiting'), ariaDescription: counted(state.total) });
+  const total = state.strip.some(({ trouble }) => trouble) ? say('waitingPart', counted(state.total)) : counted(state.total);
+  Object.assign(waiting, { title: [say('waiting'), total].join(', '), ariaLabel: say('waiting'), ariaDescription: total });
   if (state.listed) waiting.setAttribute('aria-current', 'true'); else waiting.removeAttribute('aria-current');
   strip.setAttribute('aria-label', say('strip'));
   const held = document.activeElement?.closest?.('[data-id]')?.dataset.id;
   strip.replaceChildren(...state.strip.map(({ id, name, mark, count, trouble }, at) => {
-    const on = id === state.current, stands = [...count ? [counted(count)] : [], ...trouble && trouble !== 'behind' ? [say(`mark.${trouble}`)] : []].join(', ');
+    const on = id === state.current, stands = [...count ? [counted(count)] : [], ...trouble ? [say(`mark.${trouble}`)] : []].join(', ');
     return el('button', {
       type: 'button', className: 'mark', title: [at < 9 ? `${name} (Ctrl+${at + 1})` : name, stands].filter(Boolean).join(', '), 'aria-label': name, 'aria-description': stands, ...(count ? { 'data-count': short(count) } : {}), ...(trouble && trouble !== 'behind' ? { 'data-trouble': trouble } : {}), 'data-id': id, draggable: true, ...(on ? { 'aria-current': 'true' } : {}),
       onclick: () => ask('go', { id }),

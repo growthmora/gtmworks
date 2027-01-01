@@ -1198,7 +1198,10 @@ jobs:
               echo "::error::$TAG_NAME was published after this run started; its files stay as they are, and this run's $APP_IMAGE is not released (its version tag may now name it). A fix ships as a new release." >&2
               exit 1;;
             draft)
-              # A draft a failed run left: its files are replaced with the ones this run's install test passed on.
+              # A draft a failed run left: its files are replaced with the ones this run's install test passed on, and a
+              # Desktop program it holds goes, since this run may have built none.
+              old=$(gh release view "$TAG_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name | select(startswith("gtmworks-"))')
+              while read -r file; do [[ -z "$file" ]] || gh release delete-asset "$TAG_NAME" "$file" -R "$GITHUB_REPOSITORY" --yes; done <<< "$old"
               gh release upload "$TAG_NAME" release/docker-compose.install.yml release/install.sh "${desktop[@]}" -R "$GITHUB_REPOSITORY" --clobber;;
             none)
               gh release create "$TAG_NAME" release/docker-compose.install.yml release/install.sh "${desktop[@]}" -R "$GITHUB_REPOSITORY" \

@@ -11,7 +11,7 @@ import { newer, newestWithProgram, programFile, programSaid } from './release.mj
 // The program updates itself (#5798): it looks for a newer one among gtmworks's releases, fetches it behind the window and
 // runs its installer at the next start, or at once when the person asks. Nothing is run whose checksum is not its release's.
 
-const dayMs = 24 * 60 * 60_000, answerMs = 30_000, fetchMs = 30 * 60_000, settlesMs = 3 * 60_000, perPage = 100;
+const dayMs = 24 * 60 * 60_000, againMs = 60 * 60_000, answerMs = 30_000, fetchMs = 30 * 60_000, settlesMs = 3 * 60_000, perPage = 100;
 /** @typedef {{ kind: 'none' | 'looking' | 'fetching' | 'ready' | 'taken' | 'failed', version?: string, trouble?: 'unread' | 'refused' }} Update `trouble` is what the last look met */
 /** What is kept between starts: the one fetched, when its installer was started, and one that did not go in. @typedef {{ version: string, file: string, sha512: string, tried?: number, failed?: true }} Kept */
 
@@ -32,7 +32,7 @@ export function openUpdates({ changed }) {
   let update = { kind: 'none' };
   /** @type {Kept | null} */
   let kept = null;
-  let lookedAt = 0, busy = false;
+  let nextLook = 0, busy = false;
   const set = (/** @type {Update} */ to) => { update = to; changed(); };
   const keep = (/** @type {Kept | null} */ to) => { kept = to; if (to) { writeFileSync(`${record}.new`, JSON.stringify(to)); renameSync(`${record}.new`, record); } else rmSync(record, { force: true }); };
   // An installer that has just started this program may still hold its own file, which the next start clears.
@@ -87,9 +87,17 @@ export function openUpdates({ changed }) {
     return true;
   }
 
+  /** Whether the installer started last is still at work: it closes this program when it gets there. One that took too long did not go in. */
+  function working() {
+    if (!kept?.tried || kept.failed) return false;
+    if (Date.now() - kept.tried < settlesMs) return true;
+    keep({ ...kept, failed: true }); clear(); set({ kind: 'failed', version: kept.version });
+    return false;
+  }
+
   /** Looks for a newer program and fetches it. `asked`: by the person, who may want one again that did not go in. */
   async function look(asked = false) {
-    if (!source || busy || update.kind === 'ready') return;
+    if (!source || busy || update.kind === 'ready' || working()) return;
     busy = true;
     // What this start said stays until the person read it, or there is a newer one to fetch.
     const say = (/** @type {Update} */ to) => { if (asked || !['taken', 'failed'].includes(update.kind)) set(to); };
@@ -103,10 +111,10 @@ export function openUpdates({ changed }) {
         if (program && await fetched(program)) {
           keep({ version: program.version, file: program.file, sha512: program.sha512 });
           set({ kind: 'ready', version: program.version });
-        } else set({ kind: 'none', trouble: 'refused' });
+        } else say({ kind: 'none', trouble: 'refused' });
       }
-      lookedAt = Date.now();
-    } catch { set({ kind: 'none', trouble: 'unread' }); }
+      nextLook = Date.now() + dayMs;
+    } catch { nextLook = Date.now() + againMs; say({ kind: 'none', trouble: 'unread' }); }
     busy = false;
   }
 
@@ -114,8 +122,8 @@ export function openUpdates({ changed }) {
     version, on: source !== null,
     get state() { return update; },
     look, run,
-    /** Looks when a day has passed since it last could. */
-    daily() { if (Date.now() - lookedAt >= dayMs) void look(); },
+    /** Looks when a day has passed since it last could, or an hour since it could not. */
+    daily() { if (Date.now() >= nextLook) void look(); },
     /** The person read the line. */
     read() { if (update.kind === 'taken' || update.kind === 'failed') set({ kind: 'none' }); },
     /** At a start, before the window: says what became of the one fetched, or puts it in. True when the installer has this program's place. */
@@ -125,9 +133,7 @@ export function openUpdates({ changed }) {
       if (kept.version === version) { update = { kind: 'taken', version }; keep(null); clear(); return false; }
       if (!source || !newer(kept.version, version)) { keep(null); clear(); return false; }
       if (kept.failed) { update = { kind: 'failed', version: kept.version }; return false; }
-      // Started again while the installer is still at work: it closes this one when it gets there.
-      if (kept.tried && Date.now() - kept.tried < settlesMs) return false;
-      if (kept.tried) { update = { kind: 'failed', version: kept.version }; keep({ ...kept, failed: true }); clear(); return false; }
+      if (kept.tried) { working(); return false; }
       return run();
     },
   };

@@ -140,6 +140,12 @@ test('an installer that did not put it in is said and never run again by itself'
   await expect(program.frame.getByText(ready)).toBeVisible();
   await program.app.close();
   await startsAndLeaves(at, from.origin);
+  // Opened again at once: the installer may still be at work, so nothing is fetched over it or run again.
+  program = await start(at, from.origin);
+  await choose(program.app, 'Installs', 'About gtmworks');
+  await program.frame.getByRole('button', { name: 'Look for an update' }).click();
+  await program.app.close();
+  expect([from.listed, from.setups]).toEqual([1, 1]);
   // Ten minutes later.
   writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')) as object, tried: Date.now() - 600_000 }));
   program = await start(at, from.origin);

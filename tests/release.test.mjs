@@ -739,7 +739,8 @@ function githubRelease(t,{state,assets={},corrupt=false,apiError='',desktop=/** 
  [[ $1 == "$TAG_NAME" ]] || { echo "unexpected release $1" >&2; return 1; }; shift
  while (($#)); do
   case $1 in
-   -R|--title|--notes) shift 2;;
+   -R|--title|--notes|--json|--jq) shift 2;;
+   --yes) shift;;
    -p) pattern=$2; shift 2;;
    -O) out=$2; shift 2;;
    --draft) draft=true; shift;;
@@ -751,7 +752,9 @@ function githubRelease(t,{state,assets={},corrupt=false,apiError='',desktop=/** 
   esac
  done
  case $verb in
-  view) [[ -n $state ]] || { echo 'release not found' >&2; return 1; };;
+  view) [[ -n $state ]] || { echo 'release not found' >&2; return 1; }
+   for file in "$STUB"/assets/gtmworks-*; do [[ ! -e $file ]] || echo "\${file##*/}"; done;;
+  delete-asset) [[ $state == draft ]] || return 1; rm "$STUB/assets/\${files[0]}";;
   create) [[ -z $state ]] || { echo 'HTTP 422: already_exists' >&2; return 1; }
    [[ $draft == true ]] && echo draft > "$STUB/state" || echo published > "$STUB/state"
    for file in "\${files[@]}"; do cp "$file" "$STUB/assets/"; done;;
@@ -825,6 +828,9 @@ test('a release carries the Desktop program\'s installer when this run built one
  const none=githubRelease(t);
  assert.equal(none.state,'published');
  assert.equal(none.asset('gtmworks-desktop.json'),null);
+ // One a failed run left in the draft goes with it: this run built none, so nothing vouches for it.
+ const left=githubRelease(t,{state:'draft',assets:desktop});
+ assert.deepEqual([left.state,...Object.keys(desktop).map(left.asset)],['published',null,null],left.stderr);
  // A draft that holds another installer than the one built is not published.
  assert.equal(githubRelease(t,{desktop,corrupt:true,state:'draft'}).state,'draft');
  // Whatever becomes of the installer, the release of the install goes on; the main image has no program.

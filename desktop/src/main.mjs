@@ -40,17 +40,19 @@ const tooNew = (/** @type {string} */ id) => (told.get(id)?.contract ?? 0) > con
 const shown = () => { const entry = page || tooNew(state.current ?? '') ? null : open.get(state.current ?? ''); return entry && !entry.down ? entry.view.webContents : null; };
 
 /** The line above an install: a newer program to take, or what became of the last one. */
-const lineSaid = () => { const { kind, version } = updates.state; return kind === 'ready' && !later || kind === 'taken' || kind === 'failed' ? { kind, version } : null; };
-/** The person put the line off until the next start. */
-let later = false;
+const lineSaid = () => { const { kind, version } = updates.state; return kind === 'ready' && later !== version || kind === 'taken' || kind === 'failed' ? { kind, version } : null; };
+/** The version whose line the person put off until the next start. @type {string | undefined} */
+let later;
 
 /** How an install stands, for its mark and the list: what the person must know before they trust its count. */
-const troubleOf = (/** @type {string} */ id) => { const state = told.get(id)?.waits?.state; return tooNew(id) ? 'tooOld' : state === 'read' ? null : state ?? null; };
+const troubleOf = (/** @type {string} */ id) => { const state = told.get(id)?.waits?.state; return tooNew(id) ? 'tooOld' : state !== 'read' ? state ?? null : partOf(id).length ? 'unread' : null; };
+/** The Companies of an install that could be read only in part. */
+const partOf = (/** @type {string} */ id) => (told.get(id)?.waits?.companies ?? []).filter(({ count }) => count === null);
 const waitingPage = () => ({
   kind: 'waiting', asked: state.installs.every(({ id }) => told.get(id)?.waits || tooNew(id)),
   notes: state.installs.flatMap(({ id, name }) => {
-    const trouble = troubleOf(id), part = (told.get(id)?.waits?.companies ?? []).filter(({ stale }) => stale);
-    return trouble ? [{ id, name, trouble }] : part.length ? [{ id, name: `${name} · ${part.map(one => one.name).join(', ')}`, trouble: 'unread' }] : [];
+    const trouble = troubleOf(id);
+    return trouble ? [{ id, name: trouble === 'unread' ? `${name} · ${partOf(id).map(one => one.name).join(', ')}` : name, trouble }] : [];
   }),
   lines: linesOf(state.installs.map(({ id }) => [id, told.get(id)?.waits])).map(({ key, install, company, who, what, since, stale }) => ({ key, name: byId(install)?.name, company, who, what, since, stale })),
 });
@@ -292,7 +294,7 @@ const heard = {
   open: ({ key }) => openThing(String(key)),
   look: () => updates.look(true),
   take: () => { taking = true; window.close(); },
-  later: () => { later = true; updates.read(); draw(); },
+  later: () => { if (updates.state.kind === 'ready') later = updates.state.version; updates.read(); draw(); },
   // The sum as a picture, which Windows draws on the program's icon; elsewhere the system draws the number itself.
   badge: ({ total, picture }) => {
     app.setBadgeCount(Number(total));

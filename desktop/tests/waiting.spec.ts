@@ -95,10 +95,12 @@ test('an install that stops, or where the person is signed out, says so on its m
   two.said = 404;
   await again();
   await expect(frame.getByText('Harbour Foods needs an update before it can say what waits there.')).toBeVisible();
-  await expect(mark('Harbour Foods')).toHaveAccessibleDescription('');
+  await expect(mark('Harbour Foods')).toHaveAccessibleDescription('needs an update to say what waits');
+  await expect(all()).toHaveAccessibleDescription('2 waiting, and some installs couldn’t say');
   // A Company read in part says so, and nothing is told as nothing.
   two.said = { person: 'nour', companies: [{ company: 'a-company', name: 'A Company', count: null, things: [] }, { company: 'another', name: 'Another', count: null, things: [] }] };
   await again();
+  await expect(mark('Harbour Foods')).toHaveAccessibleDescription('some of it couldn’t be read');
   await expect(frame.getByText('Some of what waits in Harbour Foods · A Company, Another couldn’t be read.')).toBeVisible();
 });
 
