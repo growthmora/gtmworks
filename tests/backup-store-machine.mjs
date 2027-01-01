@@ -55,6 +55,8 @@ case "$1" in
       esac
       shift
     done
+    # An image that is not one of the test's is not here, whatever this computer holds (a work sandbox an install proof built).
+    [ $# -gt 0 ] || { echo "no image for: $all" >> "$D/unknown"; echo 'No such image' >&2; exit 125; }
     # What happens on the server or to the store as a step begins: the step's words on the first line, then the script.
     if [ -f "$D/at-step" ] && { read -r wanted < "$D/at-step"; case "$all" in *"$wanted"*) true;; *) false;; esac; }; then
       sed 1d "$D/at-step" > "$D/step-hook"; rm -f "$D/at-step"

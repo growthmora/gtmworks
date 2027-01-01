@@ -19,14 +19,15 @@ test('tables are dropped only once the store took the backup of this run and it 
  // A good backup there from before is not this run's.
  const before=await machine.run(['backup']);
  assert.equal(before.status,0,before.said);
+ // Every file is cut short, which the check of the structure sees: it reads back only a seventh of them, another each day.
  const faults=[['the store gone','mv /machine/store /machine/away','--host "held-$STORE_ID"','mv /machine/away /machine/store'],
-  ['its data damaged before the check','cp -a /machine/store /machine/whole; find /machine/store/data -type f | while read -r one; do chmod 600 "$one"; printf XXXXXXXX | dd of="$one" bs=1 seek=40 conv=notrunc 2> /dev/null; done','restic check','rm -rf /machine/store; mv /machine/whole /machine/store']];
+  ['its data damaged before the check','cp -a /machine/store /machine/whole; find /machine/store/data -type f | while read -r one; do chmod 600 "$one"; truncate -s -1 "$one"; done','restic check','rm -rf /machine/store; mv /machine/whole /machine/store']];
  for(const [what,breaks,step,mends] of faults) {
   machine.write('at-step',`${step}\n${breaks}`);
   const stopped=await update();
   assert.equal(stopped.status,1,`${what}: ${stopped.said}`);
   assert.match(stopped.stdout,/^This update drops tables \(20990101000001_old_tables_cutover\.sql\)/m);
-  assert.match(stopped.stderr,/^The backup to the store failed, so nothing was migrated or dropped: the release you run keeps serving\.$/m);
+  assert.match(stopped.stderr,/^The backup to the store failed, so nothing was migrated or dropped: the release you run keeps serving\.$/m,`${what}: ${stopped.said}`);
   assert.doesNotMatch(stopped.stdout,/^Backup: /m);
   assert.equal(machine.file('migrated'),'',`${what}: no migration ran`);
   assert.equal(machine.file('paused'),'','nothing stays held');
