@@ -1,0 +1,5 @@
+{
+ "issue": 5797,
+ "date": "2027-01-01",
+ "en": { "title": "The Desktop program shows what waits on you in every install", "body": "Each install's mark counts what waits on you there, and the program's icon counts all of it. One press lists everything, oldest first, and a line opens it where it stands. Your computer tells you of each new thing, and you can turn that off for an install." }
+}

@@ -1,18 +1,21 @@
 // @ts-check
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { app, BaseWindow, BrowserWindow, ipcMain, Menu, nativeTheme, screen, session, WebContentsView } from 'electron';
-import { deviceAppCookie, markOf, nameOf, originOf } from './address.mjs';
+import { app, BaseWindow, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, WebContentsView } from 'electron';
+import { contractKnown, deviceAppCookie, markOf, nameOf, originOf } from './address.mjs';
 import { askInstall } from './ask-install.mjs';
+import { askWaiting } from './ask-waiting.mjs';
 import { guardPage, guardSession, pageRules } from './guard.mjs';
 import { openStore } from './store.mjs';
 import { canvas, tokens } from './tokens.mjs';
+import { openUpdates } from './updates.mjs';
+import { countOf, heard as heardOf, linesOf } from './waiting.mjs';
 import { say, words } from './words.mjs';
 
 // The Desktop program (ADR 0115, #5782): each install is a view of its own with a storage of its own, over one page of the
 // program's (src/frame/) that draws the strip and what the program itself says. No gtmworks screen is kept here.
 
-const stripWidth = 48, hungMs = 5_000;
+const stripWidth = 48, lineHeight = 40, hungMs = 5_000, askEveryMs = 60_000, toldOneByOne = 3;
 // Chromium's own numbers (net/base/net_error_list.h): a page left for another, and a network that changed under one.
 const aborted = -3, networkChanged = -21;
 const store = openStore(join(app.getPath('userData'), 'installs.json'));
@@ -20,34 +23,63 @@ const { state } = store;
 /** @typedef {import('./store.mjs').Install} Install */
 /** `windows` are those its pages opened. @type {Map<string, { view: WebContentsView, windows: Set<BrowserWindow>, down: { address: string, why: string, trying: boolean } | null }>} */
 const open = new Map();
-/** What the program's page says in place of the install shown. @type {{ kind: 'add' } | { kind: 'rename' | 'remove', id: string } | null} */
+/** What each install last said of itself and of what waits there. @type {Map<string, { release?: string, contract?: number, waits?: import('./waiting.mjs').Held, asking?: boolean, again?: boolean }>} */
+const told = new Map();
+/** Kept until they are gone: one that nothing holds loses its press. @type {Set<Notification>} */
+const notices = new Set();
+const updates = openUpdates({ changed: () => { if (window) draw(); } });
+/** What the program's page says in place of the install shown. @type {{ kind: 'add' | 'waiting' | 'about' } | { kind: 'rename' | 'remove', id: string } | null} */
 let page = null;
 /** @type {BaseWindow} */ let window;
 /** @type {WebContentsView} */ let frame;
 
 const byId = (/** @type {string | null} */ id) => state.installs.find(install => install.id === id) ?? null;
 const current = () => byId(state.current);
-const shown = () => { const entry = page ? null : open.get(state.current ?? ''); return entry && !entry.down ? entry.view.webContents : null; };
+/** Whether an install speaks a contract this program is too old for (#5798). */
+const tooNew = (/** @type {string} */ id) => (told.get(id)?.contract ?? 0) > contractKnown;
+const shown = () => { const entry = page || tooNew(state.current ?? '') ? null : open.get(state.current ?? ''); return entry && !entry.down ? entry.view.webContents : null; };
+
+/** The line above an install: a newer program to take, or what became of the last one. */
+const lineSaid = () => { const { kind, version } = updates.state; return kind === 'ready' && !later || kind === 'taken' || kind === 'failed' ? { kind, version } : null; };
+/** The person put the line off until the next start. */
+let later = false;
+
+/** How an install stands, for its mark and the list: what the person must know before they trust its count. */
+const troubleOf = (/** @type {string} */ id) => { const state = told.get(id)?.waits?.state; return tooNew(id) ? 'tooOld' : state === 'read' ? null : state ?? null; };
+const waitingPage = () => ({
+  kind: 'waiting', asked: state.installs.every(({ id }) => told.get(id)?.waits || tooNew(id)),
+  notes: state.installs.flatMap(({ id, name }) => {
+    const trouble = troubleOf(id), part = (told.get(id)?.waits?.companies ?? []).filter(({ stale }) => stale);
+    return trouble ? [{ id, name, trouble }] : part.length ? [{ id, name: `${name} · ${part.map(one => one.name).join(', ')}`, trouble: 'unread' }] : [];
+  }),
+  lines: linesOf(state.installs.map(({ id }) => [id, told.get(id)?.waits])).map(({ key, install, company, who, what, since, stale }) => ({ key, name: byId(install)?.name, company, who, what, since, stale })),
+});
+const aboutPage = () => ({ kind: 'about', version: app.isPackaged || updates.on ? updates.version : null, on: updates.on, update: updates.state,
+  installs: state.installs.map(({ id, name }) => ({ id, name, release: told.get(id)?.release ?? null })) });
 
 /** Puts everything where it belongs after any change: the views, the program's page and the menu. */
 function draw() {
   if (window.isDestroyed()) return;
   const { width, height } = window.getContentBounds();
-  const strip = state.installs.length > 1 ? stripWidth : 0;
+  const strip = state.installs.length > 1 ? stripWidth : 0, line = lineSaid(), top = line ? lineHeight : 0;
   frame.setBounds({ x: 0, y: 0, width, height });
   for (const { id } of state.installs) {
     const entry = open.get(id);
     if (!entry) continue;
-    entry.view.setBounds({ x: strip, y: 0, width: Math.max(0, width - strip), height });
-    entry.view.setVisible(id === state.current && !page && !entry.down);
+    entry.view.setBounds({ x: strip, y: top, width: Math.max(0, width - strip), height: Math.max(0, height - top) });
+    entry.view.setVisible(id === state.current && !page && !entry.down && !tooNew(id));
   }
   const install = current(), down = install && open.get(install.id)?.down;
   const about = byId(page && 'id' in page ? page.id : null);
   frame.webContents.send('state', {
-    words, current: state.current,
-    strip: strip ? state.installs.map(({ id, name }) => ({ id, name, mark: markOf(name) })) : [],
-    page: !install || page?.kind === 'add' ? { kind: 'add', first: !install }
+    words, current: page?.kind === 'waiting' ? null : state.current, line, listed: page?.kind === 'waiting',
+    total: state.installs.reduce((sum, { id }) => sum + countOf(told.get(id)?.waits), 0),
+    strip: strip ? state.installs.map(({ id, name }) => ({ id, name, mark: markOf(name), count: countOf(told.get(id)?.waits), trouble: troubleOf(id) })) : [],
+    page: page?.kind === 'about' ? aboutPage()
+      : !install || page?.kind === 'add' ? { kind: 'add', first: !install }
+      : page?.kind === 'waiting' ? waitingPage()
       : about ? { kind: page?.kind, id: about.id, name: about.name }
+        : tooNew(install.id) ? { kind: 'tooOld', id: install.id, name: install.name, on: updates.on, update: updates.state }
         : down ? { kind: 'down', id: install.id, name: install.name, address: new URL(install.origin).host, why: down.why, trying: down.trying } : null,
   });
   window.setTitle(install ? `${install.name} - gtmworks` : 'gtmworks');
@@ -62,6 +94,49 @@ function go(/** @type {string} */ id) {
   if (!byId(id)) return;
   state.current = id; page = null; window.focus(); changed();
 }
+
+/** Opens a thing that waits, where it stands in its install; a page with words not saved asks first, as for any other address. */
+function openThing(/** @type {string} */ key) {
+  const line = linesOf(state.installs.map(({ id }) => [id, told.get(id)?.waits])).find(one => one.key === key), install = byId(line?.install ?? null);
+  if (!line || !install) return;
+  const entry = open.get(install.id), address = install.origin + line.address;
+  go(install.id);
+  if (entry?.down) { entry.down.address = address; tryAgain(install.id); } else void entry?.view.webContents.loadURL(address).catch(() => { /* said by did-fail-load */ });
+}
+
+/** Tells the computer of things that began to wait, never more than who asks and where. @param {Install} install @param {import('./waiting.mjs').Line[]} lines */
+function notify(install, lines) {
+  const one = (/** @type {string} */ title, /** @type {string} */ body, /** @type {() => void} */ press) => {
+    const notice = new Notification({ title, body });
+    notices.add(notice);
+    for (const gone of /** @type {const} */ (['close', 'failed'])) notice.on(/** @type {'close'} */ (gone), () => notices.delete(notice));
+    notice.on('click', () => { notices.delete(notice); if (window.isMinimized()) window.restore(); window.show(); press(); });
+    notice.show();
+  };
+  if (lines.length > toldOneByOne) one(say('tellMany', String(lines.length)), install.name, () => showPage({ kind: 'waiting' }));
+  else for (const { who, company, key } of lines) one(who ? say('tellOne', who) : say('tellSome'), `${install.name} · ${company}`, () => openThing(key));
+}
+
+/** Asks one install what waits on the person, and its release and contract, and draws what changed. */
+async function askOne(/** @type {Install} */ install) {
+  const { id, origin } = install, mine = told.get(id) ?? {};
+  told.set(id, mine);
+  // What is on its way may have been read before this was asked: it is asked once more when that is here.
+  if (mine.asking) { mine.again = true; return; }
+  Object.assign(mine, { asking: true, again: false });
+  const [about, waits] = await Promise.all([askInstall(origin), askWaiting(session.fromPartition(`persist:${id}`), origin)]);
+  mine.asking = false;
+  // Removed meanwhile.
+  if (!byId(id) || window.isDestroyed()) return;
+  if ('contract' in about) Object.assign(mine, { release: about.release, contract: about.contract });
+  const { held, fresh } = heardOf(mine.waits, waits);
+  mine.waits = held;
+  if (fresh.length && !install.quiet) notify(install, linesOf([[id, held]]).filter(({ key }) => fresh.includes(key.slice(id.length + 1))));
+  draw();
+  if (mine.again) void askOne(install);
+}
+const askAll = () => { for (const install of state.installs) void askOne(install); };
+const showWaiting = () => { showPage({ kind: 'waiting' }); askAll(); };
 
 /** Zooms a page a step, or back to its size; Chromium keeps it for the install's address. */
 const zoom = (/** @type {import('electron').WebContents} */ contents, /** @type {1 | -1 | 0} */ by) => contents.setZoomLevel(by ? Math.min(5, Math.max(-3, contents.getZoomLevel() + by / 2)) : 0);
@@ -119,8 +194,10 @@ async function add(/** @type {string} */ typed) {
   // Chosen once, at the start: the switch in Settings is the person's from then on.
   await session.fromPartition(`persist:${install.id}`).cookies.set({ url: install.origin, ...deviceAppCookie, path: '/', sameSite: 'lax', secure: install.origin.startsWith('https:'), expirationDate: Date.now() / 1000 + 400 * 86400 });
   state.installs.push(install);
+  told.set(install.id, { release: said.release, contract: said.contract });
   openInstall(install);
   go(install.id);
+  void askOne(install);
   return {};
 }
 
@@ -128,7 +205,7 @@ async function remove(/** @type {string} */ id) {
   const at = state.installs.findIndex(install => install.id === id);
   if (at < 0) return;
   const entry = open.get(id);
-  state.installs.splice(at, 1); open.delete(id);
+  state.installs.splice(at, 1); open.delete(id); told.delete(id);
   if (state.current === id) state.current = (state.installs[at] ?? state.installs[at - 1])?.id ?? null;
   page = null; changed();
   if (entry) {
@@ -167,6 +244,7 @@ function acts(install) {
       label: say(`menu.${one}`), type: /** @type {const} */ ('checkbox'), checked: install.allowed[one] === true,
       click: () => { install.allowed[one] = !install.allowed[one]; changed(); },
     })),
+    { label: say('menuTell'), type: 'checkbox', checked: !install.quiet, click: () => { install.quiet = !install.quiet; changed(); } },
     { label: say('menuRemove'), click: () => showPage({ kind: 'remove', id: install.id }) },
   ];
 }
@@ -179,9 +257,9 @@ function menu() {
   return Menu.buildFromTemplate([
     { label: say('menuInstalls'), submenu: [
       ...state.installs.map((one, n) => ({ label: one.name.replaceAll('&', '&&'), type: /** @type {const} */ ('radio'), checked: one === install, ...(n < 9 ? { accelerator: `CommandOrControl+${n + 1}` } : {}), click: () => go(one.id) })),
-      { type: 'separator' }, { label: say('menuAdd'), click: () => showPage({ kind: 'add' }) },
+      { type: 'separator' }, ...(install ? [{ label: say('menuWaiting'), click: showWaiting }] : []), { label: say('menuAdd'), click: () => showPage({ kind: 'add' }) },
       ...(install ? [{ type: /** @type {const} */ ('separator') }, ...acts(install)] : []),
-      { type: 'separator' }, { label: say('menuQuit'), role: 'quit' },
+      { type: 'separator' }, { label: say('menuAbout'), click: () => { showPage({ kind: 'about' }); askAll(); } }, { label: say('menuQuit'), role: 'quit' },
     ] },
     { label: say('menuEdit'), submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'selectAll' }] },
     { label: say('menuView'), submenu: [
@@ -210,7 +288,20 @@ const heard = {
   rename: ({ id, name }) => { const install = byId(id); if (install) install.name = nameOf(String(name)) || install.name; page = null; changed(); },
   remove: ({ id }) => remove(id),
   tryAgain: ({ id }) => tryAgain(id),
+  waiting: showWaiting,
+  open: ({ key }) => openThing(String(key)),
+  look: () => updates.look(true),
+  take: () => { taking = true; window.close(); },
+  later: () => { later = true; updates.read(); draw(); },
+  // The sum as a picture, which Windows draws on the program's icon; elsewhere the system draws the number itself.
+  badge: ({ total, picture }) => {
+    app.setBadgeCount(Number(total));
+    if (process.platform === 'win32') window.setOverlayIcon(total ? nativeImage.createFromDataURL(String(picture)) : null, total ? say('waitingMany', String(total)) : '');
+  },
 };
+
+/** The window closes for the newer program to go in. */
+let taking = false;
 
 /** Closes one page, which keeps what it is writing or asks first; false when the person stays on it. */
 const closed = (/** @type {import('electron').WebContents} */ contents) => new Promise(resolve => {
@@ -251,7 +342,7 @@ function start() {
   window.contentView.addChildView(frame);
   ipcMain.handle('ask', (event, act, about) => event.sender === frame.webContents && Object.hasOwn(heard, act) ? heard[act](about ?? {}) : undefined);
   window.on('resize', draw);
-  window.on('focus', () => (shown() ?? frame.webContents).focus());
+  window.on('focus', () => { (shown() ?? frame.webContents).focus(); askAll(); });
   window.on('app-command', (_event, command) => {
     if (command === 'browser-backward') shown()?.navigationHistory.goBack();
     if (command === 'browser-forward') shown()?.navigationHistory.goForward();
@@ -264,17 +355,26 @@ function start() {
     store.save();
     if (asked) return;
     asked = true;
-    void closeAll().then(done => { asked = false; if (done) { closing = true; window.close(); app.quit(); } });
+    void closeAll().then(async done => {
+      asked = false;
+      if (!done) { taking = false; return; }
+      closing = true;
+      // One that did not start is told by the program itself, opened again.
+      if (taking && !await updates.run()) app.relaunch();
+      window.close(); app.quit();
+    });
   });
   void frame.webContents.loadFile(join(import.meta.dirname, 'frame/index.html'));
   for (const install of state.installs) openInstall(install);
   draw();
+  askAll(); void updates.look();
+  setInterval(() => { askAll(); updates.daily(); }, askEveryMs);
 }
 
 app.setAppUserModelId('works.gtmworks.desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (window.isMinimized()) window.restore(); window.show(); window.focus(); });
+  app.on('second-instance', () => { if (!window) return; if (window.isMinimized()) window.restore(); window.show(); window.focus(); });
   app.on('window-all-closed', () => app.quit());
-  void app.whenReady().then(start);
+  void app.whenReady().then(async () => { if (await updates.begin()) app.quit(); else start(); });
 }

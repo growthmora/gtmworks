@@ -1,12 +1,12 @@
 import { test, expect, chromium, type Page } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { addInstall, choose, drawn, freshComputer, pageAt, picture, startProgram } from './program';
 import { fakeHermes } from '../../tests/fake-hermes.mjs';
 import { closeLaneDb, laneRun } from '../../tests/lane-db.mjs';
-import { hermesHostOf, lane as laneOfWorker, originOf, seedSnapshotOf, serverLogOf } from '../../tests/lane.mjs';
+import { dbContainerOf, hermesHostOf, lane as laneOfWorker, originOf, seedSnapshotOf, serverLogOf } from '../../tests/lane.mjs';
 import { restoreSeed } from '../../tests/seed-restore';
 import { seededPassword } from '../../tests/sign-in';
 
@@ -128,6 +128,62 @@ test('two installs keep two people apart, through a restart and one of them stop
   await expect.poll(() => drawn(program.app, second)).toBe(true);
   await shows(two, second, 'Vera');
   await program.app.close();
+});
+
+/** One statement on an install's own database: the lane helpers reach the first alone. */
+const sql = (lane: number, text: string) => execFileSync('docker', ['exec', '-i', dbContainerOf(lane), 'psql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-1'], { input: text, stdio: ['pipe', 'ignore', 'inherit'] });
+
+test('what waits in two installs is counted on their marks, listed oldest first and opened where it stands, and one that stops is marked', async () => {
+  const company = '10000000-0000-0000-0000-000000000001', omar = '20000000-0000-0000-0000-000000000001', viewer = '20000000-0000-0000-0000-000000000004';
+  const chats = [randomUUID(), randomUUID()] as const, titles = ['Which offer goes first?', 'Is the article ready?', 'Which photo is ours?'] as const;
+  const waits = (person: string, title: string, days: number, chat: string) => `insert into public.waiting_items(company_id,person_id,kind,title,conversation_id,created_at) values ('${company}','${person}','note','${title}','${chat}',now()-interval '${days} days');`;
+  const chat = (person: string, id: string) => `insert into public.conversations(id,company_id,person_id,agent_name) values ('${id}','${company}','${person}','Lead');`;
+  const clear = (person: string) => `delete from public.waiting_items where person_id='${person}';`;
+  sql(0, clear(omar) + chat(omar, chats[0]) + waits(omar, titles[0], 3, chats[0]) + waits(omar, titles[2], 1, chats[0]));
+  sql(1, clear(viewer) + chat(viewer, chats[1]) + waits(viewer, titles[1], 2, chats[1]));
+  const program = await startProgram(freshComputer()), { app, frame } = program;
+  try {
+    const mark = (name: string) => frame.getByRole('navigation', { name: 'Installs' }).getByRole('button', { name });
+    const all = frame.getByRole('button', { name: 'Waiting on you', exact: true }), lines = frame.locator('.thing');
+    const again = () => app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]!.emit('focus'); });
+    for (const [origin, name, email] of [[first, 'North Studio', 'omar@example.com'], [second, 'Harbour Foods', 'viewer@example.com']] as const) {
+      if (origin === second) await choose(app, 'Installs', 'Add an install…');
+      await addInstall(program, origin);
+      await signIn(await pageAt(app, origin), email);
+      await choose(app, 'Installs', 'Rename…');
+      await frame.getByLabel('Name').fill(name);
+      await frame.getByRole('button', { name: 'Rename' }).click();
+    }
+    await again();
+    await expect(mark('North Studio')).toHaveAccessibleDescription(/^2 waiting/, { timeout: 30000 });
+    await expect(mark('Harbour Foods')).toHaveAccessibleDescription(/^1 waiting/);
+    await expect(all).toHaveAccessibleDescription(/^3 waiting/);
+    await expect.poll(program.badge).toBe(3);
+    await all.click();
+    await expect(lines.locator('.thing__what')).toHaveText([...titles]);
+    await expect(lines.nth(1).locator('.thing__where')).toContainText('Harbour Foods · PQ Learning');
+    await picture(app, 'installs-waiting');
+
+    await stop(1);
+    sql(0, waits(omar, 'Which day is the shoot?', 0, chats[0]));
+    await again();
+    await expect(mark('Harbour Foods')).toHaveAccessibleDescription('1 waiting, not answering', { timeout: 30000 });
+    await expect(mark('North Studio')).toHaveAccessibleDescription(/^3 waiting/);
+    await expect(lines).toHaveCount(4);
+    await expect(lines.filter({ hasText: 'Last known' }).locator('.thing__what')).toHaveText([titles[1]]);
+    await picture(app, 'installs-waiting-stopped');
+
+    await lines.first().click();
+    await expect.poll(() => drawn(app, `${first}/c/pq-learning/conversations/${chats[0]}`), { timeout: 30000 }).toBe(true);
+    await up(1);
+    await all.click();
+    await expect(mark('Harbour Foods')).toHaveAccessibleDescription(/^1 waiting$/, { timeout: 30000 });
+    await lines.filter({ hasText: titles[1] }).click();
+    await expect.poll(() => drawn(app, `${second}/c/pq-learning/conversations/${chats[1]}`), { timeout: 30000 }).toBe(true);
+  } finally {
+    await app.close();
+    sql(0, clear(omar)); sql(1, clear(viewer));
+  }
 });
 
 test('an App is signed in to in the person\'s browser, which was never signed in here, and the program says it is connected', async () => {

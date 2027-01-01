@@ -11,7 +11,8 @@ The screens of a Company are pages the server draws. This records that they beco
 
 **Decided; the move has begun.** The Device app opens All conversations since #5783, and the Agents, an
 Agent's page, the Skills, the Library and Settings since #5793, behind a switch on each device. The Desktop program
-(`desktop/`, #5782) opens the pages as they are; its installer comes with no release yet.
+(`desktop/`, #5782) opens the pages as they are, shows what waits on the person in every install (#5797), and comes with the
+releases, from which it updates itself (#5798).
 
 ## Context
 

@@ -362,6 +362,33 @@ Administrator, and each Company's work sandbox and its state. `gtmworks status` 
 Engine and every sandbox beside the services. See **One Engine per Company** under Install for what each Engine holds and
 how much memory it adds.
 
+## The Desktop program
+
+gtmworks opens in any browser, so nobody needs this. It is a program for Windows that
+holds one install or several in one window, each with its own sign-in, and shows what
+waits on you in all of them.
+
+To get it, open the [Releases page](https://github.com/growthmora/gtmworks/releases)
+and take `gtmworks-setup-X.Y.Z.exe` from the newest release that lists one. Not every
+release does: one that did not change the program carries none, and the one before it is
+still the newest. Open the file, then give the program your install's address, the one
+you open in the browser.
+
+Windows warns you the first time. The program is not signed: gtmworks has not bought the
+certificate by which Windows knows who made a program. So a blue window says "Windows
+protected your PC" and names an "Unknown publisher". It means Windows does not know the
+file, not that it found something wrong in it. Go on only if you took the file from the
+Releases page above: press **More info**, then **Run anyway**. A browser may ask first
+whether to keep the file. On a computer a company manages, its administrator may have
+turned **Run anyway** off; then use gtmworks in the browser.
+
+The program looks for a newer one when it starts and once a day, fetches it behind the
+window and puts it in the next time it starts, or at once when you press **Restart now**.
+It checks each file against the checksum its release gives and throws away one that
+differs. **Installs › About gtmworks** says the program's release and each install's. An
+install that a program is too old for says so in its own place and offers the update;
+your other installs go on working.
+
 ## Update
 
 ```sh
@@ -784,11 +811,15 @@ of its own. Each such tag
 publishes the image `ghcr.io/growthmora/gtmworks:X.Y.Z` for
 `linux/amd64` and `linux/arm64`, and a GitHub Release with two files:
 `docker-compose.install.yml`, which pins every image by digest, and `install.sh`.
+When `desktop/` changed since the last release that carries the Desktop program, the
+release also carries its Windows installer and `gtmworks-desktop.json`, its version,
+size and checksum, which an installed program reads. A failed build of the installer
+does not stop the release: it goes out without one, and the next release builds it.
 The work sandbox image is published by its source, `ghcr.io/growthmora/gtmworks-sandbox:source-<git tree of sandbox/>`:
 releases with the same source, `main`'s builds included, pin the same image.
 Published releases are immutable (the repository's immutable releases setting):
-once a release is published its two files can never be replaced. So the workflow
-uploads both files to a draft release, checks the draft holds exactly the files
+once a release is published its files can never be replaced. So the workflow
+uploads them to a draft release, checks the draft holds exactly the files
 the install test passed on, and only then publishes it. A re-run of a tag whose
 release is already published leaves that release as it is and neither rebuilds
 nor re-tags its image `X.Y.Z`; it only runs the promotion of `stable` and

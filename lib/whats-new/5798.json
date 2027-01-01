@@ -1,0 +1,5 @@
+{
+ "issue": 5798,
+ "date": "2027-01-01",
+ "en": { "title": "The Desktop program for Windows comes with the releases and updates itself", "body": "Take it from the Releases page. It fetches a newer one behind the window and puts it in the next time it starts. Installs › About gtmworks says the program's release and each install's." }
+}

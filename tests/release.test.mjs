@@ -650,7 +650,7 @@ test('the install test pulls with no login and stable moves only afterwards, to 
  assert.doesNotMatch(workflowText,/the package is public/i);
  // The GitHub Release exists only once the install test passed; a re-run of the tag replaces its files.
  const release=workflow.jobs.release;
- assert.deepEqual(release.needs,['provenance','image','install-test']);
+ assert.deepEqual(release.needs,['provenance','image','install-test','desktop-installer']);
  assert.equal(release.steps.find(step=>/gh release create/.test(step.run||'')).env.TAG_NAME,'${{ needs.provenance.outputs.release }}');
  assert.deepEqual(release.permissions,{contents:'write'});
  const files=release.steps.find(step=>/gh release create/.test(step.run||''))?.run;
@@ -712,13 +712,15 @@ test('stable and latest always end on the highest published release, whichever t
 
 // Runs the release job's steps in order with gh replaced by one GitHub Release of TAG_NAME that behaves like an
 // immutable one: a draft takes and replaces files, a published release refuses every change.
-function githubRelease(t,{state,assets={},corrupt=false,apiError=''}={}) {
+function githubRelease(t,{state,assets={},corrupt=false,apiError='',desktop=/** @type {Record<string,string>} */({})}={}) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-github-release-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const stub=join(directory,'stub'),work=join(directory,'work'),temp=join(directory,'temp');
  for(const path of [join(stub,'assets'),join(work,'release'),temp]) mkdirSync(path,{recursive:true});
  const tested={'docker-compose.install.yml':`services:\n  web:\n    image: ${app}\n`,'install.sh':'#!/bin/sh\necho tested\n'};
  for(const [name,content] of Object.entries(tested)) writeFileSync(join(work,'release',name),content);
+ if(Object.keys(desktop).length) mkdirSync(join(work,'desktop-files'));
+ for(const [name,content] of Object.entries(desktop)) writeFileSync(join(work,'desktop-files',name),content);
  if(state) writeFileSync(join(stub,'state'),state);
  for(const [name,content] of Object.entries(assets)) writeFileSync(join(stub,'assets',name),content);
  const shim=`gh() {
@@ -811,6 +813,55 @@ test('a new GitHub Release gets both files as a draft and is published only once
  assert.match(run.steps[1],/publish/i);
 });
 
+// The Desktop program (#5798): a release carries its installer when desktop/ changed since the last one that does.
+test('a release carries the Desktop program\'s installer when this run built one, and is published without it when it did not', t => {
+ const desktop={'gtmworks-setup-1.2.3.exe':'an installer','gtmworks-desktop.json':'{"version":"1.2.3"}'};
+ for(const given of [{desktop},{desktop,state:'draft'}]) {
+  const run=githubRelease(t,given);
+  assert.equal(run.status,0,run.stderr);
+  assert.equal(run.state,'published');
+  for(const [name,content] of Object.entries({...run.tested,...desktop})) assert.equal(run.asset(name),content,name);
+ }
+ const none=githubRelease(t);
+ assert.equal(none.state,'published');
+ assert.equal(none.asset('gtmworks-desktop.json'),null);
+ // A draft that holds another installer than the one built is not published.
+ assert.equal(githubRelease(t,{desktop,corrupt:true,state:'draft'}).state,'draft');
+ // Whatever becomes of the installer, the release of the install goes on; the main image has no program.
+ const outputs={sha,tag:'1.2.3',release:'v1.2.3',addon:''};
+ for(const [given,installer] of /** @type {const} */([[{},'success'],[{desktopBuild:false},'skipped'],[{fail:['desktop-source']},'skipped'],[{fail:['desktop-installer']},'failure']])) {
+  const run=schedule({outputs,...given});
+  assert.deepEqual([run['desktop-installer'],run.release,run.promote],[installer,'success','success'],JSON.stringify(given));
+ }
+ assert.equal(schedule({outputs:{sha,tag:'main',release:'',addon:''}})['desktop-source'],'skipped');
+ assert.equal(workflow.jobs.release.steps.find(step=>step.with?.name==='desktop-files').if,"${{ needs.desktop-installer.result == 'success' }}");
+ assert.deepEqual(workflow.jobs['desktop-installer'].permissions,{contents:'read'});
+});
+
+test('the installer is built only when desktop/ is another than the last program released was built from', t => {
+ const tree='a'.repeat(40), step=workflow.jobs['desktop-source'].steps.find(step=>step.id==='desktop-source');
+ const release=(tag,program,more={})=>({tag_name:tag,draft:false,prerelease:false,assets:[{name:'install.sh'},...program?[{name:'gtmworks-desktop.json'}]:[]],...more});
+ const decided=(releases,built,error='')=>{
+  const directory=mkdtempSync(join(tmpdir(),'gtmworks-desktop-source-')); t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const output=join(directory,'output'); writeFileSync(output,'');
+  writeFileSync(join(directory,'releases'),releases.map(page=>JSON.stringify(page)).join('\n'));
+  for(const [tag,from] of Object.entries(built)) writeFileSync(join(directory,tag),JSON.stringify({tree:from}));
+  const shim=`git() { [[ "$*" == "rev-parse HEAD:desktop" ]] && echo ${tree}; }
+gh() { case "$1 $2" in "api --paginate") [[ -z $API_ERROR ]] || return 1; cat "$STUB/releases";; "release download") cat "$STUB/$3";; *) return 1;; esac; }`;
+  const ran=spawnSync('bash',['-c',`set -eo pipefail\n${shim}\n${step.run}`],{encoding:'utf8',env:{...process.env,STUB:directory,GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',API_ERROR:error}});
+  return {status:ran.status,build:/^build=true$/m.test(readFileSync(output,'utf8')),tree:/^tree=(.*)$/m.exec(readFileSync(output,'utf8'))?.[1]};
+ };
+ const same={status:0,build:false,tree}, changed={status:0,build:true,tree}, before='b'.repeat(40);
+ // No release carries one yet.
+ assert.deepEqual(decided([[release('v0.5.0',false)],[]],{}),changed);
+ // The last that carries one is behind releases that carry none, on any page, by version and not by order.
+ assert.deepEqual(decided([[release('v0.11.0',false),release('v0.9.0',true)],[release('v0.10.0',true)]],{'v0.10.0':tree,'v0.9.0':before}),same);
+ assert.deepEqual(decided([[release('v0.10.0',true),release('v0.9.0',true)]],{'v0.10.0':before,'v0.9.0':tree}),changed);
+ // A draft or another tag says nothing, and a list that cannot be read builds nothing and fails its own job alone.
+ assert.deepEqual(decided([[release('v0.12.0',true,{draft:true}),release('plan-board-v9.0.0',true),release('v0.10.0',true)]],{'v0.12.0':tree,'plan-board-v9.0.0':tree,'v0.10.0':before}),changed);
+ const unread=decided([[]],{},'1'); assert.notEqual(unread.status,0); assert.equal(unread.build,false);
+});
+
 test('a re-run finishes the draft a failed run left, replacing its files before publishing it', t => {
  const run=githubRelease(t,{state:'draft',assets:{'install.sh':'#!/bin/sh\necho stale\n'}});
  assert.equal(run.status,0,run.stderr);
@@ -850,8 +901,8 @@ test('a release published after its run started, or a releases list that cannot 
 // as on GitHub: a job skipped far above skips it, even when the job between them ran (#4343).
 const above=name=>[...new Set([workflow.jobs[name].needs??[]].flat().flatMap(need=>[need,...above(need)]))];
 const statusFunction=/\b(always|cancelled|success|failure)\(\)/;
-const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-choice','plugin-proof','plugin-proven','app-build','image','image-skipped','install-test','release','promote'];
-function schedule({outputs,addonBuild=false,sandboxBuild=true,fail=[],cancelled=false}) {
+const laterJobs=['plan-board-build','plan-board','main-again','plan-board-main','plan-board-main-build','plan-board-pin','sandbox-source','sandbox-build','sandbox-index','plugin-choice','plugin-proof','plugin-proven','app-build','image','image-skipped','install-test','desktop-source','desktop-installer','release','promote'];
+function schedule({outputs,addonBuild=false,sandboxBuild=true,desktopBuild=true,fail=[],cancelled=false}) {
  const results={provenance:fail.includes('provenance')?'failure':'success'};
  const jobOutputs={provenance:results.provenance==='success'?outputs:{}};
  for(const name of laterJobs) {
@@ -870,7 +921,7 @@ function schedule({outputs,addonBuild=false,sandboxBuild=true,fail=[],cancelled=
   const runs=(statusFunction.test(condition)||succeeded)&&new Function(`return (${script});`)();
   // image-skipped only ever fails: it is the red end of a run that published no image.
   results[name]=runs?(fail.includes(name)||name==='image-skipped'?'failure':'success'):'skipped';
-  jobOutputs[name]=results[name]==='success'&&(name==='plan-board-main'&&addonBuild||name==='sandbox-source'&&sandboxBuild)?{build:'true'}:{};
+  jobOutputs[name]=results[name]==='success'&&(name==='plan-board-main'&&addonBuild||name==='sandbox-source'&&sandboxBuild||name==='desktop-source'&&desktopBuild)?{build:'true'}:{};
  }
  return Object.fromEntries(laterJobs.map(name=>[name,results[name]]));
 }
@@ -911,7 +962,8 @@ test('a skipped job above a job that ran never skips the jobs below, and every o
  for(const name of exposed.filter(name=>!['promote','image-skipped','plugin-proven'].includes(name))) {
   assert.match(condition(name),/^\$\{\{ !cancelled\(\) && /,name);
   assert.doesNotMatch(condition(name),/\|\|/,name);
-  for(const need of [workflow.jobs[name].needs].flat()) assert.ok(condition(name).includes(` && needs.${need}.result == 'success'`),`${name} does not require ${need}`);
+  // The Desktop program's installer is waited for and never required (#5798).
+  for(const need of [workflow.jobs[name].needs].flat().filter(need=>need!=='desktop-installer')) assert.ok(condition(name).includes(` && needs.${need}.result == 'success'`),`${name} does not require ${need}`);
  }
 });
 
@@ -1222,7 +1274,7 @@ test('the release workflow writes packages with the job token only and runs on s
   if(platformJobs.includes(name)) {
    assert.equal(job['runs-on'],'${{ matrix.runner }}',name);
    for(const entry of job.strategy.matrix.include) assert.equal(entry.runner,entry.arch==='arm64'?'ubuntu-24.04-arm':'ubuntu-latest',`${name} ${entry.arch}`);
-  } else assert.equal(job['runs-on'],'ubuntu-latest',name);
+  } else assert.equal(job['runs-on'],name==='desktop-installer'?'windows-latest':'ubuntu-latest',name);
  }
 });
 
