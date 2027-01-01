@@ -6,3 +6,4 @@ promise: The line that says when an Agent was made says its year once that year 
 runtime: 1 s
 also guarded by: engine-conversation.spec.ts (the toast on the app, through the server)
 decision: new
+decision, extended (#5880): the made line on both sides of a New Year, with the clock held; the browser specs expected a day of 2026 without its year and broke on 1 January 2027
