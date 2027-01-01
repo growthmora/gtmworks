@@ -15,8 +15,8 @@ function database(seq=0) {
  const given=[];
  const row={company_id:company,seq};
  return {given,rpc:async(name,args)=>{ assert.equal(name,'keep_agent_pauses'); given.push(args); row.seq=Math.max(row.seq,...args.said.map(one=>one.seq)); return {data:true,error:null}; },
-  from:table=>table==='companies'?{select:()=>({not:async()=>({data:[{id:company}],error:null})})}
-   :{select:()=>({eq:()=>({maybeSingle:async()=>({data:row,error:null})}),then:done=>done({data:[row],error:null})})}};
+  from:table=>{ const whole={not:()=>whole,order:()=>whole,range:async()=>({data:[table==='companies'?{id:company}:row],error:null})};
+   return {select:()=>({...whole,eq:()=>({maybeSingle:async()=>({data:row,error:null})})})}; }};
 }
 const served=work=>async()=>{
  const fake=await engineServing(company);
