@@ -63,7 +63,9 @@ let pickedWho: string|null = null;
 // reloads the page with every filter in its address, so a filtered log can be shared and the server reads only the
 // matching rows. The reference's Card filter named the old board's Cards, which are switched off (#846); a Card of the
 // Engine's board keeps its own Activity.
-export function LogFilters({slug,filters,people,former=[],agents,about=[],count}:{slug:string,filters:LogFilterState,people:Option[],former?:Option[],agents:Option[],about?:Option[],count:number}) {
+export function LogFilters({slug,filters,people,former=[],agents,about=[],count}:{slug:string,filters:LogFilterState,people:Option[],former?:Option[],agents:Option[],about?:Option[],
+ /** How many rows match; null when that could not be read. */
+ count:number|null}) {
  const {t}=useI18n(); const router=useRouter();
  const {who,kind,period}=filters;
  // A second choice made before the first address arrives builds on the first, never on the props the page was drawn
@@ -149,6 +151,6 @@ export function LogFilters({slug,filters,people,former=[],agents,about=[],count}
     <input key={`to-${filters.to}`} className="set-input" id="lg-to" type="date" defaultValue={filters.to} min={filters.from} onChange={event=>pickDay('to',event.target.value)}/></div>
   </>}
   {filtered&&<Link className="link-btn lgp-clear" href={`/c/${slug}/log`}>{t('logShowAll')}</Link>}
-  <span className="lgp-count num" aria-live="polite">{t(...counted('logEntries',count))}</span>
+  <span className="lgp-count num" aria-live="polite">{count!==null&&t(...counted('logEntries',count))}</span>
  </div>;
 }

@@ -45,7 +45,7 @@ await main(async()=>{
  const inside=await turn('mcp__sheets__change',{cell:'A1'},'deny'); answer('O7 refused inside the tool\'s own answer',[inside.state,/did not approve/.test(inside.why)],['refused',true]);
  const mail={to:'mona@example.com',body:hello,api_key:secret};
  const once=await turn(ads('send_email'),mail,'once'); answer('O8 a message, on a Permission request answered "Allow once"',[once.state,once.message,once.yes,once.fields.find((/** @type {any} */ one)=>one.name==='body')],['done',true,'request',{name:'body',chars:hello.length}]);
- const denied=await turn(ads('send_email'),{...mail,to:'nour@example.com'},'deny'); answer('O9 and one answered "Deny"',[denied.state,denied.yes],['refused','message']);
+ const denied=await turn(ads('send_email'),{...mail,to:'nour@example.com'},'deny'); answer('O9 and one answered "Deny"',[denied.state,denied.yes],['refused','nobody']);
  await turn(ads('send_email'),mail,'always');
  const standing=await turn(ads('send_email'),mail); answer('O10 and after "Always allow"',[standing.state,standing.yes],['done','standing']);
  const lost=await turn(ads('lose'),change); answer('O11 the App\'s process ended in the middle of the call',lost.state,'unknown');

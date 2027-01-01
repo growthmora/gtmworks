@@ -198,7 +198,7 @@
   "logOutsideOpenRoutine": "Open the routine",
   "logOutsideSee": "See it",
   "logOutsideOpenIn": "Open in {0}",
-  "logOutsideHidden": "Hidden, because it is a secret",
+  "logOutsideHidden": "Hidden, because it may be a secret",
   "logOutsideWordsOne": "One character, not kept",
   "logOutsideWordsTwo": "{0} characters, not kept",
   "logOutsideWordsFew": "{0} characters, not kept",

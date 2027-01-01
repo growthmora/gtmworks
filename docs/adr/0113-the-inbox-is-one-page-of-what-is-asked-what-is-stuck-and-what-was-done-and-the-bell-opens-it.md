@@ -12,7 +12,7 @@ a person is told and what is left out, and what rings a phone (Omar, 2026-12-31,
 **Decided, not built yet**, but for the question an Agent or an Outside assistant leaves
 ([ADR 0103](0103-a-question-an-agent-leaves-for-a-person-is-kept-by-gtmworks-until-it-ends.md),
 [ADR 0107](0107-an-outside-assistant-leaves-its-person-a-question-that-only-the-person-answers.md)) and the closed line of chats that
-ended on one (#5560).
+ended on one (#5560), and what Agents changed outside (item 10, #5939).
 
 ## Context
 

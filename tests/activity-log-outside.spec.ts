@@ -26,7 +26,7 @@ const act=(seq:number,said:object)=>({seq,id:`a${seq}`,at:Date.now()/1000-600+se
 test.beforeEach(()=>{ fake.settings.outwardActsFail=false; fake.settings.outwardActs=[
  act(1,{tool:'archive_page',app:'notion',marked:false,target:'page_id 7f21',yes:'standing'}),
  act(2,{state:'refused',place:'task',place_id:task,board:'launch',sessions:[],why:'approvals.tools "mcp__meta_ads__update_entities"',yes:'nobody'}),
- act(3,{app:'gmail',tool:'send_email',message:true,target:'to mona@example.com',fields:[{name:'body',chars:412},{name:'api_key',after:'***'}],yes:'request',place:'team'}),
+ act(3,{app:'gmail',tool:'send_email',message:true,target:'to mona@example.com',fields:[{name:'body',chars:412},{name:'api_key',hidden:true}],yes:'request',place:'team'}),
  act(4,{fields:[{name:'status',after:'PAUSED',before:'ACTIVE'},{name:'daily_budget',after:'5000'}],amount:{name:'daily_budget',value:'5000',currency:'EGP'},link:'https://ads.example.com/120'}),
 ]; });
 const rows=(page:Page)=>page.locator('.lgp-body .lg-row');
@@ -46,7 +46,7 @@ for(const width of [1440,390]) test(`what Agents changed outside is a filter of 
  await expect(page.getByText('What an agent does on its screen or by a script is not seen here.')).toBeVisible();
 
  const sent=await open(page,'sent a message');
- await expect(sent).toContainText('412 characters, not kept'); await expect(sent).toContainText('Hidden, because it is a secret'); await expect(sent).toContainText('A permission request a person answered');
+ await expect(sent).toContainText('412 characters, not kept'); await expect(sent).toContainText('Hidden, because it may be a secret'); await expect(sent).toContainText('A permission request a person answered');
  const refused=await open(page,'was refused');
  await expect(refused).toContainText('approvals.tools "mcp__meta_ads__update_entities"'); await expect(refused.getByRole('link',{name:'Open the task'})).toHaveAttribute('href',`/c/pq-learning/work/kanban?card=${task}&board=launch`);
  const done=await open(page,'changed something in Meta Ads');
@@ -69,7 +69,7 @@ test('with nothing changed outside the filter says so, and an Engine that does n
  await expect(page.getByText('No agent has changed anything outside yet.')).toBeVisible();
  fake.settings.outwardActsFail=true;
  await page.reload();
- await expect(page.getByText('What agents changed outside could not be read just now.')).toBeVisible();
+ await expect(page.getByText('What agents changed outside could not be read just now.')).toBeVisible(); await expect(page.locator('.lgp-count')).toBeEmpty();
  fake.settings.outwardActsFail=false; fake.settings.outwardActs=[act(1,{})];
  await page.getByRole('link',{name:'Try again'}).click();
  await expect(rows(page)).toHaveCount(1);

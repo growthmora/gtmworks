@@ -24,7 +24,7 @@ fake.settings.outwardActs=[
  outward(2,1500,{state:'unknown',target:'campaign_id 120200000002',fields:[{name:'status',after:'ACTIVE'}],why:'MCP call failed: TimeoutError: timed out after 120 seconds',place:'task',place_id:card,board:'default',yes:'nobody'}),
  outward(3,90,{state:'failed',fields:[{name:'name',after:'Ramadan offers, last week',before:'Ramadan offers'}],why:'Campaign 120200000001 was not found'}),
  outward(4,60,{state:'refused',tool:'create_campaign',target:'',fields:[{name:'daily_budget',after:'50000'}],amount:{name:'daily_budget',value:'50000',currency:'EGP'},why:'approvals.tools "mcp__meta_ads__create_campaign"',yes:'nobody',place:'routine',place_id:'abcdef123456'}),
- outward(5,30,{app:'gmail',tool:'send_email',message:true,target:'to mona@example.com',fields:[{name:'subject',chars:21},{name:'body',chars:412},{name:'api_key',after:'***'}],link:'https://mail.example.com/m/18c2',yes:'request',place:'chat'}),
+ outward(5,30,{app:'gmail',tool:'send_email',message:true,target:'to mona@example.com',fields:[{name:'subject',chars:21},{name:'body',chars:412},{name:'api_key',hidden:true}],link:'https://mail.example.com/m/18c2',yes:'request',place:'chat'}),
  outward(6,5,{fields:[{name:'fields.status',after:'PAUSED',before:'ACTIVE'},{name:'fields.daily_budget',after:'5000',before:'4000'}],amount:{name:'fields.daily_budget',value:'5000',currency:'EGP'},link:'https://ads.example.com/campaigns/120200000001'}),
 ];
 // Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a

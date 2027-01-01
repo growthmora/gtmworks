@@ -31,11 +31,11 @@ export function LogBoard({slug,me,role,filter,below,log}:{slug:string,me:string,
   {/* Everything about each Agent, what anyone did to it too (#3284), as its details panel lists it and opens here. */}
   <LogFilters slug={slug} filters={filter} people={byLabel(log.people.map(person))} former={log.former.map(person)}
    agents={byLabel(log.agents.map(agent=>({value:`a:${agent.id}`,label:agent.name})))}
-   about={byLabel(log.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)})))} count={log.count}/>
+   about={byLabel(log.agents.map(agent=>({value:`t:${agent.id}`,label:t('logAboutAgent',agent.name)})))} count={outside?.state==='unread'?null:log.count}/>
   <div className="lgp-body">
    {outside&&<p className="lg-unseen">{t('logOutsideNotSeen')}</p>}
    {rows.length?<LogDays items={rows}/>
-    :outside?<LogOutsideEmpty t={t} slug={slug} note={outside.state==='unread'?'unread':logEmptyNote({companyRows:log.total})} again={pageLink(null)}/>
+    :outside?<LogOutsideEmpty t={t} slug={slug} note={outside.state==='unread'?'unread':filter.who!=='all'?'noMatch':logEmptyNote({companyRows:log.total})} again={pageLink(null)}/>
     :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:log.total})}/>}
    {(next||below)&&<nav className="lg-pages" aria-label={t('logPages')}>
     <p className="lg-more">{below?t(...counted('logShowingOlder',rows.length)):t('logShowing',rows.length)}</p>

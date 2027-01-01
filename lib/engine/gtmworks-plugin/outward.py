@@ -8,7 +8,7 @@ answer says what came of it). A tool its maker marks read-only leaves none; one 
 
 What the row holds: when, which Agent, where (a chat, a Task or a Routine), the App, the tool, what it was done to, the fields
 with the value before where the call or the answer says it, the amount, the state with its reason, and whose yes it was:
-a person's message, a Permission request a person answered, a Standing permission, or nobody's.
+a person's message, a Permission request a person allowed, a Standing permission, or nobody's, which a call the Engine refused always is.
 
 What it never holds: a secret, taken out by the code that takes it out of a Permission request (asked_calls.py), and the words of a
 message to a person, of which it keeps the length and the link. What an App answers is read for its link, its values before and its refusal alone.
@@ -57,8 +57,11 @@ SESSIONS = 50
 READING = ("list_resources", "read_resource", "list_prompts", "get_prompt", "list_event_types")
 # A call that sends words to a person, by its tool's name, and the arguments that hold a person's words whatever the tool.
 SENDS = re.compile(r"(?:^|_)(?:send|sent|message|messages|email|emails|mail|gmail|reply|replies|respond|sms|whatsapp|dm|chat|"
-                   r"comment|comments|draft|drafts|forward|notify|notification|invite|broadcast)(?:_|$)")
+                   r"comment|comments|draft|drafts|forward|notify|notification|invite|invites|invitation|invitations|broadcast)(?:_|$)")
 WORDS = re.compile(r"(?:^|_)(?:body|message|messages|text|html|reply|comment|caption|greeting|snippet)(?:_|$)")
+# A call that names a person beside words sends them those words, whatever its tool is called.
+PERSON = re.compile(r"(?:^|_)(?:to|cc|bcc|recipient|recipients|phone|jid|chat|chat_id|conversation_id|user_id|email|emails|invitee|invitees|attendees)$")
+THEIRS = re.compile(r"(?:^|_)(?:content|contents|note|notes|subject|title|memo|words|description|question)$")
 # In a message, what may be kept as it is: whom it is to, what it belongs to, and how it was sent.
 KEPT_IN_MESSAGE = re.compile(r"(?:^|_)(?:to|cc|bcc|from|recipient|recipients|email|phone|jid|contact|number|channel|user|username|account|id|ids|owner|repo|"
                              r"status|state|type|format|priority|url|link|date|time|at|language)$")
@@ -72,6 +75,7 @@ LINKS = ("permalink", "permalink_url", "html_url", "web_url", "webViewLink", "we
 
 # The Engine's words of a refusal, before a tool runs and inside its answer; then an App's own.
 GATE = re.compile(r"^BLOCKED|did not approve|was blocked:|was NOT run: this chat has used|spend limit was reached", re.I)
+ENGINE = re.compile(r"BLOCKED|The user did not approve|MCP ", re.I)
 APP_NO = re.compile(r"permission denied|access denied|not authori[sz]ed|unauthori[sz]ed|forbidden|insufficient (?:permission|scope|privilege)|"
                     r"(?:do(?:es)? not|don't|doesn't) have (?:the )?(?:\w+ )?(?:permission|access|rights)|not permitted|not allowed", re.I)
 RULE = re.compile(r"approvals\.tools (?:(?:deny|ask) )?rules? (\"[^\n]{1,300}?\")(?=[\s).,;:]|$)")
@@ -155,19 +159,19 @@ def _blank(home: str, at: float, state: str) -> dict:
 def _write(home: str, row: dict) -> None:
     """One row in, what is 13 months old out, and a word of each that could not be written before."""
     agent = Path(home).name
-    with _opened(home) as db, db:
-        _insert(db, row)
-        db.execute("DELETE FROM outward_acts WHERE at < ?", (time.time() - KEPT_SECONDS,))
-        with _lock:
-            missed = list(_missed.get(agent, ()))
-        for at in missed:
-            _insert(db, _blank(home, at, MISSING))
     with _lock:
-        left = [at for at in _missed.get(agent, ()) if at not in missed]
-        if left:
-            _missed[agent] = left
-        else:
-            _missed.pop(agent, None)
+        missed = _missed.pop(agent, [])
+    try:
+        with _opened(home) as db, db:
+            _insert(db, row)
+            db.execute("DELETE FROM outward_acts WHERE at < ?", (time.time() - KEPT_SECONDS,))
+            for at in missed:
+                _insert(db, _blank(home, at, MISSING))
+    except Exception:
+        with _lock:
+            if missed:
+                _missed[agent] = [*missed, *_missed.get(agent, ())][-RUNNING:]
+        raise
 
 
 def _lost_line(home: str, at: float, error: Exception) -> None:
@@ -248,7 +252,12 @@ def _inner(value):
 
 def _clean(value):
     """A value without its secrets, as a Permission request shows it; None when nothing of it can be shown."""
-    shown = asked_calls._shown("", {"value": value})
+    return _named("value", value)
+
+
+def _named(name: str, value):
+    """The same of a value its field's name can tell to be a secret."""
+    shown = asked_calls._shown("", {name: value})
     if not shown or "args" not in shown or not shown["args"]:
         return None
     return _inner(shown["args"][0][1])
@@ -258,20 +267,29 @@ def _read(tool: str, args) -> dict:
     """What of a call is written down, and what of it must be in no row: ``hidden``."""
     whole = _inner(args) if isinstance(args, dict) else {}
     sends = bool(SENDS.search(_leaf(tool)))
-    clean = _clean(whole) if whole else {}
+    # A call too long to be made safe as one is made safe value by value.
+    long = len(_said(whole)) > asked_calls.LONGEST // 2
+    clean = _clean(whole) if whole and not long else {}
     shown = dict(_leaves(clean)) if isinstance(clean, dict) else {}
     hidden, fields, target, olds = [], [], [], {}
     amount, currency = None, ""
-    for path, value in _leaves(whole):
+    leaves = list(_leaves(whole))
+    addressed = any(PERSON.search(_leaf(path)) and value for path, value in leaves)
+    for path, value in leaves:
         leaf, text = _leaf(path), _said(value)
-        words = isinstance(value, (str, list)) and (WORDS.search(leaf) or sends and not KEPT_IN_MESSAGE.search(leaf))
+        words = isinstance(value, (str, list)) and (WORDS.search(leaf) or addressed and THEIRS.search(leaf) or sends and not KEPT_IN_MESSAGE.search(leaf)
+                                                    or len(text) > asked_calls.LONGEST // 2)
         if value is None or value == "" or value == []:
             continue
         if words:
             hidden += [str(one) for one in (value if isinstance(value, list) else [value])]
             fields.append({"name": path, "chars": len(text)})
             continue
-        safe = _said(shown[path]) if path in shown else None
+        if long and len(fields) + len(target) < 2 * FIELDS:
+            alone = _named(leaf or "value", value)
+            safe = None if alone is None else _said(alone)
+        else:
+            safe = _said(shown[path]) if path in shown else None
         if safe is None:
             # The redaction changed a name, or left no JSON: that there is a value is said, and not what.
             hidden.append(text)
@@ -285,7 +303,7 @@ def _read(tool: str, args) -> dict:
         if was:
             olds[was.group(1) or was.group(2)] = _cut(safe, VALUE)
             continue
-        if TARGET.search(leaf) and len(safe) <= VALUE:
+        if TARGET.search(leaf) and len(safe) <= VALUE and safe == text:
             target.append(f"{path} {safe}")
             continue
         if amount is None and AMOUNT.search(leaf) and re.fullmatch(r"\s*[^\w\s]?\s*-?\d[\d,.]*\s*\w{0,3}\s*", safe):
@@ -365,30 +383,27 @@ def _rule(words: str) -> str:
     return re.sub(r"^BLOCKED(?: \([^)]*\))?:?\s*", "", words).split(" Do NOT ", 1)[0].split(" Do not ", 1)[0]
 
 
-def _ended(kwargs: dict, answer, sends: bool) -> tuple[str, str]:
-    """How the call ended, and the rule or the reason."""
+def _ended(kwargs: dict, answer, sends: bool) -> tuple[str, str, bool]:
+    """How the call ended, the rule or the reason, and whether the Engine's own gate refused it, so that nobody's yes stood behind it.
+    An answer's own words can repeat what was sent: of a message, only the Engine's words of a refusal are kept."""
     status, kind = str(kwargs.get("status") or ""), str(kwargs.get("error_type") or "")
     told = _error(answer) or str(kwargs.get("error_message") or "")
     if status == "blocked":
-        return REFUSED, _rule(told or kind)
+        return REFUSED, _rule(told or kind), True
     if status == "cancelled":
         phase = (kwargs.get("cancellation") or {}).get("phase") if isinstance(kwargs.get("cancellation"), dict) else ""
-        return (FAILED, "It was stopped before it began.") if phase == "not_started" else (UNKNOWN, "It was stopped before its answer came.")
+        return (FAILED, "It was stopped before it began.", False) if phase == "not_started" else (UNKNOWN, "It was stopped before its answer came.", False)
     if status == "timeout" or _uncertain(answer) or kind == "thread_missing_result":
-        return UNKNOWN, "" if sends else told
+        return UNKNOWN, "" if sends else told, False
     if not told:
-        return (FAILED, "") if status == "error" else (DONE, "")
+        return FAILED if status == "error" else DONE, "", False
     if GATE.search(told):
-        return REFUSED, _rule(told)
-    if NEVER.search(told):
-        return FAILED, told
-    hermes = told.startswith("MCP call")
-    if hermes and LOST.search(told) and not re.search(r"HTTP \d{3}", told):
-        return UNKNOWN, told
-    # An App's own words can repeat what was sent to it: of a message, that it was refused or failed is enough.
-    if APP_NO.search(told):
-        return REFUSED, "The App refused it." if sends else f"The App: {told}"
-    return FAILED, "" if sends else told
+        return REFUSED, _rule(told) if not sends or ENGINE.match(told) else "", True
+    if told.startswith("MCP call") and not NEVER.search(told) and LOST.search(told) and not re.search(r"HTTP \d{3}", told):
+        return UNKNOWN, "" if sends else told, False
+    if not NEVER.search(told) and APP_NO.search(told):
+        return REFUSED, "The App refused it." if sends else f"The App: {told}", False
+    return FAILED, "" if sends else told, False
 
 
 def _link(answer, sends: bool) -> str:
@@ -396,7 +411,10 @@ def _link(answer, sends: bool) -> str:
     for wanted in LINKS:
         for path, value in _leaves(answer):
             if path.rsplit(".", 1)[-1] == wanted and isinstance(value, str) and re.match(r"https?://[^\s/]+", value):
-                parts = urlsplit(value.strip())
+                try:
+                    parts = urlsplit(value.strip())
+                except ValueError:
+                    continue
                 # An address's words after "?" can be the message itself.
                 return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "" if sends else parts.query, ""))
     return ""
@@ -437,7 +455,10 @@ def _filled(fields: list[dict], answer, hidden: list[str]) -> list[dict]:
     for one in fields:
         old = befores.get(_leaf(one["name"]))
         if old and "after" in one and "before" not in one and old[0] is not None:
-            one["before"] = _safe(_said(old[0]), hidden, VALUE)
+            # Its name says that it is a secret where nothing in the value does.
+            clean = _named(_leaf(one["name"]), _without(_said(old[0]), hidden))
+            if clean is not None:
+                one["before"] = _cut(" ".join(_said(clean).split()), VALUE)
     return fields
 
 
@@ -477,12 +498,19 @@ def _keys(tool: str, app: str, raw: str, args) -> list[str]:
     return keys
 
 
+def _chat() -> str:
+    """The Engine's own key of the chat this call runs in, which a request of it names too."""
+    with contextlib.suppress(Exception):
+        from approval.context import get_current_session_key
+        return str(get_current_session_key(default="") or "")
+    return ""
+
+
 def _yes(asker: dict, keys: list[str]) -> tuple[str, str]:
     """Whose yes a call goes on, before anybody is asked about it: what was allowed for good, or in this chat, else the message's."""
     with contextlib.suppress(Exception):
-        from approval.context import get_current_session_key
         from approval.gate import _approval_scope
-        scopes = {key: _approval_scope(get_current_session_key(default=""), key) for key in keys}
+        scopes = {key: _approval_scope(_chat(), key) for key in keys}
         for key, scope in scopes.items():
             if scope:
                 return (STANDING if scope == "permanent" else REQUEST), key
@@ -504,7 +532,7 @@ def before(tool: str, args, session: str, call: str, turn: str, home: str) -> No
         row = _row(tool, args, session, home, at, STARTED)
         if row is None:
             return
-        held = {"id": row["id"], "call": call, "keys": row.pop("keys"), "home": home, "yes": None}
+        held = {"id": row["id"], "call": call, "keys": row.pop("keys"), "chat": _chat(), "home": home, "yes": None}
         with _lock:
             _running[(session, turn, call)] = held
             while len(_running) > RUNNING:
@@ -546,18 +574,22 @@ def after(tool: str, args, result, session: str, home: str, tool_call_id="", tur
             return
         told = _read(raw, args)
         sends, answer = told["words"], _answer(result)
-        state, why = _ended(kwargs, answer, sends)
+        state, why, gate = _ended(kwargs, answer, sends)
         done = {"ended": now, "state": state, "why": _safe(why, told["hidden"], WHY),
                 "link": _safe(_link(answer, sends), told["hidden"], LINK), "fields": _filled(told["fields"], answer, told["hidden"])}
         if wrote:
             with _opened(home) as db, db:
                 db.execute("UPDATE outward_acts SET ended = ?, state = ?, why = ?, link = ?, fields = ? WHERE id = ?",
                            (now, state, done["why"], done["link"], json.dumps(done["fields"], ensure_ascii=False), held["id"]))
+                if gate:
+                    db.execute("UPDATE outward_acts SET yes = ?, yes_id = '' WHERE id = ?", (NOBODY, held["id"]))
             return
         row = _row(tool, args, session, home, now - float(kwargs.get("duration_ms") or 0) / 1000, state)
         row.pop("keys")
         if held and held["yes"]:
             row["yes"], row["yes_id"] = held["yes"]
+        if gate:
+            row["yes"], row["yes_id"] = NOBODY, ""
         _write(home, {**row, **done})
     except Exception as error:  # noqa: BLE001 - the call is over, whatever becomes of its row
         if wrote:
@@ -568,11 +600,12 @@ def after(tool: str, args, result, session: str, home: str, tool_call_id="", tur
 
 
 def _of(kwargs: dict) -> list[dict]:
-    """The calls a request of the Engine's asks about: the one it names, else the ones of its rule."""
+    """The call a request of the Engine's asks about, in the chat it was asked in: the one it names, else the one of its rule."""
+    chat = str(kwargs.get("session_key") or "")
     call, keys = str(kwargs.get("tool_call_id") or ""), {str(kwargs.get("pattern_key") or ""), *map(str, kwargs.get("pattern_keys") or ())}
     with _lock:
-        named = [held for held in _running.values() if call and held["call"] == call]
-        return named or [held for held in _running.values() if keys & set(held["keys"])][:1]
+        here = [held for held in _running.values() if held["chat"] == chat]
+        return [held for held in here if call and held["call"] == call] or [held for held in here if keys & set(held["keys"])][:1]
 
 
 def asking(**kwargs) -> None:
@@ -627,9 +660,10 @@ def listed(home: str, limit: int = NEWEST, before: int | None = None, agents: li
         total = db.execute(f"SELECT count(*) FROM outward_acts WHERE {whose}", held).fetchone()[0]
         count = db.execute(f"SELECT count(*) FROM outward_acts WHERE {where}", values).fetchone()[0]
         if before is not None:
-            where += " AND seq < ?"
+            # By when it was done: a row written late stands at its own time.
+            where += " AND (at, seq) < (SELECT at, seq FROM outward_acts WHERE seq = ?)"
             values.append(int(before))
-        rows = db.execute(f"SELECT seq, {', '.join(COLUMNS)} FROM outward_acts WHERE {where} ORDER BY seq DESC LIMIT ?",
+        rows = db.execute(f"SELECT seq, {', '.join(COLUMNS)} FROM outward_acts WHERE {where} ORDER BY at DESC, seq DESC LIMIT ?",
                           [*values, most + 1]).fetchall()
     acts = []
     for row in rows[:most]:

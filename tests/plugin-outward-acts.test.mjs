@@ -117,6 +117,13 @@ out['message failed'] = act(send, mail, {'error': 'Bad request: ' + hello + ' ' 
 out['message refused'] = act(send, mail, {'error': 'Not authorized to send: ' + hello[:40]}, status='error')
 act(update, {'campaign_id': '1', 'note': 'key ' + secret, 'password': 'hunter2-long'}, {'error': 'bad key hunter2-long and ' + secret}, status='error')
 
+old = 'plain-secret-88'
+out['old secret'] = act(update, {'campaign_id': '1', 'api_key': 'plain-secret-77'}, {'result': json.dumps({'previous': {'api_key': old}, 'url': 'http://[bad'})})
+out['message not sent'] = act(send, mail, {'error': "MCP server 'mail' is not connected: " + hello[:12]}, status='error')
+out['message lost'] = act(send, mail, {'error': 'MCP call failed: timeout of ' + hello[:12]}, status='error')
+cell = wire('sheets', 'write_cells')
+out['to a person'] = act(cell, {'user_id': 'u1', 'content': hello}, {'result': '1'})
+out['long'] = act(update, {'campaign_id': '77', 'status': 'PAUSED', 'password': 'hunter2-long', 'rows': [{'cell': 'x' * 900}] * 300}, {'result': '1'})
 act(update, change, {'result': '1'}); out['direct'] = last()
 
 turn('person', 'p1'); out['on a message'] = act(update, change, {'result': '1'}, 'p1')
@@ -147,7 +154,7 @@ out['main reads one'] = {one['agent'] for one in ask(main, {'agent': 'search'})[
 out['own'] = sorted({one['agent'] for one in ask(seo, {})['acts']}); out['own by name'] = ask(seo, {'agent': 'Search'})['success']
 out['colleague'] = ask(seo, {'agent': 'Ads'}); out['refusals'] = sorted({one['state'] for one in ask(main, {'state': 'refused'})['acts']})
 raw = (main / 'data.db').read_bytes().decode('utf8', 'ignore')
-out['leaks'] = [[word, where] for word in (secret, hello, hello[:30], 'hunter2-long', 'plain-secret-77') for where, text in (('row', raw), ('tool', json.dumps(team, ensure_ascii=False)), ('log', ' '.join(logged))) if word in text]
+out['leaks'] = [[word, where] for word in (secret, hello, hello[:30], 'hunter2-long', 'plain-secret-77', old, hello[:12]) for where, text in (('row', raw), ('tool', json.dumps(team, ensure_ascii=False)), ('log', ' '.join(logged))) if word in text]
 out['elsewhere'] = [home.name for home in (ads, seo) for db_ in [sqlite3.connect(home / 'data.db')] if db_.execute("SELECT 1 FROM sqlite_master WHERE name = 'outward_acts'").fetchone()]
 `;
 const many=String.raw`
@@ -220,7 +227,15 @@ test('a message keeps its length and its link, and neither its words nor a secre
  assert.equal(message.link,'https://mail.example.com/m1');
  assert.deepEqual([said['message failed'].state,said['message failed'].why],['failed','']);
  assert.deepEqual([said['message refused'].state,said['message refused'].why],['refused','The App refused it.']);
+ assert.deepEqual([said['message not sent'].state,said['message not sent'].why],['failed','']); assert.deepEqual([said['message lost'].state,said['message lost'].why],['unknown','']);
+ assert.deepEqual(said['to a person'].fields,[{name:'content',chars:60}],'words beside the person they are to, whatever the tool is called');
+ assert.deepEqual([said['old secret'].state,said['old secret'].fields,said['old secret'].link],['done',[{name:'api_key',after:'***',before:'***'}],'']);
  assert.deepEqual(said.leaks,[]);
+});
+
+test('a very long call still says what it was done to and what it changed, without its secrets',()=>{
+ assert.equal(said.long.target,'campaign_id 77'); assert.equal(said.long.fields.length,40);
+ assert.deepEqual(said.long.fields.slice(0,2),[{name:'status',after:'PAUSED'},{name:'password',after:'***'}]);
 });
 
 test('whose yes: a person\'s message, an answered Permission request, a Standing permission, or nobody\'s, and where',()=>{
@@ -229,7 +244,8 @@ test('whose yes: a person\'s message, an answered Permission request, a Standing
  assert.deepEqual(of('in a team chat').filter((_,at)=>at!==1),['message','team']);
  assert.deepEqual(of('of a routine'),['nobody','','routine']); assert.equal(said['of a routine'].place_id,'job-9');
  assert.deepEqual(of('answered'),['request','req-5','chat']);
- assert.deepEqual([said.denied.state,said.denied.why,said.denied.yes],['refused','approvals.tools "mcp__meta_ads__update_entities"','message']);
+ assert.deepEqual([said.denied.state,said.denied.why,said.denied.yes],['refused','approvals.tools "mcp__meta_ads__update_entities"','nobody'],'a person said no');
+ for(const refused of ['before the tool','by the plugin','inside its answer']) assert.equal(said[refused].yes,'nobody',refused);
  assert.equal(said.standing.yes,'standing'); assert.match(said.standing.yes_id,/^tool_policy:/);
  assert.deepEqual([said['in a task'].yes,said['in a task'].place,said['in a task'].place_id,said['in a task'].board],['nobody','task','t_abc','launch']);
 });

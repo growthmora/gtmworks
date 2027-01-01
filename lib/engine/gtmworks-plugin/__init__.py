@@ -1549,13 +1549,14 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     skill_keys.ready()
     said = _checked(tool_name=tool_name, args=args, session_id=session_id, **kwargs)
     action = (said or {}).get("action")
+    runs = {**(args or {}), **said["args"]} if action == "modify" else args
     if action != "block":
         try:
-            asked_calls.hold(str(tool_name), {**(args or {}), **said["args"]} if action == "modify" else args, str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
+            asked_calls.hold(str(tool_name), runs, str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
         except Exception as error:  # noqa: BLE001 - the card then says that part of the call is not shown
             results.logger.warning("gtmworks: a call was not held for its card: %s", type(error).__name__)
     # A row around every call of an App that may change something outside, a refused one's too (#5939, outward.py).
-    outward.before(str(tool_name), {**(args or {}), **said["args"]} if action == "modify" else args, str(session_id or ""),
+    outward.before(str(tool_name), runs, str(session_id or ""),
                    str(kwargs.get("tool_call_id") or ""), str(kwargs.get("turn_id") or ""), _home())
     return said
 

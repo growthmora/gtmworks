@@ -18,7 +18,7 @@ with gtmworks's own code from the Company's main profile, while another Agent ma
 | O5 | The App says it failed? | `failed`, with the App's words. |
 | O6 | A rule refuses it before the tool? | `refused`, with the rule. |
 | O7 | It is refused inside the tool's own answer (an App that is not trusted, the request answered "Deny")? | `refused`, with the Engine's words. |
-| O8 to O10 | Whose yes? | The Permission request after "Allow once", the person's message after "Deny", the Standing permission after "Always allow". |
+| O8 to O10 | Whose yes? | The Permission request after "Allow once", nobody's after "Deny", the Standing permission after "Always allow". |
 | O11 | The App's process ends in the middle of the call? | `unknown`: it may have changed something. |
 | O12 | A Routine with no person? | The Routine, and nobody's yes. |
 | O13 | Are a secret and a message's words in the store? | Nowhere, by a search of the files themselves. |
