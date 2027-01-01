@@ -71,6 +71,8 @@ AMOUNT = re.compile(r"(?:^|_)(?:budget|amount|price|bid|spend|spending|cost|tota
 CURRENCY = ("currency", "currency_code")
 OLD = re.compile(r"^(?:old|previous|prev|before|current|original)_(.+)$|^(.+)_(?:before|was|old|previous)$")
 OLD_SIDE = ("before", "previous", "old", "from", "old_value", "previous_value", "old_values")
+# An id of whose a thing is, or of where it stands: not of the thing.
+HOLDER = re.compile(r"(?:^|_)(?:owner|user|person|member|author|creator|assignee|parent|account|customer|client|company|business|org|organi[sz]ation|team|workspace|tenant|project|folder|page|request|session)_ids?$")
 # The names an answer puts around what it says of the call, which name no thing of their own.
 WRAPS = {"", "result", "results", "data", "response", "structured_content", "change", "changes", "changed", "updated", "updates", "diff"}
 LINKS = ("permalink", "permalink_url", "html_url", "web_url", "webViewLink", "webLink", "htmlLink", "share_url", "url", "link", "href")
@@ -462,15 +464,18 @@ def _one_thing(args) -> bool:
     return len(within) < 2 and all(_one_thing(one) for one in within)
 
 
-def _befores(answer, args) -> dict[str, list]:
+def _befores(answer, args, tool: str) -> dict[str, list]:
     """Every value an answer says was there before, by its field's name, where the answer says it of the call's own thing: what it
     is inside of is named in the call, or only wraps an answer, and an id on the way is the changed thing's: the call's ``id``, or
-    the only id it gave. One of several ids, as an owner's beside a campaign's, does not say which is the changed thing."""
+    the one id of what the tool's name says it changes (``campaign_id`` of ``update_campaign``), or under a tool that names no such
+    thing the only id it gave, where that is not whose the thing is or where it stands (``HOLDER``)."""
     found: dict[str, list] = {}
     called = list(_leaves(args))
     names = {_leaf(part) for path, _value in called for part in path.split(".")}
     ids = _ids(called)
-    own = set(ids.get("id") or [one for given in ids.values() for one in given])
+    changes = set(_leaf(tool).split("_"))
+    told = [one for name, given in ids.items() if set(name.split("_")[:-1]) <= changes for one in given]
+    own = set(ids.get("id") or told or [one for name, given in ids.items() if len(ids) == 1 and not HOLDER.search(name) for one in given])
     own = own if len(own) == 1 else set()
 
     def side(held: dict, names):
@@ -504,13 +509,13 @@ def _befores(answer, args) -> dict[str, list]:
     return found
 
 
-def _filled(fields: list[dict], answer, hidden: list[str], args) -> list[dict]:
+def _filled(fields: list[dict], answer, hidden: list[str], args, tool: str) -> list[dict]:
     """The fields of a call with the value before each, where the answer says it, never of a message's words. Where whose value it
     is stays in doubt, as in a call about several things, none is written."""
     whole = _inner(args) if isinstance(args, dict) else {}
     if not _one_thing(whole) or any(len(set(given)) > 1 for given in _ids(list(_leaves(whole))).values()):
         return fields
-    befores, names = _befores(answer, whole), [_leaf(one["name"]) for one in fields]
+    befores, names = _befores(answer, whole, tool), [_leaf(one["name"]) for one in fields]
     for one, name in zip(fields, names):
         old = _only(befores, name) if names.count(name) == 1 else None
         if old is not None and "after" in one and "before" not in one:
@@ -641,7 +646,7 @@ def after(tool: str, args, result, session: str, homed, tool_call_id="", turn_id
         sends, answer = told["words"], _answer(result)
         state, why, gate = _ended(kwargs, answer, sends)
         done = {"ended": now, "state": state, "why": _safe(why, told["hidden"], WHY),
-                "link": _safe(_link(answer, sends), told["hidden"], LINK), "fields": _filled(told["fields"], answer, told["hidden"], args)}
+                "link": _safe(_link(answer, sends), told["hidden"], LINK), "fields": _filled(told["fields"], answer, told["hidden"], args, raw)}
         if wrote:
             with _opened(home) as db, db:
                 db.execute("UPDATE outward_acts SET ended = ?, state = ?, why = ?, link = ?, fields = ? WHERE id = ?",
