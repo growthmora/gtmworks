@@ -253,7 +253,7 @@ export function CommandSearch(who:Who) {
   if(held()) return;
   if(wanted&&lookedThrough.has(entry.group)) looked.current=lookedAt(company,query,entry.id);
   // A pair of pages is kept in a list of its own (#5172).
-  if(pairs.has(entry.id)) { returnTo.current=null; hide(); pairs.take(entry.id); return; }
+  if(pairs.has(entry.id)) { returnTo.current=null; hide(); askPage(()=>pairs.take(entry.id)); return; }
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
   if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry.group==='messages'?{id:entry.id}:entry))); } catch { /* storage off: Recent stays as it was */ }
   const sought=entry.said?.message??entry.message; if(sought!==undefined) seekWords(sought,wanted);

@@ -1,5 +1,5 @@
 {
  "issue": 5918,
  "date": "2027-01-01",
- "en": { "title": "N pressed as a Task closes opens a new chat", "body": "Pressing N right after you closed a Task on the Kanban board or in the Inbox did nothing; it now opens a new chat. A page chosen in the search box at that moment opens too." }
+ "en": { "title": "N pressed as a Task closes opens a new chat", "body": "Right after you closed a Task on the Kanban board or in the Inbox, N, a message's Open button and the search box did nothing; they now open their page." }
 }

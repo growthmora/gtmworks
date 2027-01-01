@@ -313,13 +313,13 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  // The page beside the window answers while it leaves: a Task pressed there is on the address before it is drawn, and the
  // window stays for it. Else the page hears of the closing as it happens, never from the dialog's event a moment later.
  const close=()=>{ const dialog=box.current; if(!dialog?.open||leaving) return;
-  let cancel=()=>{}; const stop=()=>{ cancel(); deaf(); delete dialog.dataset.leaving; window.removeEventListener('click',away,true); };
+  let cancel=()=>{}; const stop=()=>{ cancel(); stopHearing(); delete dialog.dataset.leaving; window.removeEventListener('click',away,true); };
   const gone=()=>{ stop(); const asked=new URLSearchParams(location.search).get('card');
    setLeft(null); if(asked&&asked!==id) return; dialog.close(); onClose(); };
   // A link to anything but another Task here ends the leave at once: the step back that closing takes would drop a page already asked for (#5885).
   const away=(event:MouseEvent)=>{ const link=linkOpenedHere(event); if(link&&!(link.pathname===location.pathname&&new URLSearchParams(link.search).has('card'))) gone(); };
   // So does a page asked for with no link (#5918), N's too: the key finds no layer open from this moment (lib/composer-focus.ts).
-  const deaf=onPageAsked(window,()=>{ gone(); return false; });
+  const stopHearing=onPageAsked(window,()=>{ gone(); return false; });
   window.addEventListener('click',away,true); stopLeaving.current=stop;
   cancel=leave(leaveMs,()=>{ dialog.dataset.leaving=''; setLeft(id); },gone); };
  // What the window draws before its own read: the board's Card; after it, the Engine's.

@@ -21,7 +21,7 @@ const names=()=>new URLSearchParams(location.search).has('card');
 export function useTaskSteps(open:string|null,base:string,place='') {
  const steps=useRef(0); const pressed=useRef<(()=>void)|null>(null);
  // Set while a closing is on its way: the address it goes to, and what ends the wait if the browser never says it came.
- const going=useRef<{to:string,timer:number,deaf:()=>void}|null>(null);
+ const going=useRef<{to:string,stop:()=>void}|null>(null);
  const show=useCallback((href:string)=>{
   const open=()=>{ history.pushState(null,'',href); steps.current+=1; };
   if(going.current) pressed.current=open; else open();
@@ -35,10 +35,9 @@ export function useTaskSteps(open:string|null,base:string,place='') {
  },[]);
  // Ends the wait and answers the press it held.
  const endWait=useCallback(()=>{
-  if(going.current) { clearTimeout(going.current.timer); going.current.deaf(); }
-  document.removeEventListener('click',hold,true); going.current=null;
+  going.current?.stop(); going.current=null;
   const next=pressed.current; pressed.current=null; return next;
- },[hold]);
+ },[]);
  const arrived=useCallback(()=>{ if(going.current) endWait()?.(); },[endWait]);
  useEffect(()=>{
   const moved=()=>{
@@ -53,9 +52,10 @@ export function useTaskSteps(open:string|null,base:string,place='') {
  useEffect(()=>{ if(open) return; steps.current=0; arrived(); },[open,arrived]);
  useEffect(()=>{ steps.current=0; },[place]);
  const back=()=>{
-  if(going.current) { clearTimeout(going.current.timer); going.current.deaf(); }
-  going.current={to:base,timer:window.setTimeout(arrived,arrives),deaf:onPageAsked(document,open=>{ pressed.current=open; return true; })};
+  going.current?.stop();
+  const timer=window.setTimeout(arrived,arrives), stopHearing=onPageAsked(document,open=>{ pressed.current=open; return true; });
   document.addEventListener('click',hold,true);
+  going.current={to:base,stop:()=>{ clearTimeout(timer); stopHearing(); document.removeEventListener('click',hold,true); }};
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',base);
  };
  return {show,back};

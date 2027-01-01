@@ -12,11 +12,11 @@ export const writtenIn='input, textarea, select, [contenteditable]:not([contente
 export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&atRest(event,'dialog[open]:not([data-leaving])');
 /** Whether a key pressed is nobody's yet: no field is being typed in, none pressed in an open menu, whose own the letters are
  * (lib/menu-keys, #5176), and no layer open. */
-export const unclaimed=(event:KeyboardEvent,sheet='dialog[open]')=>!event.defaultPrevented&&!event.isComposing
+export const unclaimed=(event:KeyboardEvent,openSheet='dialog[open]')=>!event.defaultPrevented&&!event.isComposing
  &&!(event.target instanceof Element&&event.target.closest(`${writtenIn}, [role="menu"]`))
- &&!document.querySelector(`${sheet}, [role="dialog"]:not(#sidebar), [role="alertdialog"]`);
+ &&!document.querySelector(`${openSheet}, [role="dialog"]:not(#sidebar), [role="alertdialog"]`);
 /** Whether a single-key press is a shortcut: an unclaimed one, with no other key held but Shift. */
-export const atRest=(event:KeyboardEvent,sheet?:string)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&unclaimed(event,sheet);
+export const atRest=(event:KeyboardEvent,openSheet?:string)=>!event.ctrlKey&&!event.altKey&&!event.metaKey&&unclaimed(event,openSheet);
 
 // The address (path and query) a new chat is opening, whose composer takes the focus once it is drawn and nothing covers it. Asking also
 // tells the frame, which closes the phone drawer as it does for a new page. `words`, when given, are put in that box,
