@@ -3,7 +3,7 @@ import { act, createRef, StrictMode, useState, type ComponentProps, type Ref } f
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { render } from 'vitest-browser-react';
-import { cdp, page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent, type Locator } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import { MessageBox, postMessage, type MessageBoxHandle } from '@/app/conversation-composer';
@@ -1245,6 +1245,13 @@ const answering = (...answers: (Answer | 'held')[]) => {
  return { sent, answer: (one: Answer) => act(async () => { waiting.shift()!(one); }) };
 };
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+// Presses a button of the page with the keyboard while a recording waits for its next try (#5871). A locator's `click` moves
+// the fake clock on by the real time it takes, so on a loaded machine a click of two seconds sent the recording again, and
+// the button it was to press went as the words came. The keyboard leaves the clock where it is.
+const press = async (button: Locator) => {
+ await expect.element(button).toBeVisible();
+ (button.element() as HTMLElement).focus(); await userEvent.keyboard('{Enter}');
+};
 const notText = 'The recording did not become text.';
 const isAway = 'The agent engine isn’t answering right now. Your recording is kept, and becomes text once it is back.';
 const noAnswer = 'The agent engine didn’t answer. Your recording is kept.';
@@ -1280,7 +1287,7 @@ test('a recording the Engine never received becomes text by itself once it is ba
  await hold(boxOf(screen));
  await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
  expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
- await screen.getByRole('button', { name: 'Send' }).click(); await flush();
+ await press(screen.getByRole('button', { name: 'Send' })); await flush();
  await later(2000); await expect.poll(() => engine.sent.length).toBe(2);
  await later(0); expect(send).not.toHaveBeenCalled();
  await expect.poll(async () => { await later(1000); return send.mock.calls.length; }).toBe(1);
@@ -1310,12 +1317,28 @@ test('Discard lets a kept recording go, and nothing is sent again (#5357)', asyn
  vi.useFakeTimers(); mic(); const engine = answering(away, { text: 'never used' });
  const screen = await voiced({ send: async () => null });
  await hold(boxOf(screen));
- await screen.getByRole('button', { name: 'Discard recording' }).click();
+ await press(screen.getByRole('button', { name: 'Discard recording' }));
  await later(200_000);
  expect(engine.sent).toHaveLength(1);
  expect(screen.container.querySelector('.composer-error')).toBeNull();
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Write');
+});
+
+// The loaded machine, every time: for longer than the two seconds before the next try, a cover keeps a click off the button.
+test('Discard lets a kept recording go on a machine slower than the wait before its next try (#5871)', async () => {
+ const cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:9999';
+ const uncover = window.setTimeout(() => cover.remove(), 2500);
+ onTestFinished(() => { clearTimeout(uncover); cover.remove(); });
+ vi.useFakeTimers(); mic(); const engine = answering(away, { text: 'never used' });
+ const screen = await voiced({ send: async () => null });
+ await hold(boxOf(screen));
+ document.body.append(cover);
+ await press(screen.getByRole('button', { name: 'Discard recording' }));
+ await later(200_000);
+ expect(engine.sent).toHaveLength(1);
+ expect(screen.container.querySelector('.composer-error')).toBeNull();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
 });
 
 test('a new recording drops the kept one, and its late answer never enters the box (#5357)', async () => {
@@ -1341,7 +1364,7 @@ test('a kept recording is still there when the person comes back to its box, and
  await screen.rerender(placed('two'));
  expect(screen.container.querySelector('.composer-error')).toBeNull();
  await screen.rerender(placed('one'));
- await screen.getByRole('button', { name: 'Try again' }).click();
+ await press(screen.getByRole('button', { name: 'Try again' }));
  await expect.element(screen.getByRole('alert')).toMatchTextContent(isAway);
  await screen.rerender(placed('two')); await later(60_000);
  expect(engine.sent, 'nothing goes while its box is closed').toHaveLength(2);

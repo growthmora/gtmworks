@@ -46,6 +46,7 @@ const aboutArabic = new Map([
  ['addons/plan-board/store/email.mjs', 'the reply and forward words of an Arabic subject'],
  ['app/conversation-composer.tsx', 'an Arabic question mark opens quick help'],
  ['components/agent-face.tsx', 'the mark on the face of an Agent with no name'],
+ ['desktop/tests/waiting.spec.ts', 'a long Arabic title in the list of what waits'],
  ['docs/engine-probes/arabic-pdfs.md', 'what a reader makes of an Arabic PDF'],
  ['docs/engine-probes/ask-a-colleague/probe.mjs', 'asks for an Agent by an Arabic name'],
  ['docs/engine-probes/carried-boards/probe.mjs', 'a board named in Arabic is kept as written'],

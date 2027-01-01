@@ -90,15 +90,17 @@ test('a change log\'s day and time the server drew in UTC show in the reader\'s 
 
 // #5880: the made line says the year of a day of another year and no year for one of this year, whatever day this runs.
 test('the line that says when an Agent was made says its year once that year is over', async () => {
+ const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
  vi.useFakeTimers({ toFake: ['Date'] });
- onTestFinished(() => { vi.useRealTimers(); });
+ onTestFinished(async () => { vi.useRealTimers(); await zone(''); });
+ await zone('UTC');
  const said = async (now: string) => {
   vi.setSystemTime(new Date(now));
-  const screen = await render(<><MadeLine made={{ at: '2026-06-11T09:01:00Z', by: 'Omar', mine: false }} where="sov"/></>);
+  const screen = await render(<><MadeLine made={{ at: '2026-06-11T09:01:00Z', by: 'Salma', mine: false }} where="sov"/></>);
   const text = screen.container.textContent;
   await screen.unmount();
   return text;
  };
- expect(await said('2026-12-30T12:00:00Z')).toBe('Made on Jun 11 at the request of Omar');
- expect(await said('2027-01-02T12:00:00Z')).toBe('Made on Jun 11, 2026 at the request of Omar');
+ expect(await said('2026-12-30T12:00:00Z')).toBe('Made on Jun 11 at the request of Salma');
+ expect(await said('2027-01-02T12:00:00Z')).toBe('Made on Jun 11, 2026 at the request of Salma');
 });

@@ -19,6 +19,9 @@
 # contract.mjs than the release (#1773). A main build ships the Add-on of its own commit instead (#3410): it builds
 # addons/plan-board as the moving tag main, or pins the published one again when that folder is unchanged. The work
 # sandbox's image is pinned by its source the same way, for main and for a tag (#4490, sandbox-source).
+# A release builds the Desktop program's Windows installer from its own commit when desktop/ changed since the last release
+# that carries one (#5798), and carries it with gtmworks-desktop.json, which the program reads to know of it. The install
+# never waits on it to be right: when that build fails, the release is published without it and the next one builds it.
 # The first push creates the package private. Its owner makes it public once (README, Releases); until then the install
 # test stops on the anonymous read below, and stable, latest and the GitHub Release are not published.
 name: Release
@@ -1086,8 +1089,77 @@ jobs:
           sh install.sh addon plan-board | tee addon.log
           [[ $(tail -n 1 addon.log) == "$version" ]] || { echo "the Plan board Add-on does not run version $version" >&2; exit 1; }
 
+  # The Desktop program (#5798): built from this commit unless the last release that carries one was built from the same
+  # desktop/, whose git tree its own file records.
+  desktop-source:
+    needs: provenance
+    if: ${{ needs.provenance.outputs.release != '' && needs.provenance.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tree: ${{ steps.desktop-source.outputs.tree }}
+      build: ${{ steps.desktop-source.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      - name: the Desktop program is built, unless the last one released holds the same folder
+        id: desktop-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tree=$(git rev-parse HEAD:desktop)
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          last=$(jq -rs '.[][] | select((.draft or .prerelease | not) and any(.assets[]; .name == "gtmworks-desktop.json")) | .tag_name
+            | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' <<< "$releases" | sort -V | tail -n 1)
+          built=
+          if [[ -n "$last" ]]; then built=$(gh release download "$last" -R "$GITHUB_REPOSITORY" -p gtmworks-desktop.json -O - | jq -r .tree); fi
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          if [[ "$built" == "$tree" ]]; then
+            echo "::notice::desktop/ is the tree $tree that $last carries the program of: no installer is built."
+          else
+            echo "desktop/ is the tree $tree, and the last program released (${last:-none}) was built from ${built:-none}: it is built."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  desktop-installer:
+    needs: [provenance, desktop-source]
+    if: ${{ needs.desktop-source.outputs.build == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --prefix desktop
+      - name: the installer, under the release's own version, and the file that says what it is
+        env:
+          VERSION: ${{ needs.provenance.outputs.tag }}
+          TREE: ${{ needs.desktop-source.outputs.tree }}
+        run: |
+          npm run installer --prefix desktop -- "-c.extraMetadata.version=$VERSION"
+          node scripts/desktop-release.mjs desktop/dist "$VERSION" "$TREE" desktop-files
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-files
+          path: desktop-files/
+          if-no-files-found: error
+          retention-days: 30
+
+  # desktop-installer is waited for and never required (#5798): what it built, when it did, goes into the same draft.
   release:
-    needs: [provenance, image, install-test]
+    needs: [provenance, image, install-test, desktop-installer]
     if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.image.result == 'success' && needs.install-test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1098,6 +1170,11 @@ jobs:
         with:
           name: release-files
           path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ needs.desktop-installer.result == 'success' }}
+        with:
+          name: desktop-files
+          path: desktop-files
       # Published releases are immutable (repository setting): their files can never be replaced, so both files go to a
       # draft first and the draft is published only once it holds them. A fix ships as a new release.
       - name: draft GitHub Release with the compose file and install script
@@ -1108,6 +1185,8 @@ jobs:
           SANDBOX_IMAGE: ${{ needs.image.outputs.sandbox-image }}
           PLAN_BOARD_IMAGE: ${{ needs.image.outputs.plan-board-image }}
         run: |
+          shopt -s nullglob
+          desktop=(desktop-files/*)
           # Every page, drafts included; a failed request stops here rather than reading as no release.
           state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             | jq -rs --arg tag "$TAG_NAME" '[.[][] | select(.tag_name == $tag)]
@@ -1119,10 +1198,13 @@ jobs:
               echo "::error::$TAG_NAME was published after this run started; its files stay as they are, and this run's $APP_IMAGE is not released (its version tag may now name it). A fix ships as a new release." >&2
               exit 1;;
             draft)
-              # A draft a failed run left: its files are replaced with the ones this run's install test passed on.
-              gh release upload "$TAG_NAME" release/docker-compose.install.yml release/install.sh -R "$GITHUB_REPOSITORY" --clobber;;
+              # A draft a failed run left: its files are replaced with the ones this run's install test passed on, and a
+              # Desktop program it holds goes, since this run may have built none.
+              old=$(gh release view "$TAG_NAME" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name | select(startswith("gtmworks-"))')
+              while read -r file; do [[ -z "$file" ]] || gh release delete-asset "$TAG_NAME" "$file" -R "$GITHUB_REPOSITORY" --yes; done <<< "$old"
+              gh release upload "$TAG_NAME" release/docker-compose.install.yml release/install.sh "${desktop[@]}" -R "$GITHUB_REPOSITORY" --clobber;;
             none)
-              gh release create "$TAG_NAME" release/docker-compose.install.yml release/install.sh -R "$GITHUB_REPOSITORY" \
+              gh release create "$TAG_NAME" release/docker-compose.install.yml release/install.sh "${desktop[@]}" -R "$GITHUB_REPOSITORY" \
                 --draft --verify-tag --title "$TAG_NAME" \
                 --notes "Image: $APP_IMAGE. Work sandbox image: $SANDBOX_IMAGE. Plan board Add-on image: $PLAN_BOARD_IMAGE. Put both files in an empty directory and run: sh install.sh";;
             *) echo "::error::$TAG_NAME has more than one draft release; delete the extra drafts, then re-run" >&2; exit 1;;
@@ -1132,9 +1214,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.provenance.outputs.release }}
         run: |
-          for file in docker-compose.install.yml install.sh; do
+          shopt -s nullglob
+          for path in release/docker-compose.install.yml release/install.sh desktop-files/*; do
+            file=${path##*/}
             gh release download "$TAG_NAME" -R "$GITHUB_REPOSITORY" -p "$file" -O "$RUNNER_TEMP/$file"
-            cmp -s "$RUNNER_TEMP/$file" "release/$file" \
+            cmp -s "$RUNNER_TEMP/$file" "$path" \
               || { echo "::error::the draft $TAG_NAME does not hold the tested $file; it is not published" >&2; exit 1; }
           done
           gh release edit "$TAG_NAME" -R "$GITHUB_REPOSITORY" --draft=false
