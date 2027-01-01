@@ -95,7 +95,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(details.locator('.dp-id__name')).toHaveText('Meta Ads');
  await expect(details.locator('.dp-id__role')).toHaveText('Runs the Meta ads. · Working');
  await expect(details.locator('.fw--lg > .dot')).toHaveClass(/\bdot--working\b/);
- await expect(details.locator('.born')).toContainText('Made on Jun 10 at your request');
+ await expect(details.locator('.born')).toContainText('Made on Jun 10, 2026 at your request');
  // Made the old way, with a lead_made_agents row: the line stays and draws no link to that Conversation (#1033).
  await expect(details.locator('.born a')).toHaveCount(0);
  await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toBeVisible();
