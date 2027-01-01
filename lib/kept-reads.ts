@@ -4,9 +4,18 @@ const readsPrefix='gtmworks-reads:', filesPrefix='gtmworks-app:';
 export const readsOfPerson=(person:string)=>readsPrefix+person;
 const drop=async(which:(name:string)=>boolean)=>{ if('caches' in globalThis) await Promise.all((await caches.keys()).filter(which).map(name=>caches.delete(name))); };
 
+// The same word to this browser's other tabs, each of which holds reads in its own memory and storage.
+const word='gtmworks-reads';
+const forgetTab=()=>{ try { for(const key of Object.keys(sessionStorage)) if(key.startsWith('gw-conversation:')) sessionStorage.removeItem(key); } catch { /* the browser keeps nothing */ } };
+/** `then` is called as another tab forgets what was read, this tab's storage forgotten too. Answers how to end it. */
+export function onForgotten(then:()=>void):()=>void {
+ if(!('BroadcastChannel' in globalThis)) return ()=>{};
+ const channel=new BroadcastChannel(word); channel.onmessage=()=>{ forgetTab(); then(); }; return ()=>channel.close();
+}
+
 /** Forgets what was read, here and in this tab (app/conversation/engine-page.ts): the person signed out, or another (`but`) is signed in. */
 export async function forgetReads(but?:string) {
- if(but===undefined) try { for(const key of Object.keys(sessionStorage)) if(key.startsWith('gw-conversation:')) sessionStorage.removeItem(key); } catch { /* the browser keeps nothing */ }
+ if(but===undefined) { forgetTab(); if('BroadcastChannel' in globalThis) { const channel=new BroadcastChannel(word); channel.postMessage(null); channel.close(); } }
  await drop(name=>name.startsWith(readsPrefix)&&(but===undefined||name!==readsOfPerson(but))).catch(()=>undefined);
 }
 /** The Device app is turned off on this browser: its files and its worker go with what it read. */

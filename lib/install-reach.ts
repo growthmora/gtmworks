@@ -19,6 +19,9 @@ const all=(told:Set<()=>void>)=>{ for(const each of [...told]) each(); };
 const asks=new Set<(answers:boolean)=>void>();
 const settle=(answers:boolean)=>{ for(const each of [...asks]) { asks.delete(each); each(answers); } };
 
+/** Whether an answer is a gateway's that found no server behind it: it speaks its own words, and the install JSON, a read it failed included. */
+export const noInstall=({status,headers}:Response)=>status>=502&&status<=504&&!headers.get('content-type')?.includes('json');
+
 /** When the page lost the install, in ms, or null while it answers. */
 export const cutOffSince=()=>state.cut?state.since:null;
 const watch=(changed:()=>void)=>{ drawn.add(changed); return ()=>{ drawn.delete(changed); }; };
@@ -32,8 +35,7 @@ function missed(now=false) {
 async function ask() {
  clearTimeout(state.timer); state.timer=undefined; state.asking?.abort();
  const mine=state.asking=new AbortController(), late=setTimeout(()=>mine.abort(),answerWithin);
- // An answer of the gateway that found no server behind it is none of the install's.
- const answers=await fetch('/api/health',{cache:'no-store',signal:mine.signal}).then(answer=>{ void answer.body?.cancel(); return answer.status<500; },()=>false);
+ const answers=await fetch('/api/health',{cache:'no-store',signal:mine.signal}).then(answer=>{ void answer.body?.cancel(); return !noInstall(answer); },()=>false);
  clearTimeout(late);
  if(state.asking!==mine) return;
  state.asking=null;

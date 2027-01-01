@@ -12,7 +12,7 @@ import { askChatFocus } from './composer-focus';
 import { takenBeside } from '@/app/beside-store';
 import { readAheadHeader } from './read-ahead.mjs';
 import { pageReadHeader } from './page-read.mjs';
-import { doubtReach, onReach } from './install-reach';
+import { doubtReach, noInstall, onReach } from './install-reach';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
@@ -31,7 +31,12 @@ const reachedOrAWhile = () => new Promise<void>(resolve => {
 // `unsent` is told once, for a page a person asked for: the browser has no network.
 async function reached(ask: () => Promise<Response>, given: { up: () => boolean, preparing: boolean }, unsent: () => void) {
   for (let first = true; ; first = false) {
-    try { return await ask(); } catch (error) {
+    try {
+      const answer = await ask();
+      // Nor is a gateway's answer, with no server behind it, a page to draw (#5796).
+      if (given.preparing || given.up() || !noInstall(answer)) return answer;
+      await reachedOrAWhile();
+    } catch (error) {
       if (given.preparing || given.up() || error instanceof DOMException) throw error;
       if (first && navigator.onLine === false) unsent();
       await reachedOrAWhile();

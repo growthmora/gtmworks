@@ -412,7 +412,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   const up=()=>{
    for(const each of [...wake.current]) each();
    const stopped=reading.current;
-   if(!stopped) return;
+   // No read on to bring the word itself: the page's own is the only one.
+   if(!stopped) { setNoConnection(false); return; }
    // The read still waiting on the old connection is let go, and the same read is asked again now: its late end is
    // ignored, so it cannot overwrite the read that replaces it.
    reading.current=null; stopped.abort(); again.current=null;

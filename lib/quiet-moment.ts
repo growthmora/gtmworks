@@ -68,10 +68,14 @@ function refuses(page:Document) {
  const leaving=page.createEvent('BeforeUnloadEvent') as BeforeUnloadEvent; leaving.initEvent('beforeunload',false,true);
  return !view.dispatchEvent(leaving)||leaving.returnValue!==''||!view.dispatchEvent(new Event(mayLoad,{cancelable:true}));
 }
+const withFrames=(at:Document):Document[]=>[at,...framesOf(at).flatMap(withFrames)];
+const holds=(pages:Document[])=>pages.some(one=>refuses(one)||holdsWords(one)||plays(one));
+/** Whether a load would cut or lose something on this page, used this moment or not. */
+export const holdsSomething=()=>holds(withFrames(document));
 /** Whether this moment is quiet. */
 export function quiet(page:Document=document):boolean {
- const all=(at:Document):Document[]=>[at,...framesOf(at).flatMap(all)]; const pages=all(page), now=Date.now();
- return (page.hidden||pages.every(one=>now-note(one).touched>=untouched&&!inOther(one)))&&!pages.some(one=>refuses(one)||holdsWords(one)||plays(one));
+ const pages=withFrames(page), now=Date.now();
+ return (page.hidden||pages.every(one=>now-note(one).touched>=untouched&&!inOther(one)))&&!holds(pages);
 }
 
 /** While `busy` answers yes, the page does not load itself. Answers how to end it. */

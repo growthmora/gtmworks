@@ -13,4 +13,4 @@
 .gw.reach-line button:focus-visible { outline: 2px solid var(--gw-text-1); outline-offset: 2px; }
 @media (max-width: 767px) { .gw.reach-line { top: 100px; bottom: auto; } }
 /* On a phone a finger has more than the words to press. */
-@media (max-width: 767px) { .gw.reach-line button::before { content: ""; position: absolute; inset: -12px -8px; } }
+@media (max-width: 767px) { .gw.reach-line button::before { content: ""; position: absolute; inset: -13px -8px; } }

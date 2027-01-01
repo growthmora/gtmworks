@@ -31,10 +31,11 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 
-// The release before is kept too, for the pages still open from it.
+// The release before is kept too, for the pages still open from it. One that was never brought whole has no start page, and goes.
 self.addEventListener('activate', event => event.waitUntil((async () => {
   const older = (await caches.keys()).filter(name => name.startsWith(ours) && name !== kept);
-  await Promise.all(older.slice(0, -1).map(name => caches.delete(name)));
+  const whole = await Promise.all(older.map(name => caches.match(startPage, { cacheName: name }))), before = older.filter((_, at) => whole[at]).at(-1);
+  await Promise.all(older.filter(name => name !== before).map(name => caches.delete(name)));
   await self.clients.claim();
 })()));
 

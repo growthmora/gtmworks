@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { keepReads, keptAt } from '@/device/kept';
 import { cutOffSince } from '@/lib/install-reach';
-import { forgetReads, readsOfPerson } from '@/lib/kept-reads';
+import { forgetReads, onForgotten, readsOfPerson } from '@/lib/kept-reads';
 import { linesType } from '@/lib/page-read.mjs';
 
 // #5796: what the Device app keeps of its last reads, and when and to whom it gives them. Real storage and a real cookie, and an install
@@ -75,11 +75,22 @@ test('what was read for one person is given to no other, and another\'s first re
  await read(library); await expect.poll(() => kept(ben)).toEqual([library]); await expect.poll(async () => (await caches.keys()).includes(readsOfPerson(ana))).toBe(false);
 });
 
-test('a read that sends the person to sign in forgets all of it, one that is not theirs any more is let go, and signing out forgets the messages of the tab too', async () => {
+test('messages asked for before another person signed in are kept for neither', async () => {
+ let give = () => {}; install = () => new Promise(resolve => { give = () => resolve(Response.json({ state: 'found', messages: ['one'] })); });
+ const asking = read(messages); signIn(ben); give(); await asking;
+ install = () => screen({ files: 1 }, ben); await read(library); await expect.poll(() => kept(ben)).toEqual([library]); expect(await kept()).toEqual([]);
+});
+
+test('a read that sends the person to sign in forgets all of it, and so does one not theirs any more or of a Company they are out of; signing out forgets the messages of the tab too, and tells the other tabs', async () => {
  install = () => screen({ files: 3 }); await read(library); await read(chat); await expect.poll(async () => (await kept()).length).toBe(2);
- install = () => Response.json({ kind: 'missing' }); await read(chat); await expect.poll(() => kept()).toEqual([library]);
+ install = () => Response.json({ kind: 'missing' }); await read(chat); await expect.poll(() => kept()).toEqual([]);
+ install = () => screen({ files: 3 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
+ install = () => Response.json({ kind: 'go', to: '/no-company?removed=Saltmarsh' }); await read(chat); await expect.poll(() => kept()).toEqual([]);
+ install = () => screen({ files: 3 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
+ // A screen that is another's address now sends the person on, and ends its own alone.
+ install = () => Response.json({ kind: 'go', to: '/c/saltmarsh/agents/lead' }); await read(chat); expect(await kept()).toEqual([library]);
  install = () => Response.json({ kind: 'go', to: '/sign-in?next=%2Fc' }); await read(chat); await expect.poll(async () => (await caches.keys()).includes(readsOfPerson(ana))).toBe(false);
- sessionStorage.setItem('gw-conversation:co:c1', '{}'); sessionStorage.setItem('gtmworks:other', '1'); await forgetReads(); expect([sessionStorage.getItem('gw-conversation:co:c1'), sessionStorage.getItem('gtmworks:other')]).toEqual([null, '1']);
+ sessionStorage.setItem('gw-conversation:co:c1', '{}'); sessionStorage.setItem('gtmworks:other', '1'); const told = vi.fn(), end = onForgotten(told); await forgetReads(); expect([sessionStorage.getItem('gw-conversation:co:c1'), sessionStorage.getItem('gtmworks:other')]).toEqual([null, '1']); await expect.poll(() => told.mock.calls.length).toBe(1); end();
 });
 
 test('sixty reads are kept, the oldest let go first', async () => {

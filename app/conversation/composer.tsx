@@ -26,7 +26,7 @@ import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
 import { citesOf } from '@/lib/cites.mjs';
 import type { Attached } from './answer-send';
-import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
+import { holdsQueue, nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 import { cutOffSince, onReach } from '@/lib/install-reach';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
@@ -215,7 +215,8 @@ export function ConversationComposer({company,conversation,record,writer,chooses
    if(again) setHanded(count=>count+1);
   }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/memo-dependencies -- sendNow reads this render's sending
- const head=nextUp(queue);
+ const head=nextUp(queue), hands=!!queueing;
+ useEffect(()=>hands?holdsQueue(conversation.id):undefined,[hands,conversation.id]);
  useEffect(()=>{
   if(!queueing||queueing.busy||!head||editing?.id===head.id) return;
   // Cut off, the message would only be marked as maybe sent: it waits, whole, for the install to answer again.
@@ -292,10 +293,10 @@ export function ConversationComposer({company,conversation,record,writer,chooses
    const canWait=!!queueing&&!!typed&&!attached&&!isCommand(typed);
    const wait=()=>{
     const id=crypto.randomUUID();
-    change(queue=>queueActs.add(queue,typed,id,sendKey,undefined,carries));
+    change(queue=>queueActs.add(queue,typed,id,sendKey,undefined,carries,cutOffSince()===null?undefined:company));
     return {queued:new Promise<Accepted|null>(resolve=>handedOver.current.set(id,resolve))};
    };
-   // So does one sent while the page is cut off (#5796): it goes, once, when the install answers again.
+   // So does one sent while the page is cut off (#5796): it goes, once, when the install answers again, this chat open or not (queue-away.tsx).
    if(canWait&&(queueing.busy||queue.entries.length>0||cutOffSince()!==null)) return wait();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!attached&&isCommand(typed)) {

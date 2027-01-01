@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { keepReads, keptAt } from '@/device/kept';
 import { cutOffSince } from '@/lib/install-reach';
 import { forgetReads } from '@/lib/kept-reads';
+import { keepsPage } from '@/lib/quiet-moment';
 import { committed, follow, opened, router, written, type State } from '@/device/router';
 
 // The Device app's router apart from the page it draws (#5783): what it asks for, and which answer the page is drawn from, when
@@ -95,15 +96,15 @@ test('once the app is turned off the next page is the server\'s, and a refresh w
 });
 
 // #5796: the screen under a person's words while the install, or its release, changes.
-test('a page read again and answered by a newer release stays as it is, and the next page asked for loads from it', async () => {
- const own = process.env.NEXT_DEPLOYMENT_ID; process.env.NEXT_DEPLOYMENT_ID = 'gA';
+test('a page read again and answered by a newer release stays as it is while a load would lose something on it, and the next page asked for loads from it', async () => {
+ const own = process.env.NEXT_DEPLOYMENT_ID; process.env.NEXT_DEPLOYMENT_ID = 'gA'; const end = keepsPage(() => true);
  try {
   vi.stubGlobal('fetch', async (address: string) => { asked.push(address); return Response.json({ kind: 'screen', person: 'ana', data: { answer: 9 } }, { headers: { 'x-gtmworks-build': 'gB' } }); });
   const before = state.reads; router.refresh(); await expect.poll(() => waiting.length).toBe(2); drawn();
   expect(state.reads).toBe(before); expect([state.leaving, location.pathname]).toEqual([false, home]); expect(await screenOf()).toBeLessThan(9);
   // On its way to another page it goes, by a load: to an address of this page's own here, so nothing loads.
   router.push(`${home}#next`); await expect.poll(() => location.hash).toBe('#next');
- } finally { process.env.NEXT_DEPLOYMENT_ID = own; }
+ } finally { end(); process.env.NEXT_DEPLOYMENT_ID = own; }
 });
 
 test('a page of the server\'s is waited for while the install does not answer, though the browser is on its network', async () => {

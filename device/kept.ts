@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { buildHeader, linesType } from '@/lib/page-read.mjs';
-import { cutOffSince, onReach, reaches, doubtReach } from '@/lib/install-reach';
+import { cutOffSince, doubtReach, noInstall, onReach, reaches } from '@/lib/install-reach';
 import { forgetReads, readsOfPerson } from '@/lib/kept-reads';
 
 // The last reads (#5796, ADR 0115): each answer a page is drawn from is kept in this browser, for the signed-in person alone, and given
@@ -57,19 +57,22 @@ const keptRead=async(address:string):Promise<Kept|null>=>{
  return held?await held.json() as Kept:null;
 };
 
-/** Keeps the answer to a screen's read; one that sends the person away, or finds nothing, ends what was kept of it. */
+/** Keeps the answer to a screen's read. One that sends the person away or finds nothing ends what was kept of it, and, as it may be that they
+ * are no Member of the Company any more, which it does not say, every other read kept for them: those are kept again as they are opened. */
 async function keepScreen(address:string,answer:Response) {
  const person=signedIn(), read=whole(await answer.text(),answer.headers.get('content-type')); if(!read) return;
  if(read.kind==='go'&&read.to?.startsWith('/sign-in')) { await forgetReads(); return; }
+ if(read.kind==='missing'||read.to?.startsWith('/no-company')) { await forgetReads(''); return; }
  if(read.kind!=='screen') { if(person) await (await caches.open(readsOfPerson(person))).delete(address); return; }
  if(person&&read.person===person) await put(person,address,read.data??{},read.pieces);
 }
 // A Conversation's newest messages are read by its transcript (app/conversation/engine-page.ts) again and again as it grows, so the last
 // of those reads is what its page opens with. That read itself is never answered from here: the transcript would take it for the Engine's word.
 const messagesOf=(conversation:string)=>`/api/conversations/kept/${conversation}`;
-async function keepMessages(address:string,answer:Response) {
- const person=signedIn(), read=await answer.json() as {state?:string};
- if(person&&(read.state==='found'||read.state==='none')) await put(person,address,read as Kept['data'],[]);
+// `person`: who it was asked for, since the answer names nobody and another may have signed in meanwhile.
+async function keepMessages(person:string|null,address:string,answer:Response) {
+ const read=await answer.json() as {state?:string};
+ if(person&&person===signedIn()&&(read.state==='found'||read.state==='none')) await put(person,address,read as Kept['data'],[]);
 }
 
 /** The kept answer to a screen's read, as it was asked for: in lines, or whole. */
@@ -90,8 +93,6 @@ async function keptScreen(address:string,lines:boolean):Promise<Response|null> {
 
 /** A newer release's read is not for these files to draw (device/reads.ts), so it takes no kept one's place. */
 const ofThisRelease=({headers}:Response)=>{ const own=process.env.NEXT_DEPLOYMENT_ID; return !own||(headers.get(buildHeader)??own)===own; };
-/** A gateway with no server behind it answers in its own words, and the install in JSON. */
-const noInstall=({status,headers}:Response)=>status>=502&&status<=504&&!headers.get('content-type')?.includes('json');
 /** The install's answer, or null where it gave none, or the page is cut off while it is waited for. */
 async function answerOf(ask:()=>Promise<Response>):Promise<Response|null> {
  const doubt=setTimeout(doubtReach,slow); let off=()=>{};
@@ -121,7 +122,7 @@ export function keepReads() {
   if(url.pathname.startsWith('/api/screens/')) return screenRead(url.pathname+url.search,new Headers(init?.headers).get('accept')===linesType,send);
   const conversation=url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read'&&url.searchParams.get('offset')==='0'&&url.searchParams.get('conversation');
   if(!conversation||!stored()) return send();
-  const answer=await send(); if(answer.ok) void keepMessages(messagesOf(conversation),answer.clone()).catch(()=>undefined);
+  const person=signedIn(), answer=await send(); if(answer.ok) void keepMessages(person,messagesOf(conversation),answer.clone()).catch(()=>undefined);
   return answer;
  };
 }

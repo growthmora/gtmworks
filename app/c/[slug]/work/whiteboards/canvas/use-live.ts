@@ -33,7 +33,7 @@ export function useLive(map: BoardMap, board: string, gone: () => void) {
     again.closed(event.code === movedCode);
    });
   };
-  const seen = () => { if (document.visibilityState === 'hidden') { void map.flush(); leave(); } else open(); };
+  const seen = () => { if (document.visibilityState === 'hidden') { void map.flush(); leave(); } else { again.opened(); open(); } };
   // What is not saved goes first, and a socket the page still took for open is opened anew: it may have died unseen.
   const quietly = onReach(() => { void map.flush(); if (socket) open(); }), again = reopens(open);
   const quiet = map.subscribe(() => says()); document.addEventListener('visibilitychange', seen); open();

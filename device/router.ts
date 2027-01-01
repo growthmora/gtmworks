@@ -7,6 +7,8 @@ import { readsOf, type Reads } from './reads';
 import { bring } from './apart';
 import { keptAt } from './kept';
 import { cutOffSince, onReach } from '@/lib/install-reach';
+import { onForgotten } from '@/lib/kept-reads';
+import { bringOver, holdsSomething } from '@/lib/quiet-moment';
 
 // The Device app's router (#5783). It keeps gtmworks's own addresses, and moves between the screens of the one list
 // (lib/device-screens.mjs) as Next does between the server's: the page stays until what the next one is drawn from has come,
@@ -67,13 +69,14 @@ function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false,whole=fa
  const reads=readsAt(place,{afresh,whole}), mine=++turn;
  wanted=place; fragment=hash;
  // A fragment goes on with the person, as a browser takes one through a redirect.
- reads.to.then(async to=>{ if(to===null||await reads.newer&&stays(mine)||mine!==turn) return; location[how](to.includes('#')?to:to+hash); },()=>undefined);
+ reads.to.then(async to=>{ if(to===null||mine!==turn||await reads.newer&&stays(mine)||mine!==turn) return; location[how](to.includes('#')?to:to+hash); },()=>undefined);
  return reads;
 }
 
-/** The page read again where it stands, and answered by a newer release, stays as it is, with what is being written on it: the release is
- * taken at a quiet moment (#5796, app/page-open.tsx). */
+/** The page read again where it stands, and answered by a newer release, is loaded from it, but not over anything a load would cut or lose:
+ * it then stays as it is, and the release is taken at a quiet moment (#5796, app/page-open.tsx). */
 function stays(mine:number) {
+ if(!holdsSomething()&&bringOver()) return false;
  if(mine===turn) { kept.clear(); wanted=state.place; const {pathname,search,hash}=location; startTransition(()=>draw(()=>({...state,pathname,search,hash,write:null,scroll:false,leaving:false}))); }
  return true;
 }
@@ -147,7 +150,9 @@ export function follow(drawing:(next:(state:State)=>State)=>void) {
  });
  // The install answers again: a page drawn from the last reads is read from it.
  const off=onReach(()=>{ if(fromHere(state.place)) router.refresh(); });
- return ()=>{ off(); undo.forEach(each=>each()); };
+ // Signed out in another tab: what this one read before is opened again by no move of its own.
+ const end=onForgotten(()=>kept.clear());
+ return ()=>{ off(); end(); undo.forEach(each=>each()); };
 }
 
 /** Follows the browser's own steps of its history. React draws one before the next listener of that step hears of it, so this one is

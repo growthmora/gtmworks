@@ -64,6 +64,8 @@ test('cut off for two minutes while a reply runs and a draft is written, the app
  await context.setOffline(false); await expect(line(page)).toHaveCount(0, { timeout: 20000 });
  await expect(page.locator('.msg[data-author=agent]').filter({ hasText: 'All three posts are ready.' })).toHaveCount(1, { timeout: 20000 });
  await expect(box(page)).toHaveValue('And next week?');
+ // It went with its chat closed, from the one on screen.
+ await expect.poll(() => inEngine(2, 'Seen.'), { timeout: 20000 }).toBe(1);
  await page.goBack(); await row(page, 2).click(); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Seen.', { timeout: 20000 });
  await page.reload(); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Seen.', { timeout: 20000 }); expect(inEngine(2, 'Seen.')).toBe(1);
 });

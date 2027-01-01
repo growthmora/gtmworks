@@ -31,7 +31,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 //  - `carries` (#5173): the board the box showed as seen when the message was sent, whichever is beside the chat as it goes; the
 //    server reads it again then, and one it may no longer name is let go of (`uncarried`), the queue paused with why.
 //  - `pressed` (#4565): the page whose button the person pressed, whose words these are. Edited, the words are their own.
-export type Queued={id:string,key:string,text:string,at:string,pressed?:string,carries?:readonly BoardCarried[],handing?:true,unsure?:true,doubt?:true,fresh?:true};
+//  - `cut` (#5796): sent while the page was cut off from the install, in the Company named. It goes once the install answers again,
+//    whether its chat is open by then or not (queue-away.tsx).
+export type Queued={id:string,key:string,text:string,at:string,pressed?:string,carries?:readonly BoardCarried[],cut?:string,handing?:true,unsure?:true,doubt?:true,fresh?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 // A message with files or links that waits in the Engine's queue, not this one (ADR 0049 item 3), kept by the browser that
@@ -92,13 +94,13 @@ function subscribe(listener:()=>void) {
  return ()=>{ listeners.delete(listener); window.removeEventListener('storage',stored); };
 }
 // What a message keeps whatever becomes of its words or its key.
-const alongOf=(entry:Queued)=>({...(entry.carries?{carries:entry.carries}:{}),...(entry.fresh?{fresh:entry.fresh}:{})});
+const alongOf=(entry:Queued)=>({...(entry.cut?{cut:entry.cut}:{}),...(entry.carries?{carries:entry.carries}:{}),...(entry.fresh?{fresh:entry.fresh}:{})});
 const unfresh=(queue:Queue):Queue=>({...queue,entries:queue.entries.map(each=>{ if(!each.fresh) return each; const {fresh:_,...rest}=each; void _; return rest; })});
 // The acts on one Conversation's queue.
 export const queueActs={
  // `key`: the send key the box chose for the message (#3696), so one sent again after its answer was lost (it may have
  // started its Turn) is handed over under its first key, which the server answers with that Turn; else the id.
- add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id,pressed?:string,carries:readonly BoardCarried[]=[]):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString(),...(pressed?{pressed}:{}),...(carries.length?{carries}:{}),...(queue.paused?{fresh:true as const}:{})}]}),
+ add:(queue:Queue,text:string,id=crypto.randomUUID(),key=id,pressed?:string,carries:readonly BoardCarried[]=[],cut?:string):Queue=>({...queue,entries:[...queue.entries,{id,key,text,at:new Date().toISOString(),...(cut?{cut}:{}),...(pressed?{pressed}:{}),...(carries.length?{carries}:{}),...(queue.paused?{fresh:true as const}:{})}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
  // A message deleted and brought back by Undo takes its place again among the messages still waiting: after the one before
  // it, or else before the one after it, or else first, as those before it have gone. It is Next again if it was, and a
@@ -118,6 +120,8 @@ export const queueActs={
  })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at,...alongOf(each)}:each)}),
+ // What of it is left waits for its chat to be opened, which says what there is to say.
+ uncut:(queue:Queue):Queue=>({...queue,entries:queue.entries.map(each=>{ const {cut:_,...rest}=each; void _; return rest; })}),
  uncarried:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>{ if(each.id!==id) return each; const {carries:_,...rest}=each; void _; return {...rest,key:crypto.randomUUID()}; })}),
  doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,...(each.pressed?{pressed:each.pressed}:{}),...alongOf(each),doubt:true as const}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[{...sure,...(queue.paused?{fresh:true as const}:{})},...queue.entries.filter(each=>each!==entry)],next:id}; },
@@ -130,6 +134,8 @@ export const queueActs={
  unkeep:(queue:Queue,name:string):Queue=>({...queue,waiting:queue.waiting?.filter(each=>each.key!==name&&each.run!==name)}),
  resume:(queue:Queue):Queue=>({...unfresh(queue),paused:false}),
 };
+/** The Conversations in which this person's messages wait that were sent while the page was cut off. */
+export const cutIn=(person:string):string[]=>{ const entry=readEntry(); return entry?.person===person?Object.keys(entry.queues).filter(conversation=>queueIn(entry,person,conversation).entries.some(each=>each.cut)):[]; };
 // The queue as drawn, kept the same between reads that found the same words, as useSyncExternalStore asks.
 const drawnQueues=new Map<string,{raw:string,queue:Queue}>();
 export function useQueue(person:string|null,conversation:string):[Queue,(change:(queue:Queue)=>Queue)=>Queue] {
@@ -151,4 +157,17 @@ export async function oneHand<T>(conversation:string,hand:()=>Promise<T>):Promis
  const locks=typeof navigator!=='undefined'?navigator.locks:undefined;
  if(!locks) return hand();
  return locks.request(`gtmworks:queued:${conversation}`,{ifAvailable:true},async lock=>lock?hand():null);
+}
+const openChat=(conversation:string)=>`gtmworks:queue-open:${conversation}`;
+/** While a page has this Conversation open its composer hands the queue on, and no other part does. Answers how to end it. */
+export function holdsQueue(conversation:string):()=>void {
+ if(typeof navigator==='undefined'||!navigator.locks) return ()=>{};
+ const over=new AbortController(); let goes=()=>{}; const left=new Promise<void>(resolve=>{ goes=resolve; });
+ void navigator.locks.request(openChat(conversation),{mode:'shared',signal:over.signal},()=>left).catch(()=>undefined);
+ return ()=>{ goes(); over.abort(); };
+}
+/** Hands on the queue of a Conversation no page has open; null when one has, or this browser cannot tell. */
+export async function whileClosed<T>(conversation:string,hand:()=>Promise<T>):Promise<T|null> {
+ if(typeof navigator==='undefined'||!navigator.locks) return null;
+ return navigator.locks.request(openChat(conversation),{ifAvailable:true},async lock=>lock?oneHand(conversation,hand):null);
 }

@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { doorOf } from './doors';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { planBoardKey } from './lane.mjs';
 import { createECDH, randomBytes } from 'node:crypto';
@@ -457,6 +458,8 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await cdp.send('ServiceWorker.enable');
   await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+  // Through the Device app's door its own worker stands beside the Plan board's, over the whole address (#5796).
+  if(await doorOf(reader.context)==='device') await expect.poll(()=>reader.page.evaluate(async()=>(await navigator.serviceWorker.getRegistrations()).some(one=>one.active&&new URL(one.scope).pathname==='/'))).toBe(true);
   const card='71000000-0000-4000-8000-000000000001';
   const installKeys=pushKeys(planBoardKey);
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
