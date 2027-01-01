@@ -70,7 +70,7 @@ TARGET = re.compile(r"(?:^|_)(?:id|ids|key|number|to|recipient|recipients|channe
 AMOUNT = re.compile(r"(?:^|_)(?:budget|amount|price|bid|spend|spending|cost|total|refund|charge|payment|fee|salary|cap)(?:_|$)")
 CURRENCY = ("currency", "currency_code")
 OLD = re.compile(r"^(?:old|previous|prev|before|current|original)_(.+)$|^(.+)_(?:before|was|old|previous)$")
-OLD_SIDE, NEW_SIDE = ("before", "previous", "old", "from", "old_value", "previous_value", "old_values"), ("after", "new", "to", "new_value", "new_values")
+OLD_SIDE = ("before", "previous", "old", "from", "old_value", "previous_value", "old_values")
 LINKS = ("permalink", "permalink_url", "html_url", "web_url", "webViewLink", "webLink", "htmlLink", "share_url", "url", "link", "href")
 
 # The Engine's words of a refusal, before a tool runs and inside its answer; then an App's own.
@@ -232,6 +232,17 @@ def _leaf(path: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()).strip("_")
 
 
+def _in(names, path: str) -> bool:
+    """Whether a value, or anything it is inside of, has one of these names."""
+    return any(names.search(_leaf(part)) for part in path.split("."))
+
+
+def _only(found: dict[str, list], name: str):
+    """The one value found for a field's name; None when two things of the same call each had another."""
+    values = found.get(name) or []
+    return values[0] if values and all(one == values[0] for one in values) else None
+
+
 def _said(value) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
@@ -277,8 +288,11 @@ def _read(tool: str, args) -> dict:
     addressed = any(PERSON.search(_leaf(path)) and value for path, value in leaves)
     for path, value in leaves:
         leaf, text = _leaf(path), _said(value)
-        words = isinstance(value, (str, list)) and (WORDS.search(leaf) or addressed and THEIRS.search(leaf) or sends and not KEPT_IN_MESSAGE.search(leaf)
-                                                    or len(text) > asked_calls.LONGEST // 2)
+        kept = KEPT_IN_MESSAGE.search(leaf)
+        words = isinstance(value, (str, list)) and (
+            WORDS.search(leaf) or (addressed and THEIRS.search(leaf)) or (sends and not kept) or len(text) > asked_calls.LONGEST // 2
+            # What is inside a message's own field is the message's too, by whatever name.
+            or (not kept and (_in(WORDS, path) or (addressed and _in(THEIRS, path)))))
         if value is None or value == "" or value == []:
             continue
         if words:
@@ -301,7 +315,7 @@ def _read(tool: str, args) -> dict:
             currency = _cut(safe, 12)
         was = OLD.match(leaf)
         if was:
-            olds[was.group(1) or was.group(2)] = _cut(safe, VALUE)
+            olds[(path.rpartition(".")[0], was.group(1) or was.group(2))] = _cut(safe, VALUE)
             continue
         if TARGET.search(leaf) and len(safe) <= VALUE and safe == text:
             target.append(f"{path} {safe}")
@@ -309,12 +323,14 @@ def _read(tool: str, args) -> dict:
         if amount is None and AMOUNT.search(leaf) and re.fullmatch(r"\s*[^\w\s]?\s*-?\d[\d,.]*\s*\w{0,3}\s*", safe):
             amount = {"name": path, "value": _cut(safe.strip(), 40)}
         fields.append({"name": path, "after": _cut(safe, VALUE)})
-    names = {_leaf(one["name"]) for one in fields}
-    for one in fields:
-        old = olds.get(_leaf(one["name"]))
-        if old is not None and "after" in one:
-            one["before"] = old
-    fields += [{"name": name, "before": old} for name, old in olds.items() if name not in names]
+    # The value before stands beside its field, or anywhere in a call that has one field of that name.
+    for (beside, name), old in olds.items():
+        alike = [one for one in fields if _leaf(one["name"]) == name]
+        mine = [one for one in alike if one["name"].rpartition(".")[0] == beside] or (alike if len(alike) == 1 else [])
+        if len(mine) == 1 and "after" in mine[0] and "before" not in mine[0]:
+            mine[0]["before"] = old
+        elif not alike:
+            fields.append({"name": f"{beside}.{name}" if beside else name, "before": old})
     if amount and currency:
         amount["currency"] = currency
         fields = [one for one in fields if _leaf(one["name"]) not in CURRENCY]
@@ -420,9 +436,9 @@ def _link(answer, sends: bool) -> str:
     return ""
 
 
-def _befores(answer) -> dict[str, tuple]:
-    """Each value an answer gives before and after, by its field's name."""
-    found: dict[str, tuple] = {}
+def _befores(answer) -> dict[str, list]:
+    """Every value an answer says was there before, by its field's name."""
+    found: dict[str, list] = {}
 
     def side(held: dict, names):
         return next((held[name] for name in names if name in held), None)
@@ -432,31 +448,32 @@ def _befores(answer) -> dict[str, tuple]:
             for one in value:
                 walk(one, name)
         elif isinstance(value, dict):
-            old, new = side(value, OLD_SIDE), side(value, NEW_SIDE)
+            old = side(value, OLD_SIDE)
             field = value.get("field") or value.get("name") or name
             if isinstance(old, dict):
                 for key, held in old.items():
                     if not isinstance(held, (dict, list)):
-                        found.setdefault(_leaf(str(key)), (held, new.get(key) if isinstance(new, dict) else None))
+                        found.setdefault(_leaf(str(key)), []).append(held)
             elif old is not None and isinstance(field, str) and field:
-                found.setdefault(_leaf(field), (old, new if not isinstance(new, (dict, list)) else None))
+                found.setdefault(_leaf(field), []).append(old)
             for key, held in value.items():
                 was = OLD.match(_leaf(str(key)))
                 if was and not isinstance(held, (dict, list)):
-                    found.setdefault(was.group(1) or was.group(2), (held, None))
+                    found.setdefault(was.group(1) or was.group(2), []).append(held)
                 walk(held, str(key))
     walk(answer)
     return found
 
 
 def _filled(fields: list[dict], answer, hidden: list[str]) -> list[dict]:
-    """The fields of a call with the value before each, where the answer says it, never of a message's words."""
-    befores = _befores(answer)
-    for one in fields:
-        old = befores.get(_leaf(one["name"]))
-        if old and "after" in one and "before" not in one and old[0] is not None:
+    """The fields of a call with the value before each, where the answer says it, never of a message's words. A call that changes
+    a field of several things at once, or an answer with several values for it, does not say whose each is: none is written."""
+    befores, names = _befores(answer), [_leaf(one["name"]) for one in fields]
+    for one, name in zip(fields, names):
+        old = _only(befores, name) if names.count(name) == 1 else None
+        if old is not None and "after" in one and "before" not in one:
             # Its name says that it is a secret where nothing in the value does.
-            clean = _named(_leaf(one["name"]), _without(_said(old[0]), hidden))
+            clean = _named(name, _without(_said(old), hidden))
             if clean is not None:
                 one["before"] = _cut(" ".join(_said(clean).split()), VALUE)
     return fields
@@ -587,8 +604,9 @@ def after(tool: str, args, result, session: str, homed, tool_call_id="", turn_id
             with _opened(home) as db, db:
                 db.execute("UPDATE outward_acts SET ended = ?, state = ?, why = ?, link = ?, fields = ? WHERE id = ?",
                            (now, state, done["why"], done["link"], json.dumps(done["fields"], ensure_ascii=False), held["id"]))
-                if gate:
-                    db.execute("UPDATE outward_acts SET yes = ?, yes_id = '' WHERE id = ?", (NOBODY, held["id"]))
+                # The yes again: its own write may have failed while the person's answer came.
+                if yes := (NOBODY, "") if gate else held["yes"]:
+                    db.execute("UPDATE outward_acts SET yes = ?, yes_id = ? WHERE id = ?", (*yes, held["id"]))
             return
         row = _row(tool, args, session, home, now - float(kwargs.get("duration_ms") or 0) / 1000, state)
         row.pop("keys")

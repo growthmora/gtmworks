@@ -65,9 +65,10 @@ test('the other filters narrow them: whose, when, and the older ones',async()=>{
  assert.equal((await log('owner','&period=7&tz=UTC')).count,55);
 });
 
-test('an Engine that does not answer is said, and one from before this release has none',async()=>{
+test('an Engine that does not answer, or is from before this release, is said to be unread, and one that kept none is not',async()=>{
  engine.settings.outwardActsFail=true;
  assert.deepEqual((await log('owner')).outside,{state:'unread',entries:[]});
  engine.settings.outwardActsFail=false; const {bundledPlugin}=engine.settings; engine.settings.bundledPlugin=false;
- try { assert.deepEqual((await log('owner')).outside,{state:'read',entries:[]}); } finally { engine.settings.bundledPlugin=bundledPlugin; }
+ try { assert.deepEqual((await log('owner')).outside,{state:'unread',entries:[]}); } finally { engine.settings.bundledPlugin=bundledPlugin; }
+ engine.settings.outwardActs=[]; assert.deepEqual((await log('owner')).outside,{state:'read',entries:[]});
 });

@@ -23,3 +23,4 @@ with gtmworks's own code from the Company's main profile, while another Agent ma
 | O12 | A Routine with no person? | The Routine, and nobody's yes. |
 | O13 | Are a secret and a message's words in the store? | Nowhere, by a search of the files themselves. |
 | O14 | Does the calling Agent's own profile keep any? | No: they are in the main profile's alone. |
+| O15 | Words inside a body that is an object, of a tool no name tells is a message's? | Their length alone. |

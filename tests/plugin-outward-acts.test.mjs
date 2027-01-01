@@ -123,6 +123,10 @@ out['message not sent'] = act(send, mail, {'error': "MCP server 'mail' is not co
 out['message lost'] = act(send, mail, {'error': 'MCP call failed: timeout of ' + hello[:12]}, status='error')
 cell = wire('sheets', 'write_cells')
 out['to a person'] = act(cell, {'user_id': 'u1', 'content': hello}, {'result': '1'})
+out['inside a body'] = act(update, {'campaign_id': '1', 'body': {'blocks': [{'paragraph': hello, 'type': 'p'}]}}, {'result': '1'})
+two = {'entities': [{'id': 'A', 'status': 'PAUSED'}, {'id': 'B', 'status': 'PAUSED'}]}
+out['two things'] = act(update, two, {'result': json.dumps({'entities': [{'id': 'A', 'previous': {'status': 'ACTIVE'}}, {'id': 'B', 'previous': {'status': 'DELETED'}}]})})
+out['two with their own'] = act(update, {'entities': [{'status': 'PAUSED', 'old_status': 'ACTIVE'}, {'status': 'PAUSED', 'old_status': 'DELETED'}]}, {'result': '1'})
 out['long'] = act(update, {'campaign_id': '77', 'status': 'PAUSED', 'password': 'hunter2-long', 'rows': [{'cell': 'x' * 900}] * 300}, {'result': '1'})
 act(update, change, {'result': '1'}); out['direct'] = last()
 
@@ -138,6 +142,9 @@ def asked(choice, session):
     return call
 call = asked('once', 'a1'); end(update, change, call, {'result': '1'}, 'a1'); out['answered'] = last()
 call = asked('deny', 'a1'); end(update, change, call, {'error': 'BLOCKED: User denied this action (approvals.tools rule "mcp__meta_ads__update_entities").'}, 'a1', status='blocked'); out['denied'] = last()
+call, _ = begin(update, change, 'a1'); broken[0] = True; queue['key'] = [{'request_id': 'req-6', 'pattern_key': key}]
+hooks['pre_approval_request'](pattern_key=key, session_key='key', tool_call_id=''); hooks['post_approval_response'](pattern_key=key, session_key='key', tool_call_id='', choice='once')
+broken[0] = False; queue.clear(); end(update, change, call, {'result': '1'}, 'a1'); out['answered late'] = last()
 scopes[key] = 'permanent'; out['standing'] = act(update, change, {'result': '1'}, 'a1'); scopes.clear(); rules.clear()
 import os; os.environ['HERMES_KANBAN_TASK'], os.environ['HERMES_KANBAN_BOARD'] = 't_abc', 'launch'
 out['in a task'] = act(update, change, {'result': '1'}, 'nobody'); del os.environ['HERMES_KANBAN_TASK']
@@ -230,7 +237,13 @@ test('a message keeps its length and its link, and neither its words nor a secre
  assert.deepEqual([said['message not sent'].state,said['message not sent'].why],['failed','']); assert.deepEqual([said['message lost'].state,said['message lost'].why],['unknown','']);
  assert.deepEqual(said['to a person'].fields,[{name:'content',chars:60}],'words beside the person they are to, whatever the tool is called');
  assert.deepEqual([said['old secret'].state,said['old secret'].fields,said['old secret'].link],['done',[{name:'api_key',after:'***',before:'***'}],'']);
+ assert.deepEqual(said['inside a body'].fields,[{name:'body.blocks.paragraph',chars:60},{name:'body.blocks.type',after:'p'}]);
  assert.deepEqual(said.leaks,[]);
+});
+
+test('a call that changes several things gives none of them another\'s value before',()=>{
+ assert.deepEqual(said['two things'].fields.map((/** @type {any} */ one)=>one.before),[undefined,undefined]);
+ assert.deepEqual(said['two with their own'].fields.map((/** @type {any} */ one)=>one.before),['ACTIVE','DELETED']);
 });
 
 test('a very long call still says what it was done to and what it changed, without its secrets',()=>{
@@ -246,6 +259,7 @@ test('whose yes: a person\'s message, an answered Permission request, a Standing
  assert.deepEqual(of('answered'),['request','req-5','chat']);
  assert.deepEqual([said.denied.state,said.denied.why,said.denied.yes],['refused','approvals.tools "mcp__meta_ads__update_entities"','nobody'],'a person said no');
  for(const refused of ['before the tool','by the plugin','inside its answer']) assert.equal(said[refused].yes,'nobody',refused);
+ assert.deepEqual(of('answered late'),['request','req-6','chat'],'its own write failed, and the call\'s end writes it');
  assert.equal(said.standing.yes,'standing'); assert.match(said.standing.yes_id,/^tool_policy:/);
  assert.deepEqual([said['in a task'].yes,said['in a task'].place,said['in a task'].place_id,said['in a task'].board],['nobody','task','t_abc','launch']);
 });

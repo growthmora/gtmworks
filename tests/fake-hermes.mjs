@@ -3248,7 +3248,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     const limit=Math.max(1,Math.min(Number(asked('limit'))||50,200)), agents=asked('agents')?.split(',');
     const whose=settings.outwardActs.filter(act=>!agents||agents.includes(act.agent));
     const match=whose.filter(act=>(asked('since')===null||act.at>=Number(asked('since')))&&(asked('until')===null||act.at<Number(asked('until'))));
-    const older=match.filter(act=>asked('before')===null||act.seq<Number(asked('before'))).sort((one,other)=>other.seq-one.seq), acts=older.slice(0,limit);
+    // By when each was done, as the plugin's: a row written late stands at its own time.
+    const newer=(/** @type {any} */ one,/** @type {any} */ other)=>other.at-one.at||other.seq-one.seq, from=settings.outwardActs.find(act=>act.seq===Number(asked('before')));
+    const older=match.filter(act=>asked('before')===null||from&&newer(from,act)<0).sort(newer), acts=older.slice(0,limit);
     return send(response,200,{acts,count:match.length,total:whose.length,next:older.length>limit?acts[acts.length-1].seq:null});
    }
    if(url.pathname==='/api/files'&&request.method==='GET') {

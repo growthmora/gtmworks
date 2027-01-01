@@ -48,6 +48,7 @@ await main(async()=>{
  const denied=await turn(ads('send_email'),{...mail,to:'nour@example.com'},'deny'); answer('O9 and one answered "Deny"',[denied.state,denied.yes],['refused','nobody']);
  await turn(ads('send_email'),mail,'always');
  const standing=await turn(ads('send_email'),mail); answer('O10 and after "Always allow"',[standing.state,standing.yes],['done','standing']);
+ const blocks=await turn(ads('plain'),{campaign_id:'120',body:{paragraph:hello}}); answer('O15 words inside a body that is an object',blocks.fields,[{name:'body.paragraph',chars:hello.length}]);
  const lost=await turn(ads('lose'),change); answer('O11 the App\'s process ended in the middle of the call',lost.state,'unknown');
 
  const had=(await acts()).length;
@@ -56,10 +57,10 @@ await main(async()=>{
  const row=await until('the Routine\'s row',async()=>{ const now=await acts(); return now.length>had&&now[0].state!=='started'?now[0]:null; },180);
  answer('O12 a Routine with no person',[row.state,row.yes,row.place,row.placeId===routine.id],['done','nobody','routine',true]);
 
- // The whole store as its file holds it: neither the secret nor the message's words, nor the same table in the Agent's own profile.
- const inStore=(/** @type {string} */ words)=>docker('exec',engine.container,'sh','-c',`grep -rlaF -- ${JSON.stringify(words)} /opt/data/profiles/${MAIN}/plugin-data || true`);
+ // A search that finds none ends with 1, and one that breaks fails the probe. The whole store as its file holds it: neither the secret nor the message's words, nor the same table in the Agent's own profile.
+ const inStore=(/** @type {string} */ words)=>docker('exec',engine.container,'sh','-c',`grep -rlaF -- ${JSON.stringify(words)} /opt/data/profiles/${MAIN}/plugin-data || [ $? = 1 ]`);
  answer('O13 the secret and the message\'s words are nowhere in the store',[inStore(secret),inStore(hello),inStore('mona@example.com')!==''],['','',true]);
- answer('O14 the Agent\'s own profile keeps none',docker('exec',engine.container,'sh','-c',`grep -rla outward_acts /opt/data/profiles/${P}/plugin-data || true`),'');
+ answer('O14 the Agent\'s own profile keeps none',docker('exec',engine.container,'sh','-c',`grep -rla outward_acts /opt/data/profiles/${P}/plugin-data || [ $? = 1 ]`),'');
  if(bad) fail(`${bad} answer(s)`,'something else than recorded');
  console.log('every answer is as recorded');
  process.exit(0);

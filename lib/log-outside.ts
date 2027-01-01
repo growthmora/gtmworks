@@ -39,8 +39,7 @@ export async function readOutward(db: Db, { company, me, slug, role, who, before
   : who.kind === 'all' ? roleAtLeast(role, 'owner') ? undefined : [...byProfile.keys()] : [];
  const engine = await companyEngine(company);
  const read = await engine?.on(companyProfile(company))?.plugin.outwardActs({ agents: asked, before, ...(span.key === 'all' ? {} : { since: span.from, until: span.to }) });
- // An Engine from before this release has kept none yet.
- if (read?.state === 'older' || read?.state === 'missing') return { ...unread, state: 'read' };
+ // An Engine from before this release, too: that it keeps none does not say that nothing was changed.
  if (read?.state !== 'found') return unread;
  const acts = read.acts;
  const named = (place: string) => acts.filter(act => act.place === place);
