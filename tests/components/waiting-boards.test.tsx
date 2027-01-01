@@ -188,6 +188,25 @@ test('a Task that turns out to live on another board than the chosen one is draw
  expect(document.querySelector('#cw-title-in'), 'no field of the other board\'s Task is left open').toBeNull();
 });
 
+// #5945: the read of every board leaves archived Tasks out. Once it has named the open Task's board, the window stays on
+// it when the Task leaves the read, whether no board holds its id any more or another board's Task still does (an import).
+test.each([
+ ['no other board holds its id', [here]],
+ ['another board holds a Task with its id', [here, { ...there, title: 'The default board one', board: here.board! }]],
+])('a Task archived while open by a link that names no board keeps its window on its own board: %s', async (_, left) => {
+ const { screen, land } = await openedBeforeEveryBoard(there);
+ land();
+ await screen.getByRole('button', { name: 'The client asked which month (nile)' }).click();
+ const field = screen.getByRole('textbox', { name: 'Task title' });
+ await expect.element(field).toHaveFocus();
+ const drawn = field.element();
+ waiting = left;
+ window.dispatchEvent(new Event('focus'));
+ await expect.poll(() => tiles().map(tile => tile.textContent).join(' ')).not.toContain('The client asked which month');
+ expect(drawn.isConnected, 'the window is the one the person opened').toBe(true);
+ await expect.element(field).toHaveFocus();
+});
+
 // #3338 review: a read that failed with nothing kept is not "nothing waits". The menu holds its place, Waiting on you says
 // it could not refresh and claims no empty list, and Numbers says the same (CWE-524 is the sign-in case below).
 test('a Company whose read never answered says it does not know, never that nothing waits', async () => {
