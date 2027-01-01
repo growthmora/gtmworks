@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { doorOf } from './doors';
 import { signIn } from './sign-in';
 import { giveFile } from './composer-files';
 import { opensBeneath } from './opened-step';
@@ -833,7 +834,8 @@ test('a team chat whose first read fails draws itself when the next read lands, 
   const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/pq-learning/team/${lead}`);
   await signIn(page,'omar@example.com',`/c/pq-learning/team/${lead}`);
   const first=await loaded;
-  expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
+  if(await doorOf(page.context())==='server') expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
+  else await expect(page.locator('.note[data-outcome="unread"]')).toContainText('The team chat could not be read.');
   failing=false; const before=reads;
   const documents:string[]=[];
   page.on('request',request=>{ if(request.resourceType()==='document') documents.push(request.url()); });

@@ -1,6 +1,7 @@
 import { test, expect, laneRowsAsync, laneRunAsync, type Page, type Request, type Route } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { opensNotFound } from './doors';
 import { openApps, openMore, showPanel, signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
 import { boxOf } from './box-of';
@@ -134,7 +135,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const late=async(route:Route)=>{ heldChunks++; await codeLet; await route.continue().catch(()=>{}); };
   // Only its scripts: Turbopack writes the page's stylesheets beside them (#2886), and a held stylesheet would hold
   // every frame.
-  const code=/\/_next\/static\/chunks\/[^?]*\.js(\?|$)/;
+  const code=/\/_next\/static\/(chunks|device)\/[^?]*\.js(\?|$)/;
   await page.route(code,late);
   await page.reload({waitUntil:'commit'});
   await expect.poll(()=>heldChunks,{message:'the page\'s code is held'}).toBeGreaterThan(0);
@@ -213,7 +214,7 @@ test('isolation: another company and a Member below Administrator get not found,
   const messages=`intent=read&offset=0&limit=50`;
   expect((await page.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status(),'its own person reads its messages').toBe(200);
   expect((await page.request.get(`/api/conversations?company=${other}&conversation=${conversation}&${messages}`)).status()).toBe(404);
-  expect((await page.goto(`/c/pq-consultations/conversations/${conversation}`))!.status()).toBe(404);
+  await opensNotFound(page,`/c/pq-consultations/conversations/${conversation}`);
   expect((await send(page,{company:other,conversation,message:'Elsewhere',sendKey:randomUUID()})).status()).toBe(404);
   await query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
   const context=await browser.newContext(); const owner=await context.newPage();
@@ -353,7 +354,8 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  let agents={};
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
-  await page.goto('/c/pq-learning/work/kanban');
+  // From a page that each door opens in the document it is in, so that a press is watched from one page to the next.
+  await page.goto('/c/pq-learning/conversations');
   await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');

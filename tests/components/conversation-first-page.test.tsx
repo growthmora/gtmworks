@@ -94,6 +94,18 @@ const opened = (conversation: string, first: Promise<EngineRead>) => <><Suspense
 </Suspense></>;
 const kept = (conversation: string) => sessionStorage.setItem(engineKey('co-1', conversation), JSON.stringify(page([person])));
 
+// The Device app reads a Conversation again without its first messages, which its transcript has (#5791).
+test('a page drawn again without its first messages keeps its transcript, and what is open in it', async () => {
+ const first = fulfilled(page([person]));
+ const at = (read?: Promise<EngineRead>) => <FirstPreview first={read}><details><summary>Steps</summary></details></FirstPreview>;
+ const screen = await render(at(first));
+ const steps = document.querySelector('details')!;
+ steps.open = true;
+ await screen.rerender(at());
+ expect(document.querySelector('details')).toBe(steps);
+ expect(steps.open).toBe(true);
+});
+
 test('the page the server read is kept for the next open of the Conversation', async () => {
  reads();
  const conversation = `cv-first-${crypto.randomUUID()}`;

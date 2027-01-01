@@ -1,14 +1,17 @@
 import { supabase } from '@/lib/supabase';
-import type { ScreenInParts } from '@/lib/screen-read';
+import type { ScreenInPieces } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
-import { agentDetailsSeen, type AgentDetailsSeen } from '@/lib/agent-details-read';
+import { agentDetails } from '@/app/agent-details-server';
+import type { AgentDetailsView } from '@/app/agent-details-drawn';
 import { madeColumns, madeOf, type Made } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import { teamChatPage, type TeamChatPage } from '@/lib/team-chat';
 import { shelfResumes } from '@/lib/team-chat-shelf';
 import { isUuid } from '@/lib/uuid.mjs';
 
-type TeamChatScreen={
+export type TeamChatScreen={
+ /** The Agent its address names. */
+ id:string,
  company:{id:string,name:string},role:string,personName:string,
  /** The Agent's name; empty when no read gave it. */
  name:string,
@@ -19,12 +22,12 @@ type TeamChatScreen={
  /** What of the chat's shelf the reader may set going again. */
  resumes:ReturnType<typeof shelfResumes>,
 };
-/** What the Agent's details beside the chat show; null with a null `agent`, whose chat has none. */
-type TeamChatDetails={details:AgentDetailsSeen|null};
+/** What the Agent's details beside the chat show, still on their way; null with a null `agent`, whose chat has none. */
+type TeamChatParts={details:Promise<AgentDetailsView>|null};
 
 /** All that an Agent's Team chat is drawn from, with the values of its address. The Agent's details follow: the page draws the
  * chat beside them, never behind their reads (#4171). As opening the page always did, it makes the chat the first time. */
-export async function teamChatScreen({slug,agent:id}:{slug:string,agent:string}):Promise<ScreenInParts<TeamChatScreen,TeamChatDetails>> {
+export async function teamChatScreen({slug,agent:id}:{slug:string,agent:string}):Promise<ScreenInPieces<TeamChatScreen,TeamChatParts>> {
  const [db,{reader,ends}]=await Promise.all([supabase(),screenReader(slug,`/c/${slug}/team/${id}`)]);
  if(ends) return ends;
  const {company,person,user,role}=reader;
@@ -34,7 +37,10 @@ export async function teamChatScreen({slug,agent:id}:{slug:string,agent:string})
  const chat=read.state==='found'?{agent:read.agent,record:read.record,writer:read.writer,writing:read.writing,more:read.more,nextOffset:read.nextOffset}:null;
  const name=('agent' in read?read.agent.name:null)??row?.name??'';
  const agent=row&&name?{id,connection_id:row.connection_id,name,main:row.is_default,made:madeOf(row,user.id)}:null;
+ const details=agent?agentDetails(db,{company:company.id,companyName:company.name,agent:id,name:agent.name,slug,me:user.id,role}):null;
+ // Handed over unread: a page that moves on drops them.
+ details?.catch(()=>{});
  return {kind:'screen',person:user.id,data:{
-  company:{id:company.id,name:company.name},role,personName:person?.name??'',name,agent,isNew:!!row&&isNewFor(row,user.id),chat,resumes:shelfResumes(role),
- },rest:agent?agentDetailsSeen(db,{company:company.id,agent:id,me:user.id}).then(details=>({details})):Promise.resolve({details:null})};
+  id,company:{id:company.id,name:company.name},role,personName:person?.name??'',name,agent,isNew:!!row&&isNewFor(row,user.id),chat,resumes:shelfResumes(role),
+ },parts:{details}};
 }

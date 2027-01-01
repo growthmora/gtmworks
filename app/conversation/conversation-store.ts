@@ -1,4 +1,4 @@
-import { readOrder } from '@/lib/read-order';
+import { readOrder, unreadAfter } from '@/lib/read-order';
 import { newFiling, type Filing } from '@/lib/turn-filing';
 import { holdsNewer, joinNewest, joinOlder, oneQuestionEach, type Page } from '@/app/conversation/store-rows';
 
@@ -9,7 +9,7 @@ import { holdsNewer, joinNewest, joinOlder, oneQuestionEach, type Page } from '@
 //
 // `page`: the rows drawn, each question once; `mode`: whether they were read (`unread`: a first read failed, `missing`: the
 // Engine no longer holds the Agent's profile, #1058); `needsNewer`: the last read needs a
-// newer version of the Company's Agents (#4491); `failed`: a refresh failed after a good read; `older`: the page
+// newer version of the Company's Agents (#4491); `failed`: the page says it could not refresh after a good read (`newest`); `older`: the page
 // before the oldest drawn is being read; `moreFailed`: that read failed; `title`: the newest title a read of the
 // Conversation's session held, or null while none did.
 type Mode='reading'|'engine'|'unread'|'missing';
@@ -45,7 +45,10 @@ export type ConversationStore={
  onDrawn:(listener:()=>void)=>()=>void,
  /** The page this browser kept, drawn at once when nothing is drawn yet. */
  seed:(held:Page)=>void,
- newest:(order:number,read:EngineRead)=>Landed,
+ /** A newest read's answer. One missed read is a moment on the network (#5826): over a page drawn, a read that may answer later
+  * is said to have failed only as the `unreadAfter`th in a row. An answer that asking again will not change, one from older
+  * Agents and one the person asked for by a press (`pressed`) are said at once. */
+ newest:(order:number,read:EngineRead,pressed?:boolean)=>Landed,
  /** An older page being asked for: false while one is out or nothing is before the oldest drawn. */
  olderBegin:()=>boolean,
  olderEnd:()=>void,
@@ -60,7 +63,7 @@ export type ConversationStore={
 
 export function createConversationStore(first:Page|null,keep:Keep):ConversationStore {
  const order=readOrder(); const filing=newFiling();
- let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let needsNewer=false; let failed=false; let olderOut=false; let moreFailed=false;
+ let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let needsNewer=false; let failed=false; let missed=0; let missedBy=0; let olderOut=false; let moreFailed=false;
  let title:string|null=null; let titleOrder=0;
  // The reads numbered up to `fenced` were asked before a cut or a leave: their answers are dropped.
  let last=0; let fenced=0; let owedCut=false;
@@ -91,7 +94,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
   drawnSince:asked=>drawnRead>=asked,
   onDrawn:listener=>{ drawnListeners.add(listener); return ()=>{ drawnListeners.delete(listener); }; },
   seed:held=>{ if(page) return; page=held; mode='engine'; publish(); },
-  newest:(asked,read)=>{
+  newest:(asked,read,pressed=false)=>{
    if(asked<=fenced) return {outcome:'stale'};
    // A read asked before one already drawn: its answer must not replace that page. It can still be the newer snapshot though,
    // if the Engine answered it later: a message the page lacks or holds differently, or one the page has and the answer no
@@ -102,6 +105,10 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
     const differs=read.state==='none'?holdsNewer(page,'none'):read.state==='found'&&holdsNewer(page,read);
     return differs?{outcome:'again',reconcile:true}:{outcome:'read'};
    }
+   const again=read.state==='unread'||read.state==='unreachable';
+   // Reads out together that all fail are one miss: the next is of a read asked after it was counted.
+   if(!again) missed=0; else if(asked>missedBy) { missed++; missedBy=last; }
+   if(again&&missed<unreadAfter&&!pressed&&(page||mode==='engine')) return {outcome:'again'};
    // The Agents' plugin does not read a session this way yet (#4491): asked again, and said in its own line meanwhile.
    needsNewer=read.state==='older';
    const cut=owedCut;
@@ -128,9 +135,8 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
     else { page=empty; mode='engine'; failed=false; if(cut) keep.remember(empty); }
     publish(); drew(asked); return {outcome:'read'};
    }
-   const again=read.state==='unread'||read.state==='unreachable'||needsNewer;
-   if(page||mode==='engine') failed=true; else { mode='unread'; unreadAgain=again; }
-   publish(); return {outcome:again?'again':'stop'};
+   if(page||mode==='engine') failed=true; else { mode='unread'; unreadAgain=again||needsNewer; }
+   publish(); return {outcome:again||needsNewer?'again':'stop'};
   },
   olderBegin:()=>{
    if(!page?.hasMore||olderOut) return false;

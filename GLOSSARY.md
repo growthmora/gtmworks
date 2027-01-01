@@ -172,7 +172,7 @@ _Avoid_: auto-updater service, update daemon
 The place outside its server an install names for its full backups: an S3-compatible bucket, or a folder on another disk (`gtmworks backup-store`, ADR 0116). It belongs to one install, keeps every backup encrypted with a password of its own, and takes only what it does not hold. Without one, a full backup is an archive on the server.
 _Avoid_: repository, remote backup, backup target
 
-**Device app** (ADR 0115; so far All conversations and the frame around it, #5783, and the Agents, the Skills, the Library and Settings, #5793):
+**Device app** (ADR 0115; so far All conversations and the frame around it, #5783, the Agents, the Skills, the Library and Settings, #5793, and a Conversation, a new chat and the Team chat, #5791):
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
 

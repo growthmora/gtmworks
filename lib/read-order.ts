@@ -3,6 +3,8 @@
 // wins just for landing last. A screen reads through `ask` (or `take`, in a function that goes on after its answer), which
 // does the whole of it; `next` and `draw` are for an owner whose answers have rules of their own (the Conversation's store).
 // `scripts/ordered-reads.mjs` (`./ci.sh tree`) names a read that reaches a screen any other way (#4455).
+/** How many reads of a chat in a row may fail before its page says so (#4214, #5826): one is a moment on the network. */
+export const unreadAfter=3;
 type Told={
  /** The read gave no answer, and no newer one is drawn: the screen says so, or keeps what it has. */
  failed?:()=>void,

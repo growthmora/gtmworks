@@ -165,15 +165,15 @@ test('with no connection the way to a page of the server\'s says so and keeps wh
  await signIn(page,'omar@example.com',`${at}/settings?section=lines`);
  const name=page.locator('main').getByRole('textbox',{name:'Name'});
  await name.fill('Evening courses');
- // A chat is a page the server still draws.
+ // Numbers is a page the server still draws.
  await context.setOffline(true);
- await place(page,'Chats').click();
+ await place(page,'Numbers').click();
  await expect(page.getByText('Something went wrong. Check your connection and try again.')).toBeVisible();
  // The page being opened soon draws its placeholder over this one, which stays under it, out of sight (app/frame.tsx).
  await expect(page.locator('[data-page-opening]')).toBeVisible();
  await expect(page.locator('main').getByRole('textbox',{name:'Name',includeHidden:true})).toHaveValue('Evening courses');
  await context.setOffline(false);
- await expect(page).toHaveURL(new RegExp(`${at}/team/`));
+ await expect(page).toHaveURL(`${at}/numbers`);
  await expect.poll(()=>drawnBy(page)).toBe('server');
 });
 

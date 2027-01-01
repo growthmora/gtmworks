@@ -30,7 +30,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   what the render was: `open` (a person opened the page), `prefetch` (a link pointed at, focused or touched read it
   ahead of a press, whole or in short; a press that follows uses the page read and writes no line of its own, #5459) or
   `refresh` (the page the browser already showed, drawn again); only `open` lines measure, from start to end, what a person waited for. A press made
-  before its `prefetch` has landed waits for the rest of that one request, and no line says that it did.
+  before its `prefetch` has landed waits for the rest of that one request, and no line says that it did. A chat opened in the Device app
+  asks for what it shows (`GET /api/screens/conversation`, `new-chat`) and opens no page of the server's, so it writes neither this
+  line nor the next (#5791).
 - `"event":"new_chat_opened"`: one line per new chat opened (`/c/<slug>/chat`, an Agent's or the main Agent's), written once
   its response has gone (#4909), in the shape of `chat_opened` with no `conversation`, since none is made yet. Fields:
   `company`, `render` (as for `chat_opened`) and `ms`: `frame` (sign-in, the Company and its Agents), `opening` (an Owner's

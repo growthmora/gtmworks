@@ -4,6 +4,7 @@ promise; the page's frame, Agent and composer are drawn without the Engine while
 promise; a tab that comes back keeps the pages scrolled back through; with the Engine stopped after one good read the last read stays and the page says it could not refresh.
 promise; a read that finds the session draws it without asking the Engine its whole profile list, which is asked only when the read finds nothing (#3078)
 promise; with that list held, a page open's overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them until the next draws them once (#3078).
+promise; one missed read over a drawn page is said nowhere, the third in a row is said with Try again, and an opening read that failed over a kept page is asked again until one lands (#5826).
 runtime: 3 min
 also guarded by: hermes-session-messages.test.mjs (the paged read on the wire fake)
 also guarded by, supabase/tests/conversation_read.sql (the row's policies)
@@ -27,3 +28,5 @@ decision, extended (#3078)
 | `conversation-read.spec.ts` "with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh" | stays | New (#875): the last good read in the browser (ADR 0030), which only the whole app can show. |
 | `conversation-read.spec.ts` "a read that finds the session draws it without asking the Engine its profile list" | stays | New (#3078): the read is asked while the Engine's list no longer names the Agent's profile, so a read that waited on the list says the Agent is missing; a session the Engine does not hold still asks the list (#1058). No clock in it. |
 | `conversation-read.spec.ts` "with the profile list held, two overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them" | stays | New (#3078): the whole page with the list never answering, a page open's reads and a tab return's, the first answer held in the browser until a newer read lands, then a failed read and the next good one, each message drawn once. |
+| `conversation-read.spec.ts` "one read missed over a drawn page is said nowhere, and a third in a row is said with Try again" | stays | New (#5826): the line a person saw come and go, looked for on every change of the page. |
+| `conversation-read.spec.ts` "an opening read that failed over a kept page is asked again until one lands, with no focus and no press" | stays | New (#5826): what the browser kept, the server's failed read and the page's own chain of reads meet only in the whole app. |

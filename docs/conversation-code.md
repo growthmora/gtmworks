@@ -108,6 +108,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 
 ## The page
 
+What a Conversation, a new chat and the Team chat each are around the chat (the title, the marks, the top bar) is `screen.tsx` beside its page, which the page and the Device app both draw (#5791).
 `app/c/[slug]/conversations/[id]/conversation.tsx` and `app/conversation-thread.tsx` only re-export the parts below, so the routes and the tests import what they did. Each part is a file of `app/conversation/`.
 
 | Part | Component | Stylesheet |
@@ -121,7 +122,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The send's key on the Engine side: kept beside the Turn it starts, put on each of its events, let go with its end, never sent to the Engine (#2755) | `send.mjs`, `events.mjs` | |
 | The order of reads (`next`, `draw`), shared by the store and Settings › Apps (`app/company-apps-read.ts`, #2634) | `lib/read-order.ts` | |
 | The rows rules the store applies: how the newest page and an older page join the rows drawn, and a stopped Turn's question drawn once, not in its stopped row and again on the older page that asked it (#2373) | `store-rows.ts` | |
-| The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`) | `engine-page.ts` | |
+| The Engine's messages as the page asks for them and this browser keeps them: the hook over the store (`useEnginePage`), and the one chain of reads that asks again until one lands (#5826) | `engine-page.ts` | |
 | The open Turn as it happens on the page; its live question card left undrawn while the session's read already holds it settled (`sessionAheadOfLive`, #3225) | `engine-run.ts` | |
 | The live read's lines of sent messages that are this page's own send still on its way, so a message is drawn once (#2338) | `own-sends.ts` | |
 | What the Engine holds in its queue, drawn last as waiting, once beside the page's own sends (#5168) | `queued-rows.ts` | |

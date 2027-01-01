@@ -19,7 +19,8 @@ of them share one window.
    kind when the two are a chat and a board, else in the side used last.
 3. **The window's address is the open page's, and the page beside is in that entry of the browser's history** (`history.state`). The frame
    writes no entry of its own. So one step Back undoes one change of page in the side it was made in, a reload brings both back, and a
-   copied link opens the one page it names.
+   copied link opens the one page it names. When the open page changes for one in another document, as between the Device app and a page
+   of the server's ([ADR 0115](0115-the-screens-run-on-the-persons-device-as-one-app-over-the-api.md)), the page beside goes over with it (`handsOn`, `lib/quiet-moment.ts`, #5791).
 4. **What is the window's is done once.** The rail, the top bar, the side panel with its poll, the tabs, the notices and the search box are
    drawn by the open window alone. The page in the frame is handed what the poll brought and follows only its own chat or board.
 5. **A key belongs to the side in use.** The frame is another document, so a key pressed there reaches that page alone. The few that are
