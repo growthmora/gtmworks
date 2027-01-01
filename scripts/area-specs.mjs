@@ -125,6 +125,7 @@ export const NO_BROWSER_SPECS = [
   'lib/addable-people.mjs',
   'lib/approval-asked.mjs',
   'lib/approval-queue.ts',
+  'lib/waiting-everywhere.ts',
   'lib/arabic-search.mjs',
   'lib/archive-stops.ts',
   'lib/arrivals.ts',

@@ -176,8 +176,8 @@ _Avoid_: repository, remote backup, backup target
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
 
-**Desktop program** (its installer comes with no release yet: ADR 0115):
-The program a person installs on their computer to use gtmworks in a window of its own. It holds one install or several, each with its own sign-in and its own storage, and holds no gtmworks screen itself: each install brings its own.
+**Desktop program** (ADR 0115):
+The program a person installs on their computer to use gtmworks in a window of its own. It holds one install or several, each with its own sign-in and its own storage, and holds no gtmworks screen itself: each install brings its own. It shows what waits on the person in all of them, in one list.
 _Avoid_: client, desktop client, launcher, Hermes Desktop
 
 **Invite link**:

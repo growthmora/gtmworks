@@ -44,7 +44,7 @@ test('every job runs on a GitHub-hosted ubuntu runner, but the release arm64 bui
  for (const job of jobs) {
   if (job.job.uses) assert.equal(job.job.uses, './.github/workflows/ci.yml', `${job.path} ${job.name}`);
   // The installer is built and its program started on the system it is for (#5782); the runner is as free as the others.
-  else if (job.path === `${dir}/desktop.yml` && job.name === 'installer') assert.equal(job.job['runs-on'], 'windows-latest');
+  else if ([`${dir}/desktop.yml installer`, `${dir}/release.yml desktop-installer`].includes(`${job.path} ${job.name}`)) assert.equal(job.job['runs-on'], 'windows-latest');
   else if (job.job['runs-on'] === '${{ matrix.runner }}') {
    assert.equal(job.path, `${dir}/release.yml`, `${job.path} ${job.name}`);
    assert.ok(job.job.strategy?.matrix?.include?.length > 0, `${job.path} ${job.name}`);
@@ -74,7 +74,7 @@ test('the release and publish workflows run on GitHub\'s standard runners', () =
   if (job['runs-on'] === '${{ matrix.runner }}') {
    assert.equal(path, `${dir}/release.yml`, `${path} ${name}`);
    assert.deepEqual(job.strategy.matrix.include.map(({ arch, runner }) => [arch, runner]), [['amd64', 'ubuntu-latest'], ['arm64', 'ubuntu-24.04-arm']], `${path} ${name}`);
-  } else assert.equal(job['runs-on'], 'ubuntu-latest', `${path} ${name}`);
+  } else assert.equal(job['runs-on'], name === 'desktop-installer' ? 'windows-latest' : 'ubuntu-latest', `${path} ${name}`);
  }
 });
 
