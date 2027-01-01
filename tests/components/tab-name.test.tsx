@@ -6,7 +6,7 @@ import { publishUnread, TabTitle } from '@/app/unread-count';
 import { CardWindow } from '@/app/card-window';
 import { userEvent } from 'vitest/browser';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
-import { InboxHead } from '@/app/inbox';
+import { InboxHead } from '@/app/inbox-page';
 import { PlanBoardFrame } from '@/app/c/[slug]/plan/[[...path]]/plan-frame';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { OVER, TabName } from '@/app/tab-name';

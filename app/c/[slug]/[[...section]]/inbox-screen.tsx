@@ -2,7 +2,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Page from '@/app/page-frame';
-import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
+import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox-page';
 import Waiting from './waiting';
 import type { InboxScreen } from './inbox-read';
 

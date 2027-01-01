@@ -74,7 +74,7 @@ test('a picture that stands alone has no steps, and one that cannot be read says
  await some.getByRole('button', { name: 'Preview post-1.png' }).click();
  await userEvent.keyboard('{ArrowRight}');
  await shows('post-2.png', '2 / 3');
- await expect.element(page.getByRole('alert')).toHaveTextContent('This picture can’t be read right now.');
+ await expect.element(page.getByRole('alert')).toHaveTextContent('This picture can’t be read right now. Try again');
  await userEvent.keyboard('{ArrowRight}');
  await shows('post-3.png', '3 / 3');
  expect(dialog()!.querySelector('img.pv-img')?.getAttribute('src')).toBe(pictures[2]);

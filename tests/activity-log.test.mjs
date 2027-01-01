@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsOfKind, automaticLineKey, dayOf, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, logKindLabels, logKinds, matchesFilters, parseBefore, parseKind, parseLogPeriod, parseWho } from '../lib/activity-log.mjs';
+import { actionsOfKind, automaticLineKey, daysBack, describeEntry, groupByDay, logCursor, logEmptyNote, logKindLabels, logKinds, matchesFilters, parseBefore, parseKind, parseLogPeriod, parseWho } from '../lib/activity-log.mjs';
+import { dayOf } from '../lib/date-format.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { activityLogHref } from '../lib/settings-sections.mjs';
 

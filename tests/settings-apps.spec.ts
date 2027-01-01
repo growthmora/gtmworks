@@ -1,10 +1,13 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type Locator } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
+import { unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
 import { laneHermes } from './lane-hermes';
 import { openApps, openMore, signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { dropKept } from './drop-kept';
+import { messages } from '../lib/i18n.mjs';
+import appsEn from '../lib/messages/apps.en.json';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { apps } from '../lib/app-catalogue.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -175,7 +178,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  fake.settings.managementStatus=503;
  await page.reload();
  await openApps(page);
- await expect(sheetOf(page).locator('.panel-empty')).toHaveText('The apps can’t be read right now. Try again in a minute.');
+ await expect(sheetOf(page).locator('.panel-empty')).toHaveText(`${appsEn.unreadable} ${messages.tryAgain}`); await expect(sheetOf(page).locator('.panel-empty').getByRole('button',{name:'Try again'})).toBeVisible();
  await page.keyboard.press('Escape');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps'); await page.keyboard.press('Escape');
  fake.settings.managementStatus=200;
@@ -482,6 +485,8 @@ test('one sign-in connects an app for every picked Agent, and turning it on for 
 // there, so its last page does not open; the person copies its address and pastes it on the App's page.
 for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose vendor takes no public way back is connected by its last page's address, at ${width}`,async({page,context})=>{
  fake.settings.wayBackTaken.vercel='loopback';
+ // One of the two in Buffer's words, which name no address (#5888).
+ if(width===390) fake.settings.wayBackWords.vercel={public:unnamedRefusal};
  try {
   await page.setViewportSize({width,height});
   await context.route(/^https:\/\/auth\.vercel\.example\//,route=>{
@@ -513,7 +518,7 @@ for(const [width,height] of [[390,844],[1280,900]] as const) test(`an app whose 
   expect(asked.filter(url=>url.includes('vendor-code')),'the code is in no address the page asks for').toEqual([]);
   await page.locator('#app-off').click(); await page.locator('#app-off-go').click();
   await expect(card(page,'Vercel').getByRole('link',{name:'Connect Vercel'})).toBeVisible();
- } finally { delete fake.settings.wayBackTaken.vercel; delete servers().vercel; }
+ } finally { delete fake.settings.wayBackTaken.vercel; delete fake.settings.wayBackWords.vercel; delete servers().vercel; }
 });
 
 // #4791: the vendor's window is a real one on another site here. Its opener is cut, so the browser lets no page close it: Cancel

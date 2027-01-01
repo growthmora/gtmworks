@@ -15,7 +15,7 @@ export default defineConfig({
   outputDir: 'test-results/desktop',
   reporter: [['list'], ['html', { outputFolder: 'playwright-report/desktop', open: 'never' }], ...(process.env.CI ? [['github'] as const] : [])],
   projects: [
-    { name: 'stand-in', testMatch: 'program.spec.ts', fullyParallel: true },
+    { name: 'stand-in', testMatch: /(program|waiting|updates)\.spec\.ts/, fullyParallel: true },
     { name: 'installs', testMatch: 'installs.spec.ts', workers: 1, timeout: 600000 },
   ],
 });

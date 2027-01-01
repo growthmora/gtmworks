@@ -17,6 +17,7 @@ import './board-archive.css';
 import { counted } from '@/lib/i18n.mjs';
 import { readOrder } from '@/lib/read-order';
 import { yearSaid } from '@/lib/work-date.mjs';
+import { TryAgain } from './try-again';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
 // cwRestore, cwConfirm, the board's archive icon, .arch-list). One Card from its window's More menu, several from select
@@ -191,8 +192,9 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
  const [order]=useState(readOrder);
  // How many are drawn or asked for, and of which search: another search begins again at fifty.
  const reach=useRef({list:'',count:firstArchived});
- function read(count:number) {
-  setState('reading');
+ // A press of "Try again" leaves the line it stands on until the answer, so it keeps the keyboard.
+ function read(count:number,again=false) {
+  if(!again) setState('reading');
   return order.ask(signal=>fetch(`/api/board/archive?company=${encodeURIComponent(company)}&count=${count}&q=${encodeURIComponent(query)}&${boardQuery(company)}`,{cache:'no-store',signal})
    .then(async response=>response.ok?await response.json() as Page:null),
    found=>{ reach.current.count=count; setPage({...found,query}); said.current(found.total); setState('read'); },{failed:()=>setState('failed')});
@@ -220,9 +222,9 @@ export function ArchivedList({company,writer,query,version,cardHref,openCard,res
     <span className="arch-made num"><span className="sr-only">{t('boardArchivedMade')} </span>{made(card.createdAt)}</span></a>
    {writer&&<button type="button" className="ib" aria-label={t('boardRestoreCard',card.title)} title={t('cardRestoreShort')} onClick={()=>restore([card.id])}><ShellIcon name="restore"/></button>}
   </li>)}</ul></div>
-  :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b></p>
+  :state==='failed'?<p className="col-empty arch-empty" role="alert"><b>{t('boardArchivedFailed')}</b> <TryAgain again={()=>read(reach.current.count,true)}/></p>
   :page?<div className="col-empty arch-empty"><b>{t(page.query?'boardArchivedNoMatch':'boardArchivedEmpty')}</b></div>:<p role="status" className="board-status">{t('boardReading')}</p>}
-  {cards.length>0&&state==='failed'&&<p className="board-status" role="alert">{t('boardArchivedFailed')}</p>}
+  {cards.length>0&&state==='failed'&&<p className="board-status" role="alert"><span>{t('boardArchivedFailed')}</span> <TryAgain again={()=>read(reach.current.count,true)}/></p>}
   {page?.next!=null&&<button type="button" className="btn btn--secondary btn--sm arch-more" aria-busy={state==='reading'||undefined} disabled={state==='reading'} onClick={more}>{t('boardArchivedMore')}</button>}
  </div>;
 }

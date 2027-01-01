@@ -33,6 +33,7 @@
   "hubNoResults": "No skill in the hub matches.",
   "hubMoreResults": "These are the first {0}. Add a word to find others.",
   "hubNotRead": "The hub can’t be reached right now. Try again.",
+  "hubPlacesNotRead": "The hub can’t be reached right now.",
   "hubRead": "Read",
   "hubReadLabel": "Read {0}",
   "hubReading": "Reading…",

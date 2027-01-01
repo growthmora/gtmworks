@@ -2,7 +2,7 @@
 import { useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { ReaderLine } from './agent-made';
 import { revokeCompanyOutsideAssistant, revokeOutsideAssistant } from './outside-assistant-actions';
 import { useSettingsRedraw } from './settings-redraw';

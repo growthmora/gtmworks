@@ -199,7 +199,8 @@ record_target() {
 }
 # The way back from an update that ran its migrations and did not come up: what it copied before it, the release from
 # before and when the copy was taken, a line each, until the install is whole. A version that cannot serve is not repaired
-# by gtmworks install, which runs that same version again, and that was all its owner was told.
+# by gtmworks install, which runs that same version again, and that was all its owner was told. A backup of the store it names
+# stays there: install.sh store_needed reads line 1.
 way_back_file=.gtmworks-way-back
 keep_way_back() {
   if [ -n "$back" ] && [ -n "$archive" ]; then printf '%s\n' "$archive" "$back" "$backup_at" > "$way_back_file"
@@ -207,7 +208,7 @@ keep_way_back() {
 }
 way_back() {
   wb_kept=$(sed -n 1p "$dir/$way_back_file" 2> /dev/null || true)
-  [ -n "$wb_kept" ] && [ -f "$wb_kept" ] || return 0
+  { [ -n "$wb_kept" ] && [ -f "$wb_kept" ]; } || names_store_backup "$wb_kept" || return 0
   wb_release=$(sed -n 2p "$dir/$way_back_file")
   printf 'If that does not bring it up, go back to gtmworks %s, with what was there at %s: gtmworks restore %s --version %s' \
     "$wb_release" "$(moment "$(sed -n 3p "$dir/$way_back_file")")" "$(quote "$wb_kept")" "$wb_release"
@@ -596,15 +597,23 @@ check_backup_space() {
   [ "$free_backups" -ge "$need" ] && [ "$free_stage" -ge "$need" ] \
     || fail "Not enough free space in $dir/backups for the backup: it needs about $need bytes (twice the last archive's $size) there and in $dir, where it is written before it moves. $free_backups bytes are free in $dir/backups and $free_stage in $dir. Move backups off this machine or free space, then run this again. Nothing was changed."
 }
+# The full backup of an update, a go-back or a night, into $archive_made: an archive here, or, on an install that names a
+# store, its name there (#5819). The store's takes no room for an archive on this server; the installer asks for what its
+# own copy of the last changes takes.
 take_backup() {
-  check_backup_space
+  to_store=$(backup_store)
+  if [ -n "$to_store" ]; then set --; else check_backup_space; set -- "$dir/backups"; fi
   # It returns 75 when the installer could not take its lock (#1596), and 1 for any other failure.
-  run_installer backup "$dir/backups" > "$stage/backup.log" 2>&1 || { status=$?; cat "$stage/backup.log" >&2; [ "$status" -eq 75 ] || status=1; return "$status"; }
+  run_installer backup "$@" > "$stage/backup.log" 2>&1 || { status=$?; cat "$stage/backup.log" >&2; [ "$status" -eq 75 ] || status=1; return "$status"; }
   grep -v '^Backup: ' "$stage/backup.log" || true
   archive_made=$(sed -n 's/^Backup: //p' "$stage/backup.log" | tail -n 1)
-  [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
-  # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
-  prune_backups "$dir/backups" "$archive_made" "$restore_archive"
+  if [ -n "$to_store" ]; then
+    names_store_backup "$archive_made" || { echo "The backup named nothing it left in the store." >&2; return 1; }
+  else
+    [ -f "$archive_made" ] || { echo "The backup wrote no archive." >&2; return 1; }
+    # Only after a backup that wrote its archive (#3676): a failed one removes nothing.
+    prune_backups "$dir/backups" "$archive_made" "$restore_archive"
+  fi
   clear_leftovers
   forget_backup_failure
 }
@@ -618,9 +627,26 @@ take_store_backup() {
   clear_leftovers
   forget_backup_failure
 }
-# The newest full backup there is, by name, in the store or in $1; when it was finished is last_full_backup.
+# How many good nightly backups the store took since it was named (install.sh store_save begins again). Once they are seven,
+# the archives gtmworks made in backups/ are removed (#5819): the store has its own for every night of a week by then. Only
+# names gtmworks gives go; a person's own file, a copy of the database and what was written since a backup stay.
+store_nights=.gtmworks-store-nights
+count_store_night() {
+  nights=$(sed -n '1{/^[0-9]\{1,6\}$/p;}' "$dir/$store_nights" 2> /dev/null || true)
+  nights=$((${nights:-0} + 1))
+  printf '%s\n' "$nights" > "$dir/$store_nights" || return 0
+  [ "$nights" -ge 7 ] || return 0
+  { backup_archives "$dir/backups"; dated_files "$dir/backups" gtmworks tgz.failed-check; } | while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if rm -f -- "$dir/backups/$name"; then say "The store holds a week of nightly backups, so this archive on the server is removed: $dir/backups/$name"
+    else printf 'Could not remove the old backup %s.\n' "$dir/backups/$name" >&2; fi
+  done
+}
+# The newest full backup there is, by name: the store's own on an install that names one, whatever archives are still here
+# (#5819), and else the newest in $1. When it was finished is last_full_backup.
 last_backup_name() {
-  { sed -n '1s/ .*//p' "$dir/$store_record" 2> /dev/null || true; backup_archives "$1"; } | sort -r | head -n 1
+  if [ -n "$(backup_store)" ]; then sed -n '1s/ .*//p' "$dir/$store_record" 2> /dev/null || true
+  else backup_archives "$1" | head -n 1; fi
 }
 # What runs that were cut off left (the server restarted, or the run was killed), once it is a day old and so no run's any
 # more: the folders a release was downloaded to and a copy of the database that was never finished. And the two files kept
@@ -960,6 +986,7 @@ update_waits() {
 # The record, a line each: the target, the archive, the second its backup began, the release that ran, when the data
 # volume was made (a restore makes it anew, so an archive from before one is never used), the archive's SHA-256, then the
 # migrations the database had applied. One from before #4451 holds the first two, so its archive is not used again.
+# install.sh store_needed reads line 2, so that a backup of the store waits there with it.
 waiting_record=.gtmworks-deferred-backup
 kept_backup_age=7200
 waiting_line() { sed -n "$1p" "$dir/$waiting_record" 2> /dev/null || true; }
@@ -972,7 +999,9 @@ keep_waiting_backup() {
     if rm -f -- "$earlier"; then say "The backup an earlier wait kept for $target is removed: $earlier"
     else printf 'Could not remove the backup an earlier wait kept: %s\n' "$earlier" >&2; fi
   fi
-  # One used again keeps the moment and the checksum it was recorded with: waiting again never makes it younger.
+  # One used again keeps the moment and the checksum it was recorded with: waiting again never makes it younger. One in the
+  # store has none: the store is asked whether it holds it whole.
+  if names_store_backup "$archive"; then backup_checksum=store; fi
   [ -n "$backup_checksum" ] || backup_checksum=$(archive_checksum "$archive")
   printf '%s\n' "$target" "$archive" "$backup_at" "$running" "$(data_created || true)" "$backup_checksum" "$applied" > "$dir/$waiting_record" \
     || printf 'Could not record the backup this wait keeps: %s\n' "$archive" >&2
@@ -988,7 +1017,8 @@ kept_backup() {
   data_made=$(data_created) && [ -n "$data_made" ] && [ "$(waiting_line 5)" = "$data_made" ] || return 1
   [ "$(waiting_line '7,$')" = "$applied" ] || return 1
   # The file is read whole last, once everything else holds.
-  [ -f "$kept" ] && [ -n "$kept_checksum" ] && [ "$(archive_checksum "$kept")" = "$kept_checksum" ] || return 1
+  if names_store_backup "$kept"; then run_installer store check "$kept" > /dev/null || return 1
+  else [ -f "$kept" ] && [ -n "$kept_checksum" ] && [ "$(archive_checksum "$kept")" = "$kept_checksum" ] || return 1; fi
   archive_made=$kept backup_at=$kept_at backup_checksum=$kept_checksum
 }
 # The database as it is right before an update that uses a kept archive switches (#4451): people wrote to it after that
@@ -1005,8 +1035,13 @@ dump_database() {
   return 1
 }
 # An update that goes ahead with a kept archive makes it the way back from the release it moves to: it is no longer a
-# wait's, so no later wait uses or removes it.
-forget_waiting_backup() { [ "$(waiting_line 2)" != "$archive" ] || rm -f "$dir/$waiting_record"; }
+# wait's, so no later wait uses or removes it. One in the store is written down as the last update's, which no later backup
+# pushes out of the store (install.sh store_needed) until the next update has its own.
+update_backup=.gtmworks-update-backup
+forget_waiting_backup() {
+  ! names_store_backup "$archive" || printf '%s\n' "$archive" > "$dir/$update_backup"
+  [ "$(waiting_line 2)" != "$archive" ] || rm -f "$dir/$waiting_record"
+}
 # A moment, in seconds, as a person reads it on this server.
 moment() { date -d "@$1" '+%Y-%m-%d %H:%M %Z'; }
 # How to go back to $back, the release this update moved from. When that takes a restore, the line names the moment the
@@ -1159,7 +1194,7 @@ update_to() {
     fi
     archive=$archive_made
     say "Backup: $archive"
-    say "The backup was taken at $(moment "$backup_at")."
+    say "The backup was taken at $(moment "$backup_at")$(! names_store_backup "$archive" || printf ', in %s' "$(backup_store)")."
   fi
   automatic_quiet || automatic_waits
   if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)"; then
@@ -1513,14 +1548,14 @@ restore_database() {
 
 # The name of a backup in the store is an archive's without its .tgz: gtmworks-<UTC date>T<UTC time>Z-<number>.
 names_store_backup() { printf '%s\n' "$1" | grep -Eqx 'gtmworks-[0-9]{8}T[0-9]{6}Z-[0-9]+'; }
-# A backup of the store, by its name, becomes an archive here first (install.sh store fetch), and the restore is of that
-# archive, with every check and every version an archive has. It is gone once the restore is over; one that stopped in the
-# middle keeps it, since that is what finishes it. A whole one an earlier run left is used again.
+# Whether the installer $1 can put a backup of the store back over the data that is here (#5819).
+goes_in_place() { grep -q 'restore <name> in-place' "$1" 2> /dev/null; }
+# A backup of the store, by its name. One that goes back to the very release it was made on goes back in place, and only what
+# differs is downloaded (op_restore). Any other becomes an archive here first (install.sh store fetch), and the restore is of
+# that archive, with every check and every version an archive has. It is gone once the restore is over; one that stopped in
+# the middle keeps it, since that is what finishes it. A whole one an earlier run left is used again.
 fetch_backup() {
-  in_install
-  check_project_owner
   not_restoring
-  [ -n "$(backup_store)" ] || fail "There is no backup archive at $archive, and this install names no backup store. Name the store it is in first: gtmworks backup-store. Nothing was changed."
   fetching=$archive archive=$dir/backups/from-store-$archive.tgz
   # A plain restore is into an empty install, which is asked before the download.
   only_empty=
@@ -1534,12 +1569,18 @@ drop_fetched() {
 }
 op_restore() {
   check_prerequisites
-  if names_store_backup "$archive" && [ ! -e "$archive" ]; then fetch_backup; fi
-  case "$archive" in /*) ;; *)
+  from_store=
+  if names_store_backup "$archive" && [ ! -e "$archive" ]; then
+    in_install
+    check_project_owner
+    [ -n "$(backup_store)" ] || fail "There is no backup archive at $archive, and this install names no backup store. Name the store it is in first: gtmworks backup-store. Nothing was changed."
+    if [ -n "$version" ] && goes_in_place "$dir/install.sh"; then from_store=yes; else fetch_backup; fi
+  fi
+  [ -n "$from_store" ] || case "$archive" in /*) ;; *)
     # backups/<name> also names the install folder's own backups, when this folder holds no such file.
     if [ ! -e "$archive" ] && [ -f "$dir/$archive" ]; then archive=$dir/$archive; else archive=$PWD/$archive; fi;;
   esac
-  [ -f "$archive" ] || fail "There is no backup archive at $archive."
+  [ -n "$from_store" ] || [ -f "$archive" ] || fail "There is no backup archive at $archive."
   in_install
   # The archive this restore names is never pruned by the backup's own free-space check below (#1115). A symlink is
   # resolved first, so pruning protects the archive it names, not only the link's name.
@@ -1573,12 +1614,28 @@ op_restore() {
   new_stage
   download_release "$version" "$stage"
   stage_command "$version"
-  check_archive
-  check_archive_settings
-  archived=$(archive_migrations)
-  carried=$(carried_for "$archived" "$stage/docker-compose.install.yml") || fail "Could not read the migrations of $release_ref. Nothing was changed."
-  missing=$(missing_from "$carried" "$archived" | tr '\n' ' ')
-  [ -z "$missing" ] || fail "$archive holds migrations that gtmworks $version does not carry (${missing% }): a later release made it. Restore it with that release or a newer one. Nothing was changed."
+  in_place=
+  if [ -n "$from_store" ]; then
+    # The same check a restore makes of an archive, of both its parts in the store. Its last line names the release it was
+    # made on: the settings and the migrations in it are that release's own, so for that release nothing more is asked.
+    checked=$(run_installer store check "$archive") || fail "The backup $archive could not be read from the store (the reason is above). Nothing was changed. Once it answers, run: gtmworks restore $(quote "$archive") --version $version"
+    if [ "$(printf '%s\n' "$checked" | sed -n 's/^Release: //p' | tail -n 1)" = "$release_ref" ] && goes_in_place "$stage/install.sh"; then
+      # The backup taken first below never pushes this one out of the store.
+      in_place=yes GTMWORKS_BACKUP_NEEDED=$archive
+      export GTMWORKS_BACKUP_NEEDED
+    else
+      fetch_backup
+      restore_archive=$archive
+    fi
+  fi
+  if [ -z "$in_place" ]; then
+    check_archive
+    check_archive_settings
+    archived=$(archive_migrations)
+    carried=$(carried_for "$archived" "$stage/docker-compose.install.yml") || fail "Could not read the migrations of $release_ref. Nothing was changed."
+    missing=$(missing_from "$carried" "$archived" | tr '\n' ' ')
+    [ -z "$missing" ] || fail "$archive holds migrations that gtmworks $version does not carry (${missing% }): a later release made it. Restore it with that release or a newer one. Nothing was changed."
+  fi
   first=' The current data is backed up first.'
   # An install whose files are not the release it last ran takes no full backup (install.sh backup), and going back is how
   # its owner gets out of that: what people wrote is saved as a copy of the database.
@@ -1609,13 +1666,22 @@ op_restore() {
   fi
   claim_data
   compose down
-  docker volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
-  rm -f .install-restoring .install-stopped
+  if [ -n "$in_place" ]; then
+    # The data stays where it is and becomes the backup's, so what a waiting update kept is no longer a backup of it. What an
+    # earlier run of this restore wrote down stays, so nothing starts on data that is half back.
+    rm -f "$waiting_record" .install-stopped
+  else
+    docker volume rm -f gtmworks-install_database gtmworks-install_database-config gtmworks-install_files
+    rm -f .install-restoring .install-stopped
+  fi
   # The release the install is moving to is this one, whatever an update that did not finish had recorded.
   save_pending "$version" "$stage"
   place_release "$stage"
-  go_back_step
-  go_back_step restore "$archive"
+  if [ -n "$in_place" ]; then go_back_step restore "$archive" in-place
+  else
+    go_back_step
+    go_back_step restore "$archive"
+  fi
   rm -f "$restoring_file"
   # The archive may predate migrations $version carries: its update applies them, as an update to it would.
   run_installer update
@@ -1657,7 +1723,7 @@ not_restoring() {
 go_back_step() {
   run_installer "$@" || {
     step_status=$?
-    say "The restore did not finish (the reason is above), so gtmworks does not serve until it does. The updater tries again; or put the reason right (a full disk: free space) and run: $(restore_command).${archive_made:+ The data from before is in $archive_made.}" >&2
+    say "The restore did not finish (the reason is above), so gtmworks does not serve until it does. The updater tries again; or put the reason right (a full disk: free space${in_place:+; a store that does not answer: its server or its disk}) and run: $(restore_command).${archive_made:+ The data from before is in $archive_made.}" >&2
     exit "$step_status"
   }
 }
@@ -1824,7 +1890,7 @@ op_status() {
   fi
   store=$(backup_store)
   [ -z "$store" ] || say "Backups go to $store: gtmworks backups lists them."
-  say "Backups: $count archives, $size in $backups."
+  [ -n "$store" ] && [ "$count" -eq 0 ] || say "Backups: $count archives, $size in $backups."
   # Whether the install is backed up is a matter of when, not of how many.
   backed_up=$(last_full_backup)
   [ -z "$backed_up" ] || say "The newest full backup was made $(moment "$backed_up"), $(minutes $(( $(date +%s) - backed_up ))) ago."
@@ -2052,11 +2118,11 @@ agents_waiting() {
     printf '%s\n' "${file##*/}"
   done
 }
-# When the newest full backup was finished, in seconds, or nothing.
+# When the newest full backup was finished, in seconds, or nothing: the store's on an install that names one (#5819).
 last_full_backup() {
+  if [ -n "$(backup_store)" ]; then sed -n '1s/^[^ ]* \([0-9][0-9]*\)$/\1/p' "$dir/$store_record" 2> /dev/null || true; return 0; fi
   newest=$(backup_archives "$dir/backups" | head -n 1)
-  { [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
-    sed -n '1s/^[^ ]* \([0-9][0-9]*\)$/\1/p' "$dir/$store_record" 2> /dev/null || true; } | sort -n | tail -n 1
+  [ -z "$newest" ] || stat -c %Y "$dir/backups/$newest" 2> /dev/null || true
 }
 # Whether that one is recent enough to be the way back for the Agents' own files.
 recent_full_backup() {
@@ -2166,7 +2232,7 @@ nightly_backup() {
     ( check_project_owner ) > /dev/null 2>&1 || exit 75
     umask 077
     GTMWORKS_BACKUP_NEVER_STOPS=yes; export GTMWORKS_BACKUP_NEVER_STOPS
-    if [ -n "$(backup_store)" ]; then take_store_backup; else take_backup; fi > "$nightly_log" 2>&1 ) 9>> "$update_lock" || nightly_status=$?
+    if [ -n "$(backup_store)" ]; then take_store_backup && count_store_night; else take_backup; fi > "$nightly_log" 2>&1 ) 9>> "$update_lock" || nightly_status=$?
   rm -rf "$stage"; stage=
   [ "$nightly_status" -ne 75 ] || return 1
   printf '%s\n' "$nightly_began" > "$dir/$nightly_file"
@@ -2979,7 +3045,7 @@ warm_recover_route() {
   return 0
 }
 # The candidate probed at an address until it passes, $2 more tries a second apart, as a signed-in Administrator who is there
-# already: the new release's own pages switch opens their two-minute session and deletes it (scripts/pages-switch.sh sw_signed,
+# already: the new release's own pages switch opens their ten-minute session and deletes it (scripts/pages-switch.sh sw_signed,
 # sw_unsign), so an update makes no person or Member (#4544). In a subshell, which keeps what that script names.
 warm_probed() (
   . "$dir/$warm_dir_name/pages-switch.sh"
@@ -3370,12 +3436,17 @@ put_back() {
     else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written, the database as it was right before the update in database.dump and the files in files.tgz. What went into the database while the update ran is in neither. Remove that folder once nobody needs it."; fi
     return 0
   fi
-  say "The new version did not come up healthy, and putting gtmworks $back back did not finish: run gtmworks install." >&2
+  if names_store_backup "$archive"; then
+    # What the store did not give is asked for again by the same command, which goes on from there. With nothing replaced yet
+    # people may go on writing, so the command then asks, and saves what is there first.
+    if [ -s "$dir/$restoring_file" ]; then half='gtmworks does not serve until it does, and the updater tries again within the hour. ' ask_nothing=' --yes --no-backup'; else half='' ask_nothing=''; fi
+    tell "The new version did not come up healthy, and putting gtmworks $back back from the store did not finish. ${half}To run it yourself: gtmworks restore $(quote "$archive") --version $back$ask_nothing" >&2
+  else say "The new version did not come up healthy, and putting gtmworks $back back did not finish: run gtmworks install." >&2; fi
   if [ -n "$written" ]; then
     tell "What people and Agents wrote since the backup taken at $taken is saved in $written." >&2
     # Saving it stopped everything. A restore that stopped before it replaced anything leaves it so: what ran starts
-    # again, and the failure is recorded in the database.
-    if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ]; then
+    # again, and the failure is recorded in the database. One from the store keeps the volume, so its own record tells.
+    if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ] && { [ ! -s "$dir/$restoring_file" ] || ! names_store_backup "$archive"; }; then
       start_again "$ran" >> "$log" 2>&1
       tries=30
       until updates read > /dev/null 2>&1 || [ "$tries" -eq 0 ]; do tries=$((tries-1)); sleep 1; done
@@ -3662,7 +3733,7 @@ ROW
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)
     # An update that left the Agents alone copied only the database (#4493), so only that goes back.
     [ -n "$archive" ] || archive=$(sed -n 's/^Database copy: //p' "$log" | tail -n 1)
-    if [ -f "$archive" ] && [ -n "$back" ]; then
+    if { [ -f "$archive" ] || names_store_backup "$archive"; } && [ -n "$back" ]; then
       ! put_back || recovery=restored
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2

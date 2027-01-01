@@ -5,6 +5,7 @@ import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
 import { outsideAssistantRoles } from '@/lib/outside-assistant.mjs';
 import { decideOutsideAssistant } from './actions';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 
 // The consent screen Supabase Auth sends a person to (#2134, ADR 0051): it names the Outside assistant that asks, says it
 // acts as the person with their Role in every Company they belong to, and approves or denies through Auth's own calls.
@@ -37,7 +38,7 @@ export default async function Consent({ searchParams }: { searchParams: Promise<
  return <Auth wordmark={wordmark} title={t('consentTitle', data.client.name)} description={named(t, 'consentBody', data.client.name, name)}>
   <div className="mt-6 space-y-4">
    {roles === null
-    ? <p role="alert">{t('consentRolesUnread')}</p>
+    ? <p role="alert"><span>{t('consentRolesUnread')}</span> <SettingsReadAgain/></p>
     : roles.length === 0
      ? <p>{t('consentNoRoles')}</p>
      : <ul className="space-y-3 text-sm">{[...byRole].map(([role, companies]) => <li key={role}>{t(role)}

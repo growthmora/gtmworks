@@ -362,6 +362,33 @@ Administrator, and each Company's work sandbox and its state. `gtmworks status` 
 Engine and every sandbox beside the services. See **One Engine per Company** under Install for what each Engine holds and
 how much memory it adds.
 
+## The Desktop program
+
+gtmworks opens in any browser, so nobody needs this. It is a program for Windows that
+holds one install or several in one window, each with its own sign-in, and shows what
+waits on you in all of them.
+
+To get it, open the [Releases page](https://github.com/growthmora/gtmworks/releases)
+and take `gtmworks-setup-X.Y.Z.exe` from the newest release that lists one. Not every
+release does: one that did not change the program carries none, and the one before it is
+still the newest. Open the file, then give the program your install's address, the one
+you open in the browser.
+
+Windows warns you the first time. The program is not signed: gtmworks has not bought the
+certificate by which Windows knows who made a program. So a blue window says "Windows
+protected your PC" and names an "Unknown publisher". It means Windows does not know the
+file, not that it found something wrong in it. Go on only if you took the file from the
+Releases page above: press **More info**, then **Run anyway**. A browser may ask first
+whether to keep the file. On a computer a company manages, its administrator may have
+turned **Run anyway** off; then use gtmworks in the browser.
+
+The program looks for a newer one when it starts and once a day, fetches it behind the
+window and puts it in the next time it starts, or at once when you press **Restart now**.
+It checks each file against the checksum its release gives and throws away one that
+differs. **Installs › About gtmworks** says the program's release and each install's. An
+install that a program is too old for says so in its own place and offers the update;
+your other installs go on working.
+
 ## Update
 
 ```sh
@@ -462,7 +489,8 @@ gtmworks and whichever Agent works. They take the full backup instead, and the l
 - the updater is not installed on the server, as it is what gives the Agents the version later;
 - nothing newer is out and some Company's Agents still wait: they then all take the version at once.
 
-An update that takes the full backup prints the archive's path (`--no-backup` skips it). It
+An update that takes the full backup prints the archive's path, or its name in the
+[store](#a-store-outside-the-server) when the install names one (`--no-backup` skips it). It
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release
@@ -490,10 +518,10 @@ release's migrations the archive predates (every Engine's data, now in the
 archive, goes back with it).
 
 An update whose release drops tables for good also backs itself up, with or
-without `--no-backup`: before its first migration it takes a full backup into
-`backups/`, as
-`gtmworks backup` does, checks it as a restore would, and prints `Backup:` and the
-archive's path. gtmworks keeps serving while it copies, as `gtmworks backup`
+without `--no-backup`: before its first migration it takes a full backup where
+`gtmworks backup` puts one (`backups/`, or the [store](#a-store-outside-the-server) the install
+names), checks it as a restore would, and prints `Backup:` and the
+archive's path or its name in the store. gtmworks keeps serving while it copies, as `gtmworks backup`
 does, still on the release you run. A backup that cannot be
 written or fails its check stops the update before any migration: nothing is
 dropped, the release you run keeps serving, and the message says why. An update
@@ -656,7 +684,19 @@ nobody can bring a backup back.
   backup, with the last good one named; the next night tries again.
 - Give each server a store of its own. One that names another's store never removes that one's backups, so
   after a move to a new server the old server's last backups stay in the store.
-- `gtmworks backup <directory>` still writes an archive there, and an update still keeps its own backup in `backups/`.
+- `gtmworks backup <directory>` still writes an archive there.
+- An update that needs a full backup, and the one before tables are dropped, take it in the store too, so no full copy is written
+  on the server. While the store does not answer, such an update changes nothing and says so; an update of the pages alone
+  goes on, with its copy of the database in `backups/`.
+- The store's last good backup is the one an update, `gtmworks status` and the Updates window go by.
+- Once the store holds seven good nightly backups, the archives gtmworks made in `backups/` are removed, and
+  `.gtmworks-backup.log` names each. A file you put there stays, and so do the copies of the database.
+
+When a new version does not come up, only what differs from the backup is brought back from the store, over the data that is there.
+So it is with `gtmworks restore <name> --version <version>` when the backup was made on that very version. What was written since
+is saved first, as Update describes. When the store does not answer, nothing is changed. When it stops answering in the middle,
+gtmworks does not serve until the rest is back: the updater tries again within the hour, and the line it prints says what to
+run yourself, which goes on from there.
 
 What it costs: the first backup sends the whole install, compressed; later ones send what changed. A night makes a
 few hundred requests, and reads a seventh of what is stored. On the server it needs room for what changes while it
@@ -672,7 +712,7 @@ gtmworks backups
 gtmworks restore gtmworks-<date>-<number>
 ```
 
-The restore first downloads the whole backup and makes an archive of it in `backups/`, so it needs room for the data twice
+There, and for a backup made on another version than the one it goes to, the restore first downloads the whole backup and makes an archive of it in `backups/`, so it needs room for the data twice
 and its archive for a while; the archive goes when the restore is over. From there it is the restore below, with
 the same refusals, and `--version` as there.
 
@@ -702,9 +742,15 @@ before then, by hand or by an update, ends the notice.
 | Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
 
 So if the Agents' files are damaged, up to a day of their work can be lost: the nightly backup is
-then the newest that holds them. Both kinds are on the server's own disk, unless the install names a
-[store outside the server](#a-store-outside-the-server); without one, copy a full backup to another
-machine to survive the loss of the disk.
+then the newest that holds them.
+
+Where each is, and what is lost when the server is:
+
+| | Without a store | With a [store outside the server](#a-store-outside-the-server) |
+| --- | --- | --- |
+| Full backups | `backups/` on the server: lost with it, unless you copied one to another machine | in the store: everything up to the last good one comes back on a new server |
+| Copies of the database | `backups/`: lost with the server | the same |
+| What was written since a backup that was put back | `backups/`: lost with the server | the same |
 
 ## Restore
 
@@ -765,11 +811,15 @@ of its own. Each such tag
 publishes the image `ghcr.io/growthmora/gtmworks:X.Y.Z` for
 `linux/amd64` and `linux/arm64`, and a GitHub Release with two files:
 `docker-compose.install.yml`, which pins every image by digest, and `install.sh`.
+When `desktop/` changed since the last release that carries the Desktop program, the
+release also carries its Windows installer and `gtmworks-desktop.json`, its version,
+size and checksum, which an installed program reads. A failed build of the installer
+does not stop the release: it goes out without one, and the next release builds it.
 The work sandbox image is published by its source, `ghcr.io/growthmora/gtmworks-sandbox:source-<git tree of sandbox/>`:
 releases with the same source, `main`'s builds included, pin the same image.
 Published releases are immutable (the repository's immutable releases setting):
-once a release is published its two files can never be replaced. So the workflow
-uploads both files to a draft release, checks the draft holds exactly the files
+once a release is published its files can never be replaced. So the workflow
+uploads them to a draft release, checks the draft holds exactly the files
 the install test passed on, and only then publishes it. A re-run of a tag whose
 release is already published leaves that release as it is and neither rebuilds
 nor re-tags its image `X.Y.Z`; it only runs the promotion of `stable` and

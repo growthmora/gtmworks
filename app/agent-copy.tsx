@@ -7,6 +7,7 @@ import { useCompanyHere } from './company-here';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
+import { useFocusNext, whileSaving } from './while-saving';
 import './archive-confirm.css';
 import './conversation-import.css';
 import './agent-copy.css';
@@ -70,7 +71,7 @@ function ExportDialog({company,agent,done}:{company:string,agent:{id:string,name
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" disabled={busy} onClick={()=>box.current?.close()}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary" aria-busy={busy||undefined} disabled={busy} onClick={()=>void submit()}>{t(busy?'agentExportBusy':'agentExportSubmit')}</button>
+    <button type="button" className="btn btn--primary" aria-busy={busy||undefined} {...whileSaving(busy)} onClick={()=>void submit()}>{t(busy?'agentExportBusy':'agentExportSubmit')}</button>
    </footer>
   </div>
  </dialog>;
@@ -92,7 +93,7 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
  const into=useCompanyHere();
  const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false);
  const [file,setFile]=useState<File|null>(null); const [problem,setProblem]=useState(''); const [busy,setBusy]=useState(false);
- const [made,setMade]=useState<{id:string,name:string}|null>(null);
+ const [made,setMade]=useState<{id:string,name:string}|null>(null); const focusNext=useFocusNext();
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const submit=async()=>{
   if(busy) return;
@@ -103,6 +104,8 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
   const body=await answer?.json().catch(()=>null) as {agent?:{id:string,name:string},error?:string}|null;
   setBusy(false);
   if(answer?.ok&&body?.agent?.id&&typeof body.agent.name==='string') {
+   // The press takes its button away: the keyboard goes to the one drawn in its place.
+   focusNext(()=>box.current?.querySelector<HTMLElement>('[data-done]'));
    setMade(body.agent); setFile(null); router.refresh(); return;
   }
   const key=body?.error;
@@ -130,9 +133,9 @@ function ImportDialog({slug,company,done}:{slug:string,company:string,done:()=>v
      <span className="set-err" id="im-err" role="alert" hidden={!problem}>{problem}</span>
     </div>}
    <footer className="modal__foot modal__foot--end">
-    {made?<button type="button" className="btn btn--primary" onClick={()=>box.current?.close()}>{t('close')}</button>
+    {made?<button type="button" className="btn btn--primary" data-done onClick={()=>box.current?.close()}>{t('close')}</button>
      :<><button type="button" className="btn btn--secondary" disabled={busy} onClick={()=>box.current?.close()}>{t('cancel')}</button>
-      <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} disabled={busy}>{t(busy?'agentImportBusy':'agentImportSubmit')}</button></>}
+      <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} {...whileSaving(busy)}>{t(busy?'agentImportBusy':'agentImportSubmit')}</button></>}
    </footer>
   </form>
  </dialog>;

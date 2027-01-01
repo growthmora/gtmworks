@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead } from '../lib/usage-figures.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company

@@ -32,6 +32,7 @@ import { TurnWork } from '@/app/turn-work';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf } from '@/app/agent-made';
 import { ModelLine } from '@/app/model-line';
+import { useComposerPlace } from '@/app/composer-place';
 import { modelOutcome } from '@/lib/model-causes';
 import { MessageActions } from '@/app/message-actions';
 import { ReactButton, ReactionRow } from '@/app/message-reactions';
@@ -88,6 +89,16 @@ const stepLoader=(company:string,chat:'conversation'|'team',id:string,reply:numb
  return read.state==='found'&&read.detail?read.detail:null;
 };
 
+// A team chat turn that ended with no reply, as the session keeps it: why, when the Engine's line names a cause a retry
+// cannot fix or a rate limit, as the sender's own page says it (#2520). A new tab knows no Run to ask, only this line.
+function NoReply({why,name,slug,rise}:{why:ConversationMessage['why'],name:string,slug:string,rise:string}) {
+ const {t}=useI18n(); const owner=useComposerPlace()?.owner===true;
+ if(why?.limited) return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="noReply"><LimitLine kept agent={name} resets={why.resets}/></li>;
+ return <li className={`note${rise}`} data-author="engine" data-kind="noReply" role="status" data-outcome={why?.cause?modelOutcome(why.cause):undefined}>
+  <span>{why?.cause?<ModelLine cause={why.cause} agent={name} slug={slug} owner={owner}/>:named(t,'teamChatNoReply',name)}</span>
+ </li>;
+}
+
 // What one turn is drawn from. `onScreen` is its place as the thread knows it; every other value belongs to the message
 // itself, so a page landing above it leaves these the same and the turn is not drawn again.
 export type TurnProps={
@@ -140,7 +151,7 @@ export const Turn=memo(function Turn(props:TurnProps|{live:LiveReply}) {
  if(message.kind==='plain') return <li className={`note${rise}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>;
  if(message.kind&&message.kind in profileLines) return <li className={`note${rise}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(profileLines[message.kind as keyof typeof profileLines],message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span><ReplyFiles files={message.files} missed={message.missed} href={fileHref}/></li>;
  if(message.kind==='undelivered') return <li className={`note${rise}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>;
- if(message.kind==='noReply') return <li className={`note${rise}`} data-author="engine" data-kind="noReply" role="status"><span>{named(t,'teamChatNoReply',message.to||'')}</span></li>;
+ if(message.kind==='noReply') return <NoReply why={message.why} name={message.to||''} slug={slug} rise={rise}/>;
  if(message.kind==='replyUnread') return <li className={`note${rise}`} data-author="engine" data-kind="replyUnread" role="status"><span><bdi>{message.to?t('teamChatReplyUnread',message.to):t('teamChatRepliesUnread')}</bdi></span></li>;
  if(message.kind==='stoppedBy') return <li className={`turn turn--note${rise}`} data-author="engine" data-kind="stoppedBy"><StoppedByNote name={message.stoppedBy||''}/></li>;
  if(message.kind==='goalTurn') return <li className={`note${rise}`} data-author="engine" data-kind="goalTurn"><span>{t('teamChatGoalTurn')}</span></li>;

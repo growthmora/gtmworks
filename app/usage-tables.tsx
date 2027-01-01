@@ -1,5 +1,5 @@
 import Link from '@/lib/link';
-import { usageMoney } from '@/lib/settings-sections.mjs';
+import { usageMoney } from '@/lib/usage-figures.mjs';
 import { AgentsOlder } from './agents-older';
 import { useSettingsRedraw } from './settings-redraw';
 import type { UsageRow } from '@/lib/company-app-items';

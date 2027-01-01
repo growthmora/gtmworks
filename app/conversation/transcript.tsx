@@ -39,7 +39,7 @@ import { AskingCard } from '@/app/conversation/asking-card';
 import { clearStages, partsGiven, useStages } from '@/app/conversation/staged-parts';
 import { useView } from '@/app/conversation/chat-view';
 import { useChatRead } from '@/app/details-after';
-import { engineKey, heldAsk, useEnginePage, useReadAgain, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
+import { engineKey, heldAsk, useEnginePage, useReadOnce, type EngineRead } from '@/app/conversation/engine-page';
 import { repliedInRead, sessionAheadOfLive, useEngineRun, useLimitElsewhere, type MovedSteer } from '@/app/conversation/engine-run';
 import type { LiveStore } from '@/app/conversation/live-store';
 import { drawnRerun, useRerun } from '@/app/conversation/rerun';
@@ -128,15 +128,8 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    return;
   }
   if(run.following||!before||before.at===now.at) return;
-  // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
-  // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const read=async(wait:number)=>{
-   if(await engine.refresh()!=='again'||stopped) return;
-   timer=setTimeout(()=>void read(Math.min(wait*2,15000)),wait);
-  };
-  void read(1000);
-  return ()=>{ stopped=true; if(timer) clearTimeout(timer); };
+  // The change is the only observation of a Turn that ended between polls; the read it asks for is asked again until one lands.
+  void engine.refresh();
  },[chatElsewhere?.turn,chatElsewhere?.at]); // eslint-disable-line react-hooks/exhaustive-deps
  // A far limit another tab's Turn ended on, as the poll reads it (#2669): offered here, and taken back once it goes.
  useLimitElsewhere(chatElsewhere?(chatElsewhere.limited??null):undefined,run.heldLimit);
@@ -223,10 +216,9 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // Whether the live read has written words of the open Turn yet, without drawing the transcript again for each word.
  const replying=!!run.reply;
  // A first read that failed and may answer later while this page follows a Turn (#1921) draws what the page has, the
- // messages sent here and the live Turn, on an empty page, and the session is read again until a read lands; one that
- // never will answer, or no Turn followed, says it could not be read, with Try again, and is not read again.
+ // messages sent here and the live Turn, on an empty page; one that never will answer, or no Turn followed, says it could
+ // not be read, with Try again. The page reads it again until a read lands (engine-page.ts).
  const unreadFollowed=!engine.page&&engine.mode==='unread'&&engine.unreadAgain&&(run.following||run.working);
- useReadAgain(engine.refresh,unreadFollowed);
  const drawnPage=readPage??(unreadFollowed?emptyPage:null);
  // A person's message another page of this Conversation sent (#1589), drawn as sent from here, in the queue's place,
  // until the session's own row of it is read. One this page sent draws its own message already.
@@ -506,7 +498,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  const drawWith=useMemo(()=>answerWith(slug,fileHrefOf(slug,'conversation',conversation.id)),[slug,conversation.id]);
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
- return <CitePlace box={box} older={older} hasOlder={engine.hasMore||!engine.page} reading={engine.busy} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} onScroll={scrolled}><div className="transcript__col">
+ return <CitePlace box={box} older={older} hasOlder={engine.hasMore||!engine.page} reading={engine.busy} follow={followEnd} cite={writer?cite:undefined}><TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={older} follow={followEnd}><div className="transcript" ref={box} aria-busy={engine.busy} data-answered={engine.answered||undefined} onScroll={scrolled}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name} narrow/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {gathering&&(engine.moreFailed?<ConversationNotRead company={company} needsNewer={false} again={()=>void engine.more()}/>:<><span className="sr-only">{c('chatLoading')}</span><ChatLines/></>)}
@@ -519,6 +511,6 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined} rerunning={!!rerunning.rerunning}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
-  {engine.failed&&engine.page&&engine.needsNewer?<p className="note convo-status" data-outcome="older"><AgentsOlder company={company} onUpdated={engine.refresh}/></p>:engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
+  {engine.failed&&engine.page&&engine.needsNewer?<p className="note convo-status" data-outcome="older"><AgentsOlder company={company} onUpdated={engine.refresh}/></p>:engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.tryAgain}>{c('conversationTryAgain')}</button></p>}
  </div></div></TranscriptMoves><ArriveAtMessage/></CitePlace>;
 }

@@ -1,7 +1,7 @@
 'use client';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { usageMoney } from '@/lib/settings-sections.mjs';
+import { usageMoney } from '@/lib/usage-figures.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { ProfileUsage } from '@/lib/engine/sessions.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { usePart } from './agent-details-parts';
 import { readRoutinesOf, type RoutinesRead } from './agent-routines-read';
 import { CauseFix, routineCauseKey } from './run-cause';
+import { TryAgain } from './try-again';
 
 // One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
 // an Agent hidden from the reader reads nothing (lib/company-apps.mjs readAgentUsage). The route is the same Settings
@@ -30,7 +31,7 @@ export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:str
  const status=!usage?(reading?t('agentUsageLoading'):t('agentUsageUnread')):'';
  return <section className="dp-sec agent-use" aria-labelledby="dp-use-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-use-h"><span>{t('agentUsage')} <span className="muted">{t('agentUsagePeriod',30)}</span></span></h3>
-  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
+  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty"><span>{status}</span> <TryAgain again={read.again} asking={read.asking}/></p>)}</div>
   {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="agent-use__sk sk sk-line"/></div>}
   {usage&&<div className="panel-card"><dl className="agent-use__figures">
     {figure('tokens',t('usageTokens'),usage.input===null||usage.output===null?null:usage.input+usage.output,count(usage.input+usage.output))}

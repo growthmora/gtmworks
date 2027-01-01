@@ -39,7 +39,7 @@ import { DensityChoice, DeviceAppSwitch, DeviceNotifications, PlanBoardChoices, 
 import { PersonFace } from './person-face';
 
 type T=import('@/lib/i18n.mjs').I18n['t'];
-type Place={slug:string,person:string,frame:SettingsFrameData,query:SettingsQuery};
+type Place={slug:string,person:string,frame:SettingsFrameData};
 
 // Settings (#26, #3812; design-reference-layout: app/settings.js, a page of the frame). It is route-backed:
 // /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the rail,
@@ -48,8 +48,8 @@ type Place={slug:string,person:string,frame:SettingsFrameData,query:SettingsQuer
 // existing server action or route that checks the role again.
 export default function SettingsPage({opened,...place}:Place&{opened:OpenedSection}) {
  const {t}=i18n();
- const {slug,person,frame:{role,installOwner},query}=place;
- const {section}=opened;
+ const {slug,person,frame:{role,installOwner}}=place;
+ const {section,query}=opened;
  // A section asked for that this person may not open (a Viewer sent to Apps from Numbers, #3402) is named above the one
  // opened, never swapped for it silently.
  const refusedNote=opened.refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(opened.refused))}</span></p>;
@@ -67,10 +67,10 @@ const skillAsked=(query:SettingsQuery):query is SettingsQuery&{agent:string,skil
 
 // The open section. Which one opens for whom is its read's (lib/settings-sections.mjs pickSection): a section some Roles do
 // not have never comes here for them.
-function Section({slug,person,frame:{company,role,installOwner},query,data}:Place&{data:OpenedSection}) {
+function Section({slug,person,frame:{company,role,installOwner},data}:Place&{data:OpenedSection}) {
  const {t,locale}=i18n();
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
- const {readAt}=data;
+ const {readAt,query}=data;
  // The note names who changes the section (#3404): Administrators and Managers, or Administrators alone.
  const ro=data.readOnly&&<ReadOnlyNote text={t(data.readOnly)}/>;
  switch(data.section) {
@@ -85,9 +85,9 @@ function Section({slug,person,frame:{company,role,installOwner},query,data}:Plac
   case 'usage': return <UsagePart slug={slug} company={company.id} period={query.period==='90'?90:query.period==='30'?30:7} asked={readAt}/>;
   case 'learning': return skillAsked(query)?<SkillPagePart slug={slug} company={company.id} agent={query.agent} skill={query.skill} canManage={canManage} stored={data.stored} asked={readAt}/>
    :<LearningPart slug={slug} company={company.id} canManage={canManage} stored={data.stored} asked={readAt} readOnly={data.readOnly??undefined}/>;
-  case 'profile': return <><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{data.profile?<YourProfile profile={data.profile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>;
+  case 'profile': return <><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{data.profile?<YourProfile profile={data.profile}/>:<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('profileUnread')}</span> <SettingsReadAgain/></p></div>}</>;
   case 'account': return <AccountSection t={t} slug={slug} userId={person} company={company} role={role} data={data}/>;
-  case 'your-voice': return <><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{data.preferences?<OwnVoice preferences={data.preferences} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>;
+  case 'your-voice': return <><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{data.preferences?<OwnVoice preferences={data.preferences} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('yourVoiceUnread')}</span> <SettingsReadAgain/></p></div>}</>;
   case 'routines': return <>{ro}<RoutinesPart company={company.id} person={person} canManage={canManage} canWrite={canWrite} asked={readAt} agent={query.agent} routine={query.routine}/></>;
   case 'knowledge': return <><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={person} stored={data} asked={readAt}/></>;
   // The Business lines (#1157) are every Role's to read and an Administrator's alone to add; the lines are the Engine's,

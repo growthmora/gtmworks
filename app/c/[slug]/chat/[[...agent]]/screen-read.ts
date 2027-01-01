@@ -15,13 +15,14 @@ import { companyHasModel } from '@/lib/provider-keys.mjs';
 import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { openOnVisit, openingMayApply } from '@/lib/lead-opening.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { pageReadAt } from '@/lib/settings-sections.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { PageParams, ScreenInPieces } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
 
 // One of the Company's Agents as this screen reads it, the details' `made` columns included.
 type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester_opened_at?:string|null,requester?:unknown};
-type NewChatScreen={
+export type NewChatScreen={
  company:string,team:boolean,
  /** The Agent the chat opens with; null in a Company with none. `lead`: the main one's id. `isNew`: Lead made it at this reader's
   * request, and they open it for the first time (#13). */
@@ -43,6 +44,8 @@ type NewChatScreen={
  roles:ReturnType<typeof readyRoleNames>|null,
  /** Where first run landed, with the invitations it sent. */
  first:'alone'|'team'|null,invites:number,
+ /** When this was read: what the Engine alone can say is read by the browser after it. */
+ readAt:number,
 };
 /** The Agent's details, still on their way: the page draws the chat without waiting for them (decision 0042). */
 type NewChatParts={details:Promise<AgentDetailsView>|null};
@@ -128,5 +131,5 @@ export async function newChatScreen({slug,agent:parts,asked:{new:mode,tab,first,
  markOpen('reads',timing);
  return {kind:'screen',person:user.id,data:{company:company.id,team:company.work_mode==='team',agent:agent?shown(agent):null,lead:visible.find(row=>row.is_default)?.id??null,isNew:!!agent&&isNewFor(agent,user.id),
   tab:pickTab(tab),empty,askOf,agents:picker,writer,owner,project:inProject,newAgent,back:back==='chat',gallery,
-  roles:!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():null,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0},parts:{details}};
+  roles:!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():null,first:first==='alone'||first==='team'?first:null,invites:Number.parseInt(String(invites||'0'),10)||0,readAt:pageReadAt()},parts:{details}};
 }

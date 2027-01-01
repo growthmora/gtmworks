@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
-import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
+import { dateFormatter, dayOf } from '@/lib/date-format.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import type { Made } from '@/lib/agent-made';
 import { dismissToast, toast } from './toast';

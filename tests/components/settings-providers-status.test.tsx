@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { AgentsStatus } from '@/app/settings-providers-status';
 import type { AgentModels } from '@/app/settings-models';
 import { ToastHost } from '@/app/toast';
@@ -168,6 +168,20 @@ test('not sure: the heading names who, when the last answer came, and Try again 
   // Accounts that could not be read leave every Agent not sure.
   await draw({ company: 'c-unread', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: null });
   expect(head()).toBe(en.settingsStatusUnsure.replace('{0}', en.settingsStatusTheAgents));
+});
+
+test('Try again leaves the keyboard on the button that takes its place once the read is answered', async () => {
+  const agents = [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')];
+  const card = (accounts: Parameters<typeof agentsAnswering>[0]['accounts'], at = 1) => <><ToastHost/>
+    <AgentsStatus company="c-kept" owner answering={agentsAnswering({ agents: agents.map(({ id, name, model }) => ({ id, name, model, fallback: null })), accounts, known: ['anthropic', 'openai-codex'], limits: {}, options })}
+      unread={false} agents={agents} readAt={at} providerName={provider => provider ? names[provider] ?? provider : ''} keyed={() => false} checkedAt={0} check={() => {}} openAccount={() => {}} addAccount={null}/></>;
+  const screen = await render(card(null));
+  (document.querySelector('#md-status-retry') as HTMLButtonElement).focus();
+  await userEvent.keyboard('{Enter}');
+  // The page draws the card again while the read is out, its button still there.
+  await screen.rerender(card(null, 2));
+  await screen.rerender(card([claude(false)]));
+  await expect.poll(() => document.activeElement?.id).toBe('md-status-check');
 });
 
 // #4360

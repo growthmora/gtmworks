@@ -9,11 +9,12 @@ import { rules } from './ci-classify.mjs';
 export const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
-// as one command that CI, an agent and a person run alike; only `networkTests` below wait for the component tests.
+// as one command that CI, an agent and a person run alike; only `device-size` waits for the types, and `networkTests`
+// below for the component tests.
 // Each step keeps its own output and result, so a red step is shown whole and the others stay green. Each step's output
 // is also written to $LEDGER/<step>.log as it runs.
 // The steps share the runner's four cores: one that `yields` runs at a lower CPU priority, so the one-thread checks
-// (lint, types) keep a core each and the test runners, which spread over every core, fill what is left.
+// (lint, types) keep a core each and the Device app's build and the test runners, which spread over every core, fill what is left.
 export const steps = [
   // The gate: a test file no runner discovers is named before any other step starts.
   { name: 'discovery', command: 'node scripts/check-test-discovery.mjs', gate: true },
@@ -31,8 +32,10 @@ export const steps = [
   { name: 'typecheck', command: 'npm run typecheck' },
   // Unused files, exports and dependencies (knip.json), as T3 Code checks them (#81).
   { name: 'knip', command: 'npx --no-install knip --no-progress' },
-  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783).
-  { name: 'device-size', command: 'node scripts/device-size.mjs' },
+  // The Device app builds from the components as they stand, and its first load keeps to its budget (#5783). Started with the
+  // others, it held every core while the component tests' browser started, which on a slow runner then never connected in
+  // Vitest's 60 s (#5791): by the end of the types that browser is long up.
+  { name: 'device-size', command: 'node scripts/device-size.mjs', yields: true, after: 'typecheck' },
   // `npm test`'s files. `Full suite after merge` reads their failures to name them (#3633). CI gives them runners of their
   // own (the `node` job, #4182): NODE_SHARD=<n>/<of> runs that share of the files.
   { name: 'node', command: nodeTests('node', '${NODE_SHARD:+--test-shard="$NODE_SHARD"} ', "'tests/**/*.test.mjs'"), yields: true },
@@ -42,8 +45,11 @@ export const steps = [
   // step installs it, after the discovery gate. Vitest's JSON report, with each test's line, goes to
   // $LEDGER/components.json, which `Full suite after merge` reads to name a failing test (#3633). That report is written
   // only when the run ends; $LEDGER/components-unfinished.json (scripts/vitest-unfinished.mjs) names what a step stopped
-  // at its limit still ran (#3690).
-  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --reporter=./scripts/vitest-unfinished.mjs --includeTaskLocation', yields: true },
+  // at its limit still ran (#3690). DEBUG turns on Vitest's timeline of the browser's start, which the config writes to
+  // $LEDGER/components-start.log and keeps off the output (scripts/vitest-start.mjs, #5898); `evidence` shows that file
+  // in the log of a run whose browser never connected.
+  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && DEBUG=vitest:browser*,vite:deps COMPONENTS_START_LOG="$LEDGER/components-start.log" npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} --reporter=json --outputFile.json="$LEDGER/components.json" --reporter=./scripts/vitest-unfinished.mjs --includeTaskLocation', yields: true,
+    evidence: { when: /Failed to connect to the browser session/, file: 'components-start.log' } },
 ];
 
 // The node tests that make and remove a Docker network. Chromium drops the requests it has pending when a network interface
@@ -101,6 +107,14 @@ const namedFailures = (folder, name, github) => {
     ? `::error file=${property(file)},line=${line},title=${property(test)}::${data(detail ?? failure)}\n`
     : `failed: ${file}:${line} ${test}: ${detail ?? failure}\n`)).join('');
 };
+// The file a red step kept of what its output only names, when the output names it (`evidence`). It is shown before that
+// output, so the job's last lines are still the failure.
+const evidenceText = (folder, evidence, output, github) => {
+  if (!folder || !evidence?.when.test(output)) return '';
+  let text;
+  try { text = readFileSync(`${folder}/${evidence.file}`, 'utf8'); } catch (error) { text = `(not kept: ${error.message})\n`; }
+  return github ? `::group::${evidence.file}\n${text}::endgroup::\n` : `${evidence.file}:\n${text}`;
+};
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
@@ -111,17 +125,18 @@ export async function run(list, { skip = [], env = process.env, write = text => 
   const deadline = Date.now() + limit;
   const running = new Set();
   const failed = [];
-  const show = (name, result, output, started, code) => {
+  const show = ({ name, evidence }, result, output, started, code) => {
     const header = `fast ${name}: ${result} (${seconds(started)} s)`;
     const text = output.endsWith('\n') || !output ? output : `${output}\n`;
     if (result === 'success') write(github ? `::group::${header}\n${text}::endgroup::\n` : `${header}\n${text}`);
     // A red step's output waits for the end, so the job's last lines are the failure (scripts/ci-classify.mjs reads them).
-    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
+    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${evidenceText(env.LEDGER, evidence, output, github)}${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
   };
   let stopped = false;
   const stop = () => { stopped = true; for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
   process.once('SIGINT', stop).once('SIGTERM', stop);
-  const start = ({ name, command, yields }) => {
+  const start = step => {
+    const { name, command, yields } = step;
     if (skip.includes(name)) return { name, result: 'skipped' };
     write(`fast ${name}: started\n`);
     const started = Date.now();
@@ -150,7 +165,7 @@ export async function run(list, { skip = [], env = process.env, write = text => 
         running.delete(child);
         const result = pastLimit ? 'failure' : code === 0 ? 'success' : signal ? 'cancelled' : 'failure';
         const output = pastLimit + Buffer.concat(chunks).toString();
-        const settle = () => { show(name, result, output, started, pastLimit ? 'its limit' : code ?? signal); resolve({ name, result }); };
+        const settle = () => { show(step, result, output, started, pastLimit ? 'its limit' : code ?? signal); resolve({ name, result }); };
         // A step is settled once its log file is closed, so nothing writes into the ledger folder after the run returns.
         if (log) { log.once('close', settle); log.end(); } else settle();
       };

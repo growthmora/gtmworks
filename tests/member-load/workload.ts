@@ -190,13 +190,13 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    // A private Conversation answered and its own read settled (the transcript's `aria-busy`, which holds while the newest read or an older
    // one is out): rows a warm reload draws from its kept copy before the fresh read lands are never taken as the reread,
    // and a read that settled with no row at all is evidence, not a page that did not draw (CodeRabbit on #3221). A read
-   // that failed leaves the kept copy and says so, and that copy proves nothing.
+   // that failed leaves the kept copy with no `data-answered` (#5826), and that copy proves nothing.
    const drawn=async(page:Page,url:string,what:string)=>{
     const response=await page.goto(url,{waitUntil:'commit'});
     if(!response?.ok()) throw new Error(`${what} answered ${response?.status()??'nothing'}`);
     const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
     await settled(transcript,what,{timeout:openLimit});
-    if(await page.locator('[data-refresh]').count()) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
+    if(await transcript.getAttribute('data-answered')===null) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
     return transcript;
    };
    // A private Conversation read whole by one of its readers, its owner or an Administrator, on the reader's own page.

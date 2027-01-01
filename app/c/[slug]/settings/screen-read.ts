@@ -237,6 +237,8 @@ const sections={
 /** What one section stores and draws, by its name. */
 export type SettingsSectionData<Name extends SettingsSection>={
  section:Name,
+ /** The values of the address it was opened at. */
+ query:SettingsQuery,
  /** The message key of the section the address asked for, when it is not this person's (#3402): named above the one opened. */
  refused:string|null,
  /** The message key of the note on who changes this section (#3404), for a reader who only looks; null for the others. */
@@ -257,5 +259,5 @@ export async function settingsSection(asked:Asked):Promise<ScreenRead<OpenedSect
  const section=pickSection(query.section,role,installOwner);
  const reads:SectionReader={db,company:company.id,person:user.id,personName:person?.name||user.email||'',role,owner:roleAtLeast(role,'owner'),canManage:manage,canWrite,solo:company.work_mode==='alone',query};
  const [kept,own]=await Promise.all([keptForPage(db,{company:company.id,person:user.id,role,section}),sections[section](reads)]);
- return {kind:'screen',person:user.id,data:{section,refused:refusedSection(query.section,role,installOwner),readOnly:manage?null:readOnlyNote(section),readAt,kept,...own} as OpenedSection};
+ return {kind:'screen',person:user.id,data:{section,query,refused:refusedSection(query.section,role,installOwner),readOnly:manage?null:readOnlyNote(section),readAt,kept,...own} as OpenedSection};
 }

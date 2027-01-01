@@ -1,4 +1,7 @@
 import { expect, type Page, type Request } from '@playwright/test';
+import { movedScreen } from '../lib/device-screens.mjs';
+import { readAheadHeader } from '../lib/read-ahead.mjs';
+import { doorOf } from './doors';
 
 // #3063, #3035: a change made in Settings draws the page again from the server without loading the whole page, which
 // would lose an open form and cut off a click made meanwhile (app/settings-redraw.ts). `act` makes the change and waits
@@ -11,19 +14,29 @@ export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{s
  const before=kept.settings?await place():null;
  const settings=before?.open?await page.evaluateHandle(()=>document.querySelector('.sov')):null;
  const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
+ // What the Device app read ahead as the person pointed at a link: the page's own read once the press opened it (#5792).
+ const ahead:Promise<unknown>[]=[]; const from=new URL(page.url()).pathname;
+ const asked=()=>new URL(page.url()).pathname===from?redraws:[...redraws,...ahead];
+ const device=await doorOf(page.context())==='device';
+ const drawn=(request:Request)=>request.response().then(answer=>{ if(!answer?.ok()) throw new Error(`a redraw had no answer: ${request.url()}`); return answer.finished(); });
  const watch=(request:Request)=>{
-  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
-  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>{ if(!answer?.ok()) throw new Error(`a redraw had no answer: ${request.url()}`); return answer.finished(); }));
+  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) {
+   // From the Device app, a page that has not moved is a load of the server's: the redraw itself, and no page loaded again.
+   if(device&&!movedScreen(new URL(request.url()).pathname)) redraws.push(drawn(request)); else reloads.push(request.url());
+  }
+  // The server's page is asked for again by Next, the Device app's by its read (device/reads.ts).
+  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']||request.url().includes('/api/screens/')&&!request.headers()[readAheadHeader]) redraws.push(drawn(request));
+  else if(request.url().includes('/api/screens/')) { const read=drawn(request); read.catch(()=>{}); ahead.push(read); }
  };
  page.on('request',watch);
  try {
   await act();
-  await expect.poll(()=>redraws.length,'the page reads itself again').toBeGreaterThan(0);
+  await expect.poll(()=>asked().length,'the page reads itself again').toBeGreaterThan(0);
   // A read that starts after the last one answered (the fresh read once the address shows the move) is waited for too.
   await expect.poll(async()=>{
-   const asked=redraws.length; await Promise.all(redraws);
+   const had=asked().length; await Promise.all(asked());
    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(done)))));
-   return redraws.length===asked;
+   return asked().length===had;
   },'every read the page asked for is drawn').toBe(true);
  } finally { page.off('request',watch); }
  expect(reloads,'the page is never loaded again').toEqual([]);

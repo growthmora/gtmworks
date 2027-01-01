@@ -7,6 +7,8 @@ import { PagePlace } from '@/app/page-place';
 
 // #5363: a page that scrolls inside a box of its own comes back on Back and Forward as far down as it was left, once it is tall enough
 // to; a page opened by a link stands at its top.
+// What the page before this one left, read as this one's parts are first used: Back came to a list that keeps its own place (#5793).
+const brought = vi.hoisted(() => { const at = '/c/nile/brought/conversations'; sessionStorage.setItem('gtmworks:over-load', JSON.stringify({ at: Date.now(), over: { [`${window.name}|place:${at}`]: { box: '.cvp', top: 900 } } })); return at; });
 const router = vi.hoisted(() => ({ at: '', told: new Set<() => void>() }));
 const useAddress = () => useSyncExternalStore(told => { router.told.add(told); return () => router.told.delete(told); }, () => router.at);
 vi.mock('next/navigation', () => ({ usePathname: () => useAddress().split('?')[0], useSearchParams: () => new URLSearchParams(useAddress().split('?')[1]) }));
@@ -27,10 +29,10 @@ let first = { height: 3000, reads: false };
 const holds = (height: number, reads = false) => { const part = document.querySelector('.sov-main > div')!; part.setAttribute('style', `height: ${height}px`); part.setAttribute('aria-busy', `${reads}`); };
 function Page() {
  const at = useAddress();
- return <div key={at.split('?')[0]} className="app-content" style={{ height: 300, overflow: 'auto' }}>{at.includes('settings') ? <div className="sov-main" key={at} style={{ height: 300, overflow: 'auto' }}><div style={{ height: first.height }} aria-busy={first.reads}/></div> : <div style={{ height: 3000 }}/>}</div>;
+ return <div key={at.split('?')[0]} className="app-content" style={{ height: 300, overflow: 'auto' }}>{/settings|conversations/.test(at) ? <div className={at.includes('settings') ? 'sov-main' : 'cvp'} key={at} style={{ height: 300, overflow: 'auto' }}><div style={{ height: first.height }} aria-busy={first.reads}/></div> : <div style={{ height: 3000 }}/>}</div>;
 }
 const draw = () => render(<><PagePlace/><Page/><button type="button">Elsewhere</button></>);
-const box = () => document.querySelector<HTMLElement>('.sov-main') ?? document.querySelector<HTMLElement>('.app-content')!;
+const box = () => document.querySelector<HTMLElement>('.sov-main,.cvp') ?? document.querySelector<HTMLElement>('.app-content')!;
 const down = async (to: number) => { box().scrollTop = to; await told(); };
 
 test('Back and Forward bring each page to where it was left, and a link opens it at its top', async () => {
@@ -88,6 +90,46 @@ test('a link to the page Back last came to opens it at its top', async () => {
  await draw(); await down(500); link(`${base}/other`); await told();
  await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(500);
  link(`${base}/other`); await told(); link(`${base}/home`); await told(); expect(box().scrollTop).toBe(0);
+});
+
+// #5793: a page of the Device app and one the server draws are each a load for the other.
+/** What a page just loaded finds of the places the one before it left: the module as that page's own first use of it reads it. */
+const found = async (type: string, time = '') => {
+ const entries = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming]);
+ try { const loaded = `/lib/quiet-moment.ts?${type}=${n}${time}`; return (await import(/* @vite-ignore */ loaded) as typeof import('@/lib/quiet-moment')).broughtOver('place:'); } finally { entries.mockRestore(); }
+};
+test('a page that goes leaves its place for the one Back loads, and one a link or a reload loads finds none', async () => {
+ const at = `${base}/settings?section=models`;
+ await draw(); link(at); await told(); await down(900);
+ window.dispatchEvent(new Event('pagehide'));
+ expect(Object.fromEntries(await found('back_forward'))).toMatchObject({ [at]: { box: '.sov-main', top: 900 } });
+ expect([await found('navigate'), await found('reload')]).toEqual([[], []]);
+ // An earlier page left a place of an address this one leaves at its top.
+ const kept = JSON.parse(sessionStorage.getItem('gtmworks:left-behind')!), key = Object.keys(kept).find(one => one.endsWith(at))!;
+ sessionStorage.setItem('gtmworks:left-behind', JSON.stringify({ ...kept, [key.replace('models', 'about')]: kept[key] }));
+ link(`${base}/settings?section=about`); await told(); window.dispatchEvent(new Event('pagehide'));
+ const again = (await found('back_forward', 'again')).map(([address]) => address);
+ expect([again.includes(at), again.includes(`${base}/settings?section=about`)]).toEqual([true, false]);
+});
+
+test('a list that keeps its own place is brought to where it was last left, not to where an earlier page left it', async () => {
+ // Come to by Back, over an entry of the page before this one: a link to it would open it at its top.
+ await draw(); history.pushState(null, '', brought); link(`${base}/other`); await told(); await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(900);
+ await longer(); await down(80); link(`${base}/home`); await told(); await step(-1); drawn();
+ await longer(); expect(box().scrollTop).toBe(80);
+});
+
+test('a link that opens an address again drops the place of the earlier visit for the page Back loads too (#5859)', async () => {
+ const settings = `${base}/settings?section=models`, list = `${base}/conversations`;
+ await draw(); link(settings); await told(); await down(900); window.dispatchEvent(new Event('pagehide'));
+ // Opened again and left at its top, with another page after it when this one goes.
+ link(`${base}/home`); await told(); link(settings); await told(); expect(box().scrollTop).toBe(0); link(`${base}/other`); await told();
+ window.dispatchEvent(new Event('pagehide')); expect(Object.fromEntries(await found('back_forward'))).not.toHaveProperty([settings]);
+ // So does a list that keeps its own place.
+ link(list); await told(); await down(400); window.dispatchEvent(new Event('pagehide'));
+ expect(Object.fromEntries(await found('back_forward', 'list'))).toHaveProperty([list], { box: '.cvp', top: 400 });
+ link(`${base}/home`); await told(); link(list); await told(); expect(box().scrollTop).toBe(0); window.dispatchEvent(new Event('pagehide'));
+ expect(Object.fromEntries(await found('back_forward', 'again'))).not.toHaveProperty([list]);
 });
 
 test('a page opened by a link and left at its top comes back at its top, not where an earlier visit left it (#5859)', async () => {

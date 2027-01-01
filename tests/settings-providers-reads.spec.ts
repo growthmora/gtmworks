@@ -39,7 +39,7 @@ test('an Owner whose model choices cannot be read sees each Agent\'s model and s
  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
  const row=page.locator(`#mdl-agent-${lead}`);
  await expect(row.locator(`#mdl-agent-${lead}-model`)).toContainText('claude-opus-4-6',{timeout:30000});
- await expect(page.locator('#md-default .md-choices-unread')).toHaveText('Couldn’t read the model choices right now.');
+ await expect(page.locator('#md-default .md-choices-unread')).toHaveText('Couldn’t read the model choices right now. Try again'); await expect(page.locator('#md-default .md-choices-unread').getByRole('button',{name:'Try again',includeHidden:true})).toHaveCount(1);
  await expect(page.locator('#md-default [role=radio]')).toHaveCount(0);
  // The sub-agent limit its profile holds, which an Owner's unread choices used to hide (#3020), in Each agent's row (#2705).
  const advanced=page.locator(`#mdl-sub-${lead}-advanced`);

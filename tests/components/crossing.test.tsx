@@ -1,40 +1,44 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-// Between a page of the server's and one of the Device app's the window loads anew (#5792): what only the page's memory held goes over
-// to a page its own link opened, and to no other. The test's page is in a frame, so the page around it is the one loaded.
-const key = 'gtmworks:over-load', own = `${window.name}|`;
+// Between a page of the server's and one of the Device app's the window loads anew (#5791, #5792): what a press hands to the page it
+// opens goes over to the document its own link opened, once, and to no other.
+const key = `${window.name}|gtmworks:handed-on`;
 let pages = 0;
 /** The page that comes, loaded with this waiting in the tab for it. */
-async function comes(over: Record<string, unknown>, from?: string) {
- sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), over: Object.fromEntries(Object.entries(over).map(([name, value]) => [own + name, value])), from }));
+async function comes(over: Record<string, unknown>, from: string) {
+ sessionStorage.setItem(key, JSON.stringify({ from, over }));
  // A module of its own for each page: a browser runs one of the same address once.
  return import(/* @vite-ignore */ `/lib/quiet-moment.ts?page=${++pages}`) as Promise<typeof import('@/lib/quiet-moment')>;
 }
-const here = window.top!.document.referrer;
+const none = () => null;
 afterEach(() => sessionStorage.removeItem(key));
 
-test('a page the left one\'s own link opened takes what it gave, and knows a link opened it', async () => {
- const { broughtOver, cameByLink } = await comes({ 'place:/c/pq/log': 40 }, here);
- expect(cameByLink()).toBe(true);
- expect(broughtOver('place:')).toEqual([['/c/pq/log', 40]]);
+test('a page the left one\'s own link opened takes what it was handed, once, and the tab keeps none of it', async () => {
+ const { handsOn } = await comes({ composer: 'Plan the week', toast: 'Saved' }, document.referrer);
+ expect(handsOn('composer', none)).toBe('Plan the week');
+ expect(handsOn('composer', none)).toBeNull();
+ expect(handsOn('toast', none)).toBe('Saved');
+ expect(sessionStorage.getItem(key)).toBeNull();
 });
 
 test('an address typed, or a link from elsewhere, takes nothing', async () => {
- const { broughtOver, cameByLink } = await comes({ 'place:/c/pq/log': 40 }, 'https://elsewhere.example/c/pq/log');
- expect(cameByLink()).toBe(false);
- expect(broughtOver('place:')).toEqual([]);
+ const { handsOn } = await comes({ composer: 'Plan the week' }, 'https://elsewhere.example/c/pq/log');
+ expect(handsOn('composer', none)).toBeNull();
 });
 
-test('a page that loaded itself takes it as before, and no link opened it', async () => {
- const { broughtOver, cameByLink } = await comes({ 'place:/c/pq/log': 40 });
- expect(cameByLink()).toBe(false);
- expect(broughtOver('place:')).toEqual([['/c/pq/log', 40]]);
+test('a page the browser\'s Back or Forward loads, or the person\'s own reload, takes nothing', async () => {
+ for (const type of ['back_forward', 'reload']) {
+  const entries = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type }] as unknown as PerformanceEntryList);
+  try { const { handsOn } = await comes({ composer: 'Plan the week' }, document.referrer); expect(handsOn('composer', none)).toBeNull(); }
+  finally { entries.mockRestore(); }
+ }
 });
 
-test('what no part of the page has taken goes on to the next', async () => {
- const { bringOver, broughtOver } = await comes({ 'place:/c/pq/log': 40, 'list-reach:': 70 }, here);
- broughtOver('place:'); bringOver(document, 'https://gtmworks.example/c/pq/numbers');
- const { over, from } = JSON.parse(sessionStorage.getItem(key)!);
- expect(over).toEqual({ [`${own}list-reach:`]: 70 });
- expect(from).toBe('https://gtmworks.example/c/pq/numbers');
+test('a page that goes hands on what its parts give as it goes, and nothing of a part that gives none', async () => {
+ const { handsOn } = await comes({}, 'https://elsewhere.example/');
+ let words: string | null = null;
+ handsOn('composer', () => words); handsOn('beside', none);
+ words = 'Plan the week';
+ window.dispatchEvent(new PageTransitionEvent('pagehide'));
+ expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual({ from: location.href.split('#')[0], over: { composer: 'Plan the week' } });
 });

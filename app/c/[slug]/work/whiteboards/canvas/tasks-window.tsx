@@ -16,6 +16,7 @@ import { workSaid } from './work-mark';
 import '@/app/new-card.css';
 import '@/app/switch.css';
 import './tasks-window.css';
+import { TryAgain } from '@/app/try-again';
 
 type Agent = { id: string, name: string };
 /** A sentence with a person's own words in it, each kept in its own direction. */
@@ -30,7 +31,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
  const { t } = useI18n(); const map = useBoardMap(); const { company, slug } = useBoard(); const id = useId(); const box = useRef<HTMLDialogElement>(null); const all = useRef<HTMLSelectElement>(null); const list = useRef<HTMLUListElement>(null);
  const state = useMap(view => view.state); const kids = useMap(view => view.kids); const nodes = useMap(view => view.nodes); const works = useMap(view => view.works);
  const kanban = useBoardChoice(company); const known = useBoards(company)?.boards; const on = { state, kids, nodes, works, kanban };
- const [agents, setAgents] = useState<Agent[] | 'failed' | null>(null); const [board, setBoard] = useState<{ lines: BoardLine[], name: string }>({ lines: [], name: '' }); const [reads, reading] = useReads(true); const [names] = useReads();
+ const [agents, setAgents] = useState<Agent[] | 'failed' | null>(null); const [tries, setTries] = useState(0); const [board, setBoard] = useState<{ lines: BoardLine[], name: string }>({ lines: [], name: '' }); const [reads, reading] = useReads(true); const [names] = useReads();
  // What the person said of the list: nothing of it is on the board.
  const [first, setFirst] = useState(() => firstTicks(on, chosen)); const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set(first)); const [order, setOrder] = useState<ReadonlyMap<string, readonly string[]>>(new Map()); const [beside, setBeside] = useState(false);
  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map()); const [everyone, setEveryone] = useState(''); const [own, setOwn] = useState<ReadonlyMap<string, string>>(new Map()); const [line, setLine] = useState('');
@@ -39,7 +40,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
  const [end, setEnd] = useState<{ how: End, made: number, of: number } | null>(null); const [told, setTold] = useState(''); const [stopping, setStopping] = useState(false); const stop = useRef(false); const gone = useRef(false); const keep = useRef<{ id: string, way: 'up' | 'down' } | null>(null);
 
  useLayoutEffect(() => { const dialog = box.current; if (dialog && !dialog.open) dialog.showModal(); all.current?.focus(); gone.current = false; return () => { gone.current = true; stop.current = true; }; }, []);
- useEffect(() => reads.ask(signal => fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`, { cache: 'no-store', signal }).then(async response => response.ok ? (await response.json() as { agents: Agent[] }).agents : null), setAgents, { failed: () => setAgents('failed') }), [company, kanban, reads]);
+ useEffect(() => reads.ask(signal => fetch(`/api/board/cards?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`, { cache: 'no-store', signal }).then(async response => response.ok ? (await response.json() as { agents: Agent[] }).agents : null), setAgents, { failed: () => setAgents('failed') }), [company, kanban, reads, tries]);
  useEffect(() => names.ask(async signal => {
   const [read, boards] = await Promise.all([`/api/board?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`, `/api/board/boards?company=${encodeURIComponent(company)}&${boardQuery(company, kanban)}`].map(address => fetch(address, { cache: 'no-store', signal }).then(response => response.ok ? response.json() : null)));
   return { lines: (read?.lines ?? []) as BoardLine[], name: String((boards?.boards as { slug: string, name: string }[] | undefined)?.find(one => one.slug === kanban)?.name ?? '') };
@@ -112,7 +113,7 @@ export function BranchTasks({ chosen, close }: { chosen: readonly string[], clos
     <div className="wb-tasks__beside"><button type="button" role="switch" className="switch" aria-checked={beside} aria-labelledby={`${id}-beside`} aria-describedby={`${id}-beside-hint`} disabled={busy} onClick={() => setBeside(!beside)} />
      <span><label id={`${id}-beside`} onClick={() => { if (!busy) setBeside(!beside); }}>{say('tasksBeside')}</label><small id={`${id}-beside-hint`}>{say('tasksBesideHint')}</small></span></div>
     <p className="wb-tasks__on">{said('tasksOn', known?.find(one => one.slug === kanban)?.name || board.name || kanban)}</p>
-    {agents === 'failed' && <p className="set-err" role="alert">{say('tasksReadFailed')}</p>}
+    {agents === 'failed' && <p className="set-err" role="alert"><span>{say('tasksReadFailed')}</span> <TryAgain words={say('tryAgain')} again={() => setTries(count => count + 1)} /></p>}
     {larger > mostTasks && <p className="wb-tasks__note">{say('tasksLarger', larger, mostTasks, mostTasks)}</p>}
     {plan.unmet.map(({ from, to }) => <p key={`${from}>${to}`} className="wb-tasks__note">{said('tasksUnmet', nameOf(from), nameOf(to))}</p>)}
     <ul ref={list} tabIndex={-1} className="wb-tasks__list" aria-label={say('tasksList')}>{plan.rows.map(row => {

@@ -4,10 +4,7 @@
     "app/page.tsx"
   ],
   "actions": {
-    "decideOutsideAssistant": "the consent page of an Outside assistant, which stays in the browser",
-    "saveMemberNote": "Settings › Members: it takes a form",
-    "saveVoicePreferences": "Settings › Voice: it takes a form",
-    "writeSkill": "Skills: it takes a form"
+    "decideOutsideAssistant": "the consent page of an Outside assistant, which stays in the browser"
   },
   "stays": {
     "app/auth/accept/page.tsx": "an email invitation's old link opens it, for a person who may have no account",

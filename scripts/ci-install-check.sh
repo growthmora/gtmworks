@@ -1433,6 +1433,15 @@ engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-instal
   || fail 'the restored Plan board Add-on runs, and answers the missing page to a request that skips the gate'
 }
 
+# start_bucket: the bucket of tests/s3-store.mjs beside the install, for as long as its container runs: its address in
+# $store and its two keys, a line each, in $store_keys.
+start_bucket() {
+  store=http://127.0.0.1:7075/backups
+  docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
+  docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$root/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
+  store_keys=$(cd "$root" && node --input-type=module -e 'import {accessKey,secretKey} from "./tests/s3-store.mjs"; console.log(accessKey+"\n"+secretKey)')
+}
+
 # backup-engines: the backup of every Company's Engine and work folder (#386, #399, ADR 0018), split from the backup area
 # to keep each within its minutes (#553): an install with two Companies, each on its own Engine, its sandbox and its own
 # limits, backed up in one archive and restored into a fresh empty install, every Company answering on its own Engine
@@ -1534,10 +1543,7 @@ if [[ -n $store ]]; then
   # The archives the areas before this one left in the checkout, in a whole run; alone on its machine there is no
   # `backups` folder yet, and the area's own `set -e` and pipefail would end it here without a word.
   archives_before=$({ find backups -name '*.tgz' 2> /dev/null || true; } | sort)
-  store=http://127.0.0.1:7075/backups
-  docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
-  docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$PWD/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
-  store_keys=$(node --input-type=module -e 'import {accessKey,secretKey} from "./tests/s3-store.mjs"; console.log(accessKey+"\n"+secretKey)')
+  start_bucket
   printf '%s\n' "$store" "$store_keys" '' | sh scripts/install.sh store name > store-name.log 2>&1 || { sed -E 's/[0-9a-f]{64}/<password>/' store-name.log; fail 'name the backup store'; }
   store_password=$(sed -n 's/^GTMWORKS_BACKUP_STORE_PASSWORD=//p' .env.install)
   grep -q "^  $store_password$" store-name.log || fail 'the password of the store is shown'
@@ -3335,7 +3341,8 @@ plan_board_runs || fail 'going back runs the Add-on image the first build pins'
 # Add-on, the row is done and the page is the Add-on's again.
 db -c "insert into public.company_addons(company_id,addon,turned_on) values('00000000-0000-4000-8000-000000000238','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true;" > /dev/null || fail 'the Plan board on for the Company before an update it does not start on'
-public_board=$(admin_db -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;" | head -n 1) \
+# `-q` leaves the id alone in the answer: cut to its first line by `head`, the second could come once `head` was gone and fail this.
+public_board=$(admin_db -q -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;") \
   && [[ -n $public_board ]] || fail 'a public board of the Plan board Add-on'
 # The page's body comes out of the curl container on its stdout, into a host file, its status on the line after it.
 board_page() {
@@ -3941,6 +3948,7 @@ grep -Eqx 'Removed 1 gtmworks download a newer one replaced, freeing about [0-9]
 docker image rm "$download_3" "$untracked" ci-unrelated/gtmworks:latest > /dev/null || fail 'remove the images this check made'
 rm -f .gtmworks-pulled .gtmworks-pulled.lock
 database_copy_and_nightly
+store_put_back
 }
 
 # #4493 (ADR 0057), at the end of the updater area, on the install it leaves on v0.0.4: an automatic update that leaves the
@@ -4037,6 +4045,72 @@ good=$(sed -E 's#.*gtmworks-([0-9T]+Z)-.*#\1#' <<< "$nightly")
 [[ $(db -c "select backup_failed_at > now() - interval '5 minutes' and backup_good_at='$good'::timestamptz from public.install_updates") == t ]] \
   || fail 'the failed nightly backup is recorded with the last good one'
 probe 'after the nightly backups'
+}
+
+# #5819 (ADR 0116), last in the updater area, on the install the nightly backups leave on v0.0.5: with a store named, an
+# update takes its full backup there and none here, and a new version that does not come up is put back from it in place.
+# The database, an Engine's data, a stored file and a work folder, each changed after the backup, are as before the
+# update, and restic's own count says how little of the backup that took.
+store_put_back() {
+echo '== an update put back from the backup store (#5819)'
+local store store_keys store_backup archives_before log=.gtmworks-updater.log changer
+start_bucket
+printf '%s\n' "$store" "$store_keys" '' | gtmworks backup-store > "$RUNNER_TEMP/put-back-store.log" 2>&1 \
+  || { sed -E 's/[0-9a-f]{64}/<password>/' "$RUNNER_TEMP/put-back-store.log"; fail 'name the backup store of the updater install'; }
+# One place of each kind, and in the work folder the weight a used install has: no two of its bytes repeat.
+in_places() {
+  admin_db -c "$1" > /dev/null || return 1
+  docker exec -u hermes gtmworks-engine-first sh -ec "$2" sh /opt/data/put-back || return 1
+  compose exec -T storage sh -ec "$2" sh /var/lib/storage/put-back || return 1
+  docker exec gtmworks-sandbox-first sh -ec "$2" sh /work/put-back
+}
+places() {
+  admin_db -c 'select note from gtmworks_install.put_back order by note' || return 1
+  docker exec gtmworks-engine-first sh -ec "$1" sh /opt/data/put-back || return 1
+  compose exec -T storage sh -ec "$1" sh /var/lib/storage/put-back || return 1
+  docker exec gtmworks-sandbox-first sh -ec "$1" sh /work/put-back
+}
+in_places "create table gtmworks_install.put_back as select 'before the update' as note" 'mkdir "$1"; echo before > "$1/kept"; echo before > "$1/removed"' \
+  || fail 'write a row and files before the update'
+docker exec gtmworks-sandbox-first sh -ec 'head -c 1073741824 /dev/urandom > /work/put-back/large' || fail 'a large file in the work folder'
+read_places='cd "$1"; for file in *; do echo "$file $(sha256sum < "$file")"; done; stat -c "%n %a %u:%g" *'
+places "$read_places" > "$RUNNER_TEMP/put-back-before" || fail 'read what the update must bring back'
+archives_before=$(ls backups/gtmworks-*.tgz)
+echo '[{"tag_name":"v0.0.5"},{"tag_name":"v0.0.6"}]' > "$releases/releases.json"
+[[ $(owner request) == requested ]] || fail "the Owner's request for the release that does not come up"
+: > "$log"
+# Once the backup is made, each place is changed, a file of each is removed and another is added.
+( for _ in $(seq 1 1500); do ! grep -q '^Backup: ' "$log" || break; sleep 0.2; done
+  grep -q '^Backup: ' "$log" || exit 1
+  in_places "update gtmworks_install.put_back set note='changed after the backup'" 'echo after > "$1/kept"; rm "$1/removed"; echo after > "$1/added"' ) & changer=$!
+if gtmworks updater; then cat "$log"; fail 'the update to the release that does not come up must fail'; fi
+cat "$log"
+wait "$changer" || fail 'change every place after the backup'
+store_backup=$(sed -n 's/^Backup: //p' "$log" | head -n 1)
+[[ $store_backup =~ ^gtmworks-[0-9]{8}T[0-9]{6}Z-[0-9]+$ ]] || fail 'the update names its backup in the store'
+[[ $(ls backups/gtmworks-*.tgz) == "$archives_before" ]] || fail 'the update writes no archive on this server'
+[[ $(cat .install-release) == "$fifth" && $(cat .gtmworks-version) == v0.0.5 && $(state) == 'failed v0.0.5' ]] || fail 'the updater put v0.0.5 back from the store'
+[[ $(db -c "select to_regclass('gtmworks_install.broken_pages_probe') is null") == t ]] || fail 'the database from before the update is back'
+places "$read_places" | diff "$RUNNER_TEMP/put-back-before" - || fail 'the database, the Engine data, the stored file and the work folder are as before the update'
+# `Restored 12 files/dirs (3.100 MiB) in 0:01, skipped 900 files/dirs 1.200 GiB`: what restic wrote, and what it found as it was.
+awk '
+  function bytes(size, unit) { return size * (unit ~ /^GiB/ ? 1073741824 : unit ~ /^MiB/ ? 1048576 : unit ~ /^KiB/ ? 1024 : 1) }
+  /^(The live part|What changed while it was read): Restored / {
+    parts++; sub(/^[^:]*: /, ""); split($0, half, ", skipped ")
+    match(half[1], /\([^)]*\)/); split(substr(half[1], RSTART + 1, RLENGTH - 2), size, " ")
+    # With some files as they were it says "of" the whole: the first figure is what it wrote.
+    written += bytes(size[1], size[2])
+    fields = split(half[2], rest, " "); if (fields >= 4) skipped += bytes(rest[fields - 1], rest[fields])
+  }
+  END {
+    if (parts != 2 || written + skipped == 0) { print "no count of what came back"; exit 1 }
+    printf "Put back from the store (#5819): %.0f MiB of the backup'"'"'s %.0f MiB were brought back (%.1f%%).\n", written / 1048576, (written + skipped) / 1048576, 100 * written / (written + skipped)
+    exit !(written * 10 < written + skipped)
+  }' "$log" | tee "$RUNNER_TEMP/put-back-count.log" || fail 'less than a tenth of the backup is brought back when little changed'
+[[ -z ${GITHUB_STEP_SUMMARY:-} ]] || cat "$RUNNER_TEMP/put-back-count.log" >> "$GITHUB_STEP_SUMMARY"
+probe 'after the update was put back from the store'
+[[ $(owner read) == *' button-on' ]] || fail 'the Owner signs in on what the store brought back'
+docker rm -f gtmworks-ci-bucket > /dev/null
 }
 
 # staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing

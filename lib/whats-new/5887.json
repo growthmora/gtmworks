@@ -1,0 +1,5 @@
+{
+ "issue": 5887,
+ "date": "2027-01-01",
+ "en": { "title": "A content reviewer is named only when you press Save", "body": "In a Plan board's menu, Content reviewer now has a Save button, so moving through the people with the arrow keys no longer names each one you pass." }
+}

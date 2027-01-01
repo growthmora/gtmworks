@@ -97,7 +97,7 @@ test('the place in All conversations is the same, with the rows Show more added'
  await page.locator('.cvp').evaluate(one => { one.scrollTop = one.scrollHeight - one.clientHeight - 200; }); const left = await down(); expect(left).toBeGreaterThan(2000);
  await mark(page); await hide(page); await told(); await loaded(page); await expect(rows).toHaveCount(70, { timeout: 20000 }); await expect.poll(down).toBe(left);
  // The list's own read lost on the way: it says so, and Try again reads as far as it reached.
- clientErrors.expect({ source: 'server-action', message: 'Failed to fetch' }); let lost = 0; await page.route(url => url.pathname === `${at}/conversations`, route => route.request().method() === 'POST' && !lost++ ? route.abort('failed') : route.fallback());
+ clientErrors.expect({ source: 'server-action', message: 'Failed to fetch' }); let lost = 0; await page.route(url => url.pathname === `${at}/conversations` || url.pathname === '/api/actions/conversationListPage', route => route.request().method() === 'POST' && !lost++ ? route.abort('failed') : route.fallback());
  await mark(page); await hide(page); await told(); await loaded(page); await page.getByRole('main').getByRole('button', { name: 'Try again' }).click({ timeout: 20000 }); await expect(rows).toHaveCount(70, { timeout: 20000 }); expect(lost).toBeGreaterThan(0);
 });
 
@@ -116,7 +116,7 @@ test('a Team chat\'s reply holds the page while it runs, and a new chat\'s first
  expect(await holdsPage(page)).toBe(true); fake.settings.liveHold = false; fake.settings.release(run()!.id); await expect.poll(() => holdsPage(page), { timeout: 20000 }).toBe(false);
  // Taken by the server, its Conversation's page still on its way: no request of the page's writes any more.
  await page.goto(`${at}/chat/${lead}`); await ready(page); let go = () => {}, asked = false; const held = new Promise<void>(resolve => { go = resolve; });
- await page.route(url => url.searchParams.has('_rsc') && /\/conversations\//.test(url.pathname), async route => { asked = true; await held; await route.continue().catch(() => {}); });
+ await page.route(url => url.searchParams.has('_rsc') && /\/conversations\//.test(url.pathname) || url.pathname === '/api/screens/conversation', async route => { asked = true; await held; await route.continue().catch(() => {}); });
  const taken = page.waitForResponse(response => new URL(response.url()).pathname === '/api/conversations' && response.request().method() === 'POST');
  await box(page).fill('REPLY Good morning.'); await box(page).press('Enter'); expect((await taken).ok()).toBe(true); await expect.poll(() => asked).toBe(true);
  expect(new URL(page.url()).pathname).toBe(`${at}/chat/${lead}`); expect(await holdsPage(page)).toBe(true); go();

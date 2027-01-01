@@ -4,9 +4,9 @@ import { drawnFrom } from '@/lib/screen-read';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
-import Skills, { skillsHead } from './skills';
-import Library from './library';
 import { BoardView } from './board-screen';
+import { SkillsView } from './skills-screen';
+import { LibraryView } from './library-screen';
 import { boardPath, boardScreen } from './board-screen-read';
 import { HomeView } from './home-screen';
 import { InboxView } from './inbox-screen';
@@ -30,13 +30,11 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(address==='home') return <HomeView slug={slug} {...drawnFrom(await homeScreen({slug,asked}))}/>;
  if(address==='approvals') return <InboxView slug={slug} message={asked.message} {...drawnFrom(await inboxScreen({slug,view:asked.view,asked}))}/>;
  if(address==='skills') {
-  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined,asked})), title=t('skills');
-  const head=skillsHead({slug,title,canAdd:data.canAdd,adding:data.adding});
-  return <Page title={title} crumbs={head.crumbs} actions={head.actions}><main className="content"><Skills person={person} slug={slug} read={data}/></main></Page>;
+  const {person,data}=drawnFrom(await skillsScreen({slug,add:asked.add!==undefined,asked}));
+  return <SkillsView slug={slug} person={person} data={data}/>;
  }
  if(address==='library') {
-  const {data}=drawnFrom(await libraryScreen({slug,asked}));
-  return <Page title={t('library')}><main className="content"><Library key={data.company} slug={slug}/></main></Page>;
+  return <LibraryView slug={slug} data={drawnFrom(await libraryScreen({slug,asked})).data}/>;
  }
  const {data:{section}}=drawnFrom(await sectionScreen({slug,section:address,asked}));
  const title=t(sections[section]);

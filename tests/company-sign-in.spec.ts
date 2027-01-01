@@ -34,9 +34,10 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   await signIn(other,'multi@example.com','/c/alder/settings?section=models');
   // No subscription is connected yet, and a member has no row to connect one (#617). This Company has no space in the
   // Engine for keys, so they read as unread rather than as nothing connected.
-  await expect(other.locator('#pv-keys-unread')).toHaveText(en.settingsModelsKeyUnread);
+  await expect(other.locator('#pv-keys-unread')).toHaveText(`${en.settingsModelsKeyUnread} ${en.tryAgain}`); await expect(other.locator('#pv-keys-unread').getByRole('button',{name:'Try again'})).toBeVisible();
   await expect(other.locator('#md-providers .pv-row')).toHaveCount(0);
-  await expect(other.locator('#md-providers').getByRole('button')).toHaveCount(0);
+  // The one button reads the keys again: nothing here connects or signs out.
+  await expect(other.locator('#md-providers').getByRole('button')).toHaveText(['Try again']);
   const refused=await other.request.post('/api/company-sign-in',{data:{company:alder,provider:'openai-codex',intent:'start'}});
   expect(refused.status()).toBe(403);
   expect(fake.settings.signInSessions.size).toBe(0);

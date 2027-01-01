@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextRun } from '../addons/plan-board/dates.mjs';
-import { actionsOf, heard, heardKinds, listOfTrigger, otherBoards, ruleName, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
+import { actionsOf, heard, heardKinds, listOfTrigger, otherBoards, reviewBoards, ruleName, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
+import { sendsToReview } from '../addons/plan-board/public/rule-sets.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66 and 78), the Add-on's side without its database: what a
 // trigger and its actions may be, which activity entry sets a card rule going (never a rule's own), and when a calendar
@@ -314,6 +315,31 @@ test('a card rule hears the reviewer\'s answer it names and neither of the other
  }
  // No act of a rule records an answer.
  for(const act of ['contentAccepted','content','answer','accept']) refused(()=>actionsOf([{do:act,answer:'accepted'}]),'actionInvalid');
+});
+
+test('"Send to review" keeps who checked the piece, trimmed on one line, and nothing when it is left empty (#5841)',()=>{
+ assert.deepEqual(actionsOf([{do:'submitContent',checkedBy:'  Sami\n Nour ',channels:[]},{do:'submitContent',checkedBy:' '},{do:'submitContent'},{do:'submitContent',checkedBy:null}]),
+  [{do:'submitContent',checkedBy:'Sami Nour'},{do:'submitContent'},{do:'submitContent'},{do:'submitContent'}]);
+ refused(()=>actionsOf([{do:'submitContent',checkedBy:7}]),'contentNotChecked');
+ refused(()=>actionsOf([{do:'submitContent',checkedBy:'x'.repeat(201)}]),'contentNotChecked');
+ refused(()=>triggerWithActions(triggerOf({kind:'list',event:'created'}),actionsOf([{do:'submitContent'}])),'listRuleActions');
+ // Whose reviewer it asks: the board the card is on by then.
+ const sends=(...actions)=>reviewBoards(actionsOf(actions),board);
+ assert.deepEqual(sends({do:'submitContent'}),[board]);
+ assert.deepEqual(sends({do:'move',list,at:'top'},{do:'submitContent'}),[board]);
+ assert.deepEqual(sends({do:'move',board:other,list,at:'top'},{do:'submitContent'}),[other]);
+ assert.deepEqual(sends({do:'submitContent'},{do:'move',board:other,list,at:'top'}),[board]);
+ assert.deepEqual(sends({do:'copy',board:other,list,at:'top'}),[]);
+ assert.deepEqual([[{do:'submitContent'}],[{do:'join'}]].map(sendsToReview),[true,false]);
+});
+
+test('a card rule hears content submitted by a person or an Agent, in its list, and never what a rule submitted (#5841)',()=>{
+ const trigger=triggerOf({kind:'card',event:'contentSubmitted',list}), sent={kind:'card.content_submitted',list,card:'c',before:null,after:{submission:'s',version:1},person:someone};
+ assert.deepEqual(heardKinds(trigger),['card.content_submitted']);
+ assert.equal(heard(trigger,sent,maker),true);
+ assert.equal(heard(trigger,{...sent,rule:'r'},maker),false);
+ assert.equal(heard(trigger,{...sent,list:other},maker),false);
+ assert.equal(heard(trigger,{...sent,kind:'card.content_answered',after:{answer:'accepted'}},maker),false);
 });
 
 test('a list rule hears a list made, renamed or archived, by anyone or its maker, never a rule\'s own change or a card\'s (#2594)',()=>{

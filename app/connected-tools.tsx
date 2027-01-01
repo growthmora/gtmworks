@@ -19,6 +19,7 @@ import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useAgentToolsRead, settledState, type AgentToolItem } from '@/app/agent-tools-read';
 import type { AppState } from '@/lib/app-catalogue.mjs';
 import type { AppItem } from '@/app/settings-apps-client';
+import { TryAgain } from './try-again';
 
 export type { AgentToolItem };
 // The state the sheet holds for one App and this Agent (#1592), or undefined when the sheet has not read it.
@@ -119,7 +120,7 @@ export function ConnectedTools({company,agent,owner,tools:given,tests=true,slug,
   if(state==='unchecked') return {line:line(t('agentToolUnchecked'),true),button:null};
   return {line:line(t('agentToolConnected'),false,<ShellIcon name="check"/>),button:null};
  };
- const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
+ const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty"><span>{t('agentToolsUnreadable')}</span>{given===undefined&&<> <TryAgain again={reload}/></>}</p></div>
   :!tools.length?<div className="panel-card"><p className="panel-empty">{t('agentNoTools')}</p></div>
   :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row" id={slug?`set-app-${tool.key}`:undefined}><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t">{slug&&canOpen?<Link className="link-btn" id={`set-app-open-${tool.key}`} href={settingsHref(slug,'apps',{app:tool.key})}><bdi>{tool.name}</bdi></Link>:<bdi>{tool.name}</bdi>}</span>

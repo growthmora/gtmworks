@@ -27,8 +27,9 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
  // Continue, Let them wait, Check now and Try again keep the focus while they run, and the button that takes their place
  // has it once it is drawn (#3518).
  const focusNext=useFocusNext();
- const keep=()=>focusNext(()=>document.querySelector<HTMLElement>('#md-status .pvs-actions button:not([data-saving])'));
- const choose=(model:string|null)=>{ if(fallback.applying) return; keep(); void fallback.choose(model,{restore:fallback.restorable}); };
+ // Waited for until the pressed button has left: a draw that still holds it takes nothing.
+ const keep=(pressed:Element)=>focusNext(()=>pressed.isConnected?null:document.querySelector<HTMLElement>('#md-status .pvs-actions button:not([data-saving])'));
+ const choose=(pressed:Element,model:string|null)=>{ if(fallback.applying) return; keep(pressed); void fallback.choose(model,{restore:fallback.restorable}); };
  // The Fallback model, applied to every Agent at once with Undo (app/company-apply.tsx); the Models row reads the same
  // held values, so both show the new one.
  const fallback=useFallbackApply(company,agents,readAt);
@@ -37,7 +38,7 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    <span>{unread?t('settingsStatusUnsure',t('settingsStatusTheAgents')):t('settingsStatusReading')}</span></h3>
    {/* The Agents and their models could not be read, with nothing kept: not sure, and Try again. */}
    {unread&&<><p className="pvs-line" id="md-status-line">{t('settingsModelsUnread')}</p>
-    <div className="pvs-actions"><button type="button" className="btn btn--secondary" id="md-status-retry" onClick={()=>{ keep(); check(); }}>{t('settingsStatusRetry')}</button></div></>}
+    <div className="pvs-actions"><button type="button" className="btn btn--secondary" id="md-status-retry" onClick={event=>{ keep(event.currentTarget); check(); }}>{t('settingsStatusRetry')}</button></div></>}
   </div>
  </section>;
  const provider=providerName(answering.provider);
@@ -67,14 +68,14 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
    {line&&<p className="pvs-line" id="md-status-line"><ReaderLine {...line} format={clockOf}/></p>}
    <div className="pvs-actions">
     {answering.state==='stopped'&&answering.reason!=='none'&&owner&&suggestion&&<button type="button" className="btn btn--primary" id="md-status-continue" {...whileSaving(fallback.applying)}
-     onClick={()=>choose(`${suggestion.provider}/${suggestion.model}`)}>{t('settingsStatusContinue',suggestion.model)}</button>}
+     onClick={event=>choose(event.currentTarget,`${suggestion.provider}/${suggestion.model}`)}>{t('settingsStatusContinue',suggestion.model)}</button>}
     {answering.state==='stopped'&&answering.provider&&<button type="button" className="btn btn--secondary" id="md-status-open" onClick={()=>openAccount(answering.provider!)}>
      {t(answering.reason==='removed'?'settingsStatusAddAccount':'settingsStatusOpen',provider)}</button>}
     {answering.state==='stopped'&&answering.reason==='none'&&addAccount&&<button type="button" className="btn btn--primary" id="md-status-add" onClick={addAccount}>{t('providersAdd')}</button>}
     {answering.state==='fallback'&&owner&&<button type="button" className="btn btn--secondary" id="md-status-wait" {...whileSaving(fallback.applying)}
-     onClick={()=>choose(null)}>{t('settingsStatusWait')}</button>}
-    {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={()=>{ keep(); check(); }}>{t('settingsStatusCheck')}</button>}
-    {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={()=>{ keep(); check(); }}>{t('settingsStatusRetry')}</button>}
+     onClick={event=>choose(event.currentTarget,null)}>{t('settingsStatusWait')}</button>}
+    {answering.state==='all'&&<button type="button" className="btn btn--secondary" id="md-status-check" onClick={event=>{ keep(event.currentTarget); check(); }}>{t('settingsStatusCheck')}</button>}
+    {answering.state==='unknown'&&<button type="button" className="btn btn--secondary" id="md-status-retry" onClick={event=>{ keep(event.currentTarget); check(); }}>{t('settingsStatusRetry')}</button>}
    </div>
    {fallback.error&&<p className="set-err" role="alert">{t(fallbackErrorKey(fallback.error))}</p>}
    {/* Continue, Let them wait or Undo that reached some Agents only: the others are named, and Continue tries them again. */}

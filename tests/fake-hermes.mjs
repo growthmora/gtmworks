@@ -1148,6 +1148,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // A vendor that registers an App but not with a public way back (#4621): it takes one on the person's own computer
   // (`loopback`), only a public one (`public`), or none at all (`none`). Hermes's start fails with the vendor's words.
   wayBackTaken:/** @type {Record<string,'loopback'|'public'|'none'>} */({}),
+  // The words it refuses a way back of each kind with, where they are not `invalid_redirect_uri` (#5888; Buffer names no address).
+  wayBackWords:/** @type {Record<string,{public?:string,loopback?:string}>} */({}),
   // A sign-in start that fails inside Hermes itself, with its own words (a fault of the Engine, not the vendor's).
   appAuthFailure:/** @type {{status:number,detail:string}|null} */(null),
   // Each profile's own Skills by name (their SKILL.md text), and the Skills each profile locked, as `profile:name`.

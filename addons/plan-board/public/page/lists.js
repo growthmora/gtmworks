@@ -18,6 +18,7 @@ import { offerAgain, offeredIn } from './card-words.js';
 import { chip, datesBadge } from './front-parts.js';
 import { icon } from './plan-icons.js';
 import { platformsBadge } from './content-parts.js';
+import { cardSent } from './sent-marks.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
 import { filterOn } from '../card-filter.mjs';
 import { noteBoardPlace, putBackBoard } from '../board-place.mjs';
@@ -26,6 +27,9 @@ import { drawView, keepViewFocus } from './views.js';
 // Where the board stands is kept as it is scrolled, and it is put back there when the page draws it first (#5353).
 const parts = { list: '[data-cards]', listId: 'cards', card: '[data-card]', cardId: 'card' };
 canvas.addEventListener('scroll', event => { if (canvas.querySelector('.lists')) noteBoardPlace(boardId, canvas, event.target, parts); }, { capture: true, passive: true });
+
+/** What another area says under a list's head, each given the list: an element, or null (entering.js, #5841). */
+export const listLines = [];
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -148,7 +152,7 @@ function drawList(list) {
     head.append(input);
     queueMicrotask(() => { input.focus(); input.select(); });
   } else head.append(...headOf(list));
-  const item = el('li', look, head);
+  const item = el('li', look, head, listLines.map(line => line(list)));
   if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
   // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
   const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
@@ -232,7 +236,7 @@ export function drawFront(card) {
     kind === 'link' ? linkOf(role.url) : kind === 'board' ? boardLinkOf(card.linked) : el('span', { class: 'card-name' },
       marked && (canChange || card.complete) && completeBox(card, name),
       el('span', { class: 'card-title-text', text: name })),
-    badgesOf(card, mirror)].filter(Boolean));
+    badgesOf(card, mirror), cardSent(card, held.board.lists.find(list => list.id === card.list || list.cards.includes(card)))].filter(Boolean));
   if (canChange && !card.id.startsWith('pending-')) front.append(editButton(card, name ?? ''));
   if (card.stickers?.length) {
     front.append(el('span', { class: 'stickers', 'aria-hidden': 'true' }, card.stickers.map(sticker => {

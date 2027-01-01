@@ -169,7 +169,7 @@ test('every connected subscription and held key shows its state and details inli
   await expect.element(page.elementLocator(document.querySelector('#pv-d-sub-openai-codex-kind')!)).not.toBeVisible();
   // The Engine listed no account of it here, so it has no Remove: one would take every account it holds (#618); a
   // connected ChatGPT signs in again.
-  expect(buttons('pv-d-sub-openai-codex')).toEqual(['Sign in to ChatGPT again']);
+  expect(buttons('pv-d-sub-openai-codex')).toEqual(['Sign in to ChatGPT again', en.tryAgain]);
   // Advanced is closed until opened, and names the Provider as the Engine does.
   const advanced = document.querySelector<HTMLDetailsElement>('#pv-d-sub-openai-codex-adv');
   expect(advanced?.open).toBe(false);
@@ -186,7 +186,7 @@ test('a sign-in a stopped Disconnect left in an Agent\'s own profile reads partl
   await providers({ signIns: signIns('someAgentsOnly', 'notConnected') });
   expect(rows()[0]).toBe(`ChatGPT ${en.providersPartly}`);
   expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInSomeAgentsOnly);
-  expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT']);
+  expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT', en.tryAgain]);
   // Its Advanced says what a subscription is, and that one account serves one Company.
   expect(document.querySelector('#pv-d-sub-openai-codex-adv .set-hint')?.textContent).toBe(`${en.signInWhat} ${en.signInOneAccount}`);
   document.body.innerHTML = '';
@@ -365,7 +365,8 @@ test('a member who is not the Owner reads every account\'s state, with no contro
     const screen = await providers({ owner: false, signIns: signIns('connected', 'mainAgentOnly'), keys: keys({ waiting: null }) });
     expect(document.querySelector('#pv-row-add')).toBeNull();
     for (const detail of ['pv-d-sub-openai-codex', 'pv-d-sub-anthropic', 'pv-d-key-anthropic'])
-      expect(buttons(detail)).toEqual([]);
+      // The models could not be read here: the way to read them again is no control of the account.
+      expect(buttons(detail)).toEqual([en.tryAgain]);
     expect(document.querySelector('#md-providers code.sub-code')).toBeNull();
     expect(document.querySelector('#md-providers input')).toBeNull();
     expect(document.querySelector('#sub-anthropic-state')?.textContent).toBe(messages.signInMainAgentOnly);
@@ -387,7 +388,7 @@ test('when the company\'s engine is not running, one notice says so and no Provi
 test('an Engine without the Company\'s profile still lists the held keys, says sign-in is unavailable, and offers no subscription to add', async () => {
   const screen = await providers({ available: false, signIns: null });
   expect(rows()).toEqual([`Anthropic ${en.providersWorking}`, en.providersAdd]);
-  expect(document.getElementById('pv-no-profile')?.textContent).toBe(en.signInNoProfile);
+  expect(document.getElementById('pv-no-profile')?.textContent).toBe(`${en.signInNoProfile} ${en.tryAgain}`);
   await screen.getByRole('button', { name: en.providersAdd }).click();
   await expect.poll(() => document.querySelector('#pv-add-key-openrouter')).not.toBeNull();
   expect(document.querySelector('#pv-add-openai-codex')).toBeNull();
@@ -397,12 +398,12 @@ test('a sign-in or key read that failed is said under the list for every Role, n
   for (const owner of [true, false]) {
     const screen = await providers({ owner, signIns: null, keys: keys({ keys: null }) });
     expect(document.getElementById('pv-none')).toBeNull();
-    expect(document.getElementById('pv-no-profile')?.textContent).toBe(en.signInUnknown);
-    expect(document.getElementById('pv-keys-unread')?.textContent).toBe(en.settingsModelsKeyUnread);
+    expect(document.getElementById('pv-no-profile')?.textContent).toBe(`${en.signInUnknown} ${en.tryAgain}`);
+    expect(document.getElementById('pv-keys-unread')?.textContent).toBe(`${en.settingsModelsKeyUnread} ${en.tryAgain}`);
     await screen.unmount();
   }
   await providers({ owner: false, available: false, signIns: null });
-  expect(document.getElementById('pv-no-profile')?.textContent).toBe(en.signInNoProfile);
+  expect(document.getElementById('pv-no-profile')?.textContent).toBe(`${en.signInNoProfile} ${en.tryAgain}`);
   expect(rows()).toEqual([`Anthropic ${en.providersWorking}`]);
 });
 
@@ -724,7 +725,7 @@ test('an order the database did not answer reads as unread, never as every accou
   await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), order: null });
   // The Engine's order, and no row says switched on or off.
   expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
-  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-place-unread')?.textContent).toBe(en.providersOrderUnread);
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-place-unread')?.textContent).toBe(`${en.providersOrderUnread} ${en.tryAgain}`);
   expect(document.querySelectorAll('#md-providers .pv-move, #md-providers [id$="-place-switch"]').length).toBe(0);
 });
 

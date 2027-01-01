@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
 import { useI18n } from '@/lib/i18n-client';
 import { clockOf, useZone } from '@/app/agent-made';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { locale } from '@/lib/i18n.mjs';
 import { useLeave } from '@/lib/motion';
 import { Dialog, DialogContent, DialogTitle } from '@/components/paperclip/ui/dialog';

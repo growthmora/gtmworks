@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
-const folder = join(import.meta.dirname, '..');
+export const folder = join(import.meta.dirname, '..');
 /** A folder for one program's own files, as a computer of its own. */
 export const freshComputer = () => mkdtempSync(join(tmpdir(), 'gtmworks-desktop-'));
 
@@ -15,14 +15,20 @@ const packaged = process.env.GTMWORKS_DESKTOP_PROGRAM && resolve(process.env.GTM
 export const executable = () => packaged ?? String(createRequire(import.meta.url)('../node_modules/electron'));
 /** Chromium's own sandbox cannot start as root, where a container runs its tests; anyone else runs with it. */
 const asRoot = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
-export const programArgs = (computer: string) => [...asRoot, ...(packaged ? [] : [folder]), `--user-data-dir=${computer}`, '--lang=en-US', '--use-fake-device-for-media-stream', ...(process.env.GTMWORKS_DESKTOP_PICTURES ? ['--force-device-scale-factor=2'] : [])];
+export const programArgs = (computer: string, from = packaged ? null : folder) => [...asRoot, ...(from ? [from] : []), `--user-data-dir=${computer}`, '--lang=en-US', '--use-fake-device-for-media-stream', ...(process.env.GTMWORKS_DESKTOP_PICTURES ? ['--force-device-scale-factor=2'] : [])];
 
-export type Program = { app: ElectronApplication, frame: Page, outside: () => Promise<string[]>, answers: (response: number) => Promise<void>, asked: () => Promise<string[]> };
-/** Starts the program. What it hands to the system's browser is kept instead of opened, and its questions are answered. */
-export async function startProgram(computer: string): Promise<Program> {
-  const app = await _electron.launch({ executablePath: executable(), cwd: folder, args: programArgs(computer), chromiumSandbox: !asRoot.length });
-  await app.evaluate(({ shell, dialog }) => {
-    const kept = Object.assign(globalThis, { outside: [] as string[], asked: [] as string[], response: 0 });
+export type Program = { app: ElectronApplication, frame: Page, outside: () => Promise<string[]>, answers: (response: number) => Promise<void>, asked: () => Promise<string[]>, told: () => Promise<string[]>, press: (notice: string) => Promise<void>, badge: () => Promise<number> };
+/**
+ * Starts the program. What it hands to the system's browser is kept instead of opened, its questions are answered, and what it
+ * tells the computer is kept. `given` starts another copy of it, or where it looks for a newer one.
+ */
+export async function startProgram(computer: string, given: { program?: string, args?: string[], updates?: string } = {}): Promise<Program> {
+  const app = await _electron.launch({ executablePath: given.program ?? executable(), cwd: folder, args: given.args ?? programArgs(computer), chromiumSandbox: !asRoot.length,
+    env: { ...process.env as Record<string, string>, GTMWORKS_DESKTOP_UPDATES: given.updates ?? '' } });
+  await app.evaluate(({ app: running, shell, dialog, Notification }) => {
+    const kept = Object.assign(globalThis, { outside: [] as string[], asked: [] as string[], response: 0, told: [] as Electron.Notification[], badge: 0 });
+    Notification.prototype.show = function (this: Electron.Notification) { kept.told.push(this); };
+    running.setBadgeCount = count => { kept.badge = count ?? 0; return true; };
     shell.openExternal = async address => { kept.outside.push(address); };
     const answer = (...given: unknown[]) => { const said = given.at(-1) as { message: string }; kept.asked.push(said.message); return kept.response; };
     dialog.showMessageBox = (async (...given: unknown[]) => ({ response: answer(...given), checkboxChecked: false })) as typeof dialog.showMessageBox;
@@ -33,6 +39,9 @@ export async function startProgram(computer: string): Promise<Program> {
     app, frame,
     outside: () => app.evaluate(() => (globalThis as unknown as { outside: string[] }).outside),
     asked: () => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked),
+    told: () => app.evaluate(() => (globalThis as unknown as { told: Electron.Notification[] }).told.map(({ title, body }) => `${title} | ${body}`)),
+    press: notice => app.evaluate((_, named) => { (globalThis as unknown as { told: Electron.Notification[] }).told.find(({ title, body }) => `${title} | ${body}` === named)!.emit('click'); }, notice),
+    badge: () => app.evaluate(() => (globalThis as unknown as { badge: number }).badge),
     answers: response => app.evaluate((_, given) => { (globalThis as unknown as { response: number }).response = given; }, response),
   };
 }

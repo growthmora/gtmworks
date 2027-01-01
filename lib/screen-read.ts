@@ -26,7 +26,8 @@ export async function wholeRead<First,Rest>(read:ScreenInParts<First,Rest>):Prom
 }
 
 /** The read of a screen whose page draws more than one part as it arrives, each on its own (#5784): `parts` holds a promise for
- * each, so none waits for another; null stands for a part there is none of. Its route answers them as one (`landedRead`). */
+ * each, so none waits for another; null stands for a part there is none of. Its route answers them as one (`landedRead`),
+ * or in lines, each as it lands (lib/screen-answer.ts). */
 export type ScreenInPieces<First,Parts>={kind:'screen',person:string,data:First,parts:Parts}|ScreenEnds;
 /** A read in pieces as one, once every piece is here. */
 export async function landedRead<First,Parts extends object>(read:ScreenInPieces<First,Parts>):Promise<ScreenRead<First&{[Name in keyof Parts]:Awaited<Parts[Name]>}>> {

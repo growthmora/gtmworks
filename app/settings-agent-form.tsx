@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { markHolder } from './holder-mark';
 import { saveKey } from '@/lib/save-key';
@@ -83,7 +83,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
    :<span className="panel-row__meta">{on?t('settingsSkillOn'):t('settingsSkillOff')}</span>}
  </li>;
 }
-export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:string,name:string,slug:string,learning:boolean,skills:AgentSkillRow[]|null,editable:boolean}) {
+export function AgentSkills({agent,name,slug,learning,skills,editable,retry}:{agent:string,name:string,slug:string,learning:boolean,skills:AgentSkillRow[]|null,editable:boolean,retry?:ReactNode}) {
  const {t}=useI18n();
  const draftState=useDraftState(agent);
  // The draft starts from what the server read, and this section seeds only its own keys so a later field never wipes it.
@@ -102,7 +102,7 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
    ...skills?.some(skill=>skill.learned)?[{key:'learned',label:t('settingsSkillLearned'),keep:({skill}:{skill:AgentSkillRow})=>!!skill.learned}]:[]]});
  return <section className="dp-sec" aria-labelledby="set-h-skills">
   <h5 className="dp-label" id="set-h-skills" tabIndex={-1}><span>{t('settingsSkills')}{skills&&<> <span className="muted num">{count}/{skills.length}</span></>}</span></h5>
-  {!skills?<div className="panel-card"><p className="panel-empty">{t('settingsSkillsUnread')}</p></div>
+  {!skills?<div className="panel-card"><p className="panel-empty"><span>{t('settingsSkillsUnread')}</span>{retry&&<> {retry}</>}</p></div>
    :skills.length===0?<div className="panel-card"><p className="panel-empty">{editable?t('settingsSkillsEmpty',name):t('noSkillsYet')}</p></div>
    :<>{bar}{none?<div className="panel-card">{none}</div>:<ul className="panel-card">{shown.map(({skill,index})=><SkillRow key={skill.name} agent={agent} slug={slug} learning={learning} skill={skill} editable={editable} index={index}/>)}</ul>}</>}
  </section>;

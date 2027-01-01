@@ -1,7 +1,7 @@
 {
   "accountPlanBoard": "Plan board",
   "accountPlanBoardReading": "Reading your Plan board choices…",
-  "accountPlanBoardUnread": "Your Plan board choices could not be read. Reload the page to try again.",
+  "accountPlanBoardUnread": "Your Plan board choices could not be read.",
   "accountPlanBoardNotSaved": "That choice was not saved. Try again.",
   "accountPlanBoardOtherPerson": "Someone else signed in on this browser since. Open Settings again.",
   "accountEmailFrequency": "Email notifications",
@@ -63,5 +63,5 @@
   "accountAnswersHint": "Tells every browser you turned on that an Agent answered you, waits for you or could not finish, while its chat isn’t open.",
   "accountDevice": "This device",
   "accountDeviceApp": "Device app",
-  "accountDeviceAppHint": "Opens screens from files this browser keeps, so moving between them waits only for what they show. All conversations is the first; the others open as before."
+  "accountDeviceAppHint": "Opens screens from files this browser keeps, so moving between them waits only for what they show. All conversations, the Agents, the Skills, the Library and Settings do so far; the others open as before."
 }

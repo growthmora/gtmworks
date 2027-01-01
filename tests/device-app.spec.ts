@@ -1,7 +1,7 @@
 import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { chooseDoor } from './doors';
+import { chooseDoor, pictured } from './doors';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { drawnForHeader } from '../lib/drawn-for.mjs';
@@ -82,7 +82,7 @@ test('with the switch on, All conversations opens in the frame and works, with n
  for(const file of files) { expect(file).toMatch(/-[\w-]{8}\.(js|css)$/); expect((await page.request.get(file)).headers()['cache-control']).toContain('immutable'); }
 });
 
-test('a press on Settings opens the server\'s page in the same window, and Back returns; the switch there turns it on and off',async({page,context})=>{
+test('a press on a page of the server\'s opens it in the same window, and Back returns; the switch in Settings turns the app on and off',async({page,context})=>{
  await conversations();
  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  const device=page.getByRole('switch',{name:'Device app'});
@@ -94,12 +94,15 @@ test('a press on Settings opens the server\'s page in the same window, and Back 
  await expect(rows(page)).toHaveCount(8);
  expect(await drawnBy(page)).toBe('device');
  const asked=pagesAsked(page);
- await page.getByRole('link',{name:'Settings',exact:true}).first().click();
- await expect(page).toHaveURL(/\/c\/pq-learning\/settings/);
- await expect(page.getByRole('heading',{name:'Settings'}).first()).toBeAttached();
- expect(await drawnBy(page)).toBe('server');
- expect(asked.filter(path=>!path.startsWith('part of '))).toEqual(['/c/pq-learning/settings']);
+ // Turned off meanwhile in another tab, whose cookie this one reads: every screen of a Company has moved.
+ await chooseDoor(context,'server');
+ const still='/c/pq-learning/numbers';
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
+ await expect(page).toHaveURL(still);
+ await expect.poll(()=>drawnBy(page)).toBe('server');
+ expect(asked.filter(path=>!path.startsWith('part of '))).toEqual([still]);
  expect(context.pages()).toHaveLength(1);
+ await chooseDoor(context,'device');
  await page.goBack();
  await expect(page).toHaveURL(new RegExp(`${home}$`));
  await expect(rows(page)).toHaveCount(8);
@@ -110,8 +113,8 @@ test('a press on Settings opens the server\'s page in the same window, and Back 
  await device.click();
  await expect(device).toHaveAttribute('aria-checked','false');
  expect((await context.cookies()).filter(({name})=>name===deviceCookie)).toEqual([]);
- await page.goto(home);
- await expect(rows(page)).toHaveCount(8);
+ await page.locator('.shell-rail').getByRole('link',{name:'Agents',exact:true}).click();
+ await expect(page).toHaveURL('/c/pq-learning/agents');
  expect(await drawnBy(page)).toBe('server');
 });
 
@@ -129,10 +132,12 @@ test('a session that ended goes to sign in and returns; a Company of others is "
  // An answer of a newer release than the files on the page is not drawn: the address is loaded anew.
  await page.goto(home); await expect(rows(page)).toHaveCount(8);
  const asked=pagesAsked(page);
- await page.route('**/api/screens/conversations?*',async route=>{ const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); },{times:1});
+ // The route stays until the load is heard: one of `times:1` is taken off the browser as it answers, and the load's own request may go by untold.
+ await page.route('**/api/screens/conversations?*',async route=>{ if(asked.length) return route.continue(); const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); });
  await rows(page).last().hover(); await rows(page).last().getByRole('button',{name:/^Archive/}).click();
  await expect.poll(()=>asked).toEqual([home]);
  await expect(rows(page)).toHaveCount(7);
+ await page.unroute('**/api/screens/conversations?*');
  let failing=true;
  await page.route('**/api/screens/conversations?*',route=>failing?route.fulfill({status:503,json:{error:'screenUnread'}}):route.continue());
  await page.goto(home);
@@ -153,9 +158,7 @@ for(const [name,width,height] of [['computer',1440,900],['phone',390,844]] as co
   await page.goto(home);
   await expect(rows(page)).toHaveCount(8);
   expect(await drawnBy(page)).toBe(door);
-  await page.evaluate(()=>document.fonts.ready);
-  await page.waitForLoadState('networkidle');
-  return page.screenshot({animations:'disabled',caret:'hide'});
+  return pictured(page);
  };
  const shots={server:await drawn('server'),device:await drawn('device')};
  for(const [door,body] of Object.entries(shots)) await info.attach(`${name}-${door}.png`,{body,contentType:'image/png'});

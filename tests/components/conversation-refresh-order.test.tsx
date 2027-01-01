@@ -14,9 +14,11 @@ function Harness() {
  const engine = useEnginePage('co-1', 'cv-refresh-order');
  return <div>
   <button type="button" onClick={() => { asked.push(engine.refresh()); }}>Refresh</button>
+  <button type="button" onClick={() => { asked.push(engine.tryAgain()); }}>Try again</button>
   <button type="button" onClick={() => { asked.push(engine.cut()); }}>Cut</button>
   <button type="button" onClick={() => { asked.push(engine.more()); }}>Older</button>
   <p data-page>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>
+  <p data-failed>{String(engine.failed)}</p>
   <p data-answered>{String(engine.answered)}</p>
   <p data-kinds>{engine.page?.messages.map(message => message.kind ?? 'msg').join(' | ') ?? 'none'}</p>
   <p data-cards>{engine.page?.messages.flatMap(message => (message.cards ?? []).map(card => `${message.stopped ? 'stopped' : 'asked'}:${card.kind === 'reply' ? card.card.id : 'made'}`)).join(' | ') ?? 'none'}</p>
@@ -387,4 +389,42 @@ test('a newest read that failed is no answer of the chat, and the next that read
  answers.shift()!(found([person, reply]));
  await Promise.all(asked);
  await expect.poll(answered, { timeout: 4000 }).toBe('true');
+});
+
+// #5826: a page's opening read that failed is asked again by one chain of reads, which a tab that comes back begins anew.
+test('an opening read that failed is asked again until one lands, and a tab that comes back takes that chain\'s place', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+ try {
+  let reads = 0; let silent = true;
+  vi.stubGlobal('fetch', async (url: string) => {
+   if (!String(url).includes('&intent=read')) return Response.json({});
+   reads += 1; return silent ? Response.json({ state: 'unreachable' }) : found([person, reply]);
+  });
+  await render(<Harness/>);
+  const after = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await new Promise<void>(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => done(); port2.postMessage(null); }); return reads; };
+  expect(await after(0)).toBe(1);
+  expect(await after(1000)).toBe(2);
+  // The next of this chain is 2 s on. The tab comes back 1 s on: its read, then 1 s, 2 s and 4 s after, and none of the first chain's.
+  await after(1000); window.dispatchEvent(new Event('focus'));
+  expect(await after(0)).toBe(3);
+  expect([await after(1000), await after(1000), await after(1000), await after(3900)]).toEqual([4, 4, 5, 5]);
+  silent = false;
+  expect(await after(100)).toBe(6);
+  await expect.poll(() => document.querySelector('[data-page]')?.textContent).toBe('Hello | Hi, Omar.');
+  expect(await after(60_000)).toBe(6);
+ } finally { vi.useRealTimers(); }
+});
+
+test('a press on Try again that fails is told at once, and a read the page asked for by itself is not (#5826)', async () => {
+ let state = 'found';
+ vi.stubGlobal('fetch', async (url: string) => String(url).includes('&intent=read') ? state === 'found' ? found([person, reply]) : Response.json({ state }) : Response.json({}));
+ const screen = await render(<Harness/>);
+ const failed = () => document.querySelector('[data-failed]')?.textContent;
+ await expect.poll(() => document.querySelector('[data-answered]')?.textContent, { timeout: 4000 }).toBe('true');
+ state = 'unread';
+ await screen.getByRole('button', { name: 'Refresh' }).click();
+ await Promise.all(asked);
+ expect(failed()).toBe('false');
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.poll(failed, { timeout: 4000 }).toBe('true');
 });

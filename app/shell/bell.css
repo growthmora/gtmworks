@@ -86,5 +86,7 @@
   .gw .bell-pop__kinds { gap: 12px 6px; padding-block: 8px 12px; }
   .gw .bell-kind { position: relative; height: 32px; padding-inline: 10px; }
   .gw .bell-kind::before { content: ""; position: absolute; inset: -6px -3px; }
+  .gw .bell-group__t { position: relative; }
+  .gw .bell-group__t::before { content: ""; position: absolute; inset: -13px 0; }
   .gw .bell-pop__foot .btn { display: inline-flex; align-items: center; min-height: 44px; }
 }

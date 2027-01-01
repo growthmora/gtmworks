@@ -46,7 +46,7 @@ if(compose) {
  if(said.startsWith('exec -T gateway nginx -t')) end(readFileSync('scripts/install-nginx.conf','utf8').includes('server')?0:1);
  if(said.startsWith('exec -T gateway nginx -s reload')) { world.route=readFileSync('scripts/install-nginx.conf','utf8'); world.routes.push(world.route); end(); }
  if(said.startsWith('exec -T gateway wget')) { const at=/server (\S+):3000 resolve max_fails/.exec(world.route)?.[1]??/set \$web (\S+):3000/.exec(world.route)?.[1]; end(runs(named(at==='web'?all.find(one=>one.service==='web'&&runs(one))?.name??'':at??''))?0:1); }
- if(said.startsWith('exec -T db')) { const sql=readFileSync(0,'utf8'); if(sql.startsWith('insert into auth.sessions')) { world.sessions=(world.sessions??0)+1; end(0,'p1 acme true c1'); } if(sql.startsWith('delete from auth.sessions')) world.sessions--; end(); }
+ if(said.startsWith('exec -T db')) { const sql=readFileSync(0,'utf8'); if(sql.startsWith('insert into auth.sessions')) { world.sessions=(world.sessions??0)+1; world.opened=(world.opened??0)+1; end(0,'p1 acme true c1'); } if(sql.startsWith('delete from auth.sessions')) world.sessions--; end(); }
  if(said.startsWith('--profile addons config --hash')) end(0,`plan-board ${hashOf('plan-board')}`);
  if(said.startsWith('up --no-start')) { make(compose.at(-1)??''); end(); }
  if(said.startsWith('up -d')&&said.endsWith('worker')) {
@@ -73,14 +73,16 @@ if(['start','restart'].includes(args[0])) { const one=named(last); if(!one) end(
 if(args[0]==='stop') { const one=named(last); if(one&&runs(one)) stop(one); end(); }
 if(args[0]==='rm') { const one=named(last); if(one) goes(one); end(); }
 if(args[0]==='kill') { const one=named(last); if(!one||!runs(one)) end(1); if(args[1]==='-s') look(one); else stop(one); end(); }
-if(args[0]==='run'&&line.includes(' session ')) end(0,'cookie');
+// `refused` is the number of the one session whose cookie could not be made.
+if(args[0]==='run'&&line.includes(' session ')) end(world.refused===world.opened?1:0,`cookie-${world.opened}`);
 if(args[0]==='run') { const made=spawnSync(process.execPath,[`${process.env.ROOT}/scripts/pages-switch.mjs`,'route',last],{input:readFileSync(0),encoding:'utf8'}); process.stdout.write(made.stdout); process.exitCode=made.status??1; save(); process.exit(); }
 if(args[0]==='exec') {
  const web=all.find(one=>args.includes(one.name)); if(!runs(web)) end(1);
  if(last.endsWith('.now')) end(0,web.timers);
  if(last==='build') end(0,web.build??`g${web.image.replace(/\W/g,'')}`);
  if(last==='open') end(web.unread?1:0,String(web.open));
- if(line.includes(' check ')) end(0);
+ // `spent` names a session the app no longer reads, at the address that is asked with it.
+ if(line.includes(' check ')) { const cookie=readFileSync(0,'utf8'); end(...(world.spent&&line.includes(world.spent.at)&&cookie===world.spent.cookie?/** @type {[number,string]} */([1,'company-page answered 500']):/** @type {[number]} */([0]))); }
  if(line.includes('PLAN_BOARD_BUILD')) end(0,'0.4.0');
  const asked=JSON.parse(last); const other=named(String(asked.from??'').replace(/^http:\/\/|:3000$/g,''));
  if(web.hung) end(1);

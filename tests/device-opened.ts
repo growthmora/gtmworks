@@ -1,6 +1,7 @@
 import type { APIRequestContext, APIResponse, BrowserContext, Page, Response } from '@playwright/test';
 import { placeAt } from '../device/address';
 import { deviceCookie } from '../lib/device-screens.mjs';
+import { linesType } from '../lib/page-read.mjs';
 import { readAheadHeader } from '../lib/read-ahead.mjs';
 
 // One spec goes through both doors unchanged (#5792, tests/doors.ts), so `goto`, `reload`, `goBack`, `goForward` and the wait for `load` promise of a page the
@@ -12,6 +13,8 @@ import { readAheadHeader } from '../lib/read-ahead.mjs';
 
 // A page whose read a test holds back is not waited for longer than this: what the spec asserts next says what is there.
 const patience = 5000;
+/** What is asked of a page that may be on its way elsewhere, sign-in most often: what goes with its document may never be answered. */
+const soon = (page: Page, asked: Promise<boolean>) => Promise.race([asked.catch(() => false), page.waitForEvent('close', { timeout: patience }).then(() => false, () => false)]);
 /** Whether the page is the Device app's, before or after it is drawn. */
 const isDevice = () => !!document.querySelector('script[src*="/_next/static/device/"]');
 const isDrawn = () => !!document.querySelector('body>:not(script)')
@@ -39,7 +42,7 @@ function crossing(page: Page) {
 
 /** Waits for what the Device app draws, where the page is its own. */
 const drawn = async (page: Page) => {
-  if (!await page.evaluate(isDevice).catch(() => false)) return false;
+  if (!await soon(page, page.evaluate(isDevice))) return false;
   await page.waitForFunction(isDrawn, undefined, { timeout: patience }).catch(() => undefined);
   return true;
 };
@@ -54,7 +57,8 @@ function watchPage(page: Page) {
       const { waitUntil = 'load' } = (given.at(-1) as { waitUntil?: string } | undefined) ?? {};
       await landed();
       const said: Promise<boolean>[] = [];
-      const hear = (answer: Response) => { if (/\/api\/screens\/(?!frame\?)/.test(answer.url())) said.push(answer.json().then((body: { kind?: string }) => body.kind === 'missing', () => false)); };
+      // An answer in lines is a screen that is there, whose parts may be long in coming (lib/screen-answer.ts).
+      const hear = (answer: Response) => { if (/\/api\/screens\/(?!frame\?)/.test(answer.url())) said.push(answer.headers()['content-type'] === linesType ? Promise.resolve(false) : soon(page, answer.json().then((body: { kind?: string }) => body.kind === 'missing'))); };
       page.on('response', hear);
       try {
         const answer = await open(...given);

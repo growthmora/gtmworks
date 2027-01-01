@@ -10,7 +10,7 @@
   "planRunState_completed": "Finished",
   "planRunState_failed": "Couldn't answer",
   "planRunState_refused": "Stopped answering: the mention is no longer allowed",
-  "planRunUnread": "The Engine didn't answer. Try again in a moment.",
+  "planRunUnread": "The Engine didn't answer.",
   "planRunNotStarted": "This Run hasn't started yet.",
   "planRunEmpty": "Nothing in this Run yet.",
   "planRunAsked": "Asked",

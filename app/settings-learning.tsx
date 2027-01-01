@@ -7,6 +7,7 @@ import { FocusReturn } from './settings-page-frame';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
+import type { ReactNode } from 'react';
 
 // Settings › Learning (#28; design-reference: sovLearnHTML, lnRowHTML): the Skills the Engine says each Agent learned on
 // its own, and the two lists of what an Agent changes by itself and only with the Owner's OK. Every Agent learns by itself
@@ -20,7 +21,7 @@ type T=ReturnType<typeof i18n>['t'];
 
 // `reading`: the Engine's read is still on its way (#898), so each part the read fills says so instead of being unread.
 // `readOnly` is the read-only note's key for a reader who cannot change it, named by who can (#3404).
-export function LearningSection({t,slug,canManage,data,reading=false,readOnly='settingsROManagers'}:{t:T,slug:string,canManage:boolean,data:CompanyLearning|null,reading?:boolean,readOnly?:string}) {
+export function LearningSection({t,slug,canManage,data,reading=false,readOnly='settingsROManagers',retry}:{t:T,slug:string,canManage:boolean,data:CompanyLearning|null,reading?:boolean,readOnly?:string,retry?:ReactNode}) {
  const found=data?.state==='found'?data:null;
  const agents=found?.agents??null;
  const learned=agents?.flatMap(agent=>(agent.learned??[]).map(skill=>({agent,skill})))??[];
@@ -31,7 +32,7 @@ export function LearningSection({t,slug,canManage,data,reading=false,readOnly='s
   <Head title={t('settingsLearning')} info={t('settingsLearningSub')}/>
   {!canManage&&<ReadOnlyNote text={t(readOnly)}/>}
   <section className="dp-sec" aria-labelledby="ln-h-rec"><Label id="ln-h-rec">{t('settingsLearnRecent')}{total>0&&<> <span className="muted num">{total}</span></>}</Label>
-   {!found||unknown?<div className="panel-card"><p className="panel-empty">{t(reading?'settingsPartReading':'settingsLearnUnread')}</p></div>
+   {!found||unknown?<div className="panel-card"><p className="panel-empty"><span>{t(reading?'settingsPartReading':'settingsLearnUnread')}</span>{!reading&&retry&&<> {retry}</>}</p></div>
     :total===0?<div className="panel-card"><p className="panel-empty">{t('settingsLearnNone')}</p></div>
     :<LearnedSkills t={t} slug={slug} learned={learned}/>}</section>
   <section className="dp-sec" aria-labelledby="ln-h-rules"><Label id="ln-h-rules" info={t('settingsLearnOwnerHint')}>{t('settingsLearnRules')}</Label>

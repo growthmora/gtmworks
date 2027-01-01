@@ -1,0 +1,8 @@
+{
+ "issue": 5888,
+ "date": "2027-01-01",
+ "en": {
+  "title": "Buffer can be connected",
+  "body": "Connect on Buffer now opens its sign-in page, and so it does for other Apps whose vendor refuses the sign-in without saying that the address is why. Copy the address of its last page, paste it in the App's page, and the App is connected for every Agent you picked."
+ }
+}

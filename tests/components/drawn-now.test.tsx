@@ -8,7 +8,7 @@ import type {} from '@vitest/browser-playwright';
 import { ReaderTime, useSaidWhen } from '@/app/agent-made';
 import { QuestionCards, useQuestions } from '@/app/c/[slug]/[[...section]]/question-cards';
 import { useNow } from '@/app/conversation-row';
-import { InboxDone } from '@/app/inbox';
+import { InboxDone } from '@/app/inbox-page';
 import { ServerNow } from '@/lib/hydrated';
 import { sinceMoved } from '@/lib/sidebar.mjs';
 import type { Question } from '@/lib/agent-questions/words.mjs';

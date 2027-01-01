@@ -3,7 +3,8 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { settingsHref, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
+import { usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/usage-figures.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -21,6 +22,7 @@ import { RoutinesSection } from './settings-routines';
 import { KnowledgeEditedAt, KnowledgeEditor } from './settings-lazy';
 import { UsageTable, UsageModels, UsageDays, UsageKinds, UsageSkills, UsageTools } from './usage-tables';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading as ReadingLine } from './settings-part-read';
+import { TryAgain } from './try-again';
 
 // The parts of Settings' Company sections that the Engine backs (#898, ADR 0030): the work sandbox's state, usage,
 // learning and a learned Skill's page, Routines and the Company knowledge text. Each section is drawn at once from what
@@ -51,7 +53,8 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  return <>{head}
   {/* The Engine not answering keeps the last good read on the page and says it is read again (#900). */}
   {read.state==='failed'&&read.kept&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
-  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t('usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
+  {/* A first read that failed has no usage to speak of: it says so, never "no usage". */}
+  {usageEmpty(rows)?<div className="panel-card"><p className="panel-empty">{t(read.state==='failed'&&!read.kept?'settingsPartReadAgain':'usageNone')}</p></div>:<UsageSection t={t} locale={locale} company={company} rows={rows}/>}</>;
 }
 
 // The Usage section's figures, drawn from one period's rows: the total, the Engine's per-day cost, each Agent's and each
@@ -109,7 +112,7 @@ export function LearningPart({slug,company,canManage,stored,asked,readOnly}:{slu
  const {t}=useI18n();
  const read=useSettingsPart<CompanyLearning>(partUrl(company,'learning'),asked,found);
  const data=read.data?.state==='found'?read.data:stored;
- return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)} readOnly={readOnly}/>;
+ return <LearningSection t={t} slug={slug} canManage={canManage} data={data??null} reading={reading(read)} readOnly={readOnly} retry={<TryAgain again={read.again} asking={read.asking}/>}/>;
 }
 
 // One learned Skill's page (#181); a Skill this person has no page for opens Learning instead.
@@ -117,7 +120,7 @@ export function SkillPagePart({slug,company,agent,skill,canManage,stored,asked}:
  const {t}=useI18n();
  const read=useSettingsPart<CompanySkillPage|null>(partUrl(company,'skillPage',{agent,skill}),asked,always);
  if(reading(read)) return <><Head title={skill}/><ReadingLine/></>;
- return read.data?<SkillPage t={t} slug={slug} data={read.data}/>:<LearningPart slug={slug} company={company} canManage={canManage} stored={stored} asked={asked}/>;
+ return read.data?<SkillPage t={t} slug={slug} data={read.data} retry={<TryAgain again={read.again} asking={read.asking}/>}/>:<LearningPart slug={slug} company={company} canManage={canManage} stored={stored} asked={asked}/>;
 }
 
 // Every Routine of every Agent the reader sees (#31), read from each Agent's own Engine profile; gtmworks keeps no copy.
@@ -126,7 +129,7 @@ export function RoutinesPart({company,person,canManage,canWrite,asked,agent,rout
  const [now]=useState(()=>new Date().toISOString());
  const read=useSettingsPart<{state:'found'|'noEngine'|'failed'|'invalid',agents:AgentRoutines[]|null}>(partUrl(company,'routines'),asked,data=>data?.state==='found'||data?.state==='noEngine');
  if(reading(read)) return <><Head title={t('settingsRoutines')} info={t('settingsRoutinesSub')}/><ReadingLine/></>;
- return <RoutinesSection company={company} person={person} state={read.data?.state??'failed'} agents={read.data?.agents??noRoutines} canManage={canManage} canWrite={canWrite} now={now} agent={agent} routine={routine}/>;
+ return <RoutinesSection company={company} person={person} state={read.data?.state??'failed'} agents={read.data?.agents??noRoutines} retry={<TryAgain again={read.again} asking={read.asking}/>} canManage={canManage} canWrite={canWrite} now={now} agent={agent} routine={routine}/>;
 }
 
 // The chosen part of the Company knowledge (#27): its text is the shared Skill company-knowledge in the Engine (#344),
@@ -142,7 +145,7 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
  const body=parts?.[part]||'';
  // A last edit that cannot be read (`false`) leaves out only who made it.
  const editor=edit&&edit.actor_name||t('member');
- const content=!parts?<div className="panel-card"><p className="panel-empty know-unread">{t('knowUnread')}</p></div>:body?<>
+ const content=!parts?<div className="panel-card"><p className="panel-empty know-unread"><span>{t('knowUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></p></div>:body?<>
   <p className="know-meta">{edit!==false&&<><PersonFace person={edit?edit.actor_id:null} name={editor}/>
    <span>{t('knowLastEdited')} <bdi>{editor}</bdi>{edit&&<> · <KnowledgeEditedAt at={edit.created_at}/></>}</span></>}
    {agents.length>0&&<>{edit!==false&&<span aria-hidden="true">·</span>}<span className="fstack" aria-hidden="true">{agents.map(agent=><AgentFace key={agent.id} agent={agent.id} size={18}/>)}</span>

@@ -4,5 +4,5 @@ import { givenOnce } from '@/lib/screen-read';
 import { logScreen } from '@/app/c/[slug]/log/screen-read';
 
 // The Activity log's read (#5790), asked with the values of the page's address: `slug`, and each filter it has.
-export const GET=({nextUrl:{searchParams:asked},headers}:NextRequest)=>screenAnswer(()=>logScreen({slug:givenOnce(asked,'slug')??'',
- asked:Object.fromEntries([...new Set(asked.keys())].flatMap(name=>name==='slug'?[]:[[name,givenOnce(asked,name)]]))}),{headers});
+export const GET=(request:NextRequest)=>{ const asked=request.nextUrl.searchParams; return screenAnswer(()=>logScreen({slug:givenOnce(asked,'slug')??'',
+ asked:Object.fromEntries([...new Set(asked.keys())].flatMap(name=>name==='slug'?[]:[[name,givenOnce(asked,name)]]))}),request); };

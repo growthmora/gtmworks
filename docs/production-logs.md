@@ -30,7 +30,9 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   what the render was: `open` (a person opened the page), `prefetch` (a link pointed at, focused or touched read it
   ahead of a press, whole or in short; a press that follows uses the page read and writes no line of its own, #5459) or
   `refresh` (the page the browser already showed, drawn again); only `open` lines measure, from start to end, what a person waited for. A press made
-  before its `prefetch` has landed waits for the rest of that one request, and no line says that it did.
+  before its `prefetch` has landed waits for the rest of that one request, and no line says that it did. A chat opened in the Device app
+  asks for what it shows (`GET /api/screens/conversation`, `new-chat`) and opens no page of the server's, so it writes neither this
+  line nor the next (#5791).
 - `"event":"new_chat_opened"`: one line per new chat opened (`/c/<slug>/chat`, an Agent's or the main Agent's), written once
   its response has gone (#4909), in the shape of `chat_opened` with no `conversation`, since none is made yet. Fields:
   `company`, `render` (as for `chat_opened`) and `ms`: `frame` (sign-in, the Company and its Agents), `opening` (an Owner's
@@ -59,7 +61,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   Agent is an `open`) and `ms`, each step's elapsed milliseconds from the page's start: `frame` (sign-in, the Company,
   the reader's Role and its Agents' looks), `reads` (the section's own database reads too, asked beside the frame's), `firstByte` (the page is drawn and its first bytes
   leave) and `done`. No step reads the Engine: each part it backs is its own request from the browser afterwards, at
-  most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install.
+  most four at once (ADR 0030). The target is `firstByte` under 500 ms at p95 on the production install. The Device app
+  asks for what Settings shows (`GET /api/screens/settings-section`) and opens no page of the server's, so it writes none (#5793).
 - `"event":"reads_together"`: one line per request that carried several of a page's reads (`GET /api/reads`, #4510), written
   once its answer has gone. The reads the parts of a page ask within 10 ms of each other go as this one request
   (`lib/together.mjs` lists which); a read asked alone keeps its own route and writes no such line. Fields: `ms` (the whole
@@ -133,7 +136,8 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   its own last write, and reads every profile once every five minutes for drift.
 - `"event":"app_sign_in_failed"`: the Engine could not start an app's sign-in (#914), one line per attempt. Fields:
   `company`, `agent`, `app` (the app's key, such as `meta-ads`), `reason` (`registration`: the vendor refuses OAuth
-  dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`; `redirect`: the vendor
+  dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`; also a
+  vendor that refuses both ways back and names the address in neither answer (#5888); `redirect`: the vendor
   registers an App, but neither with gtmworks's way back nor with one on the person's own computer (#4621,
   [ADR 0084](adr/0084-a-vendor-that-takes-no-public-way-back-gets-a-loopback-one.md)); `silent`: the
   vendor could not be reached or gave no sign-in page in time; `other`: the vendor answered otherwise; `engine`: the Engine's

@@ -1,9 +1,9 @@
 'use client';
 import { besideKind, nothingKept, pageAt, pairIn, pairMark, readBeside, sideFor, type BesideKept, type Side, type Who } from '@/lib/beside.mjs';
 import { isTab, tabKey } from '@/lib/chat-tabs.mjs';
-import { broughtOver, cameByLink, goesOver } from '@/lib/quiet-moment';
 import { askComposerFocus, composerAsked, takeComposerAsked, writtenIn, type ComposerAsked } from '@/lib/composer-focus';
 import { readStore } from '@/lib/hydrated';
+import { handsOn } from '@/lib/quiet-moment';
 import { sideHost, type SideGuest } from '@/lib/side-frame';
 
 // The page beside the one that is open (#5172, ADR 0094), as the open window holds it: one store, for everything that opens a page asks
@@ -55,7 +55,6 @@ const guestKey=()=>{ const guest=store.get().guest; return guest&&(guest.key??ke
 // ---- the browser's history ----
 // Told once what React has drawn of the entry it is writing: a store may not change while React is putting a page in place.
 let landing=false;
-const besideOver='beside';
 function landed() {
  landing=false;
  const {guest,leaving}=store.get(); if(!guest) return;
@@ -95,22 +94,15 @@ if(typeof window!=='undefined'&&window.top===window.self) {
  window.history.replaceState=function(state,title,url) { replaceState.call(this,withPair(state,url),title,url); };
  window.addEventListener('popstate',back);
  // A reload: the entry still says what stood beside it.
- const kept=hostPage()===null?null:pairIn(window.history.state)??stoodBeside();
- goesOver(crosses);
+ let kept=hostPage()===null?null:pairIn(window.history.state);
+ // A page that came in a document of its own (lib/quiet-moment.ts handsOn): what stood beside the one before stands beside it, but the page
+ // itself. A pair still on its way stands only at the page it was asked for with.
+ const handed=handsOn('beside',()=>{
+  const {guest,side,leaving}=store.get(), beside=pending??(guest&&!leaving?{page:guest.page,side}:null);
+  return beside&&{slug:slugNow(),to:pending?.host,[pairMark]:{page:beside.page,side:beside.side}};
+ });
+ if(!kept&&handed?.slug===slugNow()&&hostPage()!==null) { const pair=pairIn(handed), here=keyOf(hostPage()!); if(pair&&keyOf(pair.page)!==here&&(!handed.to||handed.to===here)) kept=pair; }
  if(kept) { store.set({...alone,side:kept.side}); mount(kept.page); }
-}
-
-// ---- between the two doors ----
-// The other door's page loads in this window's place, in an entry of the history that says nothing of a pair (#5792, lib/quiet-moment.ts):
-// what stood beside this page goes over, and the one a link opened there takes it, as it would stay beside it here.
-function stoodBeside() {
- const [[,said]=[]]=broughtOver<{to?:string,page:string,side:Side}>(besideOver); if(!said||!cameByLink()) return null;
- const pair=pairIn({[pairMark]:said}), here=keyOf(hostPage()!);
- return pair&&(!said.to||said.to===here)&&here!==keyOf(pair.page)?pair:null;
-}
-function crosses(over:Record<string,unknown>) {
- const {guest,side,leaving}=store.get();
- if(pending) over[besideOver]={to:pending.host,page:pending.page,side:pending.side}; else if(guest&&!leaving) over[besideOver]={page:guest.page,side};
 }
 
 // ---- the guest ----

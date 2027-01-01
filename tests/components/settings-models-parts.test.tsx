@@ -169,7 +169,7 @@ test('a slow Engine\'s unknown sign-ins are read again, never told as an Engine 
   stub(part => part === 'signIns' && slow ? { profile: 'default', profiles: ['default'], signIns: null } : read[part] as object);
   const screen = await draw('co-slow-2610');
   await expect.element(screen.getByRole('status').filter({ hasText: en.settingsPartReadAgain })).toBeVisible();
-  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(en.signInUnknown);
+  expect(document.querySelector('#pv-no-profile')?.textContent).toBe(`${en.signInUnknown} ${en.tryAgain}`);
   expect(document.body.textContent).not.toContain(en.noEngine);
   slow = false;
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 8000 }).toBeNull();

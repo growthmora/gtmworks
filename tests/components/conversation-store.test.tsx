@@ -106,16 +106,63 @@ test('an older page asked before a cut is dropped, and the cut\'s page is kept',
  expect(words(chat)).toBe('Hello');
 });
 
-test('a read that fails after a good one is told, and the good rows stay; one that fails first is unread', () => {
+test('a read that fails first is unread; after a good one the third in a row is told, the good rows stay, and one that lands begins the count again (#5826)', () => {
  const chat = store();
  expect(chat.newest(chat.read(), { state: 'unread' })).toEqual({ outcome: 'again' });
  expect(chat.view()).toMatchObject({ mode: 'unread', unreadAgain: true, page: null });
  chat.newest(chat.read(), found([person]));
- expect(chat.newest(chat.read(), { state: 'unreachable' })).toEqual({ outcome: 'again' });
- expect(chat.view()).toMatchObject({ mode: 'engine', failed: true });
+ const misses = (...states: ('unread' | 'unreachable')[]) => states.map(state => { expect(chat.newest(chat.read(), { state })).toEqual({ outcome: 'again' }); return chat.view().failed; });
+ expect(misses('unreachable', 'unread', 'unreachable', 'unread')).toEqual([false, false, true, true]);
+ expect(chat.view().mode).toBe('engine');
  expect(words(chat)).toBe('Hello');
  chat.newest(chat.read(), found([person]));
  expect(chat.view().failed).toBe(false);
+ expect(misses('unread', 'unread')).toEqual([false, false]);
+ chat.newest(chat.read(), found([person]));
+ expect(misses('unread', 'unread', 'unread')).toEqual([false, false, true]);
+});
+
+test('an answer that will not change by asking again, one from older Agents and a press that failed are each told at once (#5826)', () => {
+ const told = (read: EngineRead, pressed = false) => { const chat = store(); chat.newest(chat.read(), found([person])); chat.newest(chat.read(), read, pressed); return chat.view(); };
+ expect(told({ state: 'refused' })).toMatchObject({ failed: true, needsNewer: false });
+ expect(told({ state: 'notSeen' })).toMatchObject({ failed: true, needsNewer: false });
+ expect(told({ state: 'older' })).toMatchObject({ failed: true, needsNewer: true });
+ expect(told({ state: 'unread' }, true)).toMatchObject({ failed: true, needsNewer: false });
+ expect(told({ state: 'unreachable' }, false).failed).toBe(false);
+});
+
+test('reads out together that all fail are one miss, not three in a row (#5826)', () => {
+ const chat = store(); chat.newest(chat.read(), found([person, reply]));
+ const together = [chat.read(), chat.read(), chat.read()];
+ for (const read of together) chat.newest(read, { state: 'unreachable' });
+ expect(chat.view().failed).toBe(false);
+ chat.newest(chat.read(), { state: 'unreachable' }); expect(chat.view().failed).toBe(false);
+ chat.newest(chat.read(), { state: 'unreachable' }); expect(chat.view().failed).toBe(true);
+});
+
+test('a missed read leaves the line of older Agents as it stands, until the count says otherwise (#5826)', () => {
+ const chat = store();
+ chat.newest(chat.read(), found([person]));
+ chat.newest(chat.read(), { state: 'older' });
+ chat.newest(chat.read(), { state: 'unread' });
+ expect(chat.view()).toMatchObject({ failed: true, needsNewer: true });
+ chat.newest(chat.read(), { state: 'unread' });
+ chat.newest(chat.read(), { state: 'unread' });
+ expect(chat.view()).toMatchObject({ failed: true, needsNewer: false });
+});
+
+test('a read asked before one that landed, or before a cut, is not counted when it fails (#5826)', () => {
+ const chat = store();
+ const outdated = [chat.read(), chat.read(), chat.read()];
+ chat.newest(chat.read(), found([person]));
+ for (const read of outdated) expect(chat.newest(read, { state: 'unread' })).toEqual({ outcome: 'again' });
+ const before = [chat.read(), chat.read(), chat.read()];
+ const cut = chat.cut();
+ for (const read of before) expect(chat.newest(read, { state: 'unread' })).toEqual({ outcome: 'stale' });
+ chat.newest(cut, { state: 'unread' }); chat.newest(chat.read(), { state: 'unread' });
+ expect(chat.view().failed).toBe(false);
+ chat.newest(chat.read(), { state: 'unread' });
+ expect(chat.view().failed).toBe(true);
 });
 
 test('a Conversation whose session is not made holds no message, and a refused read ends', () => {

@@ -118,6 +118,16 @@ to a day of their work can be lost.
 | Any other update: an install that follows tagged releases and a cutover that drops tables included | the full backup, as above |
 | Every night, on every install with the updater | the full backup, as above |
 
+Where each copy is, and what is gone when the server is (#5818, #5819, ADR 0116):
+
+| Copy | With no store named | With a store named | When the server is lost |
+| --- | --- | --- | --- |
+| The full backup: the nightly one, an update's own, the one before tables are dropped, a restore's own of the data it replaces, `gtmworks backup` | an archive in `backups/` | in the store, and no archive here | without a store it goes too; with one, everything up to the last good backup comes back |
+| The copy of the database an update or a restore takes | `backups/` | `backups/` | it goes too, in both |
+| What was written since a backup that was put back (`written-since-backup-*`) | `backups/` | `backups/` | it goes too, in both |
+
+With a store named, "the last full backup" of this table and of the items below is the store's last good one.
+
 1. **The release's own installer says whether the database is enough** (`install.sh agents-follow`, since #4492; an
    updater from before it asks `leaves-agents`), before anything of it is placed, by what it would start against what
    runs. It says no for a cutover the database has not applied, a service around the app (database, sign-in, the

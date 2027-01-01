@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
+import { doorOf } from './doors';
 import { signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { serverLogOf } from './lane.mjs';
@@ -179,7 +180,8 @@ test('an open of Settings › Agents writes its settings_opened line, and the ol
  await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_opened"')&&entry.includes(company))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {section:string,render:string,ms:Record<string,number>});
- await expect.poll(async()=>(await lines()).some(entry=>entry.section==='agents'&&entry.render==='open'&&entry.ms.firstByte>=0&&entry.ms.done>=entry.ms.firstByte),{timeout:10000}).toBe(true);
+ // The line is the server's own page's: the Device app opens none (docs/production-logs.md).
+ if(await doorOf(page.context())==='server') await expect.poll(async()=>(await lines()).some(entry=>entry.section==='agents'&&entry.render==='open'&&entry.ms.firstByte>=0&&entry.ms.done>=entry.ms.firstByte),{timeout:10000}).toBe(true);
  await page.goto(`/c/pq-learning/settings?agent=${lead}`);
  await expect(page).toHaveURL(`/c/pq-learning/agents/${lead}/settings`);
  await expect(page.locator('#set-desc')).toHaveValue('Runs the team.',{timeout:20000});

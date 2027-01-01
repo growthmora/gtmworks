@@ -16,9 +16,10 @@ In this order:
    reader gets `go` to the sign-in page with the way back. `screenReader` (`lib/screen-reader.ts`) makes the checks most
    pages share.
    A page that draws its head first and the rest as it arrives keeps doing so: its read is a `ScreenInParts`, `data` for the
-   head and `rest` a promise of the rest. Its route gives `screenAnswer` the request (`{headers}`), which answers the two as one, or, when
-   the Device app asks for its parts, the head on a line of its own and the rest on the next as it comes (#5792). One that draws more than one part
-   as each arrives is a `ScreenInPieces`, a promise in `parts` for each, and its route answers through `landedRead`
+   head and `rest` a promise of the rest. One that draws more than one part
+   as each arrives is a `ScreenInPieces`, a promise in `parts` for each. The route of either gives `screenAnswer` the request too. Asked as
+   any read is, it answers all of it as one; the Device app asks for a page it opens in lines (`linesType`, `lib/page-read.mjs`), the
+   screen first and each part as it lands, so a slow part holds back nothing but itself (#5791, #5792)
    (`conversationScreen` in `app/c/[slug]/conversations/[id]/screen-read.ts`).
    A screen of sections has one read for its frame, which stays while a person moves between them, and one for the section
    the address opens, which asks for no other's; the page asks the two together, and each has its route.
@@ -62,25 +63,31 @@ In this order:
 
 ## Opening it in the Device app
 
-A screen whose read is there opens from the device with four additions (#5783), and no component of it changes:
+A screen whose read is there opens from the device with four additions (#5783), and no component of it changes. The first, second
+and fourth go in the file of the screen's area, named as in `lib/route-permissions/`, so two tickets on different areas never edit one file
+(#5865). An area's first screen starts that file, with its line under the area's name in `areas` beside it:
 
-1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/`, whose `:name` is one part of it and `*name` whatever is
-   left, and the values of the address its read asks for. This one
+1. **Its address**, in `lib/device-screens/` (`lib/device-screens.mjs` joins them): the path under `/c/<slug>/` and the values of the address its read asks for. A part of
+   the path that names something is `:name`, with a `?` when it may be left out (`agents/:agent/:tab?`, #5793), and `*name` is whatever is
+   left of it; each is asked for by that name. A screen of sections names the read of its frame as `around`, which is asked for beside the section's. This one
    list decides, in `proxy.ts` and in the app's own router, which door an address goes through. An address that only sends the
    person on (Work) is on the list too: its read says `go`, and the app opens that screen itself (#5792).
-2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read, from `screen.tsx` beside the page.
-   Its code comes with its read (`later`), so the first load keeps to its budget (`scripts/device-size.mjs`). A read in parts
-   comes in parts: the head's answer first and `rest` a promise, as the page has them. A screen its page draws with no Company's frame
-   around it says so in its read (`alone`, a Guest's Plan board).
+2. **What draws it**, in `device/screens/` (`device/screens.tsx` joins them): the component the page draws, given the same read. A screen's code comes
+   apart (`device/apart.ts`, #5793): it is asked for as the screen's read is, so the app's first load keeps to its budget
+   (`scripts/device-size.mjs`) and the screen waits for no second round. What it shares with the first load stays there
+   (`startTogether` in `device/vite.config.mts`). A read in parts comes in parts, each a promise in its `data`, as
+   the page has them (`restOf` and `useLanded` in `device/landed.ts`). A screen its page draws with no Company's frame around it says so in its read (`alone`, a Guest's Plan board).
 3. **Its server actions**, in their area's file in `lib/device-actions/`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
-4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. The Device app's document is one
-   start page at every address, so `tests/device-opened.ts` has `goto` and its like wait for what it draws, and say 404 where the
-   screen's read says there is no such page.
+4. **Its specs**, in `tests/fixtures/doors/` (`throughBothDoors` of `tests/doors.ts` joins them): they run unchanged through both doors. The Device app's
+   document is one start page at every address, so `tests/device-opened.ts` has `goto` and its like wait for what it draws, and say 404
+   where the screen's read says there is no such page. What only the server's page has (its status, its HTML before any script) is
+   checked through that door alone (`doorOf`, `opensNotFound`).
 
-While some screens are still the server's, a way between the two doors loads the window anew. What only a page's memory holds goes over by
-`goesOver` and `broughtOver` (`lib/quiet-moment.ts`): the places on long pages, the page beside, a chat asked for with its words, what a toast
-says. A part that hands something to the next page through a module's own variable gives it there too. The app leaves for the server's page once
-nothing on its own is unsaved (`device/leaving.ts`).
+The app leaves for a page of the server's once nothing on its own is unsaved (`device/leaving.ts`).
+
+A component that hands something to the page it opens through a module's own memory (words for a message box, the page that stands beside, a notice)
+hands it on by name with `handsOn` (`lib/quiet-moment.ts`, #5791): while some pages open from the device and some from the server, the
+next page may be another document, whose memory is its own.
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.

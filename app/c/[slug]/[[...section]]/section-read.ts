@@ -1,4 +1,4 @@
-import { sectionAsks } from '@/lib/device-screens.mjs';
+import { sectionAsks } from '@/lib/device-section-asks.mjs';
 import { supabase } from '@/lib/supabase';
 import { mustRead } from '@/lib/read-failed';
 import { movedSections, sections } from '@/lib/navigation';

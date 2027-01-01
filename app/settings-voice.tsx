@@ -11,6 +11,7 @@ import { InfoTip } from './settings-info';
 import { Label } from './settings-page-parts';
 import { send, useSave } from './settings-saved';
 import { toast } from './toast';
+import { TryAgain } from './try-again';
 
 // Settings → Voice (#863, vault decision 0075): Hermes's own speech-to-text options for the whole Company, as Hermes
 // names and orders them and nothing new: the provider it transcribes with (one whose key Providers holds), that
@@ -78,7 +79,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  const busy=saved.saving||undefined;
  let body;
  if(read.state==='reading'&&!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
- else if(!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsVoiceUnread')}</p></div>;
+ else if(!read.data) body=<div className="panel-card"><p className="panel-empty"><span>{t('settingsVoiceUnread')}</span> <TryAgain again={()=>setAsked(count=>count+1)}/></p></div>;
  else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="vc-none"><span>{t('settingsVoiceNoProvider')}</span> {owner&&<a className="link-btn" href={settingsHref(slug,'models')}>{t('settingsVoiceAddKey')}</a>}</p></div>;
  else body=<ul className="panel-card vc-card" aria-busy={busy}>
   {row('provider',t('settingsVoiceProvider'),t('settingsVoiceProviderD'),owner
@@ -121,7 +122,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  return <><section className="dp-sec" aria-labelledby="sov-h">
   {body}
   {saved.saving&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
-  {read.state==='failed'&&read.data&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
+  {read.state==='failed'&&read.data&&<p className="set-hint" role="status"><span>{t('settingsVoiceUnread')}</span> <TryAgain again={()=>setAsked(count=>count+1)}/></p>}
   {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':saved.error==='liveVoiceNotReady'?'settingsLiveVoiceNeeds':'settingsVoiceError')}</p>}
   {shownMissed&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',shownMissed.names.join(', '))}{owner&&<> <button type="button" className="link-btn" onClick={()=>void change(shownMissed.change)}>{t('tryAgain')}</button></>}</p>}
   {!owner&&<p className="set-hint">{t('settingsVoiceOwnerOnly')}</p>}

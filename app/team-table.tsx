@@ -226,7 +226,7 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  const roleControl=useRef<RoleControl>(null);
  const administrators=members.filter(member=>member.role==='owner');
  const candidate=change&&administrators.length===1&&administrators[0].person_id===userId?members.find(member=>member.role!=='owner'):undefined;
- return <>{candidate&&<p className="set-hint ta-second">{t('membersOneAdministrator')} <button type="button" className="link-btn" onClick={()=>{ flushSync(reset); roleControl.current?.focus(); }}>{t('membersOneAdministratorGo')}</button></p>}{bar}<div className="table-wrap"><table className="table ta-table">
+ return <>{candidate&&<p className="set-hint ta-second">{t('membersOneAdministrator')} <button type="button" className="link-btn tap44" onClick={()=>{ flushSync(reset); roleControl.current?.focus(); }}>{t('membersOneAdministratorGo')}</button></p>}{bar}<div className="table-wrap"><table className="table ta-table">
   <thead className="sr-only"><tr><th scope="col">{t('settingsMember')}</th><th scope="col">{t('agents')}</th></tr></thead>
   <tbody>{ordered.map(member=><MemberRow key={member.person_id} roleRef={member===candidate?roleControl:undefined} company={company} member={member} hidden={hides(member)} agents={agents} allowed={allowed} self={member.person_id===userId} owner={owner} save={save}
    makeLink={linkFor(member)} made={setPasswordLink} change={changeFor(member)}/>)}</tbody>

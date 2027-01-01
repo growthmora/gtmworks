@@ -8,6 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentsOlder } from '@/app/agents-older';
 import { ask, type AppRead } from './app-read';
 import { FigureTile, oldest } from './tile';
+import { whileSaving } from '@/app/while-saving';
 
 // What the Company spent on ads (#4198), from its Meta Ads app. Until an Administrator picks the ad accounts that are the
 // Company's there is no spend. A period that was not read whole says so with a way to try again, never a zero; "Read again"
@@ -49,6 +50,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
  const accounts=read?.state==='read'?read.accounts:null, picked=read?.state==='read'?read.picked:[];
  // Sent with what was picked when the list was read, so only what this person ticked and unticked changes.
  const save=async()=>{
+  if(saving) return;
   setSaving(true); setFailed(false); setOlder(false);
   const answer=await ask<{state:string}>('/api/numbers/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,accounts:ticked,was:picked})});
   setSaving(false);
@@ -66,7 +68,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
      :!accounts?<p className="ad-note" role="alert">{t(read.state==='no_app'?'numbersNoSource':'numbersUnread')} {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>{ setRead(null); load(); }}>{t('tryAgain')}</button>}</p>
      :!accounts.length?<p className="ad-note">{t('numbersAdAccountsNone')}</p>
      :<ul className="ad-list">{accounts.map(account=><li key={account.id}><label className="ad-row" data-closed={!account.usable&&!picked.includes(account.id)||undefined}>
-       <input type="checkbox" checked={ticked.includes(account.id)} disabled={saving||!account.usable&&!picked.includes(account.id)} onChange={event=>setTicked(event.target.checked?[...ticked,account.id]:ticked.filter(one=>one!==account.id))}/>
+       <input type="checkbox" checked={ticked.includes(account.id)} disabled={!account.usable&&!picked.includes(account.id)} {...whileSaving(saving)} onChange={event=>{ if(!saving) setTicked(event.target.checked?[...ticked,account.id]:ticked.filter(one=>one!==account.id)); }}/>
        <span className="ad-row__text"><bdi>{account.name}</bdi><span className="ad-row__sub">{account.business&&<><bdi>{account.business}</bdi> · </>}{account.id} · {account.currency}</span>
         {!account.usable&&<span className="ad-row__sub">{t('numbersAdAccountsClosed')}{account.reason&&<>: <bdi>{account.reason}</bdi></>}</span>}</span></label></li>)}</ul>}
     {read?.state==='read'&&read.partial&&<p className="ad-note" role="status">{t('numbersAdAccountsPartial')}</p>}
@@ -75,7 +77,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
-    <button type="submit" className="btn btn--primary" disabled={!accounts||saving}>{t('numbersAdAccountsSave')}</button></footer>
+    <button type="submit" className="btn btn--primary" disabled={!accounts} {...whileSaving(saving)}>{t('numbersAdAccountsSave')}</button></footer>
   </form>
  </dialog>;
 }

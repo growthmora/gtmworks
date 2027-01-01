@@ -142,7 +142,7 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
 .content-bar-buttons #content-reject { background: none; color: var(--pb-text-danger); }
 .content-bar-buttons #content-reject:hover { background: var(--pb-hover); }
 /* Off, a control says so to the eye too: Accept while a picture is missing, the arrows at either end. */
-.content-feed button:disabled { opacity: 0.45; cursor: default; }
+.content-feed button:disabled, .board-menu .pick-save:disabled { opacity: 0.45; cursor: default; }
 .content-changed { display: grid; gap: var(--pb-space-md); }
 .content-changed p { margin: 0; }
 .content-nothing { display: grid; justify-items: center; gap: var(--pb-space-md); padding-block: 96px; text-align: center; }

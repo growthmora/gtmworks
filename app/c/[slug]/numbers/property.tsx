@@ -6,6 +6,7 @@ import type { Properties } from '@/lib/engine/visits.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentsOlder } from '@/app/agents-older';
 import { ask } from './app-read';
+import { whileSaving } from '@/app/while-saving';
 
 // The Google Analytics app's properties, one of them the Company's (#5160), chosen as the ad accounts are (spend.tsx). `saved`
 // runs once the App's property is kept, also when the dialog was closed while it was being saved.
@@ -22,6 +23,7 @@ export function PropertyDialog({company,saved,closed}:{company:string,saved:()=>
  useEffect(()=>load(),[load]);
  const properties=read?.state==='read'?read.properties:null;
  const save=async()=>{
+  if(saving) return;
   setSaving(true); setFailed(false); setOlder(false);
   const answer=await ask<{state:string}>('/api/numbers/property',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,property:chosen})});
   setSaving(false);
@@ -39,7 +41,7 @@ export function PropertyDialog({company,saved,closed}:{company:string,saved:()=>
      :!properties?<p className="ad-note" role="alert">{t(read.state==='no_app'?'numbersNoSource':'numbersUnread')} {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>{ setRead(null); load(); }}>{t('tryAgain')}</button>}</p>
      :!properties.length?<p className="ad-note">{t('numbersPropertyEmpty')}</p>
      :<ul className="ad-list" role="radiogroup" aria-labelledby={`${id}-title`}>{properties.map(one=><li key={one.id} role="presentation"><label className="ad-row">
-       <input type="radio" name={`${id}-property`} checked={chosen===one.id} disabled={saving} onChange={()=>setChosen(one.id)}/>
+       <input type="radio" name={`${id}-property`} checked={chosen===one.id} {...whileSaving(saving)} onChange={()=>{ if(!saving) setChosen(one.id); }}/>
        <span className="ad-row__text"><bdi>{one.name}</bdi><span className="ad-row__sub">{one.account&&<><bdi>{one.account}</bdi> · </>}{one.id}</span></span></label></li>)}</ul>}
     {read?.state==='read'&&read.partial&&<p className="ad-note" role="status">{t('numbersPropertyPartial')}</p>}
     {older&&<p className="ad-note"><AgentsOlder company={company} onUpdated={()=>setOlder(false)}/></p>}
@@ -47,7 +49,7 @@ export function PropertyDialog({company,saved,closed}:{company:string,saved:()=>
    </div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
-    <button type="submit" className="btn btn--primary" disabled={!properties||!chosen||saving}>{t('save')}</button></footer>
+    <button type="submit" className="btn btn--primary" disabled={!properties||!chosen} {...whileSaving(saving)}>{t('save')}</button></footer>
   </form>
  </dialog>;
 }

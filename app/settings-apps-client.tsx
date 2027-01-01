@@ -18,7 +18,7 @@ import { toast } from './toast';
 import { AgentsOlder, agentsOlder } from './agents-older';
 import { askedAgain, cancelLeft, lostAsk } from './sign-in-followed';
 import { AppSignInPaste, type PasteResult } from './app-sign-in-paste';
-import { appsChanged, retestApp } from './company-apps-read';
+import { appsChanged, readApps, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { useSettingsRedraw } from './settings-redraw';
 import { pollHeader } from '@/lib/person-use.mjs';
@@ -28,6 +28,7 @@ import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import type { AppAgent, AppCategory, CompanyApp } from '@/lib/app-catalogue.mjs';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // Settings, Apps (#30; design-reference: appsHeadHTML, appsListHTML, appCardHTML, appDetailHTML, the app-agent and
 // app-pick cases). The server reads each Agent's state of each app from the Engine (lib/company-app-items.ts); here the
@@ -92,6 +93,7 @@ const added=(item:AppItem)=>item.source==='custom'&&!item.docs;
 // `items` are the apps the Engine offers: null when it cannot be read, undefined while the sheet is still reading them.
 // `busy`: the apps are still being read, or an app's test still waited for (#2752): the list's `aria-busy`, settled once the last answer is drawn.
 export function AppsList({place,company,owner,items:read,busy=false,text}:{place:AppsPlace,company:string,owner:boolean,items:AppItem[]|null|undefined,busy?:boolean,text:Text}) {
+ const reader=useAppsReader(company);
  const say=sayer(text); const items=read??[];
  const [category,setCategory]=useState<AppCategory|'all'>('all');
  const ownCard=items.find(item=>item.key==='own');
@@ -156,7 +158,7 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
   <ReadRegion className="apps-body" id="apps-body" aria-live="polite" busy={busy} onPointerDown={()=>{ focused.current=null; }}
    onFocus={event=>{ focused.current=event.target instanceof HTMLElement&&event.target.id.startsWith('app-btn-')?event.target.id:null; }}
    onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
-   :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
+   :read===null?<div className="panel-card"><p className="panel-empty"><span>{say('unreadable')}</span> <TryAgain asking={busy} again={()=>void readApps(reader,{now:true})}/></p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
    :shown.length?sort==='name'?group(say(sameShown??(allOn?'groupOn':'category.all')),shown,'apps-h-all',{counted:!allOn||settled(shown),told:!!sameShown})
     :<>{group(say('groupOn'),groups.connected,'apps-h-on',{counted:settled(groups.connected)})}{group(say(same??'groupWait'),groups.waiting,'apps-h-wait',{told:!!same})}{group(say('groupOff'),groups.off,'apps-h-off')}</>
@@ -193,7 +195,7 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
      <span>{skill.agents.map((agent,index)=><Fragment key={agent.id}>{index>0&&', '}
       {slug&&agentHref(skill,agent.id)?<Link className="link-btn" href={agentHref(skill,agent.id)!} onClick={leave}><bdi>{agent.name}</bdi></Link>:<bdi>{agent.name}</bdi>}</Fragment>)}</span>
     </li>)}</ul></section>
-   :<p className="apps-reach__line" id="apps-reach-none">{unread?say('reachUnread'):say('reachNothing')}</p>}
+   :<p className="apps-reach__line" id="apps-reach-none">{unread?<><span>{say('reachUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></>:say('reachNothing')}</p>}
   {own&&<p className="apps-reach__line" id="apps-reach-own-line">{owner?<>{say('reachOwn')}{' '}<To place={place} step={{open:own.key}} className="btn btn--secondary btn--sm" id="apps-reach-own">{say('reachOwnDo')}</To></>:say('reachOwnAsk')}</p>}
  </div>;
 }

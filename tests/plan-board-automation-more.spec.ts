@@ -54,9 +54,9 @@ test(`the Automation panel's Suggestions, video overview, a rule's Log and Copy,
   const panel=inner.getByRole('dialog',{name:en.automation,exact:true});
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
 
-  // The side menu keeps the reference's order: App automations' View apps, then Suggestions, Reports and Activity.
+  // The side menu keeps the reference's order: App automations' View apps, then Ready-made sets (#5841), Suggestions, Reports and Activity.
   await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
-  await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.rulesSuggestions,en.rulesReports,en.ruleActivity]);
+  await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.ruleSets,en.rulesSuggestions,en.rulesReports,en.ruleActivity]);
 
   // The overview on a Rules page with no rules (#3704): a link to the Automation guide in a new tab, and its note saying so.
   const video=panel.locator('.au-video-play');

@@ -4,7 +4,8 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
-import { InboxDone, InboxPanel } from '@/app/inbox';
+import { InboxPanel } from '@/app/inbox';
+import { InboxDone } from '@/app/inbox-page';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { DoneItem, WaitingItem } from '@/lib/approval-queue';
 import '@/app/globals.css';
@@ -146,7 +147,7 @@ test('Triage says whether the Orchestrator works by itself, to a Viewer too', as
 test('a waiting list the server could not read says so, never "Nothing waiting on you" (#4231)', async () => {
  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ chats: [], cards: [], boards: [{ slug: 'default', name: 'Default' }], columns, manual }), { headers: { 'Content-Type': 'application/json' } }));
  const screen = await show('waiting', { items: [], unread: true });
- await expect.element(screen.getByText('Some of what waits on you couldn’t be read. Reload the page.')).toBeVisible();
+ await expect.element(screen.getByText('Some of what waits on you couldn’t be read.')).toBeVisible();
  await expect.poll(() => screen.container.querySelector('.waiting-view [role="status"]')).toBeNull();
  expect(screen.container.textContent).not.toContain('Nothing waiting on you');
 });

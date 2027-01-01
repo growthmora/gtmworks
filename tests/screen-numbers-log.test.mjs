@@ -10,7 +10,7 @@ const {GET:log}=await import('../app/api/screens/log/route.ts');
 const {numbersScreen}=await import('../app/c/[slug]/numbers/screen-read.ts');
 const {logScreen}=await import('../app/c/[slug]/log/screen-read.ts');
 const {wholeRead}=await import('../lib/screen-read.ts');
-const {partsHeader,partsType}=await import('../lib/page-read.mjs');
+const {linesType}=await import('../lib/page-read.mjs');
 const {NextRequest}=await import('next/server.js');
 const {numbersTiles}=await import('../lib/numbers-tiles.mjs');
 const {createRoutine}=await import('../lib/engine/routines.mjs');
@@ -95,15 +95,16 @@ test('the page is given its head before the rest is read',async()=>{
 test('the Device app is answered the head on a line of its own, and the rest, or that it could not be read, on the next',async t=>{
  t.mock.method(console,'error',()=>{});
  const lines=async(/** @type {any} */ route)=>place.as('owner',async()=>{
-  const answer=await route(new NextRequest('http://app.test/api/screens/asked?slug=saltmarsh',{headers:{[partsHeader]:'1'}}));
-  assert.deepEqual([answer.status,answer.headers.get('content-type'),answer.headers.get('cache-control'),answer.headers.get('x-accel-buffering')],[200,partsType,'no-store','no']);
+  const answer=await route(new NextRequest('http://app.test/api/screens/asked?slug=saltmarsh',{headers:{accept:linesType}}));
+  assert.deepEqual([answer.status,answer.headers.get('content-type'),answer.headers.get('cache-control'),answer.headers.get('x-accel-buffering')],[200,linesType,'no-store','no']);
   return (await answer.text()).trimEnd().split('\n').map((/** @type {string} */ line)=>JSON.parse(line));
  });
  for(const [route,screen] of /** @type {const} */([[numbers,'numbers'],[log,'log']])) {
   const [head,rest,...more]=await lines(route);
-  assert.deepEqual([head.kind,head.person,Object.keys(rest),more],['screen',people.owner,['rest'],[]],screen);
-  assert.deepEqual(Object.keys({...head.data,...rest.rest}).sort(),Object.keys(await data(route,'owner')).sort(),`${screen}: the two lines are the whole answer`);
+  assert.deepEqual([head.kind,head.person,Object.keys(rest),more],['screen',people.owner,['part','value'],[]],screen);
+  assert.deepEqual([head.coming,rest.part],[['rest'],'rest']);
+  assert.deepEqual(Object.keys({...head.data,...rest.value}).filter(name=>name!=='rest').sort(),Object.keys(await data(route,'owner')).sort(),`${screen}: the two lines are the whole answer`);
  }
  down.add('company_log');
- try { const [head,rest]=await lines(log); assert.deepEqual([head.kind,rest],['screen',{error:'screenUnread'}]); } finally { down.delete('company_log'); }
+ try { const [head,rest]=await lines(log); assert.deepEqual([head.kind,rest],['screen',{part:'rest'}]); } finally { down.delete('company_log'); }
 });

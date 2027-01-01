@@ -177,7 +177,7 @@ test('closing the last tab on a board goes to its kind\'s list; the strip is abo
  }
  await page.unrouteAll({ behavior: 'ignoreErrors' });
  // An Agent's details start under it too.
- await page.goto(`${at}/conversations/${chat}`); const details = page.getByRole('complementary', { name: 'Details: Lead', exact: true }); if (!await details.count()) await page.getByRole('button', { name: /details/i }).first().click(); await expect(details).toBeVisible(); const above = (await strip(page).boundingBox())!; expect((await details.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+ await page.goto(`${at}/conversations/${chat}`); await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible(); const details = page.getByRole('complementary', { name: 'Details: Lead', exact: true }); if (!await details.count()) await page.getByRole('button', { name: /details/i }).first().click(); await expect(details).toBeVisible(); const above = (await strip(page).boundingBox())!; expect((await details.boundingBox())!.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
  const context = await browser.newContext({ viewport: { width: 760, height: 900 } });
  try { const narrow = await context.newPage(); await signIn(narrow, 'omar@example.com', `${at}/work/kanban?board=default`); for (const path of ['work/kanban?board=default', `plan/b/${board}`, `work/whiteboards/${map}`, 'agents']) { await narrow.goto(`${at}/${path}`); await expect(narrow.locator('main, iframe[name="gw-plan"]').first()).toBeVisible(); await expect(narrow.locator('.chat-tabs')).toHaveCount(0); } expect(await narrow.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('gtmworks.chat-tabs.')))).toEqual([]); } finally { await context.close(); }
 });

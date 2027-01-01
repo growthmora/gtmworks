@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /**
- * @typedef {{ id: string, origin: string, name: string, allowed: Record<string, boolean> }} Install `id` names its storage
+ * @typedef {{ id: string, origin: string, name: string, allowed: Record<string, boolean>, quiet?: boolean }} Install `id` names its storage; `quiet` is one whose waiting things are not notified
  * @typedef {{ installs: Install[], current: string | null, window: { x?: number, y?: number, width: number, height: number, maximized?: boolean } }} State
  */
 

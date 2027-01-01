@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { createServerClient } from '@supabase/ssr';
 import { checkCookie, checkPages } from '../lib/pages-check.mjs';
 import { ownerKey, privateHeader } from '../lib/open-turns-read.mjs';
 import { sessionOf } from '../lib/cookie-session.mjs';
@@ -57,15 +59,31 @@ test('before it holds, its way of taking a message is asked too, with one the da
  } finally { if(before===undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY=before; }
 });
 
-test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and two minutes',async()=>{
+test('the session is the app\'s own cookie, signed with the install\'s secret, for one person and ten minutes',async()=>{
  const cookie=checkCookie({secret:'s',issuer:'https://gtm.example/auth/v1',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001'});
  const before=process.env.GTMWORKS_SELF_HOSTED; process.env.GTMWORKS_SELF_HOSTED='true';
  const found=await sessionOf(cookie); if(before===undefined) delete process.env.GTMWORKS_SELF_HOSTED; else process.env.GTMWORKS_SELF_HOSTED=before;
- assert.ok(found&&found.expiresAt-Date.now()<=120000&&found.expiresAt-Date.now()>110000);
+ assert.ok(found&&found.expiresAt-Date.now()<=600000&&found.expiresAt-Date.now()>590000);
  const [head,claims,signature]=found.token.split('.');
  assert.equal(createHmac('sha256','s').update(`${head}.${claims}`).digest('base64url'),signature);
  const said=JSON.parse(Buffer.from(claims,'base64url').toString());
  // A page takes it for one of this install's own Auth, and another install's does not (#3672).
  assert.equal(tokenClaims(found.token,{issuer:'https://gtm.example/auth/v1'})?.sub,said.sub); assert.equal(tokenClaims(found.token,{issuer:'https://other.example/auth/v1'}),null);
- assert.deepEqual([said.sub,said.session_id,said.role,said.aud,said.exp-said.iat],['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','authenticated','authenticated',120]);
+ assert.deepEqual([said.sub,said.session_id,said.role,said.aud,said.exp-said.iat],['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','authenticated','authenticated',600]);
+});
+
+test('the app reads the session as good, and asks for no refresh, to the end of the tries of a check that began with the oldest one the switch still uses',async t=>{
+ // What the switch itself counts by: how long its row lasts, and the age up to which it uses a session again.
+ const [lasts,fresh]=spawnSync('/bin/sh',['-c','. ./scripts/pages-switch.sh; echo "$sw_lasts $sw_fresh"'],{encoding:'utf8'}).stdout.trim().split(' ').map(Number);
+ const made=Date.now(), cookie=checkCookie({secret:'s',issuer:'https://gtm.example/auth/v1',session:'00000000-0000-4000-8000-000000000002',person:'00000000-0000-4000-8000-000000000001',now:made});
+ const at=cookie.indexOf('='), value=cookie.slice(at+1);
+ assert.equal(JSON.parse(Buffer.from(value.replace('base64-',''),'base64url').toString()).expires_in,lasts,'the cookie and the row end together');
+ let clock=made; t.mock.method(Date,'now',()=>clock);
+ const read=async(/** @type {number} */ age)=>{
+  clock=made+age*1000; let asked=0;
+  const client=createServerClient('https://gtm.example','anon',{cookieOptions:{name:cookie.slice(0,at)},cookies:{getAll:()=>[{name:cookie.slice(0,at),value}],setAll:()=>{}},global:{fetch:async()=>{ asked++; return Response.json({},{status:500}); }}});
+  const {data,error}=await client.auth.getSession(); return {session:data.session?.access_token!==undefined,error:error?.name??null,asked};
+ };
+ // Twenty tries that each wait one page's whole limit, 15 seconds, and the second before the next.
+ for(const age of [0,31,fresh,fresh+20*16-1]) assert.deepEqual(await read(age),{session:true,error:null,asked:0},`${age} seconds old`);
 });

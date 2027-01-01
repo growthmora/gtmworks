@@ -11,6 +11,7 @@ import type { AgentScreen as Screen } from '@/lib/agent-screen.mjs';
 import { useScreenLive } from '@/app/screen-live';
 import { typeInto } from '@/app/screen-typing';
 import { useKeepsPage } from '@/lib/quiet-moment';
+import { TryAgain } from './try-again';
 
 // The "Agent's screen" card at the top of an Agent's details' Activity tab, and its large view (#712; design-reference:
 // screenSecHTML, scrStatusHTML, scrLine, scrScreenHTML, renderViewer, openViewer, scrWake, closeDlg, the viewer's close
@@ -138,7 +139,7 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
  if(!screen) return <section className="dp-sec" aria-labelledby="scr-h"><h3 className="dp-label"><span id="scr-h">{t('agentScreen')}</span></h3>
   <div className="scr-card"><div className="scr-thumb is-static"><div className="scr is-off">
    <span className="scr__bar" aria-hidden="true"><span className="scr__dots"><i/><i/><i/></span><span className="scr__url" dir="ltr"/></span>
-   <span className="scr__body"><span className="scr__off"><ShellIcon name="moon"/><span>{t(read===undefined?'agentScreenLoading':read==='unreadable'?'screenUnreadable':'agentScreenOff')}</span></span></span>
+   <span className="scr__body"><span className="scr__off"><ShellIcon name="moon"/><span><span>{t(read===undefined?'agentScreenLoading':read==='unreadable'?'screenUnreadable':'agentScreenOff')}</span>{read==='unreadable'&&<> <TryAgain again={readState}/></>}</span></span></span>
   </div></div></div></section>;
 
  const can=state!=='asleep'||canWake;
