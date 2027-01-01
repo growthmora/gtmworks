@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { OutwardRow } from '@/app/c/[slug]/log/outward';
 import { LogOutsideEmpty } from '@/app/c/[slug]/log/parts';
 import { i18n } from '@/lib/i18n.mjs';
-import type { OutwardEntry } from '@/lib/outward-entry';
+import type { OutwardEntry } from '@/lib/log-outside-entry';
 import '@/app/globals.css';
 import '@/app/log.css';
 

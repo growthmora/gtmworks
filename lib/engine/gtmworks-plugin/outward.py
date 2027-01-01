@@ -522,13 +522,14 @@ def _yes(asker: dict, keys: list[str]) -> tuple[str, str]:
 
 # The hooks (__init__.py).
 
-def before(tool: str, args, session: str, call: str, turn: str, home: str) -> None:
-    """A call is about to run, or to be refused: its row, ``started``."""
+def before(tool: str, args, session: str, call: str, turn: str, homed) -> None:
+    """A call is about to run, or to be refused: its row, ``started``. ``homed`` says the home of the profile that calls."""
     if not tool.startswith("mcp__"):
         return
     at = time.time()
     held = None
     try:
+        home = homed()
         row = _row(tool, args, session, home, at, STARTED)
         if row is None:
             return
@@ -560,11 +561,16 @@ def _row(tool: str, args, session: str, home: str, at: float, state: str) -> dic
             "yes": yes, "yes_id": yes_id, "keys": keys}
 
 
-def after(tool: str, args, result, session: str, home: str, tool_call_id="", turn_id="", **kwargs) -> None:
+def after(tool: str, args, result, session: str, homed, tool_call_id="", turn_id="", **kwargs) -> None:
     """A call ended, or was refused before it ran: its row says how. One whose start was not written is written whole."""
     if not tool.startswith("mcp__"):
         return
     now = time.time()
+    try:
+        home = homed()
+    except Exception as error:  # noqa: BLE001 - the call is over, and whose it was is not known
+        logger.warning("gtmworks: a line of the Activity log may be missing: whose call of an App ended is not known (%s)", type(error).__name__)
+        return
     with _lock:
         held = _running.pop((session, str(turn_id or ""), str(tool_call_id or "")), None)
     wrote = bool(held and held["id"])

@@ -70,7 +70,7 @@ export type SeenTasks = ReadonlyMap<string, ReadonlySet<string>>;
 // Routine the Engine no longer holds, or a Task not on their board. A read of the Engine that failed keeps the link: it cannot say the thing is gone.
 export function livingLink(link: LogLink | undefined, people: LogPeople, routines?: LiveRoutines, tasks?: SeenTasks): LogLink | undefined {
  if (!link) return undefined;
- // A chat was found among the reader's own read of them (lib/outward-acts.ts).
+ // A chat was found among the reader's own read of them (lib/log-outside.ts).
  if (link.kind === 'app' || link.kind === 'chat') return link;
  if (link.kind === 'team') return people.agents.some(each => each.id === link.agent) ? link : undefined;
  if (link.kind === 'routine') {

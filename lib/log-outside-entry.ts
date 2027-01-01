@@ -1,6 +1,6 @@
 import type { Who } from '@/lib/log-entry';
 
-// One act of an Agent outside gtmworks as the Activity log draws it (#5939): plain data, made on the server by lib/outward-acts.ts and
+// One act of an Agent outside gtmworks as the Activity log draws it (#5939): plain data, made on the server by lib/log-outside.ts and
 // drawn by app/c/[slug]/log/outward.tsx. Like lib/log-entry.ts it loads no server code.
 export type OutwardEntry = {
  id: number, at: string, who: Who,

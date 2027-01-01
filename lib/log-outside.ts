@@ -9,7 +9,7 @@ import { readTasksSeen } from '@/lib/company-board.mjs';
 import { linkedChatsOf } from '@/lib/conversation-links.mjs';
 import { companyEngine, seenAgents } from '@/lib/engine/handle.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
-import type { OutwardEntry } from '@/lib/outward-entry';
+import type { OutwardEntry } from '@/lib/log-outside-entry';
 import type { supabase } from '@/lib/supabase';
 
 // What the Company's Agents changed outside through Apps, and what was refused (#5939, ADR 0113 item 10), as the Activity log's own

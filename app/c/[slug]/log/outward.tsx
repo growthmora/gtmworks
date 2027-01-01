@@ -2,7 +2,7 @@ import { ReaderTime } from '@/app/agent-made';
 import { counted } from '@/lib/i18n.mjs';
 import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
-import { outwardLine, plainName, type OutwardEntry } from '@/lib/outward-entry';
+import { outwardLine, plainName, type OutwardEntry } from '@/lib/log-outside-entry';
 import { WhoFace } from './entries';
 import { PageIcon } from './icons';
 

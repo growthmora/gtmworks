@@ -37,7 +37,7 @@ for(const width of [1440,390]) test(`what Agents changed outside is a filter of 
  await page.setViewportSize({width,height:900});
  await signIn(page,'omar@example.com',log);
  await expect(rows(page).first()).toBeVisible();
- const before=await rows(page).count(); expect(before).toBeGreaterThan(4);
+ await expect.poll(()=>rows(page).count()).toBeGreaterThan(4);
  await expect(page.getByText('changed something in Meta Ads')).toHaveCount(0);
  await page.getByLabel('Kind',{exact:true}).selectOption({label:'Changed outside'});
  await expect(page).toHaveURL(/\/log\?kind=outside$/);

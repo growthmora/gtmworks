@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { companyAsked } from './screen-asked.mjs';
 
 // #5939: the Activity log's filter of what Agents changed outside, through its own route over a fake Engine whose plugin keeps
-// the lines (lib/outward-acts.ts): whose lines a reader is given, and where each may lead them.
+// the lines (lib/log-outside.ts): whose lines a reader is given, and where each may lead them.
 const {GET}=await import('../app/api/screens/log/route.ts');
 const {companyProfile}=await import('../lib/agent-toolsets.mjs');
 const {createRoutine}=await import('../lib/engine/routines.mjs');

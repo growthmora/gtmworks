@@ -1557,7 +1557,7 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
             results.logger.warning("gtmworks: a call was not held for its card: %s", type(error).__name__)
     # A row around every call of an App that may change something outside, a refused one's too (#5939, outward.py).
     outward.before(str(tool_name), runs, str(session_id or ""),
-                   str(kwargs.get("tool_call_id") or ""), str(kwargs.get("turn_id") or ""), _home())
+                   str(kwargs.get("tool_call_id") or ""), str(kwargs.get("turn_id") or ""), _home)
     return said
 
 
@@ -1696,7 +1696,7 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
     written: what the chat has seen of it (file_versions.seen). No person is asked about the call any more (asked_calls.over), and
     how a call of an App ended is written down (outward.after)."""
     asked_calls.over(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
-    outward.after(str(tool_name), args, result, str(session_id or ""), _home(), **kwargs)
+    outward.after(str(tool_name), args, result, str(session_id or ""), _home, **kwargs)
     try:
         kept_commands.left(str(tool_name), Path(_home()))
     except Exception:  # noqa: BLE001 - a command not written down is forgotten by a restart, as Hermes has it
