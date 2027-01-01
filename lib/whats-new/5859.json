@@ -1,0 +1,5 @@
+{
+ "issue": 5859,
+ "date": "2027-01-01",
+ "en": { "title": "Back returns to the top of a page you left at its top", "body": "A page opened by a link and left without scrolling now comes back at its top, not where an earlier visit had left it." }
+}

@@ -31,7 +31,7 @@ export function cardKeys(event, card, list, archived = false) {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    if (held.viewing) { const was = held.viewing.attachment; held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="open-${was}"]`) ?? cardWindow.querySelector('.card-window')).focus(); }
+    if (held.viewing) { const was = `${held.viewing.from ?? 'open-'}${held.viewing.attachment}`; held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="${was}"]`) ?? cardWindow.querySelector('.card-window')).focus(); }
     else if (held.popover) { held.popover = null; held.popoverFor = null; held.editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); }
     else if (held.actionsOpen) { held.actionsOpen = false; drawCard(); cardWindow.querySelector('[data-focus="actions"]')?.focus(); }
     else closeCard();
