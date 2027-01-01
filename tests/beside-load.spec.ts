@@ -52,8 +52,10 @@ test('opened and closed twenty times, the window holds no more than it did', asy
  const gone = page.locator('.side--guest'); const turn = async (n: number) => { const one = n % 2 ? `plan/b/${board.id}` : `work/whiteboards/${map}`; await besideKey(page, tab(page, one).locator('a')); await (n % 2 ? drawn.plan(guest(page), board.id) : drawn.map(guest(page))); await page.getByRole('button', { name: /^Close the side of/ }).last().click(); await expect(gone).toHaveCount(0); };
  // The first of each brings its code, which the window keeps for the next.
  const before = await held(page); await turn(0); await turn(1); const once = await held(page); await turn(0); await turn(1); const again = await held(page); const each: number[] = []; for (let n = 2; n < 22; n++) { await turn(n); if (n % 5 === 1) each.push(await held(page)); }
- console.log(`held before ${before.toFixed(1)} MB, after one of each ${once.toFixed(1)} MB, after the next ${again.toFixed(1)} MB, then every five ${each.map(one => one.toFixed(1)).join(', ')} MB`);
- expect(again, 'a side closed').toBeLessThanOrEqual(once * 1.1); expect(each.at(-1)!, 'after twenty').toBeLessThanOrEqual(once * 1.1);
+ console.log(`held before ${before.toFixed(1)} MB, after one of each ${once.toFixed(2)} MB, after the next ${again.toFixed(2)} MB, then every five ${each.map(one => one.toFixed(2)).join(', ')} MB`);
+ // Each reading against one before it, in MB (#5925): the window goes on filling its caches for about ten turns, so a share of what it held after the first says
+ // nothing of a side. A side kept costs it 3 to 9 MB; ten turns past the tenth add 0.1 to 0.2, which is V8 compiling what runs often, Playwright's own code in the page too.
+ const room = 1, [, tenth, , twentieth] = each; expect(again - once, 'a side closed').toBeLessThanOrEqual(room); expect(twentieth - tenth, 'the last ten of the twenty').toBeLessThanOrEqual(room);
 });
 
 test('the page beside is ready about as soon as the same page alone', async ({ page }) => {
