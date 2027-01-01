@@ -11,7 +11,9 @@ export const waitingPath = '/api/device/v1/waiting';
  */
 export const contractKnown = 1;
 /** The cookie that chooses the Device app on this device (ADR 0115), as `lib/device-contract.mjs` names it. */
-export const deviceAppCookie = { name: 'gtmworks-door', value: 'device' };
+export const deviceAppCookie = { name: 'gw-device-app', value: 'on' };
+/** What the program named it before #5922, when no install read it. */
+export const deviceAppCookieBefore = 'gtmworks-door';
 
 const loopback = (/** @type {string} */ host) => host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
 

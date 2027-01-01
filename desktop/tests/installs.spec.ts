@@ -66,6 +66,18 @@ async function shows(page: Page, origin: string, person: string) {
     await expect(page.locator('.sov .panel-row__t bdi').first()).toHaveText(person);
   }).toPass({ timeout: 40000 });
 }
+/**
+ * Settings › Your account draws from the Device app, which the program chose as it added the install, until the person turns it
+ * off here. With it goes the worker that keeps its files: Chromium starts a worker paused under Playwright, which at a restart of
+ * the program lets go of one before it runs, and the page then waits for it for good. Started by a person, both installs open.
+ */
+async function turnsDeviceAppOff(page: Page) {
+  const device = page.getByRole('switch', { name: 'Device app' });
+  await expect(device).toHaveAttribute('aria-checked', 'true');
+  await device.click();
+  await expect(device).toHaveAttribute('aria-checked', 'false');
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).filter(({ scope }) => new URL(scope).pathname === '/').length)).toBe(0);
+}
 
 test('two installs keep two people apart, through a restart and one of them stopping', async () => {
   const computer = freshComputer();
@@ -74,6 +86,7 @@ test('two installs keep two people apart, through a restart and one of them stop
   let one = await pageAt(program.app, first);
   await signIn(one, 'omar@example.com');
   await shows(one, first, 'Omar');
+  await turnsDeviceAppOff(one);
   await one.goto(`${first}/c/pq-learning/home`);
   await picture(program.app, 'one-install');
   await choose(program.app, 'Installs', 'Add an install…');
@@ -81,6 +94,7 @@ test('two installs keep two people apart, through a restart and one of them stop
   let two = await pageAt(program.app, second);
   await signIn(two, 'viewer@example.com');
   await shows(two, second, 'Vera');
+  await turnsDeviceAppOff(two);
 
   // Named on this computer, and a third beside them for a while: this lane again, at another name of this computer.
   const rename = async (name: string) => { await choose(program.app, 'Installs', 'Rename…'); await program.frame.getByLabel('Name').fill(name); await program.frame.getByRole('button', { name: 'Rename' }).click(); };
@@ -114,6 +128,8 @@ test('two installs keep two people apart, through a restart and one of them stop
   one = await pageAt(program.app, first); two = await pageAt(program.app, second);
   await shows(one, first, 'Omar');
   await shows(two, second, 'Vera');
+  // What each turned off stays off.
+  for (const page of [one, two]) await expect(page.getByRole('switch', { name: 'Device app' })).toHaveAttribute('aria-checked', 'false');
 
   await stop(1);
   await choose(program.app, 'View', 'Reload');

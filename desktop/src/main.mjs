@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { app, BaseWindow, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, WebContentsView } from 'electron';
-import { contractKnown, deviceAppCookie, markOf, nameOf, originOf } from './address.mjs';
+import { contractKnown, deviceAppCookie, deviceAppCookieBefore, markOf, nameOf, originOf } from './address.mjs';
 import { askInstall } from './ask-install.mjs';
 import { askWaiting } from './ask-waiting.mjs';
 import { guardPage, guardSession, pageRules } from './guard.mjs';
@@ -178,6 +178,18 @@ function openInstall(/** @type {Install} */ install, address = install.origin) {
   void contents.loadURL(address).catch(() => { /* said by did-fail-load */ });
 }
 
+/** Chosen once, as an install is added: the switch in Settings is the person's from then on. */
+const chooseDeviceApp = (/** @type {Install} */ install) => session.fromPartition(`persist:${install.id}`).cookies.set({ url: install.origin, ...deviceAppCookie, path: '/', sameSite: 'lax', secure: install.origin.startsWith('https:'), expirationDate: Date.now() / 1000 + 400 * 86400 });
+/** An install added under the cookie's old name is given the one installs read. The old one goes with it, so this too is done once. */
+async function renameCookie(/** @type {Install} */ install) {
+  const { cookies } = session.fromPartition(`persist:${install.id}`);
+  try {
+    if (!(await cookies.get({ url: install.origin, name: deviceAppCookieBefore })).length) return;
+    await chooseDeviceApp(install);
+    await cookies.remove(install.origin, deviceAppCookieBefore);
+  } catch { /* the install still opens, and the next start tries again */ }
+}
+
 /** Adds an install by the address typed; answers what is wrong with it, with the address it is about. */
 async function add(/** @type {string} */ typed) {
   const at = originOf(typed);
@@ -193,8 +205,7 @@ async function add(/** @type {string} */ typed) {
   const there = had(said.origin);
   if (there) { go(there.id); return {}; }
   const install = { id: randomUUID(), origin: said.origin, name: said.name, allowed: {} };
-  // Chosen once, at the start: the switch in Settings is the person's from then on.
-  await session.fromPartition(`persist:${install.id}`).cookies.set({ url: install.origin, ...deviceAppCookie, path: '/', sameSite: 'lax', secure: install.origin.startsWith('https:'), expirationDate: Date.now() / 1000 + 400 * 86400 });
+  await chooseDeviceApp(install);
   state.installs.push(install);
   told.set(install.id, { release: said.release, contract: said.contract });
   openInstall(install);
@@ -378,5 +389,5 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (!window) return; if (window.isMinimized()) window.restore(); window.show(); window.focus(); });
   app.on('window-all-closed', () => app.quit());
-  void app.whenReady().then(async () => { if (await updates.begin()) app.quit(); else start(); });
+  void app.whenReady().then(async () => { if (await updates.begin()) { app.quit(); return; } await Promise.all(state.installs.map(renameCookie)); start(); });
 }

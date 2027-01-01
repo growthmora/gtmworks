@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as contract from '../lib/device-contract.mjs';
+import { deviceCookie } from '../lib/device-screens.mjs';
 import { deviceAppCookie, installPath, installSaid, markOf, originOf } from '../desktop/src/address.mjs';
 import { routePermissions } from '../lib/route-permissions.mjs';
 
@@ -33,7 +34,8 @@ test('GET /api/device/v1/install is anyone\'s, and answers the name, the release
 
 test('the program asks the route by its address and sets the cookie the install reads', () => {
  assert.equal(`app${installPath}/route.ts`, file);
- assert.deepEqual(deviceAppCookie, contract.deviceAppCookie);
+ assert.deepEqual(deviceAppCookie, { name: deviceCookie, value: 'on' });
+ assert.deepEqual(contract.deviceAppCookie, deviceAppCookie);
 });
 
 test('the program takes an install with fields added since, and no answer that is not an install\'s', () => {

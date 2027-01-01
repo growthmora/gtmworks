@@ -19,6 +19,7 @@ The contract with an install gains fields and never loses one, because a program
 An install raises its number (`lib/device-contract.mjs`) only when an older program cannot work with it, and the program raises
 `contractKnown` (`src/address.mjs`) with it: an older program then says so in that install's place and offers its update.
 The cookie that chooses the Device app is set once, when an install is added: the switch in Settings is the person's after that.
+An install added before #5922 holds it under a name no install read, and is given the right one the next time the program starts.
 
 A page may show a notification once the person allowed it, but no push service reaches an Electron program, so the notifications an
 install sends through one (Settings › Your account) do not arrive here. The program has its own: it asks every install what waits
