@@ -81,8 +81,8 @@ const folder=mkdtempSync(join(tmpdir(),'helper-images-'));
 const ran=spawnSync('python3',['-c',script,plugin,folder],{encoding:'utf8'});
 rmSync(folder,{recursive:true,force:true});
 const said=ran.status===0?JSON.parse(ran.stdout):{};
-const at=(bytes,name,found)=>{ assert.equal(found[0],bytes); assert.ok(found[1],'in the profile’s own picture cache'); assert.match(found[2],name); };
-const first=found=>at('\x89PNG one',/^helper_[0-9a-f]+_Łódź-chart\.png$/,found), second=found=>at('\x89PNG two',/^helper_[0-9a-f]+_two\.png$/,found);
+const copyOf=(bytes,name,found)=>{ assert.equal(found[0],bytes); assert.ok(found[1],'in the profile’s own picture cache'); assert.match(found[2],name); };
+const first=found=>copyOf('\x89PNG one',/^helper_[0-9a-f]+_Łódź-chart\.png$/,found), second=found=>copyOf('\x89PNG two',/^helper_[0-9a-f]+_two\.png$/,found);
 
 test('a picture of the work folder reaches the sub-agent, in the one-task and the several-tasks form',()=>{
   assert.equal(ran.status,0,ran.stderr);
@@ -103,10 +103,10 @@ test('a web address, a data address and a picture the Engine has go on as writte
 test('a picture that cannot be read stops the call and is named: missing, a link out, no picture, or not in the work folder',()=>{
   const names=['/work/ag/gone.png','/work/ag/out.png','/work/out/secret.png','/work/../secret.png','/work/ag/notes.png','/tmp/shot.png','two.png'];
   assert.deepEqual(said.refused.map(one=>one.action),names.map(()=>'block'));
-  for(const [at,name] of names.entries()) assert.ok(said.refused[at].message.includes(`: ${name}. `),said.refused[at].message);
+  for(const [index,name] of names.entries()) assert.ok(said.refused[index].message.includes(`: ${name}. `),said.refused[index].message);
 });
 
-test('the same picture is kept once, and for a day, as Hermes keeps no other profile’s cache clean',()=>{
+test('the same picture is kept once, and a copy older than a day goes when the next picture is put there',()=>{
   assert.equal(said.copies,2);
   assert.deepEqual(said['a day later'],['sent.png','two.png'],'a picture a person sent is not the plugin’s to remove');
 });

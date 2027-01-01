@@ -12,7 +12,7 @@ the sandbox. A picture that cannot be read stops the call and is named, for the 
 address and a picture the Engine has go on as they were written.
 
 Hermes clears that cache of its main home alone (gateway/run.py ``housekeeping_media_caches``, v1.1.0), never an Agent's. The
-copies made here have a name of their own, one for each picture, and go after the day Hermes gives its own.
+copies made here have a name of their own, one for each picture, and those older than the day Hermes gives its own go when the next one is put there.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Unreadable(Exception):
     """A picture of the call that the sub-agent would not see."""
 
 
-def _here(named: str) -> str:
+def _engine_path(named: str) -> str:
     """The path the Engine reads this picture at, a copy made for one of the work folder."""
     path = named.strip()
     if path.startswith(ADDRESSES):
@@ -51,24 +51,20 @@ def _here(named: str) -> str:
     try:
         from gateway.platforms.base import cache_image_from_bytes
         from utils import unlink_files_older_than
-        name, data = plan._work_file(path, LARGEST) or (None, None)
-        if data is None:
-            raise Unreadable(path)
+        name, data = plan._work_file(path, LARGEST) or ("", b"")  # Hermes's function refuses what is no picture, as no bytes are
         # The sub-agent is told each picture's path: its own name there tells two of them apart.
         name = re.sub(r"[^\w.-]+", "-", name)[-50:]
         saved = Path(cache_image_from_bytes(data))
         kept = saved.with_name(f"{COPIES}{hashlib.sha256(data).hexdigest()[:16]}_{name}")
         os.replace(saved, kept)
         unlink_files_older_than(kept.parent, f"{COPIES}*", KEPT_SECONDS)
-    except Unreadable:
-        raise
     except Exception as error:  # noqa: BLE001 - no picture, or no room for it: said, as the sub-agent would not see it
         logger.warning("gtmworks: a picture for a sub-agent was not kept: %s", type(error).__name__)
         raise Unreadable(path) from error
     return str(kept)
 
 
-def _read(holder: dict, unread: list[str]) -> dict:
+def _with_engine_paths(holder: dict, unread: list[str]) -> dict:
     """The call or the task with its pictures where the Engine reads them; what is no list of paths is Hermes's to refuse."""
     images = holder.get("images")
     images = [images] if isinstance(images, str) else images
@@ -77,7 +73,7 @@ def _read(holder: dict, unread: list[str]) -> dict:
     there = []
     for one in images:
         try:
-            there.append(_here(one) if isinstance(one, str) and one.strip() else one)
+            there.append(_engine_path(one) if isinstance(one, str) and one.strip() else one)
         except Unreadable as error:
             unread.append(str(error))
     return {**holder, "images": there} if there != images else holder
@@ -90,7 +86,7 @@ def brought(args) -> dict | None:
         return None
     unread: list[str] = []
     changed = {}
-    if (whole := _read(args, unread)) is not args:
+    if (whole := _with_engine_paths(args, unread)) is not args:
         changed["images"] = whole["images"]
     tasks = args.get("tasks")
     if isinstance(tasks, str):  # Hermes takes the list written as JSON too (tools/delegate_tool_tasks.py)
@@ -99,7 +95,7 @@ def brought(args) -> dict | None:
         except ValueError:
             tasks = None
     if isinstance(tasks, list):
-        read = [_read(task, unread) if isinstance(task, dict) else task for task in tasks]
+        read = [_with_engine_paths(task, unread) if isinstance(task, dict) else task for task in tasks]
         if read != tasks:
             changed["tasks"] = read
     if unread:
