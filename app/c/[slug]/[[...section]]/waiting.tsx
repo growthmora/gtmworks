@@ -47,12 +47,13 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
  const opened=params.get('card'); const open=isTaskId(opened)?opened:null;
  const namedBoard=boardSlugOf(params.get('board')??'');
  // The board the read named stays the open Task's until it closes: a Task archived from its window leaves that read (#5945).
- const openTask=`${company}:${open}`;
- const [kept,setKept]=useState<{task:string,board?:string}>({task:openTask});
- const taskBoard=namedBoard??(kept.task===openTask?kept.board:undefined);
+ // A board named in the address needs no keeping: the address holds it.
+ const openKey=`${company}:${open}`;
+ const [kept,setKept]=useState<{key:string,board?:string}>({key:openKey});
+ const taskBoard=namedBoard??(kept.key===openKey?kept.board:undefined);
  const openCard=open?every.cards?.find(card=>card.id===open&&(!taskBoard||card.board?.slug===taskBoard))??null:null;
  const openBoard=taskBoard??openCard?.board?.slug;
- if(kept.task!==openTask||(!namedBoard&&kept.board!==openBoard)) setKept({task:openTask,board:namedBoard?undefined:openBoard});
+ if(kept.key!==openKey||(!namedBoard&&kept.board!==openBoard)) setKept({key:openKey,board:namedBoard?undefined:openBoard});
  // Until either names it, the window reads the board this browser chose, so it is drawn again only when the Task's board
  // turns out to be another one: a field opened meanwhile stays open when the read says the same board (#5944).
  const chosenBoard=useBoardChoice(company); const windowBoard=openBoard??chosenBoard;
