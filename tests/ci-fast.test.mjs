@@ -63,6 +63,22 @@ test('a red step whose record names its failing tests ends on each with its file
   assert.match(many, /^failed: tests\/a\.test\.mjs:11 case 11: no$/m);
 });
 
+// #5898: the component tests' browser never connected, and the log said nothing of what it waited for.
+test('a red step whose output names its evidence shows the file it kept, before its own output; any other run does not', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { evidence } = steps.find(step => step.name === 'components');
+  const said = async (command, env) => { const { written, write } = quiet(); await run([{ name: 'components', command, evidence }], { write, env: { LEDGER: dir, ...env } }); return written.join(''); };
+  const unconnected = 'echo \'Error: Failed to connect to the browser session "1" [chromium] within the timeout.\'; exit 1';
+  const lost = await said(unconnected);
+  assert.match(lost, /components-start\.log:\n\(not kept: ENOENT.*\)\nError: Failed to connect/);
+  writeFileSync(join(dir, evidence.file), 'page 1: asked for /stuck.js\n');
+  assert.match(await said(unconnected), /components-start\.log:\npage 1: asked for \/stuck\.js\nError: Failed to connect[^\n]*\n$/);
+  assert.match(await said(unconnected, { GITHUB_ACTIONS: 'true' }), /::group::components-start\.log\npage 1: asked for \/stuck\.js\n::endgroup::\nError: Failed to connect[^\n]*\n$/);
+  assert.doesNotMatch(await said('echo a test failed; exit 1'), /stuck/);
+  assert.doesNotMatch(await said('echo passed'), /stuck/);
+});
+
 // #4182: most first runs a good pull request failed were on a rule the repository holds its own files to.
 test('`./ci.sh tree` runs the quick checks of the checkout and the tests that read nothing else, each of them a file there is', () => {
   assert.deepEqual(treeSteps.map(({ name }) => name), ['discovery', 'docs', 'i18n', 'stale-words', 'temporary', 'knip', 'tree']);
@@ -189,7 +205,7 @@ test('the fast layer is the static checks, the node tests and the component test
   // A components step stopped at its limit, which writes no JSON report, still names what it ran (#3690).
   assert.match(command('components'), / --reporter=default \$\{GITHUB_ACTIONS:\+--reporter=github-actions\} --reporter=json --outputFile\.json="\$LEDGER\/components\.json" --reporter=\.\/scripts\/vitest-unfinished\.mjs --includeTaskLocation$/);
   // In CI the workflow restores or installs the browser; elsewhere the step installs it, behind the discovery gate.
-  assert.match(command('components'), /^\{ \[ "\$\{CI:-\}" = true \] \|\| npx playwright install chromium; \} && npm run test:components /);
+  assert.match(command('components'), /^\{ \[ "\$\{CI:-\}" = true \] \|\| npx playwright install chromium; \} && DEBUG=vitest:browser\*,vite:deps COMPONENTS_START_LOG="\$LEDGER\/components-start\.log" npm run test:components /);
   const fastCase = readFileSync('ci.sh', 'utf8').match(/^ fast \| static \| components \| node\)\n([\s\S]*?)\n  ;;$/m)[1];
   assert.match(fastCase, /node scripts\/ci-fast\.mjs/);
   assert.doesNotMatch(fastCase, /install_chromium|playwright install/);

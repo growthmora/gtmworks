@@ -2,15 +2,20 @@ import { defineConfig } from 'vitest/config';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
 import { playwright } from '@vitest/browser-playwright';
+import { chromium } from 'playwright';
 // Offline by default (#266): the runner refuses outside connections and names the host; the browser runs behind a proxy
 // nothing answers (`nowhere`), and each outside address it tried is named.
 import { nowhere, watchOutside } from './tests/offline.mjs';
 import { readWhatsNew } from './lib/whats-new.mjs';
 import { watchModules } from './scripts/vitest-modules.mjs';
+import { recordStart } from './scripts/vitest-start.mjs';
 
 // Outside requests each test browser session made (a session has its own context and runs its files one at a time), read
 // and emptied by tests/components/offline-setup.ts after each test.
 const outside = new WeakMap<object, string[]>();
+
+// Only the `components` step of scripts/ci-fast.mjs names a file for the browser's start (#5898); knip and the editor load this config too.
+if (process.env.COMPONENTS_START_LOG) recordStart(process.env.COMPONENTS_START_LOG, chromium);
 
 // Screens tested as components in headless Chromium, as T3 Code does (#81).
 export default defineConfig({

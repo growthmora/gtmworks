@@ -777,8 +777,8 @@ test('Full suite after merge runs the whole suite on a push to main, nightly and
   const keep = ci.jobs.fast.steps.find(step => step.with?.name === 'fast-tests');
   assert.equal(keep.uses, 'actions/upload-artifact@v4');
   assert.equal(keep.if, "${{ failure() && steps.fast.outcome == 'failure' }}");
-  // With what the components step still ran when it was stopped at its limit (#3690).
-  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/components-unfinished.json', 'ci-ledger/fast/steps.json']);
+  // With what the components step still ran when it was stopped at its limit (#3690), and its browser's start (#5898).
+  assert.deepEqual(keep.with.path.trim().split('\n'), ['ci-ledger/fast/components.json', 'ci-ledger/fast/components-unfinished.json', 'ci-ledger/fast/components-start.log', 'ci-ledger/fast/steps.json']);
   // So does each shard of the node tests, which name theirs (#4182).
   const keepNode = ci.jobs.node.steps.find(step => step.with?.name === 'node-tests-${{ matrix.shard }}');
   assert.equal(keepNode.if, "${{ failure() && steps.tests.outcome == 'failure' }}");
