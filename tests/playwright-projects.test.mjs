@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { listedSpecs } from './playwright-list.mjs';
+import { shardsOf } from '../scripts/browser-shards.mjs';
 import { playwrightSandbox } from './playwright-sandbox.mjs';
 
 // The real playwright.config.ts runs in a sandbox with stand-in specs and no web server, so the order and the
@@ -156,12 +157,14 @@ const list = (args, ci, { hostedElsewhere = true } = {}) => {
  assert.equal(child.status, 0, child.stderr);
  return JSON.parse(child.stdout);
 };
-const listed = report => listedSpecs(report).flatMap(({ spec }) => spec.tests.map(t => `${t.projectName} ${spec.file} ${spec.title}`));
+const named = ({ spec }) => spec.tests.map(t => `${t.projectName} ${spec.file} ${spec.title}`);
+const listed = report => listedSpecs(report).flatMap(named);
 
 test('the real config retries a failed browser test once on CI and never locally', () => {
  for (const [ci, retries] of [[true, 1], [false, 0]]) {
-  const { config } = list([], ci);
-  assert.ok(config.projects.length > 0);
+  // Every project's settings come with any list: the `alone` files are quick to read, the whole suite is not (#5910).
+  const { config } = list(['--project=alone', '--no-deps'], ci, { hostedElsewhere: false });
+  assert.ok(['functional', 'device', 'alone', 'measured', 'first-run'].every(name => config.projects.some(project => project.name === name)));
   for (const project of config.projects) assert.equal(project.retries, retries, `${project.name} CI=${ci}`);
  }
 });
@@ -170,20 +173,27 @@ test('the real config retries a failed browser test once on CI and never locally
 // scripts/browser-shards.mjs gives it (#653), and the chat's open time in a job of its own with a machine to itself
 // (#421): the seven shards leave the `alone` project empty, so the shards and that job together list every test that
 // runs on a pull request exactly once, and the budgets keep their own job on main. The split runs as in CI: four lanes,
-// and the shard's own JSON report file set, which the split's own listing must leave alone.
+// and the shard's own JSON report file set, which the split's own listing must leave alone. Each listing of the whole suite
+// costs seconds, and most of a minute on a busy machine, so one shard is split and listed by the real commands, and the
+// others are worked out from one listing by the same code (#5910).
 test('the seven shards and the chat-open job together run every browser test exactly once (#335, #319, #404, #421, #653)', () => {
  const dir = mkdtempSync(join(tmpdir(), 'browser-shards-'));
  const report = join(dir, 'times.json');
  const env = { ...process.env, NODE_TEST_CONTEXT: undefined, CI: 'true', GTMWORKS_TEST_LANES: '4', PLAYWRIGHT_JSON_OUTPUT_FILE: report };
- const shards = [1, 2, 3, 4, 5, 6, 7].map(shard => {
-  const split = spawnSync(process.execPath, ['scripts/browser-shards.mjs', `${shard}/7`], { encoding: 'utf8', env });
-  assert.equal(split.status, 0, split.stderr);
-  return listed(list(split.stdout.trim().split('\n'), true));
- });
+ const suite = list([], true);
+ const split = shardsOf(suite, 7, 4);
+ // A shard with a piece of a file, `<file>:<line>`: the one name Playwright has to read as the split means it.
+ const real = split.findIndex(files => files.some(file => /:\d+$/.test(file)));
+ assert.notEqual(real, -1, 'a shard runs a piece of a file');
+ const command = spawnSync(process.execPath, ['scripts/browser-shards.mjs', `${real + 1}/7`], { encoding: 'utf8', env });
+ assert.equal(command.status, 0, command.stderr);
+ assert.deepEqual(command.stdout.trim().split('\n'), split[real]);
  assert.equal(existsSync(report), false, 'the split writes nothing to the shard\'s report');
  rmSync(dir, { recursive: true, force: true });
+ const shards = split.map(files => listedSpecs(suite).filter(({ spec }) => files.includes(`tests/${spec.file}`) || files.includes(`tests/${spec.file}:${spec.line}`)).flatMap(named));
+ assert.deepEqual(listed(list(split[real], true)).sort(), [...shards[real]].sort());
  for (const shard of shards) assert.ok(shard.length > 0, 'every shard has tests');
- const elsewhere = listed(list([], true)).sort();
+ const elsewhere = listed(suite).sort();
  assert.deepEqual(shards.flat().sort(), elsewhere);
  const chatOpen = listed(list(['--project=alone', '--no-deps'], true, { hostedElsewhere: false })).sort();
  assert.ok(chatOpen.length > 0, 'the chat-open job has the chat test');

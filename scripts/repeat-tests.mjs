@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { nodeTests, run } from './ci-fast.mjs';
+import { stripVTControlCharacters } from 'node:util';
+import { nodeTests, run, stepLimit } from './ci-fast.mjs';
 
 // The node and component test files a pull request adds or changes, run again and again with no retry (#4182), as the `specs`
 // stage repeats its browser specs (#2342): a test that fails one run in ten passed its own pull request's one run, then threw
@@ -49,16 +50,20 @@ export const copiesFor = (files, alone = usesClipboard) => files.map(file => ({ 
 export const nodeStep = (files, cores = availableParallelism()) => ({ name: 'node', command: `for core in $(seq ${cores}); do node -e 'for (;;);' & done; trap 'kill $(jobs -p)' EXIT; nice -n 10 ${nodeTests('node', '', quoted(files))}` });
 export const componentStep = copies => ({ name: 'components', command: `npm run test:components -- --reporter=default \${GITHUB_ACTIONS:+--reporter=github-actions} ${quoted(copies)}` });
 
-/** Runs `step` until a round is red, `rounds` are done or `limit` has passed. Resolves to `{ rounds, passed }`. */
-export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, now = Date.now, env = process.env, write = text => process.stdout.write(text) } = {}) {
+/** Whether a round's output marks a test as failed, as Node's `spec` reporter (✖) and Vitest's (×) do when the test ends. */
+const namesFailure = output => /^\s*[✖×] /m.test(stripVTControlCharacters(output));
+
+/** Runs `step` until a round is red, `rounds` are done or `limit` has passed; a round still running after `roundLimit` is stopped and red. Resolves to `{ rounds, passed }`. */
+export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, roundLimit = stepLimit, now = Date.now, env = process.env, write = text => process.stdout.write(text) } = {}) {
   const began = now();
   for (let done = 1; ; done++) {
     const ledger = `${dir}/${step.name}-${done}`;
     mkdirSync(ledger, { recursive: true });
     const output = [];
-    const [{ result }] = await run([step], { env: { ...env, LEDGER: ledger }, write: text => output.push(text) });
+    const [{ result, pastLimit }] = await run([step], { env: { ...env, LEDGER: ledger }, limit: roundLimit, write: text => output.push(text) });
     if (result !== 'success') {
-      write(`round ${done} of the changed ${step.name} tests is red, after ${done - 1} green: a test that fails now and then throws other pull requests out of the merge queue, so its cause is fixed here (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
+      if (pastLimit && !namesFailure(output.join(''))) write(`round ${done} of the changed ${step.name} tests was stopped by its limit, ${roundLimit / 1000} s, and no test had failed: one round takes too long, so the changed tests are made to do less (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
+      else write(`round ${done} of the changed ${step.name} tests is red, after ${done - 1} green: a test that fails now and then throws other pull requests out of the merge queue, so its cause is fixed here (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
       return { rounds: done, passed: false };
     }
     rmSync(ledger, { recursive: true, force: true });
