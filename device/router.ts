@@ -35,13 +35,13 @@ function frameOf(place:Place,read:Reads['frameRead']) {
  read.then(({kind})=>{ if(kind!=='screen') lost(); },lost);
 }
 
-function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:boolean}={}):Reads {
+function readsAt(place:Place,{afresh=false,ahead=false,whole=false}:{afresh?:boolean,ahead?:boolean,whole?:boolean}={}):Reads {
  bring(place.screen);
  const held=kept.get(place.ask);
  if(held&&!afresh&&Date.now()-held.at<keptFor) return held.reads;
  // The Company's frame on the page stays from page to page of it; what is a page's own is asked with it.
  const frameRead=!afresh&&frame?.of===place.frame?frame.read:undefined;
- const reads=readsOf(place,{frameRead,ahead,first:!state,again:afresh});
+ const reads=readsOf(place,{frameRead,ahead,first:!state,whole});
  if(!frameRead) frameOf(place,reads.frameRead);
  kept.set(place.ask,{at:Date.now(),reads});
  // Only a page that can be drawn is kept: one that failed, or that sends the person elsewhere, is asked again.
@@ -57,8 +57,8 @@ let turn=0;
 let wanted:Place;
 // The fragment it was asked for with, and the turn of the last page of the server's gone to.
 let fragment='', left=0;
-function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false}:{hash?:string,afresh?:boolean}={}):Reads {
- const reads=readsAt(place,{afresh}), mine=++turn;
+function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false,whole=false}:{hash?:string,afresh?:boolean,whole?:boolean}={}):Reads {
+ const reads=readsAt(place,{afresh,whole}), mine=++turn;
  wanted=place; fragment=hash;
  // A fragment goes on with the person, as a browser takes one through a redirect.
  reads.to.then(to=>{ if(to!==null&&mine===turn) location[how](to.includes('#')?to:to+hash); },()=>undefined);
@@ -102,7 +102,7 @@ export const router={
   if(left===turn) { kept.clear(); return; }
   const still=wanted===state.place, place=still?placeAt(new URL(location.href))??state.place:wanted;
   kept.clear();
-  const reads=asked(place,'replace',{hash:still?location.hash:fragment,afresh:true});
+  const reads=asked(place,'replace',{hash:still?location.hash:fragment,afresh:true,whole:still});
   startTransition(()=>draw(now=>still?{...now,place,reads,write:'replace',scroll:false}:{...now,place,reads}));
  },
  /** Asks for a screen before it is pressed; a page of the server's is not prepared. */

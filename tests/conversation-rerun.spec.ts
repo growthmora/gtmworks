@@ -365,13 +365,13 @@ test('after Regenerate whose read failed, a reload draws none of the rows it cut
  await threeTurns(page,conversation);
  // The page's kept read holds the reply the cut takes; every read fails from the cut on, the reload's own included.
  await expect.poll(async()=>(await keptPage(page,conversation)).includes('Third answer.'),{timeout:20000}).toBe(true);
- let missed=0; await page.route(reads,async route=>{ await route.abort(); missed+=1; });
+ await page.route(reads,async route=>{ await route.abort(); });
  const before=(await sessionUser(conversation)).at(-1)!.row_id;
  await replies(page).nth(2).hover();
  await replies(page).nth(2).getByRole('button',{name:'Regenerate'}).click();
  await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
- // The cut's own read failed before the reload, one miss said nowhere (#5826): the cut was asked, and its page was forgotten.
- await expect.poll(()=>missed,{timeout:20000}).toBeGreaterThan(0);
+ // The cut's own read failed before the reload, and the two asked after it (#5826): the cut was asked, and its page was forgotten.
+ await expect(page.locator('[data-outcome=refresh]')).toBeVisible({timeout:20000});
  // The Turn the Regenerate started is over: a reload while it is open draws the message it answers, which is no row the cut took.
  await expect(page.locator('.convo-status[data-live], li[data-live]')).toHaveCount(0,{timeout:20000});
  // The reload's own reads fail too, the server's read of the session as it draws the page included (#3028).

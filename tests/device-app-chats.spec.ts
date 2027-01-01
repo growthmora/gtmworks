@@ -1,9 +1,9 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { chooseDoor } from './doors';
+import { chooseDoor, pictured } from './doors';
 import { laneHermes } from './lane-hermes';
-import { pageRequests } from './page-quiet';
+import { framesDrawn, pageRequests } from './page-quiet';
 import { settled } from './settled';
 import { signIn } from './sign-in';
 
@@ -218,10 +218,12 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
    await page.goto(`${at}/${path}`);
    await drawn(page);
    expect(await drawnBy(page)).toBe(door);
-   await page.evaluate(()=>document.fonts.ready);
-   if(width>=1024) await expect(page.locator('#details .agent-use__figures')).toBeVisible();
-   await quiet(`the page of the ${door}`);
-   const shot=await page.screenshot({animations:'disabled',caret:'hide'}); titles.push(await page.title());
+   // The Agent's details beside it read theirs one after the other: the use of its tokens, and how full each Conversation listed is.
+   if(width>=1024) {
+    await expect(page.locator('#details .agent-use__figures')).toBeVisible();
+    await expect(page.locator('#details').getByText(/of 200k tokens/)).toHaveCount(await page.locator('#details').getByRole('link',{name:/^(Plan of the week|One short word)/}).count());
+   }
+   const shot=await pictured(page,()=>quiet(`the page of the ${door}`)); titles.push(await page.title());
    await info.attach(`${width}-${door}.png`,{body:shot,contentType:'image/png'}); shots.push(shot);
   }
   expect(titles[1],'the title of the window').toBe(titles[0]);
@@ -233,4 +235,36 @@ for(const [name,path,drawn] of looks) test(`${name} looks the same through both 
   expect(far,`pixels plainly different between the doors at ${width}`).toBe(0);
   expect(some,`pixels a little different between the doors at ${width}`).toBeLessThan(150);
  }
+});
+
+test('a new chat and a long Team chat, opened, loaded again, Back and Forward, keep the same address, place and panel through both doors',async({page,context})=>{
+ test.setTimeout(150000);
+ await page.setViewportSize({width:1440,height:600});
+ await signIn(page,'omar@example.com',`${at}/team/${scout}`);
+ await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Scout'})).toBeVisible();
+ const chat=fake.settings.botChats.get(other)!, messages=fake.settings.sessions.get(chat.id)!.messages, first=messages.length;
+ for(let n=1;n<=30;n++) messages.push({role:'assistant',content:`Line ${n}\n\nIt runs on for a second line.`,finish_reason:'stop',timestamp:Date.now()/1000-1000+n});
+ const topmost=()=>transcript(page).evaluate(one=>{ const edge=one.getBoundingClientRect().top; return [...one.querySelectorAll('.msg')].find(message=>message.getBoundingClientRect().bottom>edge)?.textContent; });
+ const panel=()=>page.locator('#details').getByRole('tab',{selected:true}).textContent();
+ const files=page.getByRole('tab',{name:'Files',exact:true});
+ const found:Record<string,unknown[]>={};
+ try {
+  for(const door of ['server','device'] as const) {
+   const now=found[door]=[] as unknown[]; const note=async(where:string)=>now.push([where,new URL(page.url()).pathname+new URL(page.url()).search,await panel(),await topmost()]);
+   await chooseDoor(context,door); await page.evaluate(()=>sessionStorage.clear());
+   await page.goto(`${at}/team/${scout}`); expect(await drawnBy(page)).toBe(door);
+   await expect(said(page,'Line 30')).toBeInViewport(); await note('the Team chat opened');
+   await page.reload(); await expect(said(page,'Line 30')).toBeInViewport(); await note('the Team chat loaded again');
+   await transcript(page).hover(); await page.mouse.wheel(0,-900); await expect(said(page,'Line 30')).not.toBeInViewport();
+   await page.goto(`${at}/chat/${scout}?tab=files`); expect(await drawnBy(page)).toBe(door);
+   await expect(files).toHaveAttribute('aria-selected','true');
+   await page.reload(); await expect(files).toHaveAttribute('aria-selected','true');
+   now.push(['a new chat loaded again',new URL(page.url()).search]);
+   await row(page,'One short word').click(); await expect(said(page,'We are.')).toBeVisible();
+   await page.goBack(); await expect(page).toHaveURL(`${at}/chat/${scout}?tab=files`); await expect(files).toHaveAttribute('aria-selected','true');
+   await page.goBack(); await expect(page).toHaveURL(`${at}/team/${scout}`); await expect(said(page,'Line 30')).toBeVisible(); await framesDrawn(page); await note('Back to the Team chat');
+   await page.goForward(); await expect(page).toHaveURL(`${at}/chat/${scout}?tab=files`); await expect(files).toHaveAttribute('aria-selected','true');
+  }
+ } finally { messages.splice(first); }
+ expect(found.device).toEqual(found.server);
 });

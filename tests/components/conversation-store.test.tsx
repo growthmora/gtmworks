@@ -131,6 +131,15 @@ test('an answer that will not change by asking again, one from older Agents and 
  expect(told({ state: 'unreachable' }, false).failed).toBe(false);
 });
 
+test('reads out together that all fail are one miss, not three in a row (#5826)', () => {
+ const chat = store(); chat.newest(chat.read(), found([person, reply]));
+ const together = [chat.read(), chat.read(), chat.read()];
+ for (const read of together) chat.newest(read, { state: 'unreachable' });
+ expect(chat.view().failed).toBe(false);
+ chat.newest(chat.read(), { state: 'unreachable' }); expect(chat.view().failed).toBe(false);
+ chat.newest(chat.read(), { state: 'unreachable' }); expect(chat.view().failed).toBe(true);
+});
+
 test('a missed read leaves the line of older Agents as it stands, until the count says otherwise (#5826)', () => {
  const chat = store();
  chat.newest(chat.read(), found([person]));

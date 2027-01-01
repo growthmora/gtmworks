@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MovedScreen } from '@/lib/device-screens.mjs';
 import { ConversationsView } from '@/app/c/[slug]/conversations/screen';
 import type { ConversationsScreen } from '@/app/c/[slug]/conversations/screen-read';
@@ -39,7 +39,12 @@ function useLanded<Piece>(piece:Piece):Piece {
  },[piece]);
  return landed?.of===piece?landed.as:piece;
 }
-function Conversation({slug,person,data}:Given) { const {ConversationOpened}=conversation.useCode(), {details,messages,...read}=data as Chat<ConversationScreen>&{messages:Promise<FirstMessages>|null}; return <ConversationOpened slug={slug} person={person} data={read} details={useLanded(details)} messages={useLanded(messages)}/>; }
+function Conversation({slug,person,data}:Given) {
+ const {ConversationOpened}=conversation.useCode(), {details,messages,...read}=data as Chat<ConversationScreen>&{messages:Promise<FirstMessages>|null};
+ // Messages that were lost on their way are read by the transcript itself, as those the server could not read are.
+ const readable=useMemo(()=>messages&&messages.catch(():FirstMessages=>({state:'unread'})),[messages]);
+ return <ConversationOpened slug={slug} person={person} data={read} details={useLanded(details)} messages={useLanded(readable)}/>;
+}
 function NewChat({slug,data}:Given) { const {NewChatOpened}=newChat.useCode(), {details,...read}=data as Chat<NewChatScreen>; return <NewChatOpened slug={slug} data={read} details={useLanded(details)}/>; }
 function TeamChat({slug,data}:Given) { const {TeamChatOpened}=teamChat.useCode(), {details,...read}=data as Chat<TeamChatScreen>; return <TeamChatOpened slug={slug} data={read} details={useLanded(details)}/>; }
 

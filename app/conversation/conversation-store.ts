@@ -63,7 +63,7 @@ export type ConversationStore={
 
 export function createConversationStore(first:Page|null,keep:Keep):ConversationStore {
  const order=readOrder(); const filing=newFiling();
- let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let needsNewer=false; let failed=false; let missed=0; let olderOut=false; let moreFailed=false;
+ let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let needsNewer=false; let failed=false; let missed=0; let missedBy=0; let olderOut=false; let moreFailed=false;
  let title:string|null=null; let titleOrder=0;
  // The reads numbered up to `fenced` were asked before a cut or a leave: their answers are dropped.
  let last=0; let fenced=0; let owedCut=false;
@@ -106,8 +106,9 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
     return differs?{outcome:'again',reconcile:true}:{outcome:'read'};
    }
    const again=read.state==='unread'||read.state==='unreachable';
-   if(!again) missed=0;
-   else if(++missed<unreadAfter&&!pressed&&(page||mode==='engine')) return {outcome:'again'};
+   // Reads out together that all fail are one miss: the next is of a read asked after it was counted.
+   if(!again) missed=0; else if(asked>missedBy) { missed++; missedBy=last; }
+   if(again&&missed<unreadAfter&&!pressed&&(page||mode==='engine')) return {outcome:'again'};
    // The Agents' plugin does not read a session this way yet (#4491): asked again, and said in its own line meanwhile.
    needsNewer=read.state==='older';
    const cut=owedCut;

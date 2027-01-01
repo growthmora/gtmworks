@@ -1,5 +1,5 @@
 {
  "issue": 5826,
- "date": "2026-12-31",
+ "date": "2027-01-01",
  "en": { "title": "A Conversation no longer says it couldn’t refresh for a moment’s slowness", "body": "One missed read is asked again quietly; the line and its Try again show when three reads in a row have failed, as in a Team chat." }
 }

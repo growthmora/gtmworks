@@ -3,9 +3,9 @@ import type { FrameScreen } from '@/app/c/[slug]/frame-read';
 import { buildHeader, linesType, pageReadHeader } from '@/lib/page-read.mjs';
 import type { Place } from './address';
 
-/** `ahead`: for a page only prepared; `first`: for the page the browser just opened; `again`: for the page already drawn, which has its
+/** `ahead`: for a page only prepared; `first`: for the page the browser just opened; `whole`: for the page already drawn, which has its
  * parts, its messages too, and takes its read as one. */
-type How={ahead?:boolean,first?:boolean,again?:boolean};
+type How={ahead?:boolean,first?:boolean,whole?:boolean};
 type Drawn<Data>=Extract<ScreenRead<Data>,{kind:'screen'}>;
 /** What a place is drawn from, all asked at once; null where the person is told "not found". `to` is where they are sent
  * instead, and then the others never answer: what is on the page stays until the browser has gone. `frameRead`: the frame's read as it was
@@ -19,8 +19,8 @@ export const build:Record<string,string>=process.env.NEXT_DEPLOYMENT_ID?{'x-depl
 
 /** An answer of another release than these files are of (the tab was open through an update, and its own release is gone) is not
  * drawn: the address is loaded anew, as Next does with its own pages. Never the page that just started, which would load for ever. */
-async function asked<Data>(address:string,{pathname,href}:Place,{ahead,first,again}:How):Promise<ScreenRead<Data>> {
- const answer=await fetch(address,{headers:{[pageReadHeader]:pathname,...build,...again?{}:{accept:linesType}},priority:ahead?'low':'auto',cache:'no-store'});
+async function asked<Data>(address:string,{pathname,href}:Place,{ahead,first,whole}:How):Promise<ScreenRead<Data>> {
+ const answer=await fetch(address,{headers:{[pageReadHeader]:pathname,...build,...whole?{}:{accept:linesType}},priority:ahead?'low':'auto',cache:'no-store'});
  const of=answer.headers.get(buildHeader);
  if(!first&&of&&process.env.NEXT_DEPLOYMENT_ID&&of!==process.env.NEXT_DEPLOYMENT_ID) return {kind:'go',to:href};
  if(!answer.ok) throw new Error(`${address.split('?')[0]} was answered with status ${answer.status}`);
@@ -28,7 +28,7 @@ async function asked<Data>(address:string,{pathname,href}:Place,{ahead,first,aga
 }
 
 /** A read that comes in lines (lib/screen-answer.ts), as its first says it: each piece still coming is a promise in `data`, as the page
- * on the server has it. An answer cut short fails the pieces that did not come. */
+ * on the server has it, and one that failed fails alone. An answer cut short fails the pieces that did not come. */
 async function inPieces<Data>(body:ReadableStream<Uint8Array<ArrayBuffer>>):Promise<ScreenRead<Data>> {
  const text=body.pipeThrough(new TextDecoderStream()).getReader(); let held='';
  const line=async():Promise<Record<string,unknown>|null>=>{
@@ -42,7 +42,7 @@ async function inPieces<Data>(body:ReadableStream<Uint8Array<ArrayBuffer>>):Prom
  const pieces=new Map(coming.map(name=>[name,Promise.withResolvers<unknown>()]));
  for(const {promise} of pieces.values()) promise.catch(()=>undefined);
  void (async()=>{
-  try { for(let said;(said=await line());) for(const [name,value] of Object.entries(said)) pieces.get(name)?.resolve(value); throw cut(); }
+  try { for(let said;(said=await line());) { const piece=pieces.get(String(said.part)); if('value' in said) piece?.resolve(said.value); else piece?.reject(new Error(`The server could not read the ${String(said.part)}`)); } throw cut(); }
   catch(error) { for(const {reject} of pieces.values()) reject(error); }
  })();
  return {...read,data:{...read.data,...Object.fromEntries([...pieces].map(([name,{promise}])=>[name,promise]))}} as unknown as ScreenRead<Data>;

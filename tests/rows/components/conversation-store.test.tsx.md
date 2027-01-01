@@ -4,7 +4,7 @@ promise; an older read that holds what the page lacks, or no longer holds a draw
 promise; a newest page after an older page keeps the older rows and the question a person scrolled back to (#2211).
 promise; a newest catch-up read during a scroll back does not take the window, and draws the newest page once the scroll's read has landed (#2208).
 promise; a cut drops every read asked before it, whichever lands, and its own read is the whole history, and an older page asked before a cut is dropped (#2754).
-promise; a read that fails first is unread, and after a good one the third failed read in a row is told while the good rows stay; a read that lands begins the count again, and an outdated one that fails is not counted (#2754, #5826).
+promise; a read that fails first is unread, and after a good one the third failed read in a row is told while the good rows stay; a read that lands begins the count again, an outdated one that fails is not counted, and reads out together that all fail are one miss (#2754, #5826).
 promise; an answer that will not change by asking again, one from older Agents and a failed press on Try again are each told at once (#5826).
 promise; a title a list held is kept when a later list does not hold the session yet, and an older title never replaces a newer (#1228).
 promise; the view changes only when something it holds changed, and each listener is told once (#2754).

@@ -30,8 +30,15 @@ export const throughBothDoors = [
  'settings-sign-ins.spec.ts', 'settings-surfaces.spec.ts', 'settings-team.spec.ts', 'settings-tool-keys.spec.ts', 'settings-voice.spec.ts',
  'skill-box.spec.ts', 'skill-hub.spec.ts', 'skill-page.spec.ts', 'skills.spec.ts', 'standing-permissions.spec.ts', 'usage.spec.ts',
  'video-provider.spec.ts', 'web-search.spec.ts', 'webhook-box.spec.ts', 'your-profile.spec.ts',
- // A Conversation, a new chat and the Team chat (#5791). What a person types in the HTML the server drew, before any code (early-enter), is
- // that door's alone; page-fade counts in one document over pages most of which have not moved.
+ // A Conversation, a new chat and the Team chat (#5791). The server's door alone has what early-enter (words typed in its HTML before any
+ // code), frame (its HTML read as it lands), failed-reads (its pages' status) and older-build (Next's own mark of an action) look at;
+ // page-fade counts in one document over pages most of which have not moved. chat-steps, face-frames, message-drawn and takeover measure with no
+ // other browser beside them, and first-run empties the whole database: each has a project of its own (playwright.config.ts).
+ 'addons.spec.ts', 'app-box.spec.ts', 'apps-sheet-for-agent.spec.ts', 'board-put.spec.ts', 'board-tabs.spec.ts', 'channels-off.spec.ts', 'command-search.spec.ts',
+ 'connected-tools.spec.ts', 'contrast.spec.ts', 'empty-company-roles.spec.ts', 'engine-handle-roles.spec.ts', 'engine-unreachable.spec.ts',
+ 'forward-chevrons.spec.ts', 'good-morning-routine.spec.ts', 'home-agents.spec.ts', 'kanban-conversation.spec.ts', 'layout-walk.spec.ts',
+ 'outside-assistant-mcp.spec.ts', 'outside-assistant-questions.spec.ts', 'request-queues-off.spec.ts', 'screen-notes.spec.ts', 'sign-in-box.spec.ts',
+ 'update-ready.spec.ts', 'whiteboards-agent.spec.ts',
  'agent-answers.spec.ts', 'agent-library.spec.ts', 'agent-made-page.spec.ts', 'agent-screen.spec.ts', 'phone-keyboard-room.spec.ts', 'phone-overlay.spec.ts',
  'agent-details-button.spec.ts', 'agent-details-routines.spec.ts', 'agent-details-working-now.spec.ts',
  'agent-file-preview.spec.ts', 'agent-questions.spec.ts', 'agent-work-seen.spec.ts', 'artifact-pane.spec.ts', 'asked-build.spec.ts',
@@ -70,11 +77,12 @@ export async function opensNotFound(page: Page, address: string) {
  if (await doorOf(page.context()) === 'server') expect(answer?.status(), address).toBe(404);
 }
 /** A picture of an Administrator's page to hold beside the other door's, once what comes after the page is on it too: the bell, whose first
- * read waits for the page's own, and the sidebar's add button, which nobody can press until the page is wired. */
-export async function pictured(page: Page) {
+ * read waits for the page's own, and the sidebar's add button, which nobody can press until the page is wired. `quiet`: how a page that holds
+ * a read open for good, as a chat does, is known to have ended the others. */
+export async function pictured(page: Page, quiet: () => Promise<unknown> = () => page.waitForLoadState('networkidle')) {
  await expect(page.locator('.top-bell').getByRole('button', { name: /^Notifications/ })).toBeVisible();
  await expect(page.locator('.prj-add:disabled')).toHaveCount(0);
  await page.evaluate(() => document.fonts.ready);
- await page.waitForLoadState('networkidle');
+ await quiet();
  return page.screenshot({ animations: 'disabled', caret: 'hide' });
 }

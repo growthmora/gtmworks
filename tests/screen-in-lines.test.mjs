@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 // (lib/screen-answer.ts) and the app's own reading of it (device/reads.ts).
 const { screenAnswer } = await import('../lib/screen-answer.ts');
 const { readsOf } = await import('../device/reads.ts');
+const { linesType } = await import('../lib/page-read.mjs');
 
 const place = /** @type {any} */ ({ ask: '/api/screens/chat?slug=saltmarsh', frame: '/api/screens/frame?slug=saltmarsh', around: null, pathname: '/c/saltmarsh/chat', href: '/c/saltmarsh/chat' });
 const frame = { kind: 'screen', person: 'nour', data: {} };
@@ -30,19 +31,28 @@ test('a page being opened has its screen before any of its parts, and each part 
  assert.deepEqual(await screen.data.details, { status: 'idle' });
 });
 
-test('a part that failed, or an answer cut short, fails that part alone', async context => {
+test('a part that failed fails alone, whichever way round they come', async context => {
  context.mock.method(console, 'error', () => {});
  const { details, messages, read } = chat();
  const screen = /** @type {any} */ (await opened(read));
- messages.resolve([]); assert.deepEqual(await screen.data.messages, []);
  details.reject(new Error('unread'));
+ await assert.rejects(screen.data.details);
+ messages.resolve(['Good morning.']); assert.deepEqual(await screen.data.messages, ['Good morning.']);
+});
+
+test('an answer cut short fails the parts that did not come, and no other', async () => {
+ globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ address) => address === place.ask
+  ? new Response(`${JSON.stringify({ kind: 'screen', person: 'nour', data: {}, coming: ['details', 'messages'] })}\n${JSON.stringify({ part: 'messages', value: [] })}\n{"part":"det`, { headers: { 'Content-Type': linesType } })
+  : Response.json(frame));
+ const screen = /** @type {any} */ (await readsOf(place, {}).screen);
+ assert.deepEqual(await screen.data.messages, []);
  await assert.rejects(screen.data.details);
 });
 
 test('a page read again has its parts in place, and a read that sends elsewhere, finds nothing or fails is answered as ever', async context => {
  context.mock.method(console, 'error', () => {});
  const { details, messages, read } = chat(); details.resolve({ status: 'idle' }); messages.resolve([]);
- assert.deepEqual((/** @type {any} */ (await opened(read, { again: true }))).data, { title: 'Plan', details: { status: 'idle' }, messages: [], none: null });
+ assert.deepEqual((/** @type {any} */ (await opened(read, { whole: true }))).data, { title: 'Plan', details: { status: 'idle' }, messages: [], none: null });
  assert.equal(await opened(async () => ({ kind: 'missing' })), null);
  await assert.rejects(opened(async () => { throw new Error('unread'); }), /503/);
 });

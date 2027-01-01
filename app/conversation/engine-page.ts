@@ -175,10 +175,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // Asks for the newest page, and again while it may answer later (the Engine slow, or an older page being read as a person came back,
  // #2208), until a read lands (#5826): a missed read is said nowhere at first, so it is never left at that. One such chain runs at a
  // time: a later one takes the earlier one's place. Answers how its first read went. A Turn's end asks for itself (`endRead`).
- const chain=useRef<{at:number,timer?:ReturnType<typeof setTimeout>}>({at:0});
+ const chain=useRef<{at:number,left?:boolean,timer?:ReturnType<typeof setTimeout>}>({at:0});
  const readUntilLanded=async(how?:Asked)=>{
   const held=chain.current, mine=++held.at; clearTimeout(held.timer);
-  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at) held.timer=setTimeout(()=>void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))),wait); };
+  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at&&!held.left) held.timer=setTimeout(()=>void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))),wait); };
   const first=await refreshRef.current(how); on(first,1000);
   return first;
  };
@@ -187,7 +187,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   // Another Conversation owes no cut, and a read asked for the one before is not drawn here.
   store.leave();
   lastAsk.current=Date.now();
-  const asked=chain.current;
+  const asked=chain.current; asked.left=false;
   void readUntilLanded();
   // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
   const shown=()=>{
@@ -199,7 +199,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ asked.at++; clearTimeout(asked.timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ asked.at++; asked.left=true; clearTimeout(asked.timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation,store]);
  const more=async()=>{
   if(!store.olderBegin()) return false;
