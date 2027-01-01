@@ -93,7 +93,7 @@ export function withoutRoute(folder,route) {
 }
 
 /** Runs the walks on one Engine with this plugin package, one after another. @param {string} name @param {string} base the
- * folder of the build before, whose Engine it is @param {string} plugin @param {string[]} apps the folders of the apps
+ * folder whose own files start the Engine, the build before's or, for `own`, this one's @param {string} plugin @param {string[]} apps the folders of the apps
  * @param {string} work @returns {Promise<Walked[]>} */
 async function onEngine(name,base,plugin,apps,work) {
  const mounts=[['scripts/engine-managed.yml','/etc/hermes/config.yaml'],['scripts/engine-managed.env','/etc/hermes/.env'],

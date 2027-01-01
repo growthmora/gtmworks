@@ -395,12 +395,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     if [[ $base == "$(git rev-parse HEAD)" ]]; then base='HEAD^1'; fi
   fi
   # The Engine of `plugin-own` is this checkout's own.
-  named=$base; proof=prove
-  if [[ $1 == plugin-own ]]; then named=HEAD; proof=own; fi
+  stack=$base; proof=prove
+  if [[ $1 == plugin-own ]]; then stack=HEAD; proof=own; fi
   # Both Engines need the one pinned image and their stack its Node image, as the base names them, since the base's stack
   # runs: read through the mirror first (scripts/ci-install-machine.sh), so the stack pulls nothing itself (#4623).
-  engine_image=$(git show "$named:scripts/engine-template.yml" | sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' | head -1)
-  node_image=$(git show "$named:docs/engine-probes/engine-stack/stack.sh" | sed -n 's/^NODE=//p' | head -1)
+  engine_image=$(git show "$stack:scripts/engine-template.yml" | sed -n 's/^ *image: \(nousresearch\/hermes-agent:[^ ]*\)$/\1/p' | head -1)
+  node_image=$(git show "$stack:docs/engine-probes/engine-stack/stack.sh" | sed -n 's/^NODE=//p' | head -1)
   bash scripts/ci-install-machine.sh pull "$engine_image" "$node_image"
   node scripts/plugin-before.mjs "$proof" "$base"
   ;;
