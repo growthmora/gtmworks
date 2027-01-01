@@ -4,7 +4,7 @@ import { signIn, openNavigation } from './sign-in';
 // #13, what people see when Lead makes an Agent: the "new" mark until the Agent is opened, when and at whose request on
 // its page, and "New agent" opening Lead's chat ready to type. The made Agents are written as lead_create_agent left
 // them: Meta Ads and SEO, both asked for in one Conversation of Omar's. The card under Lead's reply was the old
-// Conversation record's (gone with #883).
+// Conversation record's (gone with #883). They are made in a year gone by, so their line says its year whenever this runs (#5880).
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const id=(n:number)=>`66000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -17,14 +17,14 @@ test.beforeAll(async({},testInfo)=>{
  await laneRunAsync(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,profile) values
    ('${lead}','${company}','${leadConnection}','Lead',true,null,null,null,'co-${company.replaceAll('-','')}'),
-   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
-   ('${seo}','${company}','${seoConnection}','SEO',false,'2026-06-11T09:01:00Z','${omar}','{}','made-seo');
+   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2025-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
+   ('${seo}','${company}','${seoConnection}','SEO',false,'2025-06-11T09:01:00Z','${omar}','{}','made-seo');
   -- The Manager is shown both (#15), so the made line is checked from someone who did not ask.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${ads}'),('${company}','20000000-0000-0000-0000-000000000002','${seo}');
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${lead}','Lead');
   insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values
-   ('${conversation}','made-run-1','call-0','${company}','${ads}','2026-06-10T09:01:00Z'),
-   ('${conversation}','made-run-2','call-0','${company}','${seo}','2026-06-11T09:01:00Z');
+   ('${conversation}','made-run-1','call-0','${company}','${ads}','2025-06-10T09:01:00Z'),
+   ('${conversation}','made-run-2','call-0','${company}','${seo}','2025-06-11T09:01:00Z');
  end $$;`);
 });
 
@@ -57,18 +57,18 @@ test('the Agent\'s page and its details say when it was made and at whose reques
  const made=page.getByRole('main').locator('.born--sov');
  // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
  // Conversation it was asked in (#1033).
- await expect(made).toHaveText('Made on Jun 11 at your request');
+ await expect(made).toHaveText('Made on Jun 11, 2025 at your request');
  await expect(made.getByRole('link')).toHaveCount(0);
  await page.goto(`/c/pq-learning/chat/${seo}`);
- await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11 at your request');
+ await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11, 2025 at your request');
  await expect(page.locator('#details .born--panel a')).toHaveCount(0);
 
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
   await signIn(other,'manager@example.com',`/c/pq-learning/agents/${ads}/settings`);
-  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10 at the request of Omar');
+  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10, 2025 at the request of Omar');
   await other.goto(`/c/pq-learning/chat/${ads}`);
-  await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of Omar');
+  await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10, 2025 at the request of Omar');
   await openNavigation(other);
   await expect(other.locator('.sidebar .agent-tile').filter({hasText:'SEO'})).toBeVisible();
   await expect(other.locator('.sidebar .agent-tile__new')).toHaveCount(0);
