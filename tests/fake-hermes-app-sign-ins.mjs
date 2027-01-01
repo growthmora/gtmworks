@@ -10,6 +10,9 @@ const holding=(settings,app)=>[...settings.profiles].filter(([name,home])=>setti
 /** @param {any} settings */
 export const pruneSharers=settings=>{ for(const names of settings.appSharers.values()) for(const name of [...names]) if(!settings.profiles.has(name)) names.delete(name); };
 
+// What Hermes says of Buffer's own answer to gtmworks's way back, which names no address (#5888, asked of Buffer on 2027-01-01).
+export const unnamedRefusal='Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Invalid public MCP client registration request"}';
+
 // A sign-in begun, as the Engine's own route begins one and as gtmworks's plugin does in a folder apart: the plugin ends one still
 // open for the same Agent and App, where the Engine's route answers 409.
 /** @param {any} settings @param {{name:string,scoped:string,entry:any,host:string|undefined,apart:boolean,send:(status:number,body:any)=>void}} asked */
@@ -24,8 +27,8 @@ export function beginAppSignIn(settings,{name,scoped,entry,host,apart,send}) {
  if(typeof settings.appAuthError[name]==='string') return ended(settings.appAuthError[name]);
  const client=typeof entry.oauth?.client_id==='string'?entry.oauth.client_id:null;
  if(!client&&settings.dcrRefused.has(name)) return ended('Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}');
- const taken=settings.wayBackTaken[name];
- if(!client&&taken&&taken!==(redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public')) return ended('Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}');
+ const taken=settings.wayBackTaken[name], given=redirect.startsWith('http://127.0.0.1:47613/')?'loopback':'public';
+ if(!client&&taken&&taken!==given) return ended(settings.wayBackWords[name]?.[given]??'Registration failed: 400 {"error":"invalid_redirect_uri","error_description":"The provided redirect URIs are not approved for use by this authorization server."}');
  settings.appFlows.set(id,{server:name,profile:scoped,status:'authorization_required',state,redirect});
  const page=settings.appAuthPages[name]??`${settings.appAuthScheme}://auth.${name}.example/authorize`;
  return send(200,{flow_id:id,server_name:name,status:'authorization_required',authorization_url:`${page}?${client?`client_id=${encodeURIComponent(client)}&`:''}state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,error:null});

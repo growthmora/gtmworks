@@ -1,0 +1,8 @@
+{
+ "issue": 5888,
+ "date": "2027-01-01",
+ "en": {
+  "title": "Buffer can be connected",
+  "body": "Buffer, and any App whose vendor turns down gtmworks's own address without saying so, now opens its sign-in page. Copy the address of its last page, paste it in the App's page, and the App is connected for every agent you picked."
+ }
+}

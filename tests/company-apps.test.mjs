@@ -13,6 +13,7 @@ import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { callbackOf, changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer, serverOf } from '../lib/company-servers.mjs';
 import { loopbackBack } from '../lib/app-loopback.mjs';
+import { unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -1844,4 +1845,43 @@ test('a vendor that takes neither way back is said to accept only Apps it approv
   assert.deepEqual(await change('connect',{agent:lead}),{status:409,body:{error:'agentsOlder'}});
   assert.equal(serversOf(fake,leadRow.profile).klaviyo.oauth.redirect_uri,callbackOf('klaviyo'));
  } finally { console.error=error; await fake.close(); forgetOlderPlugins(); }
+});
+// #5888: `invalid_client_metadata` says that some field of the registration is refused, and the address is one of them.
+for(const [what,add] of /** @type {[string,boolean][]} */([['a catalogue App',false],['a server added by address',true]])) test(`${what} whose vendor refuses gtmworks's way back without naming it is connected with the loopback one in the same press`, async () => {
+ const app=add?'my-oauth':'klaviyo';
+ const {fake,omar,change,states}=await threeAgents(app);
+ const lines=[]; const error=console.error; console.error=line=>{ lines.push(line); };
+ try {
+  fake.settings.wayBackTaken[app]='loopback'; fake.settings.wayBackWords[app]={public:unnamedRefusal};
+  const started=add?await changeCompanyServer(omar.db,{company,person:owner,agents:[lead,writer],action:'add',name:'My OAuth',url:'https://oauth.example/mcp',kind:'oauth'}):await change('connect',{agents:[lead,writer]});
+  assert.deepEqual([started.status,started.body.paste],[200,true]);
+  assert.equal(new URL(String(started.body.url)).searchParams.get('redirect_uri'),loopbackBack);
+  assert.deepEqual(waysBack(fake,app),[loopbackBack,loopbackBack]);
+  assert.deepEqual(await change('finish',{agent:lead,address:ends(started)}),{status:200,body:{status:'connected'}});
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
+  assert.deepEqual(await states(),{Lead:'connected',Writer:'connected',Analyst:'off'});
+  assert.deepEqual(lines,[],'a press that reached the vendor is no failure');
+ } finally { console.error=error; await fake.close(); }
+});
+test('a vendor that refuses both ways back is told by the refusal that names the address, else as one that registers no App', async () => {
+ const {fake,change}=await threeAgents();
+ const lines=[]; const error=console.error; console.error=line=>{ lines.push(JSON.parse(line)); };
+ const starts=()=>fake.settings.managementRequests.filter(one=>one.method==='POST'&&one.path==='/api/plugins/gtmworks/app-sign-ins/start').length;
+ try {
+  fake.settings.wayBackTaken.klaviyo='none';
+  const notOffered='Registration failed: 400 {"error":"invalid_client_metadata","error_description":"Dynamic registration is not available for this client."}';
+  for(const [words,said,reason,asked] of /** @type {[any,string,string,number][]} */([
+   [{public:unnamedRefusal,loopback:unnamedRefusal},'appsRegistrationUnsupported','registration',2],
+   [{public:unnamedRefusal},'appsVendorApproves','redirect',2],
+   [{loopback:unnamedRefusal},'appsVendorApproves','redirect',2],
+   [{public:unnamedRefusal,loopback:'Timed out waiting for MCP authorization URL'},'appsVendorSilent','silent',2],
+   // Said plainly to be not offered, registration is not asked for again: another address changes nothing.
+   [{public:notOffered},'appsRegistrationUnsupported','registration',1]])) {
+   fake.settings.wayBackWords.klaviyo=words; lines.length=0; const before=starts();
+   assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:502,body:{error:said}},JSON.stringify(words));
+   assert.equal(starts()-before,asked,JSON.stringify(words));
+   assert.deepEqual(waysBack(fake,'klaviyo'),[callbackOf('klaviyo'),callbackOf('klaviyo')]);
+   assert.deepEqual(lines.map(line=>[line.event,line.app,line.reason]),[['app_sign_in_failed','klaviyo',reason]],'one line for one press');
+  }
+ } finally { console.error=error; await fake.close(); }
 });
