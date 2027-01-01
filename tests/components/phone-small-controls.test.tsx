@@ -20,7 +20,7 @@ const takes = (id: string) => {
  return [middle - 21.5, middle + 21.5].every(y => { const at = document.elementFromPoint(x, y); return !!at && element.contains(at); });
 };
 
-const ids = ['chip', 'choices', 'folder', 'back', 'copy', 'field', 'file-field', 'setup-field', 'setup-add', 'setup-copy', 'run-back', 'run-ask', 'forgot', 'consent', 'leave', 'ask', 'sheet', 'look', 'used', 'recent'];
+const ids = ['chip', 'choices', 'folder', 'back', 'copy', 'field', 'file-field', 'setup-field', 'setup-add', 'setup-copy', 'run-back', 'run-ask', 'forgot', 'consent', 'leave', 'ask', 'sheet', 'look', 'used', 'recent', 'group', 'tab'];
 
 test('on a phone each of these takes a finger\u2019s 44px', async () => {
  await page.viewport(390, 844);
@@ -46,10 +46,21 @@ test('on a phone each of these takes a finger\u2019s 44px', async () => {
    <div className="gw"><div className="ag-page"><div className="lk-head"><button type="button" className="circle-btn lk-x" id="look" aria-label="Close">x</button></div></div></div>
    <div className="gw"><div className="sov"><table><tbody><tr><td className="usage-agent"><a id="used" href="#u">Lead</a></td></tr></tbody></table></div></div>
    <div className="detail-row"><a className="link" id="recent" href="#t">A task</a></div>
+   <div className="gw"><div style={{ width: 340 }}><div className="dp-id"><div><a id="over-tabs" href="#m">Made by Lead</a></div></div>
+    <div className="segmented dp-tabs" role="tablist"><button type="button" role="tab" id="tab">Log</button></div><button type="button" id="under-tabs" style={{ display: 'block', width: '100%' }}>Add</button></div></div>
+   <div className="gw"><div className="bell-group__head" style={{ width: 300 }}><a className="bell-group__t" id="group" href="#n">A card</a></div></div>
   </div>);
   const small = () => ids.filter(id => !takes(id));
   await expect.poll(small).toEqual([]);
+  // The tabs' 44px reaches into the room round their bar, never onto what stands over or under it.
+  document.getElementById('tab')!.scrollIntoView({ block: 'center' });
+  for (const [id, edge] of [['over-tabs', 'bottom'], ['under-tabs', 'top']] as const) {
+   const element = document.getElementById(id)!, box = element.getBoundingClientRect();
+   expect(document.elementFromPoint(box.left + box.width / 2, edge === 'top' ? box.top + 0.5 : box.bottom - 0.5)).toBe(element);
+  }
   expect(document.getElementById('sheet')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+  // An Agent's name is a short word: as a link in the usage table it is as wide as a finger too.
+  expect(document.getElementById('used')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
   // The run page's way back is drawn as a button, not as a line of text.
   expect(getComputedStyle(document.getElementById('run-back')!).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
  } finally { await page.viewport(1280, 720); }

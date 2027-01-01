@@ -8,6 +8,7 @@ import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-
 import { ApplyAgain, useCompanyApply } from './company-apply';
 import { send } from './settings-saved';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // The Company's auto-archive (#3912): one choice for every Agent, in the approved Company layout's field look. Every
 // Member who opens Company reads it; an Administrator alone changes it (the route checks the Role again). Saving writes
@@ -61,7 +62,7 @@ export function CompanyArchive({company,owner,asked}:{company:string,owner:boole
  const archive=read.data?.state==='found'?read.data:null;
  return <section className="dp-sec" aria-labelledby="co-h-conversations"><Label id="co-h-conversations">{t('settingsCompanyArchiveTitle')}</Label>
   {firstReading(read)?<PartReading/>
-   :!archive?<div className="panel-card"><p className="panel-empty" role="alert">{t('settingsCompanyArchiveUnread')}</p></div>
+   :!archive?<div className="panel-card"><p className="panel-empty" role="alert"><span>{t('settingsCompanyArchiveUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></p></div>
    :<CompanyArchiveControl key={company} company={company} owner={owner} agents={archive.agents} readAt={read.readAt}/>}
  </section>;
 }

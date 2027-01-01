@@ -16,6 +16,6 @@ test('hooks that cannot be read say so, never that the logs could not be read', 
   const screen = await render(<div className="gw"><EngineLogs slug="pq-learning" company="co"/></div>);
   await expect.element(screen.getByText(en.engineLogNone)).toBeVisible();
   const hooks = screen.getByRole('region', { name: 'Hooks' });
-  await expect.element(hooks.getByRole('alert')).toHaveTextContent(en.engineHooksUnread);
+  await expect.element(hooks.getByRole('alert')).toHaveTextContent(`${en.engineHooksUnread} Try again`);
   expect(document.body.textContent).not.toContain(en.engineLogUnread);
 });

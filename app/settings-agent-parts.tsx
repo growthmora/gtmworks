@@ -10,7 +10,8 @@ import { StandingPermissions } from './standing-permissions';
 import { useBoardPermissions } from './whiteboard-permissions';
 import { AgentName, AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive, bringAgentCode } from './settings-lazy';
 import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
-import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
+import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type Asking } from './settings-part-read';
+import { TryAgain } from './try-again';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
 // #29), each read by the browser on its own after the page is drawn from what gtmworks stores (#898, ADR 0030): the page
@@ -21,7 +22,7 @@ type How={state:string,own:boolean,instructions:string,sectionChars:number,limit
 type Skills={state:string,own:boolean,skills:AgentSkillRow[]|null}|null;
 type Permissions={state:string,permissions:StandingPermission[]|null};
 export type AgentModelRead={models:{agents:{model:string|null,own:boolean,choosable:boolean,effort:string|null,fallback?:{model:string|null}|null,options:{provider:string,providerName:string,model:string}[]|null}[]}|null};
-const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):PartRead<T>=>{
+const useAgentPart=<T,>(company:string,agent:string,part:string,asked:number,good:(data:T)=>boolean=found as (data:T)=>boolean,waiting?:(data:T)=>boolean):Asking<T>=>{
  useEffect(()=>{ bringAgentCode(part); },[part]);
  return useSettingsPart<T>(partUrl(company,part,{agent}),asked,good,waiting);
 };
@@ -70,7 +71,7 @@ export function ThinkingPart({company,agent,name,owner,asked}:{company:string,ag
  const read=useAgentPart<AgentModelRead>(company,agent,'agentModel',asked,data=>goodInShape('agentModel',data),data=>waitingInShape('agentModel',data));
  if(reading(read)) return <PartReading/>;
  const mine=read.data?.models?.agents[0];
- if(!mine) return <Line>{t('settingsModelsUnread')}</Line>;
+ if(!mine) return <Line><span>{t('settingsModelsUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></Line>;
  return <>
   <AgentModel key={agent} company={company} agent={agent} name={name} model={mine.model} options={mine.options} choosable={mine.choosable} owner={owner} readAt={read.readAt}/>
   <AgentEffort agent={agent} effort={mine.effort} editable={owner&&mine.own===true&&mine.effort!==null}/>
@@ -103,7 +104,7 @@ export function ArchivePart({company,agent,asked}:{company:string,agent:string,a
  const read=useAgentPart<ArchiveRead|null>(company,agent,'archive',asked);
  if(reading(read)) return <PartReading/>;
  const archive=read.data;
- if(archive?.state!=='found') return <Line>{t('settingsArchiveUnread')}</Line>;
+ if(archive?.state!=='found') return <Line><span>{t('settingsArchiveUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></Line>;
  if(!archive.own) return <Line>{t('settingsArchiveShared')}</Line>;
  return <AgentArchive agent={agent} on={archive.on} days={archive.days}/>;
 }
@@ -123,5 +124,5 @@ export function SkillsPart({company,agent,name,slug,learning,canManage,asked}:{c
  const read=useAgentPart<Skills>(company,agent,'skills',asked);
  if(reading(read)) return <section className="dp-sec" aria-labelledby="set-h-skills"><h5 className="dp-label" id="set-h-skills" tabIndex={-1}><span>{t('settingsSkills')}</span></h5><PartReading/></section>;
  const skills=read.data;
- return <AgentSkills agent={agent} name={name} slug={slug} learning={learning} skills={skills?.state==='found'?skills.skills:null} editable={canManage&&skills?.state==='found'&&skills.own}/>;
+ return <AgentSkills agent={agent} name={name} slug={slug} learning={learning} skills={skills?.state==='found'?skills.skills:null} editable={canManage&&skills?.state==='found'&&skills.own} retry={<TryAgain again={read.again} asking={read.asking}/>}/>;
 }

@@ -9,6 +9,7 @@ import { repositoryUrl } from '@/lib/repository.mjs';
 import { saveFormKey } from '@/lib/save-key';
 import { ShellIcon } from '@/components/shell-icon';
 import { ask } from './app-read';
+import { whileSaving } from '@/app/while-saving';
 
 // What counts as a sale and as a lead (#4199), an Administrator's to set: the rule a Company starts with, or an Odoo filter
 // with the date an order counts on. Odoo counts by the rule before it is kept, so one it refuses is not saved and its reason
@@ -39,10 +40,10 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
  const wrong=(part:'sales'|'leads')=>refused?.part===part&&<span className="set-err" role="alert" id={`${id}-${part}-wrong`}>{reason}</span>;
  const ofDate=refused?.why==='no_field'||refused?.why==='not_date';
  const held=(part:'sales'|'leads',date=false)=>refused?.part===part&&ofDate===date?{'aria-invalid':true,'aria-describedby':`${id}-${part}-wrong`}:{};
- const choice=(name:string,label:string,on:boolean,pick:()=>void)=><label className="ad-row"><input type="radio" name={`${id}-${name}`} checked={on} disabled={saving} onChange={pick}/><span className="ad-row__text">{label}</span></label>;
+ const choice=(name:string,label:string,on:boolean,pick:()=>void)=><label className="ad-row"><input type="radio" name={`${id}-${name}`} checked={on} {...whileSaving(saving)} onChange={()=>{ if(!saving) pick(); }}/><span className="ad-row__text">{label}</span></label>;
  const figure=(label:string,value:number|null)=><div><dt>{label}</dt><dd>{value===null?t('numbersUnread'):formatNumber(value,0,locale)}</dd></div>;
  return <dialog ref={box} className="gw modal modal--sm cf-dlg ad-dlg" aria-labelledby={`${id}-title`} onClose={closed}>
-  <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); if(!counted) void save(); }}>
+  <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); if(!counted&&!saving) void save(); }}>
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{t('numbersRule')}</h2><p className="modal__sub">{t('numbersRuleSub')}</p></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={saving}>
@@ -52,16 +53,16 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
       {choice('sales',t('numbersRuleSalesOwn'),ownSales,()=>setOwnSales(true))}
       {ownSales&&<div className="rule-own">
        <label className="set-label" htmlFor={`${id}-sales`}>{t('numbersRuleFilter')}</label>
-       <textarea id={`${id}-sales`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required disabled={saving} value={sales.filter} onChange={event=>setSales({...sales,filter:event.target.value})} {...held('sales')}/>
+       <textarea id={`${id}-sales`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required readOnly={saving} value={sales.filter} onChange={event=>setSales({...sales,filter:event.target.value})} {...held('sales')}/>
        <label className="set-label" htmlFor={`${id}-date`}>{t('numbersRuleDate')}</label>
-       <input id={`${id}-date`} className="set-input rule-text" dir="ltr" maxLength={500} spellCheck={false} autoCapitalize="none" autoComplete="off" required disabled={saving} value={sales.date} onChange={event=>setSales({...sales,date:event.target.value})} {...held('sales',true)}/></div>}
+       <input id={`${id}-date`} className="set-input rule-text" dir="ltr" maxLength={500} spellCheck={false} autoCapitalize="none" autoComplete="off" required readOnly={saving} value={sales.date} onChange={event=>setSales({...sales,date:event.target.value})} {...held('sales',true)}/></div>}
       {wrong('sales')}</fieldset>
      <fieldset className="rule-part"><legend>{t('numbersLeads')}</legend>
       {choice('leads',t('numbersRuleLeadsFirst'),!ownLeads,()=>setOwnLeads(false))}
       {choice('leads',t('numbersRuleLeadsOwn'),ownLeads,()=>setOwnLeads(true))}
       {ownLeads&&<div className="rule-own">
        <label className="set-label" htmlFor={`${id}-leads`}>{t('numbersRuleFilter')}</label>
-       <textarea id={`${id}-leads`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required disabled={saving} value={leads} placeholder={leadsExample} onChange={event=>setLeads(event.target.value)} {...held('leads')}/></div>}
+       <textarea id={`${id}-leads`} className="set-input set-textarea rule-text" dir="ltr" rows={3} onKeyDown={saveFormKey} maxLength={2000} spellCheck={false} required readOnly={saving} value={leads} placeholder={leadsExample} onChange={event=>setLeads(event.target.value)} {...held('leads')}/></div>}
       {wrong('leads')}</fieldset>
      {(ownSales||ownLeads)&&<a className="link-btn rule-guide" href={`${repositoryUrl}/blob/main/docs/odoo.md#filters-to-copy`} target="_blank" rel="noreferrer">{t('numbersRuleGuide')}</a>}
      {theirs&&<div className="set-err" role="alert"><p>{t('numbersRuleChanged')}</p>
@@ -73,7 +74,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
      <button type="button" className="btn btn--secondary" onClick={()=>setAnswer(null)}>{t('numbersRuleChange')}</button>
      <button type="button" className="btn btn--primary" ref={done} onClick={()=>box.current?.close()}>{t('numbersRuleDone')}</button></>:<>
      <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
-     <button type="submit" className="btn btn--primary" disabled={saving}>{t(saving?'numbersRuleCounting':'numbersAdAccountsSave')}</button></>}</footer>
+     <button type="submit" className="btn btn--primary" {...whileSaving(saving)}>{t(saving?'numbersRuleCounting':'numbersAdAccountsSave')}</button></>}</footer>
   </form>
  </dialog>;
 }

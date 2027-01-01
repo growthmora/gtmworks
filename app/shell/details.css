@@ -32,6 +32,8 @@
 .gw .dp-tabs button { flex: 1 1 0; min-width: min-content; padding: 5px 4px; text-align: center; white-space: nowrap; }
 .gw .dp-tabs button[aria-selected="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .dp-tabs button:not([aria-disabled="true"]):hover { color: var(--gw-text-1); } }
+/* On a phone a finger takes each tab on 44px, past its 28px drawing, in the room round the bar. */
+@media (max-width: 767px) { .gw .dp-tabs button { position: relative; } .gw .dp-tabs button::before { content: ""; position: absolute; inset: -8px 0; } }
 .gw .panel-empty { margin: 0; padding: 10px 8px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); text-wrap: pretty; }
 
 .gw :is(.details, .ag-panel) .dp-sections { display: flex; flex-direction: column; gap: 22px; padding: 10px var(--s4) var(--s4); }
@@ -477,7 +479,7 @@
 /* 44px touch targets on a phone (PRODUCT.md): the details' links and buttons keep the reference's size with an invisible band. */
 @media (max-width: 767px) {
   .gw :is(.details, .ag-panel) :is(.link-btn, .btn) { position: relative; }
-  .gw :is(.details, .ag-panel) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw :is(.details, .ag-panel) .link-btn::before { content: ""; position: absolute; inset: -11px min(0px, calc((100% - 44px) / 2)); }
   .gw :is(.details, .ag-panel) .btn::before { content: ""; position: absolute; inset: -7px 0; }
 }
 [dir="ltr"] .gw .details :is(.panel-row__t, .panel-row__d) { unicode-bidi: plaintext; }

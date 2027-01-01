@@ -13,6 +13,7 @@ import { directionOf } from '@/lib/bidi';
 import { PreviewDialog, type Steps } from '@/app/preview-dialog';
 import { toast } from '@/app/toast';
 import './shell.css';
+import { TryAgain } from './try-again';
 
 // One file read-only, wherever it stands (#5393): in an Agent's Library (#195, app/agent-file-preview.tsx), in a Task (#2984,
 // app/card-files.tsx), and a picture in an Agent's reply (app/reply-media.tsx) or in a message a person sent (app/conversation/sent-files.tsx).
@@ -52,7 +53,9 @@ export function FilePreview({name,read:address,picture,download,saveAs,sub,readO
  const {t,locale}=useI18n();
  // What was read is one file's: after a step it is not the next one's.
  const [answer,setAnswer]=useState<{of?:string,read:Read}>({read:{state:'loading'}});
- const [broken,setBroken]=useState('');
+ const [broken,setBroken]=useState(''); const [tries,setTries]=useState(0);
+ // The read and the picture are asked for again; the line that says they could not be read stands until the answer.
+ const again=()=>{ setBroken(''); setTries(count=>count+1); };
  const [reads]=useState(readOrder);
  const downloadButton=useRef<HTMLAnchorElement>(null);
  const file={name};
@@ -62,14 +65,14 @@ export function FilePreview({name,read:address,picture,download,saveAs,sub,readO
   const setRead=(read:Read)=>setAnswer({of:address,read});
   return reads.ask(asked=>withinLimit(asked,signal=>fetch(address,{cache:'no-store',signal}).then(response=>response.json()),answerWithin),
    body=>setRead(typeof body.kind==='string'?{state:'found',body:body as Body}:{state:'failed',stopped:body.error==='workSandboxNotRunning'}),{failed:()=>setRead({state:'failed'})});
- },[address,reads]);
+ },[address,reads,tries]);
 
  const read:Read=answer.of===address&&address?answer.read:{state:'loading'}; const drawn=picture??download;
  const found=read.state==='found'?read.body:null; const body:Body|null=picture===undefined?found:{kind:'image',type:'',byteSize:0,truncated:false,text:null};
  const table=found?.kind==='table'&&found.text!==null?csvTable(found.text):found?.kind==='sheet'?found.sheet??null:null;
  let content=null; let more:string|null=null;
- if(read.state==='failed') content=<p className="pv-note">{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</p>;
- else if(body?.kind==='image') content=<figure className="pv-fig"><img className="pv-img" src={drawn} alt={file.name} onError={()=>setBroken(drawn)}/>{broken===drawn&&<figcaption role="alert" className="pv-note">{t('filePictureUnreadable')}</figcaption>}</figure>;
+ if(read.state==='failed') content=<p className="pv-note"><span>{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</span> <TryAgain again={again}/></p>;
+ else if(body?.kind==='image') content=<figure className="pv-fig"><img key={tries} className="pv-img" src={drawn} alt={file.name} onError={()=>setBroken(drawn)}/>{broken===drawn&&<figcaption role="alert" className="pv-note"><span>{t('filePictureUnreadable')}</span> <TryAgain again={again}/></figcaption>}</figure>;
  else if(table) {
   // Read whole, a table longer than its first rows counts them; cut by size, its count is unknown and the size is said below.
   const number=(value:number)=>new Intl.NumberFormat(locale).format(value);

@@ -26,6 +26,9 @@
 }
 /* Drawn as the reference draws them, but not built yet: they show "Soon" and do nothing. */
 .gw [aria-disabled="true"] { cursor: default; }
+/* A window's control that waits for its save keeps the keyboard (app/while-saving.ts) and looks as a disabled one did.
+   A Settings section draws its own (app/settings.css). */
+.gw :is(.orch-dlg, .ad-dlg, .import-dlg, .board-put, .hand-over) [data-saving]:not(:is(.sov, .ag-page) *) { opacity: .55; }
 .gw :is(.circle-btn, .me, .menu__item, .composer__send) { border: 0; padding: 0; min-height: 0; font-size: inherit; font-weight: inherit; }
 .gw :is(.circle-btn, .me, .menu__item, .composer__send):disabled { opacity: 1; }
 .gw .me { padding: 4px; min-height: 44px; background: transparent; }

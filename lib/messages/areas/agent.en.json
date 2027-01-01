@@ -30,7 +30,7 @@
   "agentToolDisconnect": "Disconnect",
   "agentToolDisconnected": "{0} disconnected",
   "agentNoTools": "No connected tools.",
-  "agentToolsUnreadable": "The apps can’t be read right now. Try again in a minute.",
+  "agentToolsUnreadable": "The apps can’t be read right now.",
   "agentToolsFailed": "The engine didn’t answer. Try again in a minute.",
   "agentWorkingNow": "Working now",
   "agentOnTeammateRequest": "On a teammate’s request",

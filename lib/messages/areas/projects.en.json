@@ -68,6 +68,8 @@
   "projectInvalid": "That isn’t a project change gtmworks can make.",
   "projectNotAllowed": "Your Role can’t change projects here.",
   "projectUnavailable": "Projects couldn’t be read. Try again in a moment.",
+  "projectFoldersUnread": "The folders couldn’t be read.",
+  "projectFoldersNotAnswered": "The Engine didn’t answer.",
   "projectEngineNotReached": "The Engine didn’t answer. Try again in a moment.",
   "projectNotFound": "That project isn’t there any more.",
   "projectFolderRefused": "Only a folder inside the Agent’s work folder can be a project.",

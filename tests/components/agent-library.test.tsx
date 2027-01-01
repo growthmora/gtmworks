@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { renderToString } from 'react-dom/server';
 import { AgentLibrary } from '@/app/agent-library';
 import { detailsTabs } from '@/app/agent-details-tabs';
@@ -377,14 +378,14 @@ test('an upload that is never answered has the time its bytes take, says the fil
  await untilDrawn(() => says('brief.md'), 'the Library');
  // 3,200,000 bytes are 100 seconds of a weak phone line.
  pick(screen, new File([new Uint8Array(3_200_000)], 'film.mp4'));
- await untilDrawn(() => acts.length === 1 && button('Add').disabled, 'the upload');
+ await untilDrawn(() => acts.length === 1 && button('Add').getAttribute('aria-disabled') === 'true', 'the upload');
  await vi.advanceTimersByTimeAsync(249_000);
  expect(acts[0].signal?.aborted, 'a slow line is still waited for').toBe(false);
  lists[''] = [file('brief.md'), file('film.mp4')];
  await vi.advanceTimersByTimeAsync(1000);
  await untilDrawn(() => alertSays('“film.mp4” may be uploaded') && !!button('Delete film.mp4'), 'what became of the upload, over the folder read again');
  expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
- expect(button('Add').disabled).toBe(false);
+ expect(button('Add').hasAttribute('aria-disabled')).toBe(false);
  pick(screen, new File(['x'], 'next.md'));
  await untilDrawn(() => acts.length === 2, 'the next upload');
  expect(alertSays('may be uploaded')).toBe(false);
@@ -408,6 +409,40 @@ test('a new folder that is never answered says it may be made, reads the folder 
  expect(acts[0].signal?.aborted).toBe(true); expect(reads).toHaveLength(2);
  button('Make folder').click();
  await untilDrawn(() => acts.length === 2, 'the folder asked for again');
+ await screen.unmount();
+});
+
+test('a new folder’s name keeps the keyboard while it is made, and once made the keyboard is on New folder', async () => {
+ const lists: Record<string, Row[]> = { '': [file('brief.md')] }; const { acts } = heldActs(lists);
+ const screen = await drawn();
+ await expect.poll(() => says('brief.md')).toBe(true);
+ button('New folder').click(); await expect.poll(() => !!document.querySelector('.lib-confirm input')).toBe(true);
+ const name = document.querySelector<HTMLInputElement>('.lib-confirm input')!; await expect.poll(() => document.activeElement).toBe(name);
+ await userEvent.keyboard('drafts{Enter}'); await expect.poll(() => acts.length).toBe(1);
+ expect(document.activeElement).toBe(name); expect(name.readOnly).toBe(true);
+ lists[''] = [file('brief.md'), { name: 'drafts', isFolder: true, size: null, time: null, files: 0, latest: null }];
+ acts[0].answer(Response.json({}));
+ await expect.poll(() => document.querySelector('.lib-confirm')).toBeNull();
+ await expect.poll(() => document.activeElement?.textContent).toBe('New folder');
+ await screen.unmount();
+});
+
+test('Add and the delete question keep the keyboard while their act is out, and a refused delete leaves it on its button', async () => {
+ const lists: Record<string, Row[]> = { '': [file('brief.md')] }; const { acts } = heldActs(lists);
+ const screen = await drawn();
+ await expect.poll(() => says('brief.md')).toBe(true);
+ button('Add').focus(); pick(screen, new File(['x'], 'next.md'));
+ await expect.poll(() => acts.length).toBe(1);
+ expect(document.activeElement).toBe(button('Add'));
+ acts[0].answer(Response.json({}));
+ await expect.poll(() => button('Add').hasAttribute('aria-disabled')).toBe(false);
+ expect(document.activeElement).toBe(button('Add'));
+ button('Delete brief.md').click(); await expect.poll(() => !!button('Delete')).toBe(true);
+ button('Delete').focus(); await userEvent.keyboard('{Enter}'); await expect.poll(() => acts.length).toBe(2);
+ expect(document.activeElement).toBe(button('Delete'));
+ acts[1].answer(Response.json({ error: 'agentLibraryNotEmpty' }, { status: 409 }));
+ await expect.poll(() => !!document.querySelector('.lib-confirm [role=alert]')).toBe(true);
+ expect(document.activeElement).toBe(button('Delete'));
  await screen.unmount();
 });
 

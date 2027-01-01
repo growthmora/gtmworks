@@ -17,6 +17,7 @@ import { useReads } from '@/app/settled';
 import { toast } from '@/app/toast';
 import '@/app/archive-confirm.css';
 import './board-put.css';
+import { whileSaving } from '@/app/while-saving';
 
 // "Put on a whiteboard" (#5242): the window a reply's ⋯ menu opens. It asks which board, the likeliest one ready, and for one line
 // more, and sends the Agent that wrote the reply a plain message (lib/board-put.mjs) that asks it to do the writing with its own
@@ -123,7 +124,7 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
    <div className="modal__body">
     {listed==='failed'?<p className="board-put__failed" role="alert">{c('boardPutUnread')} <button type="button" className="link-btn" onClick={()=>{ setListed(null); setAsks(asks+1); }}>{c('boardAgain')}</button></p>
      :<div><label className="set-label" htmlFor="bp-board">{c('boardPutWhich')}</label>
-      <select id="bp-board" className="set-input" value={board??waiting} disabled={!listed||busy} aria-busy={board===null} onChange={event=>{ setBoard(event.target.value); setFailed(''); }}>
+      <select id="bp-board" className="set-input" value={board??waiting} disabled={!listed} {...whileSaving(busy)} aria-busy={board===null} onChange={event=>{ if(busy) return; setBoard(event.target.value); setFailed(''); }}>
        {board===null&&<option value={waiting}>{c('boardPutReading')}</option>}{listed&&<>{boards.map(one=><option key={one.id} value={one.id} dir={directionOf(nameOf(one),'ltr')}>{nameOf(one)}</option>)}<option value="">{c('boardPutNew')}</option></>}</select></div>}
     <div><label className="set-label" htmlFor="bp-own">{c('boardPutOwn')}</label>
      <input id="bp-own" className="set-input" dir="auto" autoComplete="off" value={own} maxLength={ownMost} readOnly={busy} placeholder={c('boardPutOwnHint')} onChange={event=>setOwn(event.target.value)}/></div>
@@ -131,7 +132,7 @@ export function BoardPut({slug,company,chat,asked,send,close}:{slug:string,compa
     {failed&&<p className="board-put__failed" role="alert">{failed}</p>}
    </div>
    <footer className="modal__foot modal__foot--end"><button type="button" className="btn btn--secondary" disabled={busy} onClick={shut}>{t('cancel')}</button>
-    <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} disabled={busy||board===null}>{c(busy?'boardPutSending':'boardPutGo')}</button></footer>
+    <button type="submit" className="btn btn--primary" aria-busy={busy||undefined} disabled={board===null} {...whileSaving(busy)}>{c(busy?'boardPutSending':'boardPutGo')}</button></footer>
   </form>
  </dialog>;
 }

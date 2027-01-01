@@ -6,8 +6,8 @@ import { useI18n } from '@/lib/i18n-client';
 import { useReadOpen } from '@/app/settled';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { withinLimit } from '@/lib/within-limit';
-import { whileSaving } from '@/app/while-saving';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
+import { TryAgain } from '@/app/try-again';
 import type { MemoryNote } from '@/lib/engine.mjs';
 import type { ConversationFile } from '@/lib/conversation-messages';
 import { fileSize } from '@/lib/agent-details.mjs';
@@ -57,7 +57,7 @@ export function usePart<T>(url:string,parse:(body:unknown)=>T|null,{shared,unrea
 // press (`pressOnly`) says it is trying while that press is out.
 export function PartUnread({words,again,asking,pressOnly=false}:{words:string,again:()=>void,asking:boolean,pressOnly?:boolean}) {
  const {t}=useI18n();
- return <div className="panel-card"><p className="panel-empty" role="alert">{words} {(!pressOnly||asking)&&<>{t('partTryingAgain')} </>}<button type="button" className="link-btn" onClick={()=>{ if(!asking) again(); }} {...whileSaving(asking)}>{t('tryAgain')}</button></p></div>;
+ return <div className="panel-card"><p className="panel-empty" role="alert"><span>{words}</span> {(!pressOnly||asking)&&<><span>{t('partTryingAgain')}</span> </>}<TryAgain again={again} asking={asking}/></p></div>;
 }
 
 const notesOf=(body:unknown)=>{ const read=body as {notes?:unknown,main?:unknown}; return Array.isArray(read?.notes)?{notes:read.notes as MemoryNote[],main:read.main===true}:null; };
@@ -83,14 +83,14 @@ const kindOf=(file:ConversationFile,t:(key:string)=>string)=>file.author==='pers
 // (app/reply-files.tsx); one that cannot be read now, or that its folder no longer holds, says so by its name.
 export function ConversationFilesPart({slug,conversation,agentName}:{slug:string,conversation:string,agentName:string}) {
  const {t}=useI18n();
- const [read]=usePart(`/c/${slug}/files/conversation/${conversation}`,filesOf);
+ const [read,reread,asking]=usePart(`/c/${slug}/files/conversation/${conversation}`,filesOf);
  const files=read.state==='found'?read.value:null;
  const href=(file:ConversationFile)=>`/c/${slug}/files/conversation/${conversation}/${file.key}`;
  return <section className="dp-sec" aria-labelledby="dp-files-h" aria-busy={read.state==='loading'||undefined}>
   <h3 className="dp-label" id="dp-files-h"><span>{t('agentFiles')}{files&&<> <span className="muted num">{files.length}</span></>}</span></h3>
   {read.state==='loading'?<><span className="sr-only">{t('conversationFilesLoading')}</span>
    <div className="panel-card sk-hold" aria-hidden="true">{[70,55].map((width,at)=><div key={at} className="panel-row"><div className="sk-msg" style={{width:'100%'}}><div className="sk sk-line" style={{width:`${width}%`}}/></div></div>)}</div></>
-  :!files?<div className="panel-card"><p className="panel-empty">{t('conversationFilesUnread')}</p></div>
+  :!files?<PartUnread words={t('conversationFilesUnread')} again={reread} asking={asking}/>
   :!files.length?<div className="panel-card"><p className="panel-empty">{t('agentFilesEmpty',agentName)}</p></div>
   :<ul className="panel-card">{files.map(file=><li key={file.key} className="panel-row" data-file={file.key}>
    <span className="panel-row__icon"><ShellIcon name="file"/></span>

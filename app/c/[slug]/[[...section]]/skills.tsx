@@ -8,6 +8,7 @@ import SkillWrite from './skill-write';
 import SkillsList from './skills-list';
 import type { SkillsScreen } from './skills-read';
 import '@/app/skills-page.css';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 // The hub (#1259) is an Administrator's alone, so its code loads only when it is drawn (DESIGN.md: a part of one section loads on demand).
 const SkillHub=lazy(()=>import('@/app/skill-hub').then(part=>({default:part.SkillHub})));
 // Drawn by the server's page and by the Device app (#5793): the Skills list (skills-list.tsx) and, behind Add a skill, the write forms and
@@ -40,6 +41,6 @@ export default function Skills({person,slug,read:{company,manage,adding,skills}}
   {adding.writers.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('writeSkill')}</h2>{write(false)}</section>}
   {adding.hub&&<Suspense><SkillHub company={company} text={hubWords(text)}/></Suspense>}
  </div>;
- return skills===null?<p className="empty">{s('skillsNotRead')}</p>:skills.agents.length===0?<p className="empty">{t('noSkillsYet')}</p>
+ return skills===null?<p className="empty"><span>{s('skillsNotRead')}</span> <SettingsReadAgain/></p>:skills.agents.length===0?<p className="empty">{t('noSkillsYet')}</p>
   :<SkillsList company={company} model={skills} manage={manage} words={listWords(text)}/>;
 }

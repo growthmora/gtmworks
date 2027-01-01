@@ -17,6 +17,7 @@ import { ChatsLeft } from './chats-left';
 import { QuestionCards, useQuestions } from './question-cards';
 import { WaitingRows, type WaitingPeople } from './waiting-rows';
 import '@/app/board.css';
+import { SettingsReadAgain } from '@/app/settings-read-again';
 
 const row='a,[data-question][tabindex]';
 const rows=()=>[...document.querySelectorAll<HTMLElement>(`.waiting-list :is(${row})`)];
@@ -74,7 +75,7 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
   {!cards&&every.state==='reading'&&<p role="status" className="board-status">{t('boardReading')}</p>}
   {every.state==='failed'&&<p role="status" className="board-status">{t('waitingRefreshFailed')}</p>}
   {/* A list the server could not read is never told as an empty one (#4231). */}
-  {unread&&<p role="alert" className="board-status">{t('waitingUnread')}</p>}
+  {unread&&<p role="alert" className="board-status"><span>{t('waitingUnread')}</span> <SettingsReadAgain/></p>}
   {waiting&&<div ref={held} className="waiting-list" onFocus={event=>{ const at=rowOf(event.target); stood.current=at<0?Infinity:at; }}><QuestionCards company={company} slug={slug} me={me} writer={writer} cards={left}/><WaitingRows items={items} cards={cards??[]} columnName={columnName} people={people} cardHref={tileHref}
    openCard={(event,card)=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); show(tileHref(card)); }}/></div>}
   {!waiting&&!unread&&cards!==undefined&&<div className="board-bare" role="note" tabIndex={-1}><p>{t('nothingWaitingOnYou')}</p></div>}

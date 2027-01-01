@@ -1,6 +1,6 @@
 'use client';
 import { readOrder } from '@/lib/read-order';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { partQueue, settingsReads } from '@/lib/settings-part-queue.mjs';
 import { sectionOfPart } from '@/lib/settings-part-sections.mjs';
@@ -22,6 +22,9 @@ import { useReadOpen } from './settled';
 // was read for (0 when not known: one kept from before this visit): while a newer drawing's read is on its way the last
 // read stays shown, still saying the older one (#1924).
 export type PartRead<T>={data:T|undefined,readAt:number,asked:number,state:'reading'|'read'|'failed',kept:boolean};
+// What the part is given: its read, and a way to ask for it again now, for the line that says it could not be read.
+// `asking` while a request is out. `stored` is the read itself, the same object until a read changes it.
+export type Asking<T>=PartRead<T>&{again:()=>void,asking:boolean,stored:PartRead<T>};
 // `partial` is the server saying an Engine call inside the read did not answer: the part's own shape may still look read
 // (a list that came back empty), but it is not a good read.
 type Answer={data:unknown,readAt:number,partial?:boolean};
@@ -114,7 +117,7 @@ const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T
 // asked behind the screen's other parts, once those have read, so it never holds up the controls or competes with them
 // for the Engine. `own` says a part speaks only from this page's own read (#4909, a provider's limit that may have lifted
 // since): nothing kept of it is asked for, shown or kept on, so its read never goes behind another as a refresh does.
-export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false,after=false,own=false):PartRead<T> {
+export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false,after=false,own=false):Asking<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
@@ -136,6 +139,9 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
  // The reader and drawing the last answer was for: until one lands for this one, its kept probe and the request behind it are
  // a read open, so the part is busy from the moment its address or drawing changes.
  const [answeredFor,setAnsweredFor]=useState('');
+ // The presses of this part's Try again: each reads it afresh, as a read asked again on its own does.
+ const [press,setPress]=useState({id:'',count:0});
+ const pressed=press.id===id?press.count:0;
  useEffect(()=>{ latest.current=read; });
  const setRead=(next:PartRead<T>|((was:PartRead<T>)=>PartRead<T>))=>setHeld(was=>({id,read:typeof next==='function'?next(was.id===id?was.read:first<T>(keptUrl,drawn)):next}));
  useEffect(()=>{
@@ -184,7 +190,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   // nothing kept then, and asks the Engine at once (#3216).
   let leaveKept=()=>{};
   let release=()=>{};
-  if(read.data===undefined&&!noneKept&&url.startsWith(settingsPartsPath)) {
+  if(!pressed&&read.data===undefined&&!noneKept&&url.startsWith(settingsPartsPath)) {
    release=settingsReads.hold();
    void reads.take(()=>{ const lastRead=shareKept(url); leaveKept=lastRead.leave; return lastRead.answer; }).then(taken=>{
     const body=taken?.answer;
@@ -196,14 +202,15 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
     if(taken) ask(String(asked));
     release();
    });
-  } else ask(String(asked));
+  } else ask(pressed?`${asked}:pressed${pressed}`:String(asked));
   let saves=0;
   const part={url,saved:()=>{ if(!reads.fence()) return; leaveKept(); leave(); ask(`${asked}:saved${++saves}`); }}; drawnNow.add(part);
   return ()=>{ drawnNow.delete(part); reads.fence(); leaveKept(); release(); clearTimeout(timer); leave(); };
- },[id,asked]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[id,asked,pressed]); // eslint-disable-line react-hooks/exhaustive-deps
  // The region this part is in is busy while its read is open (#2752): a first read, or a newer drawing's read asked behind the one shown.
  useReadOpen(url!==null&&(out||answeredFor!==`${id}|${asked}`||read.state==='reading'||read.state==='read'&&read.asked!==asked));
- return read;
+ const again=useCallback(()=>setPress(was=>({id,count:was.id===id?was.count+1:1})),[id]);
+ return useMemo(()=>({...read,stored:read,asking:out,again}),[read,out,again]);
 }
 
 // What the parts share: a read is good when the Engine found it; a part on its first read with nothing kept says so.

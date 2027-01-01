@@ -209,3 +209,15 @@ test('a Manager reads GPT-Live as On, with no switch', async () => {
  await expect.poll(() => document.querySelector('#vc-live-row')?.textContent).toContain('On');
  expect(document.querySelector('#vc-live')).toBeNull();
 });
+
+// Nothing reads Voice again by itself, so a read that failed over a good one must not say it is being read again.
+test('a Voice read that fails after a good one says it was not read, beside Try again', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+  if (init?.method && init.method !== 'GET') return json({ provider: 'groq', keys: ['openai', 'groq'], missed: [], savedAt: Date.now() });
+  return ++reads === 1 ? json({ data: voice(), readAt: Date.now() }) : json({}, 500);
+ });
+ const screen = await voicePage();
+ await screen.getByRole('combobox', { name: 'Transcribe with' }).selectOptions('groq');
+ await expect.poll(() => [...document.querySelectorAll('p.set-hint[role="status"]')].map(node => node.textContent)).toContain('Couldn’t read the voice settings right now. Try again');
+});

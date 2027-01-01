@@ -483,8 +483,8 @@ test('what the server could not read is said, and is neither "nothing waiting" n
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/every?') ? { cards: [], archivedDone: [], boards: [{ slug: 'default', name: 'Default' }] } : { agents: [], partial: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
  const panels = (unread: boolean) => <><AgentsWeek company={company} slug="pq-learning" role="owner" logged={[]} logUnread={unread}/><WaitingPanel company={company} slug="pq-learning" writer count={0} listUnread={unread}>{null}</WaitingPanel></>;
  const screen = await render(panels(true));
- await expect.element(screen.getByText('What waits for you couldn’t be read. Reload the page.')).toBeVisible();
- await expect.element(screen.getByText('This week may be incomplete: the log couldn’t be read. Reload the page.')).toBeVisible();
+ await expect.element(screen.getByText('What waits for you couldn’t be read.')).toBeVisible();
+ await expect.element(screen.getByText('This week may be incomplete: the log couldn’t be read.')).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 300));
  expect([screen.getByText('Nothing waiting').elements().length, document.querySelector('.panel--wait .panel__h .num')!.textContent, document.querySelectorAll('.panel .wait-empty').length]).toEqual([0, '', 2]);
  await screen.rerender(panels(false));

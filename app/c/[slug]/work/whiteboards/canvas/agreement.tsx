@@ -13,6 +13,7 @@ import { mark, own, ownersOf, type Said } from './agree';
 import { cameSaid, standingOf } from './standing';
 import { useBoardMap, useMap } from './use-map';
 import type { View } from './store';
+import { TryAgain } from '@/app/try-again';
 
 // Whether a Goal, a Strategy or a Decision is agreed to, in the panel (#5241, ADR 0095): its state, why it needs a look, who said so and when, its owner
 // and the day it is looked at again, what a person may answer, and every earlier time with the words as they were.
@@ -91,7 +92,9 @@ function Owned({ thing, mark: { owner = '', look = '' }, name, edits }: { thing:
  // The keyboard goes into the form as it opens and back to its button once it has closed, which a save does when its answer lands.
  const writes = to !== null; const wrote = useRef(false); useEffect(() => { if (wrote.current === writes) return; wrote.current = writes; box.current?.querySelector<HTMLElement>(writes ? 'select' : 'button')?.focus(); }, [writes]);
  const leave = () => setTo(null);
- const begin = () => { const was = { owner: name === null ? '' : owner, look }; setTo({ ...was, was }); setFailed(false); reads.ask(() => ownersOf(map), setPeople, { failed: () => setFailed(true) }); };
+ // Read again on a press of "Try again", the line standing until the answer.
+ const readOwners = () => { reads.ask(() => ownersOf(map), found => { setPeople(found); setFailed(false); }, { failed: () => setFailed(true) }); };
+ const begin = () => { const was = { owner: name === null ? '' : owner, look }; setTo({ ...was, was }); setFailed(false); readOwners(); };
  const save = async () => {
   if (busy || !to || !dayField.current?.reportValidity()) return; const next = { ...to.owner !== to.was.owner ? { owner: to.owner } : {}, ...to.look !== to.was.look ? { look: to.look } : {} };
   if (!Object.keys(next).length) { leave(); return; }
@@ -102,7 +105,7 @@ function Owned({ thing, mark: { owner = '', look = '' }, name, edits }: { thing:
  const known = people ?? (name === null ? [] : [{ id: owner, name }]);
  return <div ref={box} className="wb-side__write" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); leave(); } }}>
   <label htmlFor={`${id}o`}>{say('owner')}</label><select id={`${id}o`} value={to.owner} aria-busy={!people && !failed} onChange={event => setTo({ ...to, owner: event.target.value })}>{!to.owner && <option value="">{say('noOwner')}</option>}{known.map(one => <option key={one.id} value={one.id}>{one.name}</option>)}</select>
-  {failed && <p className="wb-wrong" role="alert">{say('ownersFailed')}</p>}
+  {failed && <p className="wb-wrong" role="alert"><span>{say('ownersFailed')}</span> <TryAgain words={say('tryAgain')} again={readOwners} /></p>}
   <label htmlFor={`${id}d`}>{say('lookAgain')}</label><input id={`${id}d`} ref={dayField} type="date" required min={to.was.look < today ? to.was.look : today} max={farthest(today)} value={to.look} onChange={event => setTo({ ...to, look: event.target.value })} />
   <div className="wb-side__acts"><button type="button" className="btn btn--secondary" onClick={leave}>{say('cancel')}</button><button type="button" className="btn btn--primary" aria-disabled={busy || undefined} onClick={() => void save()}>{say('done')}</button></div>
  </div>;

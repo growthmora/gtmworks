@@ -13,7 +13,7 @@
   "leftTheCompany": "Left the Company",
   "changedMemberPermissions": "Changed member permissions",
   "memberAuditChange": "{0}: {1} to {2}",
-  "changeLogNotRead": "Couldn’t read the change log. Reload the page.",
+  "changeLogNotRead": "Couldn’t read the change log.",
   "theLastOwnerCannotBeRemovedOrHave": "The last Administrator can’t be removed or given another Role.",
   "changeSaved": "Change saved.",
   "owners": "Administrators",

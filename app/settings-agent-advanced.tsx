@@ -8,6 +8,7 @@ import { useSettingsPart, firstReading, PartReading } from './settings-part-read
 import { holdSaved, savedAt, savedToast, send, useSave } from './settings-saved';
 import { toast } from './toast';
 import { whileSaving } from './while-saving';
+import { TryAgain } from './try-again';
 
 // An Agent's Advanced settings tab (#1211, spec #1126): every setting the Engine publishes for the Agent's profile,
 // grouped in the Engine's own category order, each with Hermes's description, its value and its choices. The frame (the
@@ -115,7 +116,7 @@ export function AdvancedSettingsPart({company,agent,asked}:{company:string,agent
   <div className="adv-search"><label className="sr-only" htmlFor="adv-q">{t('advancedSearch')}</label>
    <input type="search" id="adv-q" className="set-input" autoComplete="off" placeholder={t('advancedSearch')} value={query} onChange={event=>setQuery(event.target.value)}/></div>
   {firstReading(read)?<PartReading/>
-   :!categories?<div className="panel-card"><p className="panel-empty" id="adv-unread">{t('advancedUnread')}</p></div>
+   :!categories?<div className="panel-card"><p className="panel-empty" id="adv-unread"><span>{t('advancedUnread')}</span> <TryAgain again={read.again} asking={read.asking}/></p></div>
    :!matching.length?<div className="panel-card"><p className="panel-empty" id="adv-none">{t('advancedNone')}</p></div>
    :matching.map(category=><section key={category.name} className="dp-sec adv-cat" aria-labelledby={`adv-h-${category.name}`}>
     <h5 className="dp-label" id={`adv-h-${category.name}`}><bdi dir="ltr">{category.name}</bdi></h5>

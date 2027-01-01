@@ -15,8 +15,8 @@ import { foundRead, partUrl, useSettingsPart } from '@/app/settings-part-read';
 export function useNoModel(company:string|null,readAt:number) {
  const model=useSettingsPart<{state:string,has?:boolean}>(company===null?null:partUrl(company,'hasModel'),readAt,foundRead,undefined,false,true);
  // Each failed read is a new object, and stays that one while the next is out.
- const [failed,setFailed]=useState<{last:typeof model|null,times:number}>({last:null,times:0});
- if(model.state==='failed'&&failed.last!==model) setFailed({last:model,times:failed.times+1});
+ const [failed,setFailed]=useState<{last:typeof model['stored']|null,times:number}>({last:null,times:0});
+ if(model.state==='failed'&&failed.last!==model.stored) setFailed({last:model.stored,times:failed.times+1});
  return {noModel:model.state==='read'&&model.data?.has===false,unknown:company!==null&&model.state!=='read'&&failed.times<2};
 }
 

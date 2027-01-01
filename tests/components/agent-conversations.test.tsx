@@ -102,7 +102,7 @@ test('the Agent Activity Conversations announces loading then unread in one stat
  await expect.poll(() => status?.textContent).toBe('Loading conversations');
  expect(status!.querySelector('ul, [data-conversation]')).toBeNull();
  answer(new Response('{}', { status: 500 }));
- await expect.poll(() => status?.textContent).toBe('The Agent’s conversations can’t be read right now.');
+ await expect.poll(() => status?.textContent).toBe('The Agent’s conversations can’t be read right now. Try again');
  expect(screen.container.querySelector('[role="status"]')).toBe(status);
  expect(status!.querySelector('ul, [data-conversation]')).toBeNull();
 });
@@ -130,7 +130,7 @@ test('a first chat not listed yet is loading in the Agent Activity Conversations
 });
 test('a first chat whose next read fails says the Conversations could not be read, not loading for ever', async () => {
  const container = await besideNewChat('ag-3', () => new Response('{}', { status: 502 }));
- await expect.poll(() => container.querySelector('.panel-empty')?.textContent, { timeout: 8000 }).toBe('The Agent’s conversations can’t be read right now.');
+ await expect.poll(() => container.querySelector('.panel-empty')?.textContent, { timeout: 8000 }).toBe('The Agent’s conversations can’t be read right now. Try again');
 });
 
 // #5502: on the Agent's own page no chat is open beside the list, so the list itself says one is still being started.

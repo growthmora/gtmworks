@@ -4,6 +4,7 @@ import Link from '@/lib/link';
 import { askerName, endSaid, type Question } from '@/lib/agent-questions/words.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { readOrder } from '@/lib/read-order';
+import { TryAgain } from '@/app/try-again';
 
 // The question an Agent left for a person in a turn (#5559, ADR 0103), at the end of its reply: what it asks, and that it waits, the
 // same one that stands whole in that person's Inbox. The chat's record holds its id alone: its words and how it stands are the
@@ -43,7 +44,7 @@ function QuestionLeft({id,company,slug,times}:{id:number,company:string,slug:str
  // A Turn that wrote the question anew brings its new words at once.
  useEffect(()=>{ if(told.has(`${company} ${id}`)) void read(); },[company,id,times]);
  if(!left||left==='none') return null;
- if(left==='failed') return <p className="qleft" role="status">{t('questionChatFailed')}</p>;
+ if(left==='failed') return <p className="qleft" role="status"><span>{t('questionChatFailed')}</span> <TryAgain again={()=>void read()}/></p>;
  const open=left.state==='open';
  const head=open?left.mine?<>{t('questionWaitsYou')} · <Link className="qleft__in" href={`/c/${slug}/approvals`}>{t('questionAlsoInbox')}</Link></>:t('questionWaitsPerson',`\u2068${left.person}\u2069`)
   // What another person said in a chat of their own, and why it was taken back there, is not told here.
