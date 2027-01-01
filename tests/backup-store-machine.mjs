@@ -84,7 +84,13 @@ case "$1" in
       kill -KILL 0
     fi
     "$REAL" "\${args[@]}" "$@"; exit $?;;
-  rm) case "$3" in gtmworks-install-backup-*) "$REAL" rm -f "$3-$id" > /dev/null 2>&1; exit 0;; esac;;
+  rm) case "$3" in gtmworks-install-backup-*)
+    # Docker still at the removal of a helper that was cut off (stillRemoving): it refuses to remove it twice.
+    if [ -f "$D/removing" ]; then
+      rm -f "$D/removing"
+      echo "Error response from daemon: removal of container $3 is already in progress" >&2; exit 1
+    fi
+    "$REAL" rm -f "$3-$id"; exit $?;; esac;;
   volume)
     name=\${!#}; name=\${name/#gtmworks-folder-/gtmworks-work-}
     case "$2" in
@@ -92,6 +98,8 @@ case "$1" in
       inspect) [ -d "$D/volumes/$name" ]; exit $?;;
       rm)
         [ -d "$D/volumes/$name" ] || exit 0
+        # Docker keeps a volume as long as a container that has it is there, one it is still removing included.
+        if [ -n "$("$REAL" ps -aq --filter "name=gtmworks-install-backup-store-$id")" ]; then echo "volume $name is in use" >&2; exit 1; fi
         # What a backup kept on this server at its largest, but for restic's own lists, is read as it goes.
         "$REAL" run --rm -v "$D/volumes:/volumes" ${alpineImage} sh -c 'cd "/volumes/$1" && find . -path ./cache -prune -o -type f -exec stat -c "%s %n" {} +; rm -rf "/volumes/$1"' sh "$name" >> "$D/staged"
         exit 0;;
@@ -179,6 +187,13 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
  machine.within=script=>within(machine,script);
  machine.file=name=>existsSync(join(at,name))?readFileSync(join(at,name),'utf8'):'';
  machine.write=(name,text)=>writeFileSync(join(at,name),text);
+ // The store's helper of a run that was cut off, which Docker is still removing: its name and its volume are taken until the
+ // installer has asked once more (#5902).
+ machine.stillRemoving=async()=>{
+  // Refused when Docker really is at that removal, whose name is then taken as well.
+  await run(real,['create','--name',`gtmworks-install-backup-store-${basename(at)}`,alpineImage,'true']);
+  machine.write('removing','');
+ };
  machine.clear=(...names)=>names.forEach(name=>existsSync(join(at,name))&&renameSync(join(at,name),join(at,`${name}.old`)));
  machine.setting=name=>new RegExp(`^${name}=(.*)$`,'m').exec(readFileSync(join(install,'.env.install'),'utf8'))?.[1];
  machine.address=bucket?.address ?? join(at,'store');

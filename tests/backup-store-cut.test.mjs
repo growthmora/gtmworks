@@ -4,7 +4,12 @@ import { byHand, bucketFor, machineFor, skip } from './backup-store-machine.mjs'
 
 // What a run that was cut off leaves in the backup store, and what a restore refuses of a backup there (#5818, ADR 0116).
 
-const listed=async machine=>(await machine.run(['store','list'])).stdout.trim().split('\n').map(line=>line.split(' ')[0]).filter(name=>name!=='The');
+// A list that failed is not an empty store: it ends the test with what the command said (#5902).
+const listed=async machine=>{
+ const list=await machine.run(['store','list']);
+ assert.equal(list.status,0,`store list: ${list.said}`);
+ return list.stdout.trim().split('\n').map(line=>line.split(' ')[0]).filter(name=>name!=='The');
+};
 
 test('a run ended by force in any stage holds nothing, is not listed, and what it sent is not sent again', {skip}, async t=>{
  const bucket=await bucketFor(t), machine=await machineFor(t,{bucket});
@@ -33,8 +38,12 @@ test('a run ended by force in any stage holds nothing, is not listed, and what i
  machine.write('cut','restic forget $STORE_GONE\n2\n');
  const cleaning=await machine.run(['backup']);
  assert.equal(cleaning.signal,'SIGKILL',cleaning.said);
+ // Docker may still be removing the cut run's helper when the next command comes (#5902).
+ await machine.stillRemoving();
  const after=await listed(machine);
  assert.equal(after[0],/gtmworks-\S+/.exec(machine.file('install/.gtmworks-store-backup'))[0]);
+ assert.equal(machine.file('removing'),'','that removal was met');
+ await machine.stillRemoving();
  const next=await machine.run(['backup']);
  assert.equal(next.status,0,next.said);
  assert.deepEqual(await listed(machine),[/^Backup: (\S+)$/m.exec(next.stdout)[1]]);

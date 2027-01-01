@@ -1,0 +1,5 @@
+{
+ "issue": 5902,
+ "date": "2027-01-01",
+ "en": { "title": "A backup that was cut off no longer stops the next command", "body": "Listing the backup store or starting a backup right after one was cut off now waits until Docker has cleared what it left, where it could fail before." }
+}
