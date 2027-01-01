@@ -84,6 +84,7 @@ const cardSentence = (trigger, id) => {
     inside(id('list'), t('ruleList'), trigger.list ?? '', listOptions(true), list => { trigger.list = list || null; }),
     inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', byChoices(trigger.by), by => { trigger.by = by; }))];
   if (only) rows.push(sentence(word(t(onlyWords[only])), inside(id(only), t(onlyWords[only]), trigger[only] ?? '', onlyOptions[only](), named => { trigger[only] = named || null; })));
+  if (trigger.event === 'contentSubmitted') rows.push(el('p', { class: 'note', text: t('ruleSubmittedNote') }));
   const box = document.createDocumentFragment();
   box.append(...rows);
   return box;

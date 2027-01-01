@@ -207,6 +207,8 @@ const aboutArabic = new Map([
  ['tests/plan-board-list-menu.spec.ts', 'Arabic names in the order they are read'],
  ['tests/plan-board-markdown.test.mjs', 'the direction of a list, a table and a quote'],
  ['tests/plan-board-notifications.test.mjs', 'an Arabic name held apart in a sentence, and Arabic cut by whole letters'],
+ ['tests/plan-board-review-rules-page.spec.ts', 'list, card and channel names written in Arabic beside English ones'],
+ ['tests/plan-board-review-rules.spec.ts', 'a ready-made set on a list with an Arabic name'],
  ['tests/plan-board-roles.spec.ts', 'search reads two spellings as one'],
  ['tests/plan-board-shortcuts.spec.ts', "an Arabic keyboard's keys"],
  ['tests/plan-board-stages.spec.ts', 'a long list name in Arabic and English'],

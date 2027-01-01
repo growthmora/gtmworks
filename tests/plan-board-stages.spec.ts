@@ -352,7 +352,7 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]) test(`at
   await page.goto(`${frame}/b/${board}?automation=rules`);
   await panel.locator('#rule-new').press('Enter');
   const event=panel.locator('#pick-trigger-event');
-  await expect(event.locator('option').filter({hasText:/content/})).toHaveText([en.ruleEv_contentAccepted,en.ruleEv_contentChanges,en.ruleEv_contentRejected]);
+  await expect(event.locator('option').filter({hasText:/content/})).toHaveText([en.ruleEv_contentSubmitted,en.ruleEv_contentAccepted,en.ruleEv_contentChanges,en.ruleEv_contentRejected]);
   await event.press('End'); await event.press('ArrowUp'); await event.press('ArrowUp');
   await expect(event).toHaveValue('contentAccepted');
   const inList=panel.locator('#pick-trigger-list');
