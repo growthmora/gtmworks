@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
@@ -617,12 +618,14 @@ for(const size of [{width:900,height:900},{width:1440,height:900}]) {
  test(`the open chats' tabs with long titles, their menu and Lead's dock, at ${size.width} (#5035)`,async({browser})=>{
   const {page,errors,close}=await opened(browser,'omar@example.com',size), found:Fault[]=[];
   const walk=async(state:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{sideways:true}))) found.push({state,fault}); };
-  const chats=Array.from({length:9},(_,n)=>({id:`c5035000-0000-4000-8000-00000000000${n}`,title:n%2?longNames.English:longNames.Arabic}));
+  // New ids each time, as the Engine makes them (#5860): the lane's server keeps for 15 s that an Engine answered a session missing, and
+  // it asks this test's new fake Engine for the ones the test before it left, before they are written here again.
+  const chats=Array.from({length:9},(_,n)=>({id:randomUUID(),title:n%2?longNames.English:longNames.Arabic}));
   for(const {id,title} of chats) {
    fake.settings.sessions.set(`tabs-${id}`,{profile,messages:[{role:'user',content:title,timestamp:Date.now()/1000-3600},{role:'assistant',content:'Done.',timestamp:Date.now()/1000-3599}]});
    fake.settings.sessionTitles.set(`${profile}:tabs-${id}`,title);
   }
-  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ${chats.map(({id})=>`('${id}','${company}','20000000-0000-0000-0000-000000000001','${lead}','Lead','tabs-${id}',now()-interval '1 hour',now())`).join(',')} on conflict do nothing`);
+  await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at,read_at) values ${chats.map(({id})=>`('${id}','${company}','20000000-0000-0000-0000-000000000001','${lead}','Lead','tabs-${id}',now()-interval '1 hour',now())`).join(',')}`);
   try {
    for(const {id} of chats) { await page.goto(`/c/${slug}/conversations/${id}`); await expect(page.locator(`.chat-tab.is-current[data-tab="conversations/${id}"]`)).toBeVisible({timeout:20000}); }
    const strip=page.locator('.chat-tabs'), list=strip.locator('.chat-tabs__list');

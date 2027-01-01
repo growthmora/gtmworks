@@ -1,5 +1,6 @@
 'use client';
 import { tabsCookie } from '@/lib/panel-cookies';
+import { pollHeader } from '@/lib/person-use.mjs';
 import { sideHost, type NewChat } from '@/lib/side-frame';
 import { becomeTab, joinTabs, loseTabs, noTabs, openTab, readTabs, sameTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
 import { newId } from '@/lib/new-id';
@@ -91,7 +92,8 @@ function made(person:string,company:string,name:string):Store {
   let write=agreed.sent.find(one=>sameTabs(one.tabs,tabs));
   if(!write) { write={revision:newId(),tabs}; agreed={...agreed,sent:[...agreed.sent,write].slice(-20)}; store(); }
   try {
-   const answer=await fetch('/api/open-tabs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,person,was,...write}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(20000)});
+   // The browser's own copy, sent as a page stands and again on a timer: no person's use of the install, which an automatic update waits on.
+   const answer=await fetch('/api/open-tabs',{method:'POST',headers:{'content-type':'application/json',[pollHeader]:'1'},body:JSON.stringify({company,person,was,...write}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(20000)});
    if(answer.ok) join({was,...await answer.json() as InstallTabs});
    // Refused, for one signed out or no Member any more: the next change or page asks again.
    else if(answer.status<500) { sending=false; return; }
