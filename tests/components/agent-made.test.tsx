@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { AgentMadeToast, ReaderDateTime, ReaderTime } from '@/app/agent-made';
+import { AgentMadeToast, MadeLine, ReaderDateTime, ReaderTime } from '@/app/agent-made';
 import { ToastHost } from '@/app/toast';
 import '@/app/globals.css';
 
@@ -86,4 +86,19 @@ test('a change log\'s day and time the server drew in UTC show in the reader\'s 
   expect(getComputedStyle(time()).visibility).toBe('visible');
   expect(recoverable).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+// #5880: the made line says the year of a day of another year and no year for one of this year, whatever day this runs.
+test('the line that says when an Agent was made says its year once that year is over', async () => {
+ vi.useFakeTimers({ toFake: ['Date'] });
+ onTestFinished(() => { vi.useRealTimers(); });
+ const said = async (now: string) => {
+  vi.setSystemTime(new Date(now));
+  const screen = await render(<><MadeLine made={{ at: '2026-06-11T09:01:00Z', by: 'Omar', mine: false }} where="sov"/></>);
+  const text = screen.container.textContent;
+  await screen.unmount();
+  return text;
+ };
+ expect(await said('2026-12-30T12:00:00Z')).toBe('Made on Jun 11 at the request of Omar');
+ expect(await said('2027-01-02T12:00:00Z')).toBe('Made on Jun 11, 2026 at the request of Omar');
 });

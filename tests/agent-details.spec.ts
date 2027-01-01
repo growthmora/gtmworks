@@ -37,17 +37,18 @@ test.beforeAll(async({browser},testInfo)=>{
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
  // Copy, Lead and SEO are made today, so none of them is asleep (#699: an Agent made over 7 days ago with no work for 7
  // days sleeps): the states below are waiting, working and idle.
+ // Meta Ads is made in a year gone by, so its line says its year whenever this runs (#5880).
  await laneRunAsync(`do $$ begin
     insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${company}'),('${copy}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,profile) values
    ('${copy}','${company}','${copyConnection}','Copy',false,now(),null,'${profileOf(copy)}'),
    ('${lead}','${company}','${leadConnection}','Lead',true,now(),null,'${pqProfile}'),
-   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
+   ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2025-06-10T09:01:00Z','${omar}','${profileOf(ads)}'),
    ('${seo}','${company}','${seoConnection}','SEO',false,now(),null,'${profileOf(seo)}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${pqProfile}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');
-  insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values ('${id(9)}','details-made','call-0','${company}','${ads}','2026-06-10T09:01:00Z');
+  insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values ('${id(9)}','details-made','call-0','${company}','${ads}','2025-06-10T09:01:00Z');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${ads}'),('${company}','${reviewer}','${ads}');
   -- Omar's Conversation with Meta Ads, whose Turn is sent below and held open.
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
@@ -96,7 +97,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(details.locator('.dp-id__name')).toHaveText('Meta Ads');
  await expect(details.locator('.dp-id__role')).toHaveText('Runs the Meta ads. · Working');
  await expect(details.locator('.fw--lg > .dot')).toHaveClass(/\bdot--working\b/);
- await expect(details.locator('.born')).toContainText('Made on Jun 10, 2026 at your request');
+ await expect(details.locator('.born')).toContainText('Made on Jun 10, 2025 at your request');
  // Made the old way, with a lead_made_agents row: the line stays and draws no link to that Conversation (#1033).
  await expect(details.locator('.born a')).toHaveCount(0);
  await expect(details.getByRole('link',{name:'Settings for Meta Ads',exact:true})).toBeVisible();
