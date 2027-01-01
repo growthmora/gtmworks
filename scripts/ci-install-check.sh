@@ -1433,6 +1433,15 @@ engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-instal
   || fail 'the restored Plan board Add-on runs, and answers the missing page to a request that skips the gate'
 }
 
+# start_bucket: the bucket of tests/s3-store.mjs beside the install, for as long as its container runs: its address in
+# $store and its two keys, a line each, in $store_keys.
+start_bucket() {
+  store=http://127.0.0.1:7075/backups
+  docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
+  docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$root/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
+  store_keys=$(cd "$root" && node --input-type=module -e 'import {accessKey,secretKey} from "./tests/s3-store.mjs"; console.log(accessKey+"\n"+secretKey)')
+}
+
 # backup-engines: the backup of every Company's Engine and work folder (#386, #399, ADR 0018), split from the backup area
 # to keep each within its minutes (#553): an install with two Companies, each on its own Engine, its sandbox and its own
 # limits, backed up in one archive and restored into a fresh empty install, every Company answering on its own Engine
@@ -1443,14 +1452,6 @@ engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-instal
 # backup-store: the same install, writes and checks with the backup in a store (#5818, ADR 0116), a
 # bucket the area runs itself (tests/s3-store.mjs): a first backup, a second one through the writes, and a fresh empty
 # install that gets it back from the bucket's address, its keys and the store's password alone.
-# start_bucket: the bucket of tests/s3-store.mjs beside the install, for as long as its container runs: its address in
-# $store and its two keys, a line each, in $store_keys.
-start_bucket() {
-  store=http://127.0.0.1:7075/backups
-  docker rm -f gtmworks-ci-bucket > /dev/null 2>&1 || true
-  docker run -d --name gtmworks-ci-bucket --network host -e S3_PORT=7075 -v "$root/tests:/tests:ro" "$node_image" node /tests/s3-store.mjs /tmp > /dev/null || fail 'a bucket for the store'
-  store_keys=$(cd "$root" && node --input-type=module -e 'import {accessKey,secretKey} from "./tests/s3-store.mjs"; console.log(accessKey+"\n"+secretKey)')
-}
 backup_engines() {
 local store=${1:-}
 cd "$root"
