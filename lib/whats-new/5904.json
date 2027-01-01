@@ -1,0 +1,5 @@
+{
+ "issue": 5904,
+ "date": "2027-01-01",
+ "en": { "title": "A backup or restore right after one that was cut off no longer fails", "body": "gtmworks waits for Docker to finish removing what the earlier run left, so the same command works the first time." }
+}
