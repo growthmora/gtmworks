@@ -6,6 +6,7 @@
  "ruleSendTo": "{0} gets the card’s content as it stands. A card that another rule or a button moves in is not sent.",
  "ruleSendNoReviewer": "This board has no content reviewer. Name one to save this rule.",
  "ruleSubmittedNote": "Content that a rule or a button sends to review does not start this rule.",
+ "ruleReviewerName": "Name as reviewer",
  "ruleReviewerPick": "Choose the reviewer",
  "ruleReviewerNamed": "{0} reviews this board’s content.",
  "contentReviewerNamed": "Someone named another reviewer meanwhile. Look at who it is, then add the set again.",

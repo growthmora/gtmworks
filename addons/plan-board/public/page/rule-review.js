@@ -34,9 +34,16 @@ export function reviewerPicker(id, now, set) {
       (choices ?? []).map(one => el('option', { value: one.id, selected: one.id === now, text: one.name }))));
 }
 
-/** The reviewer named from the editor, at once: the rule is saved with one to send to. */
+/** Who is picked in each draft's editor and not named yet: the arrows pass over people, so only the button names one. @type {WeakMap<object,string>} */
+const picked = new WeakMap();
+/** The reviewer picked in the editor, and the button that names them. */
+function namer(id) {
+  const draft = held.ruleDraft, now = picked.get(draft) ?? '';
+  const press = el('button', { type: 'button', class: 'btn', id: id('reviewer-name'), disabled: !now, text: t('ruleReviewerName'), onclick: () => name(picked.get(draft), id('reviewer-name')) });
+  return el('div', { class: 'rule-reviewer' }, reviewerPicker(id('reviewer'), now, person => { picked.set(draft, person); press.disabled = !person; }), press);
+}
+/** The reviewer named from the editor: the rule is saved with one to send to. */
 async function name(person, id) {
-  if (!person) return;
   const refused = await nameReviewer(person);
   held.autoSaid = refused ? contentRefused(refused) : t('ruleReviewerNamed', isolated(held.board.content.reviewer?.name ?? '…'));
   redraw();
@@ -55,7 +62,7 @@ export const start = () => {
       row.append(el('span', { class: 'words' }, word(t('automationSendToReview')),
         insideInput(id('checked'), t('contentCheckedBy'), action.checkedBy ?? '', said => { action.checkedBy = said; }, { type: 'text', maxlength: '200', dir: 'auto', placeholder: t('ruleCheckedByEmpty') }),
         el('span', { class: 'note rule-send-note', id: id('reviewer-said'), text: reviewer ? t('ruleSendTo', isolated(reviewer.name)) : t('ruleSendNoReviewer') }),
-        !reviewer && reviewerPicker(id('reviewer'), '', person => name(person, id('reviewer')))));
+        !reviewer && namer(id)));
     },
   });
 };

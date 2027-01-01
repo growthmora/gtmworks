@@ -29,6 +29,7 @@
 .rule-set-rules li { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
 .rule-set .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); }
 .rule-send-note { flex: 1 1 100%; }
+.rule-reviewer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--pb-space-sm); }
 
 /* ───────── the reviewer's page ───────── */
 .content-not-sent { flex: 0 0 100%; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: start; }
@@ -42,6 +43,6 @@
   .content-button .content-unsent-count { display: none; }
   .content-button .content-unsent-pill { display: inline-block; }
   .content-not-sent summary, .content-not-sent a { display: flex; align-items: center; min-height: var(--pb-row-touch); }
-  :is(.rule-set, .answers-unrouted, .rules-of-list) :is(select, .btn) { min-height: var(--pb-row-touch); }
+  :is(.rule-set, .answers-unrouted, .rules-of-list, .rule-reviewer) :is(select, .btn) { min-height: var(--pb-row-touch); }
 }
 @media (max-width: 860px), (pointer: coarse) { .board .list-enters { min-height: var(--pb-row-touch); } }

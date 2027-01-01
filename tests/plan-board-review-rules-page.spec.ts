@@ -145,6 +145,8 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await tabTo(page,panel.locator(`#rule-on-${rule.id}`)); await page.keyboard.press('Space');
   await expect(line).toHaveCount(0);
   await expect(front(empty)).toHaveCount(0);
+  // The panel reads the rules beside the board: the switch is pressed once it says it is off.
+  await expect(panel.locator(`#rule-on-${rule.id}`)).toHaveAttribute('aria-checked','false');
   await expect(panel.locator('.rules > .rule')).toHaveCount(1);
   await tabTo(page,panel.locator(`#rule-on-${rule.id}`)); await page.keyboard.press('Space');
   await expect(line).toHaveText(`${en.enteringHead_added}: ${en.ruleSendToReview}`);
@@ -188,8 +190,15 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await expect(panel.locator('.au-said')).toHaveText(en.ruleSendNoReviewer);
   expect((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules).toEqual([]);
   // Named in the editor, and the rule is saved as it was written.
+  // The arrows pass over people: nobody is named until the button is pressed.
+  const named=async()=>(await call(admin.request,'GET',`boards/${board}`)).body.content?.reviewer?.id ?? null, naming=panel.locator('#rule-action-0-reviewer-name');
+  await expect(naming).toBeDisabled();
   await pick(page,panel.locator('#rule-action-0-reviewer'),people.reviewer);
+  await expect(naming).toBeEnabled();
+  expect(await named()).toBe(null);
+  await tabTo(page,naming); await page.keyboard.press('Enter');
   await expect(panel.locator('#rule-action-0-reviewer-said')).not.toHaveText(en.ruleSendNoReviewer);
+  expect(await named()).toBe(people.reviewer);
   await expect(checked).toHaveValue('مكتب الليل');
   await tabTo(page,panel.locator('#rule-save'),'Shift+Tab'); await page.keyboard.press('Enter');
   await expect(panel.locator('.rule-says')).toContainText(fill(en.ruleSendToReviewBy,isolated('مكتب الليل')));
