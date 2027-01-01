@@ -134,6 +134,7 @@ start_stopped() {
 helper_gone() {
   hg_left=60
   until hg_said=$(docker rm -f "$1" 2>&1); do
+    case "$hg_said" in *'already in progress'*) ;; *) hg_left=0;; esac
     [ "$hg_left" -gt 0 ] || { printf '%s\n' "$hg_said" >&2; return 1; }
     hg_left=$((hg_left-1))
     sleep 1
@@ -2912,7 +2913,9 @@ backup_begin() {
   # replace one that still names a held container.
   backup_release || { echo 'A container an earlier backup held could not run again yet, so nothing was archived: run the install command again.' >&2; return 1; }
   backup_list || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
-  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first; one that cannot go is never reused.
+  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first, after the helpers that would keep it;
+  # one that cannot go is never reused.
+  helper_gone "$store_helper" && helper_gone "$backup_helper" || return 1
   docker volume rm -f "$backup_staging" > /dev/null \
     || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
   docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
@@ -3345,8 +3348,6 @@ store_sent() { grep -E '^(Files|Added to the repository|processed)' .install-loc
 store_backup() {
   store_name=gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$
   mkdir -p .engines || return 1
-  # The helper of a run that was cut off would keep the staging volume.
-  helper_gone "$store_helper" || return 1
   backup_begin || return 1
   # A run that was cut off leaves its lock, and data the store holds and no list names: the lock goes, unless it is
   # another server's and fresh, and that data is listed again, so it is not sent twice.
@@ -3395,7 +3396,7 @@ store_checked() {
     none) echo "The backup store holds no backup named $1: gtmworks backups lists what it holds." >&2; return 1;;
     part) echo "The backup $1 is not whole: a part of it is missing from the store." >&2; return 1;;
   esac
-  helper_gone "$store_helper" || return 1
+  helper_gone "$store_helper" && helper_gone "$backup_helper" || return 1
   docker volume rm -f "$backup_staging" > /dev/null && docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the staging volume for the backup.' >&2; return 1; }
   backup_staged=yes
   store_read "$1"

@@ -190,7 +190,7 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
  // The store's helper of a run that was cut off, which Docker is still removing: its name and its volume are taken until the
  // installer has asked once more (#5902).
  machine.stillRemoving=async()=>{
-  // Refused when Docker really is at that removal, whose name is then taken as well.
+  // The create may be refused, which is left so: Docker then really is at that removal, and the name is taken as it should be.
   await run(real,['create','--name',`gtmworks-install-backup-store-${basename(at)}`,alpineImage,'true']);
   machine.write('removing','');
  };
