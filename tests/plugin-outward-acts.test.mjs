@@ -133,6 +133,11 @@ said_of = lambda args, answer: act(update, args, {'result': json.dumps(answer)})
 out['another named'] = said_of({'A': {'id': 'A', 'status': 'PAUSED'}, 'B': {'id': 'B'}}, {'B': {'id': 'B', 'previous': {'status': 'DELETED'}}})
 out['another id'] = said_of({'id': 'A', 'status': 'PAUSED'}, {'data': {'id': 'B', 'previous': {'status': 'DELETED'}}})
 out['another name'] = said_of({'A': {'status': 'PAUSED'}}, {'B': {'previous': {'status': 'DELETED'}}})
+out['owner id'] = said_of({'id': 'A', 'owner_id': 'B', 'status': 'PAUSED'}, {'id': 'B', 'previous': {'status': 'DELETED'}})
+out['either id'] = said_of({'campaign_id': 'A', 'owner_id': 'B', 'status': 'PAUSED'}, {'id': 'B', 'previous': {'status': 'DELETED'}})
+out['another campaign'] = said_of({'campaign_id': 'A', 'status': 'PAUSED'}, {'campaign_id': 'B', 'previous': {'status': 'DELETED'}})
+out['several ids'] = said_of({'campaign_ids': ['A', 'B'], 'status': 'PAUSED'}, {'previous': {'status': 'DELETED'}})
+out['own among ids'] = said_of({'id': 'A', 'owner_id': 'B', 'status': 'PAUSED'}, {'id': 'A', 'owner_id': 'B', 'previous': {'status': 'ACTIVE'}})
 out['own id'] = said_of({'campaign_id': '120', 'fields': {'status': 'PAUSED'}}, {'campaign': {'id': 120, 'changes': [{'field': 'status', 'from': 'ACTIVE', 'to': 'PAUSED'}]}})
 out['by name'] = act(update, {'B': {'old_status': 'DELETED'}, 'A': {'status': 'PAUSED'}}, {'result': '1'})
 out['above it'] = act(update, {'old_status': 'ACTIVE', 'fields': {'status': 'PAUSED'}}, {'result': '1'})
@@ -255,7 +260,8 @@ test('a call that changes several things gives none of them another\'s value bef
  assert.deepEqual(said['two with their own'].fields.map((/** @type {any} */ one)=>one.before),['ACTIVE','DELETED']);
  const status=(/** @type {string} */ name)=>said[name].fields.filter((/** @type {any} */ one)=>one.after==='PAUSED').map((/** @type {any} */ one)=>one.before);
  assert.deepEqual([status('one without'),status('only another'),status('by name')],[['ACTIVE'],[undefined],[undefined]]);
- for(const name of ['another named','another id','another name']) assert.deepEqual(status(name),[undefined],`${name}: an answer about another thing`);
+ for(const name of ['another named','another id','another name','owner id','either id','another campaign','several ids']) assert.deepEqual(status(name),[undefined],`${name}: an answer about another thing`);
+ assert.deepEqual(status('own among ids'),['ACTIVE']);
  assert.deepEqual(status('own id'),['ACTIVE'],'the answer names the thing of the call by its id');
  assert.deepEqual(status('above it'),['ACTIVE'],'one thing, its value before written above its fields');
 });

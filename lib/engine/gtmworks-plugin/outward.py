@@ -445,6 +445,15 @@ def _link(answer, sends: bool) -> str:
     return ""
 
 
+def _ids(called: list[tuple]) -> dict[str, list[str]]:
+    """The ids among the values of a call, by the name each is given."""
+    found: dict[str, list[str]] = {}
+    for path, value in called:
+        if re.search(r"(?:^|_)ids?$", _leaf(path)):
+            found.setdefault(_leaf(path), []).extend(_said(one) for one in (value if isinstance(value, list) else [value]))
+    return found
+
+
 def _one_thing(args) -> bool:
     """Whether a call is about one thing: nowhere in it do two stand side by side, in a list or each by its name."""
     if not isinstance(args, (dict, list)):
@@ -455,11 +464,14 @@ def _one_thing(args) -> bool:
 
 def _befores(answer, args) -> dict[str, list]:
     """Every value an answer says was there before, by its field's name, where the answer says it of the call's own thing: what it
-    is inside of is named in the call, or only wraps an answer, and every id on the way is one the call gave."""
+    is inside of is named in the call, or only wraps an answer, and an id on the way is the changed thing's: the call's ``id``, or
+    the only id it gave. One of several ids, as an owner's beside a campaign's, does not say which is the changed thing."""
     found: dict[str, list] = {}
     called = list(_leaves(args))
     names = {_leaf(part) for path, _value in called for part in path.split(".")}
-    values = {_said(one) for _path, value in called for one in (value if isinstance(value, list) else [value])}
+    ids = _ids(called)
+    own = set(ids.get("id") or [one for given in ids.values() for one in given])
+    own = own if len(own) == 1 else set()
 
     def side(held: dict, names):
         return next((held[name] for name in names if name in held), None)
@@ -469,8 +481,12 @@ def _befores(answer, args) -> dict[str, list]:
             for one in value:
                 walk(one, name, ours)
         elif isinstance(value, dict):
-            known = "id" in value and _said(value["id"]) in values
-            ours = known or (ours and "id" not in value and (_leaf(name) in WRAPS or _leaf(name) in names or name in values))
+            # An id under a name of its own is held to the call's under that name.
+            other = any(_leaf(str(key)) in ids and _leaf(str(key)) != "id" and _said(held) not in ids[_leaf(str(key))] for key, held in value.items())
+            if "id" in value:
+                ours = _said(value["id"]) in own and not other
+            else:
+                ours = ours and not other and (_leaf(name) in WRAPS or _leaf(name) in names or name in own)
             old = side(value, OLD_SIDE)
             field = value.get("field") or value.get("name") or name
             if ours and isinstance(old, dict):
@@ -492,7 +508,7 @@ def _filled(fields: list[dict], answer, hidden: list[str], args) -> list[dict]:
     """The fields of a call with the value before each, where the answer says it, never of a message's words. Where whose value it
     is stays in doubt, as in a call about several things, none is written."""
     whole = _inner(args) if isinstance(args, dict) else {}
-    if not _one_thing(whole):
+    if not _one_thing(whole) or any(len(set(given)) > 1 for given in _ids(list(_leaves(whole))).values()):
         return fields
     befores, names = _befores(answer, whole), [_leaf(one["name"]) for one in fields]
     for one, name in zip(fields, names):
