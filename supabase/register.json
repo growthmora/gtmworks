@@ -621,6 +621,10 @@
   "screen_note_picture_drops": {
    "group": "people",
    "why": "Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104)."
+  },
+  "agent_pauses": {
+   "group": "people",
+   "why": "Who paused a Company's Agents, or one of them, when and why, as last read beside the Engine's own stop (agent/estop.py), which holds the Agents; and how far its presses and lifts are in the Activity log (#5938, ADR 0105)."
   }
  },
  "loops": {
@@ -686,6 +690,11 @@
   "Screen note pictures": {
    "kind": "checks and corrects",
    "does": "Drops each Screen note picture thirty days after its note went live or closed, its words kept, and removes from the private bucket the pictures a deleted note, account or Company let go of (#4104)."
+  },
+  "Agent pauses": {
+   "kind": "copies from the Engine",
+   "does": "Keeps what each Engine says of its Companies' Pauses, for the line on every screen, one Activity log line of each press and lift, and the alert when a main Agent paused the Agents by itself; it holds and lifts nothing (#5938).",
+   "why": "A written exception of ADR 0036 item 3 (#5938): who paused, when and why is about people, and the Engine tells nobody when the main Agent paused or lifted in a Run no screen follows. What holds the Agents is the Engine's own stop; of gtmworks's own starters only the one of a Plan board rule's mention reads this copy. It goes when the Engine tells gtmworks of a press and a lift."
   }
  },
  "gone": {

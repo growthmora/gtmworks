@@ -1,5 +1,10 @@
 # Can the pinned Engine pause one Agent? (#177)
 
+**Answered since, and built (#5938).** The Engine still has no paused state for an Agent, but its own stop file in the Agent's
+profile holds that Agent's Routines and outside events, and gtmworks's plugin does the rest
+([agents-pause](agents-pause.md), [ADR 0105](../adr/0105-a-pause-holds-what-no-person-started-and-an-early-alert-takes-the-place-of-a-ceiling.md)). What follows is the record of parking, the way that was
+tried first and is not used.
+
 No. Measured on 2026-11-17 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `docker-compose.install.yml` pins.
 
@@ -42,8 +47,8 @@ profile out of the multiplexing gateway and `POST /api/gateway/start?profile=<na
 
 A paused state on a profile, set and cleared on the management listener. While it is set, the profile refuses a new
 Run with an answer of its own (not the answer for a missing profile), and it keeps serving reads of Runs that are
-already open until they end. Until the Engine has it, no Role can pause an Agent. The Pause row stays disabled and
-marked "Soon" where it shows today, in the danger zone, which only the Owner sees.
+already open until they end. It was not needed in the end: the Pause that was built ends the open Runs no person started, and leaves the
+profile served, so reads and people's chats go on.
 
 ## Running it again
 

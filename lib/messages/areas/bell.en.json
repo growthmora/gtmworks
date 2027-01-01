@@ -52,6 +52,9 @@
   "bellPermissionUsed": "{0} changed a whiteboard you let it use, in its Routine {1}",
   "bellPermissionChanged": "{0} may not use your whiteboard now: its Routine {1} changed",
   "bellPermissionChangedFix": "Look at the Routine, then allow it again or take the permission back.",
+  "bellPausedTeam": "{0} paused every Agent: {1}",
+  "bellPausedAgent": "{0} paused {1}: {2}",
+  "bellPausedFix": "See why, then lift the Pause when the Agents may go on.",
   "bellRoutineUnsent": "Routine result not sent: {0} ({1})",
   "bellRoutineStopped": "Routine paused by the Engine: {0} ({1})"
 }

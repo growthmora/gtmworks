@@ -1063,3 +1063,12 @@ test('a change to archive after one day reads in the singular', () => {
  assert.deepEqual(line.to, { key: 'logArchiveAfterOne', values: ['1'] });
  assert.equal(i18n('en').t(line.to.key, ...line.to.values), 'after 1 day');
 });
+
+test('a Pause of the Agents and its lift are lines of their own, with the reason, for the team and for one Agent (#5938)', () => {
+ const said = (subject, action, details) => { const { act, obj, note, to } = describeEntry({ subject, action, details }); return { act, obj, note, to }; };
+ assert.deepEqual(said('company', 'agents_paused', { act: 'x', reason: 'Wrong prices' }), { act: ['logActAgentsPaused'], obj: undefined, note: undefined, to: { text: 'Wrong prices' } });
+ assert.deepEqual(said('company', 'agents_resumed', { act: 'x' }), { act: ['logActAgentsResumed'], obj: undefined, note: undefined, to: undefined });
+ assert.deepEqual(said('agent', 'agent_paused', { act: 'x', agent_name: 'Ads', withheld: true }), { act: ['logActAgentPaused'], obj: 'Ads', note: undefined, to: { key: 'logWithheld' } });
+ assert.deepEqual(said('agent', 'agent_resumed', { act: 'x', agent_name: 'Ads' }).act, ['logActAgentResumed']);
+ for (const action of ['agents_paused', 'agents_resumed', 'agent_paused', 'agent_resumed']) assert.ok(actionsOfKind('agents').includes(action));
+});

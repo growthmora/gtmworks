@@ -4,6 +4,7 @@ import { Group, SubLabel } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
 import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, ArchivePart } from './settings-agent-parts';
+import { PauseButton } from './agent-pause';
 import { DeleteAgent } from './settings-delete-agent';
 import { AgentQuickCommands } from './agent-quick-commands';
 import { AgentAboutValue } from './agent-about-text';
@@ -78,16 +79,16 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
      <AgentQuickCommands key={`quick-${agent.id}`} company={company} agent={agent.id} owner={owner}/>
     </Group>
     {/* More (#615, #1211): closed when the page opens, for every Role. The voice's speed joins the page's save bar; Pause and
-        Delete are the Owner's, with Delete's typed-name confirmation as before. */}
+        Delete follow: Pause a Manager's too (#5938), Delete the Owner's, with its typed-name confirmation as before. */}
     <details className="set-advanced" id="set-advanced" key={agent.id}>
      <summary className="set-advanced__s" id="set-g-advanced"><h4 className="set-advanced__h">{t('settingsGroupMore')}</h4><SettingsIcon name="forward"/></summary>
      <div className="set-advanced__body">
       <VoiceSpeedPart company={company} agent={agent.id} canManage={canManage} asked={readAt}/>
-      {owner&&<section className="dp-sec" aria-labelledby="set-h-danger"><SubLabel id="set-h-danger">{t('settingsDanger')}</SubLabel><ul className="panel-card">
+      {canManage&&<section className="dp-sec" aria-labelledby="set-h-danger"><SubLabel id="set-h-danger">{t('settingsDanger')}</SubLabel><ul className="panel-card">
        <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsPause')}</span><span className="panel-row__d">{t('settingsPauseD')}</span></span>
-        <button type="button" id="danger-pause" className="btn btn--secondary btn--sm" aria-disabled="true" title={t('soon')}>{t('settingsPauseButton')}</button></li>
-       {isMain?<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsDelete',agent.name)}</span><span className="panel-row__d">{t('settingsDeleteMain')}</span></span></li>
-        :<DeleteAgent company={company} slug={slug} agent={agent} after={afterDelete}/>}
+        <PauseButton company={company} slug={slug} agent={agent} where="row" id="danger-pause"/></li>
+       {owner&&(isMain?<li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsDelete',agent.name)}</span><span className="panel-row__d">{t('settingsDeleteMain')}</span></span></li>
+        :<DeleteAgent company={company} slug={slug} agent={agent} after={afterDelete}/>)}
       </ul></section>}
      </div>
     </details>

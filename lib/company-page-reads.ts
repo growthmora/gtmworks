@@ -1,4 +1,5 @@
 import type { supabase } from './supabase';
+import type { Paused } from './agent-paused.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 /** What a Company page reads of its Company for the signed-in Member, in one call (public.company_page_reads, #3672):
@@ -15,6 +16,7 @@ export type CompanyPageReads={
  seen:{agent:string,name:string,connection:string|null,profile:string|null,main:boolean,own:boolean}[],
  team_opened:{agent:string,opened_at:string}[],
  addons_on:string[]|null,
+ pauses:Paused[],
  sidebar_view:{view:unknown,revision:number}|null,
  waiting:Record<string,unknown>[],
  done:Record<string,unknown>[],
@@ -87,3 +89,7 @@ export const companyMembers=(db:Database,company:string)=>partOf<CompanyPageRead
  * request's own, which the Shell and the sidebar's recent chats share (#3945). */
 export const sidebarViewKept=(db:Database,company:string)=>partOf<CompanyPageReads['sidebar_view']>(db,company,'sidebar_view',
  ()=>db.rpc('sidebar_view_kept',{c:company}) as unknown as PromiseLike<Answer<CompanyPageReads['sidebar_view']>>);
+
+/** What is paused of the Company's Agents, for this reader (#5938): from the Company's page reads, else one read of the request's own. */
+export const companyPauses=(db:Database,company:string)=>partOf<Paused[]>(db,company,'pauses',
+ ()=>db.rpc('company_pauses',{c:company}) as unknown as PromiseLike<Answer<Paused[]>>);

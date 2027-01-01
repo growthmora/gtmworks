@@ -1,0 +1,8 @@
+{
+ "issue": 5938,
+ "date": "2027-01-01",
+ "en": {
+  "title": "Pause your Agents, all of them or one",
+  "body": "A Manager or an Administrator can now stop every Agent of a Company, or one, with a single press: what they do by themselves ends and nothing new starts until the Pause is lifted, while your chats with them still answer."
+ }
+}

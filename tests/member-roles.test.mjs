@@ -27,8 +27,6 @@ test('an unknown Role, or an unknown requirement, is never allowed', () => {
 // Screens and lib/ modules ask roleAtLeast, never compare a Role's name by hand. What stays is a fact about a row, an
 // option or a value that is not the reader's Role; each is listed here with its reason, and a new one fails this test.
 const kept = [
- ['app/member-actions.ts', "before.role==='owner'", 'an Administrator who is one no more has their marks taken off: the row changed is an Administrator'],
- ['app/member-actions.ts', "change.role!=='owner'", 'an Administrator who is one no more: the Role the row is given'],
  ['app/team-table.tsx', "key!=='owner'", 'the Administrator option of the Role picker: an option, not the reader'],
  ['app/team-table.tsx', "member.role!=='owner'", 'the team table: the row is not an Administrator'],
  ['app/team-table.tsx', "member.role==='owner'", 'the team table marks the Administrator row as seeing every Agent'],

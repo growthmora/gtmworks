@@ -45,6 +45,6 @@ Run it again with `sh docs/engine-probes/tools-safety/run.sh` (about two minutes
   is not offered, the Firecrawl fallback included, is named as not offered now.
 - **Held:** connecting a live Chrome and the browser login vault work only through the Engine's `browser` toolset, off for
   every Agent (ADR 0042). The code-work commands run `git` and `gh` on the Engine's disk, not in the work sandbox (ADR 0018).
-- **Waiting on the Engine** (asked on #3707 for Omar): the emergency stop (an `ESTOP` file, no route, read only by the
-  cron path), egress (T4) and file checkpoints (socket methods on a live session, over the Engine's disk). They stay
-  Partly until the closing slice.
+- **Waiting on the Engine** (asked on #3707 for Omar): egress (T4) and file checkpoints (socket methods on a live session,
+  over the Engine's disk). They stay Partly until the closing slice. The emergency stop waited too until #5938 built the Pause
+  ([agents-pause](agents-pause.md)).

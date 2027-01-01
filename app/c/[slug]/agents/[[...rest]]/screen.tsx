@@ -28,6 +28,7 @@ import { AgentWebhooks } from '@/app/agent-webhooks';
 import { PermissionsPart, SkillsPart } from '@/app/settings-agent-parts';
 import { AgentSaveBar } from '@/app/settings-lazy';
 import { AgentStop } from '@/app/agent-stop';
+import { PauseButton } from '@/app/agent-pause';
 import { AgentDraftGuard } from '@/app/agent-draft-guard';
 import { SettingsIcon } from '@/app/settings-icons';
 import { ReadRegion } from '@/app/settled';
@@ -53,7 +54,8 @@ export function AgentsView({slug,data:{company,role,agents,readAt}}:{slug:string
  // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{named(t,'settingsAskLead',main.name)}</span></Link>:undefined;
  // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
- const listActions=owner?<><ImportAgent slug={slug} company={company}/>{ask}</>:undefined;
+ // A Manager pauses every Agent at once, and lifts it (#5938).
+ const listActions=roleAtLeast(role,'manager')?<>{owner&&<ImportAgent slug={slug} company={company}/>}<PauseButton company={company} slug={slug} id="ag-pause-all"/>{ask}</>:undefined;
  // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
  const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
  return <Page title={t('teamAgents')} holds={{agents:'list'}} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
@@ -68,7 +70,7 @@ export function AgentView({slug,person,data}:{slug:string,person:string,data:Age
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
  // An Administrator also exports the Agent as a file for another Company (#3998).
- const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
+ const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span className="ag-head-btn__t">{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<PauseButton company={company.id} slug={slug} agent={{id:agent.id,name:agent.name}} id="ag-pause"/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=agentTab({t,slug,me:person,read:data,owner,canManage,canWrite});
  // The head names the Agent with its face, after a way back to all Agents (design-reference-layout: agents.js head); its Main
  // mark and its state are the hero's, once (#4459).

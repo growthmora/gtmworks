@@ -134,13 +134,13 @@ export const commentBody=async(db,by,board,value,kept={},writer=by)=>{
 /**
  * Each Agent a comment newly mentions, asked to answer it (#1384): one row of public.plan_board_mentions per Agent and
  * comment, written in the comment's transaction, which gtmworks's worker starts the Agent's Run for. An Agent the comment
- * already mentioned is not asked again. Asked by a rule an Agent made (#5563), it names that Agent and no person. @param {Connection} db @param {Asker} by @param {{id:string,board:string}} card
+ * already mentioned is not asked again. Asked by a rule an Agent made (#5563), it names that Agent and no person; by any rule no person pressed a button for, it says so, and waits while the Agents are paused (#5938). @param {Connection} db @param {Asker} by @param {{id:string,board:string}} card
  * @param {string} comment @param {string[]} agents
  */
 const askAgents=async(db,by,card,comment,agents)=>{
- if(agents.length) await db.query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,asked_by_agent)
-  select $1,$2,$3,$4,unnest($5::uuid[]),$6,$7 on conflict (comment_id,agent_id) do nothing`,
-  [by.company,card.board,card.id,comment,agents,by.role===agentRole?null:by.person,by.role===agentRole?by.person:null]);
+ if(agents.length) await db.query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id,asked_by_agent,by_rule)
+  select $1,$2,$3,$4,unnest($5::uuid[]),$6,$7,$8 on conflict (comment_id,agent_id) do nothing`,
+  [by.company,card.board,card.id,comment,agents,by.role===agentRole?null:by.person,by.role===agentRole?by.person:null,by.unasked===true]);
 };
 /**
  * The open mentions of a comment, Plan card or board being deleted, withdrawn in the deleting transaction (#1384): no

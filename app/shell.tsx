@@ -31,6 +31,7 @@ import { Frame, OnlyAt, PhoneTopContext, WindowOnly } from './frame';
 import { ShellRail, ShellTabBar } from './shell-rail';
 import { ShellTop } from './shell-top';
 import { LeadDock } from './lead-dock';
+import { PauseLine } from './pause-line';
 import { AgentFace } from '@/components/agent-face';
 import { AppsSheetProvider } from './apps-sheet';
 import UpdateReady from './update-ready';
@@ -60,7 +61,7 @@ import { ScreenNotesMenuButton, ScreenNotesMount } from './screen-notes';
 // drawn from is the frame's read (app/c/[slug]/frame-read.ts), so the server and the Device app draw the same one (#5783).
 // `person` is the signed-in person the read was made for. Who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets "New agent", the + of the Agents' head (#1012, #4436).
-export default function Shell({frame:{company,companies,name:personName,role:memberRole,canWrite,installOwner,people,agents,states,chats,looks,team,addons:{on:addonsOn,at:addonsReadAt},view:sidebarViewRead,waiting,done,planBoard,readyRoles,version,kept},person:personId,children}:{frame:FrameScreen,person:string,children:ReactNode}) { const {t}=i18n();
+export default function Shell({frame:{company,companies,name:personName,role:memberRole,canWrite,installOwner,people,agents,states,chats,looks,team,addons:{on:addonsOn,at:addonsReadAt},view:sidebarViewRead,pauses,waiting,done,planBoard,readyRoles,version,kept},person:personId,children}:{frame:FrameScreen,person:string,children:ReactNode}) { const {t}=i18n();
  const {slug,id}=company;
  const owner=roleAtLeast(memberRole,'owner'), writer=owner||canWrite;
  const role=memberRole?t(memberRole):'';
@@ -132,7 +133,7 @@ export default function Shell({frame:{company,companies,name:personName,role:mem
  // The keys that start a chat and a Task are heard in the page the person is in, one beside another too (#5172).
  const keys=writer?<><NewChatKey href={`/c/${slug}/chat`}/><NewTaskKey slug={slug}/></>:null;
  const beside={slug,company:id,person:personId,lead};
- const framedPage=<>{keys}<PageKeys/><PagePlace/><Frame beside={beside} agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}><WindowOnly>{notes}</WindowOnly>{children}</Frame>{hand}<WindowOnly>{search}<PageOpen/></WindowOnly></>;
+ const framedPage=<>{keys}<PageKeys/><PagePlace/><Frame beside={beside} agentStrip={strip} rail={rail} top={top} tabbar={tabbar} tabs={tabs} standing={<PauseLine company={id} may={roleAtLeast(memberRole,'manager')}/>} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}><WindowOnly>{notes}</WindowOnly>{children}</Frame>{hand}<WindowOnly>{search}<PageOpen/></WindowOnly></>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?id:undefined,mentionsOf:id};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=<SidebarViewProvider company={id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>;
@@ -151,5 +152,5 @@ export default function Shell({frame:{company,companies,name:personName,role:mem
  // host element is drawn around a component that waits for a read: Next sends that component's tree as a row of its own, and
  // a load that is slow then makes React draw the element again and fail with #418 (#2392). The layout waits for the read.
  // A person in more than one Company is told which they are in (#5463).
- return <div className="contents" data-workspace><CompanyHere name={companies.length>1?company.name:null}><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner?{company:id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={{company:id,reader:personId,read:readAgentSeers,save:setAgentVisible}}><SidebarLive company={id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states}>{shown}</SidebarLive></AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></CompanyHere></div>;
+ return <div className="contents" data-workspace><CompanyHere name={companies.length>1?company.name:null}><ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner?{company:id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}><AgentSeersProvider place={{company:id,reader:personId,read:readAgentSeers,save:setAgentVisible}}><SidebarLive company={id} person={personId} agents={agents.map(agent=>agent.id)} role={memberRole} states={states} pauses={pauses}>{shown}</SidebarLive></AgentSeersProvider></ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace></CompanyHere></div>;
 }

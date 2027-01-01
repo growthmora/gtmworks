@@ -47,6 +47,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 import types
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -110,6 +111,8 @@ routine_week = _beside("routine_week")
 waiting = _beside("waiting")
 side_job_refusals = _beside("side_job_refusals")
 asked_calls = _beside("asked_calls")
+pause = _beside("pause")
+pause_ends = _beside("pause_ends")
 
 router = APIRouter()
 
@@ -260,6 +263,45 @@ class CardLine(BaseModel):
 
 # A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
 # routes have no field for a tenant after a Card is made.
+class Pause(BaseModel):
+    act: str = Field(pattern="^(pause|lift)$")
+    # The whole team (pause.py TEAM), or the profile of one Agent of it.
+    scope: str = Field(min_length=1, max_length=64)
+    person: str = Field(min_length=1, max_length=200)
+    reason: str = Field(default="", max_length=1000)
+
+
+def _paused(after: int) -> dict:
+    # `now` before what it dates, so an answer never passes for newer than what it says; `last`: the newest line there is.
+    now = time.time()
+    return {"now": now, "standing": pause.standing(), "said": pause.said(after), "last": pause.last()}
+
+
+@router.get("/pause")
+def pause_read(profile: str = Query(min_length=1, max_length=64), after: int = Query(default=0, ge=0)):
+    """What is paused of a Company's team (#5938, pause.py), and each press and lift after the last one gtmworks read."""
+    if not pause.MAIN.match(profile) or not (home := pause_ends.root() / profile).is_dir():
+        raise HTTPException(status_code=404, detail="not_found")
+    with pause_ends.within(home):
+        return _paused(after)
+
+
+@router.post("/pause")
+def pause_press(body: Pause, profile: str = Query(min_length=1, max_length=64), after: int = Query(default=0, ge=0)):
+    """A person pauses or lifts; who may is gtmworks's to check before it asks. `changed` is false when it stood so already. What runs
+    is ended by the two watches within seconds (pause_ends.py)."""
+    if not pause.MAIN.match(profile) or not (home := pause_ends.root() / profile).is_dir():
+        raise HTTPException(status_code=404, detail="not_found")
+    with pause_ends.within(home):
+        try:
+            scope = pause.checked(home.parent, profile, body.scope)
+        except pause.Unknown:
+            raise HTTPException(status_code=404, detail="not_found") from None
+        changed = (pause.press if body.act == "pause" else pause.lift)(scope, person=body.person, reason=body.reason)
+        pause.settle(home.parent, profile)
+        return {"changed": changed, **_paused(after)}
+
+
 @router.post("/card-lines")
 def card_line(body: CardLine):
     try:
@@ -1324,6 +1366,11 @@ async def _gateway(profile: str):
         raise GatewayClientError("Gateway not attachable")
     async with connect_gateway(endpoint=discovery.endpoint) as client:
         yield client
+
+
+# The goals and loops of a paused Agent's chats are held here, where the private ones run (#5938), by the one dashboard process.
+if kept_commands.serving() == "dashboard":
+    pause_ends.watch_chats(_gateway)
 
 
 async def _close(websocket: WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:

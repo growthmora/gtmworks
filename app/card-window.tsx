@@ -45,6 +45,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { yearSaid } from '@/lib/work-date.mjs';
 import { walkMenu } from '@/lib/menu-keys';
 import { OVER, useTabName } from '@/app/tab-name';
+import { PausedTask } from '@/app/pause-line';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
 // cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
@@ -123,7 +124,7 @@ const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
 };
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',reviewFailed:'symReviewFailed',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
-const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved',limited:'runLimited',ended:'runEnded'} as const;
+const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved',cut:'runCut',limited:'runLimited',ended:'runEnded'} as const;
 const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',madeWaiting:'evMadeWaiting',block_loop_detected:'evBlockLoop',unblocked:'evUnblocked',commented:'evCommented',
  review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
  timed_out:'evTimedOut',gave_up:'evGaveUp',rate_limited:'evRateLimited',promoted:'evPromoted',promoted_manual:'evPromoted',edited:'evEdited',reprioritized:'evReprioritized',linked:'evLinked',unlinked:'evUnlinked',
@@ -413,7 +414,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const activity=(list:ReturnType<typeof drawn>)=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;
   const phrase=event.step?c(stepKey[event.kind]??'evStatus'):event.kind==='assigned'?event.to?c('evAssigned',event.to.agent?.name??c('cwAnAgent')):c('evUnassigned')
-   :event.kind==='edited'&&event.what?c(editedKey[event.what]):c(eventKey[event.kind]??'evStatus');
+   :event.kind==='edited'&&event.what?c(editedKey[event.what]):c(event.cut?'evCut':eventKey[event.kind]??'evStatus');
   return <li key={event.id} className="lg-row lg-row--quiet" data-event={event.kind}>{event.agent?<AgentFace agent={event.agent.id} size={20}/>:event.by?<Letter name={event.by} size={20}/>:<NoOne size={20}/>}
    <div className="lg-body"><p className="lg-line">{phrase}</p>{event.note&&<div className="lg-note lg-note--md" dir={ownDirection(event.note)}><CardDescription body={event.note} c={c}/></div>}<p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
  }):empty('cwNoActivity');
@@ -453,6 +454,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
+     {card?.agent&&!card.archived&&card.column!=='done'&&<PausedTask agent={card.agent}/>}
      {card&&(card.symbol||card.held)&&<CardCallout key={`${card.id}:${writer}`} company={company} board={cardOn} card={card} writer={writer} roleChanged={roleChanged&&offered.answer} person={writer?me:''} c={c} sym={card.symbol&&!card.held?sym(card.symbol):null} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked} onLog={()=>pick('log')}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t(card.symbol?.kind==='reviewFailed'?'symReviewFailed':'symReview')} onDone={talked}/>}
     </div>

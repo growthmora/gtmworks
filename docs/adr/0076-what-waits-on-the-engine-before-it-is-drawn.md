@@ -8,9 +8,8 @@ date: 2026-12-22
 The closing slice of #3707 has no stand-in for a capability the pinned Engine (Hermes v0.23.0) does not
 offer a working management route for. Each one waits on the Engine, with what it needs:
 
-- **Emergency stop of all work.** The Engine's stop is an `ESTOP` file written by `hermes pause`; there is
-  no route, and only its cron path reads it (docs/engine-probes/agent-pause.md). It needs a management route
-  that stops new Runs and Routines for one Agent while open Runs finish.
+- **Emergency stop of all work.** Waits no longer: #5938 built it in gtmworks's plugin on the Engine's own stop
+  ([ADR 0105](0105-a-pause-holds-what-no-person-started-and-an-early-alert-takes-the-place-of-a-ceiling.md)).
 - **Egress and network policy.** The Engine's egress proxy applies only to its `docker` terminal backend.
   Agents work in the Company's work sandbox over `ssh` (ADR 0018), where an allow-list would not limit
   them. It needs the Engine's egress policy on the `ssh` path, or a work-sandbox firewall the Company can

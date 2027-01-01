@@ -22,8 +22,8 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * A member Agent (#3421, role `agent`) is its own person: `person` and `agent` are its id; `session` the Engine session its
  * tool runs in, and `inRuleRun` whether that is the Run a rule's "mention an Agent" started (store/activity.mjs inRuleRun);
  * `companyAiOff`, the Company's AI turned off by its Administrator (#3704): no AI act is asked. `mentionedBy`, in a mention's Run on its own board, the Member who mentioned it. `asks`, the one Agent the mention of a rule an Agent made asks (#5563). `asksNoAgent`, a rule's run in a Run its
- * "mention an Agent" started (store/rule-runs.mjs): a comment it writes asks no Agent.
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,acted?:string|null,act?:string|null,session?:string|null,inRuleRun?:boolean,mentionedBy?:string|null,asksNoAgent?:boolean,asks?:string,companyAiOff?:boolean,importHosts?:string[]}} Asker
+ * "mention an Agent" started (store/rule-runs.mjs): a comment it writes asks no Agent. `unasked`, a rule's run no person pressed a button for (#5938).
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null,acted?:string|null,act?:string|null,session?:string|null,inRuleRun?:boolean,mentionedBy?:string|null,asksNoAgent?:boolean,unasked?:boolean,asks?:string,companyAiOff?:boolean,importHosts?:string[]}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store

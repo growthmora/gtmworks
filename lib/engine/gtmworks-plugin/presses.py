@@ -38,6 +38,8 @@ SENT = "_submit_row_session_id"
 PERSON, PRESS, ENGINE = "person", "press", "engine"
 # A Turn of a Team chat no press started: who wrote its message is told another way (writers.py).
 CHAT = "chat"
+# The head of a person's message there.
+HEADED = re.compile(r"\AMessage from ")
 # A Turn whose end was not told is let go after a day.
 LIFE = 86400
 
@@ -48,7 +50,9 @@ def _db():
     # What was kept in its place before: the Turns a press or a Task's news started, by name.
     db.execute("DROP TABLE IF EXISTS pressed_sessions")
     db.execute("CREATE TABLE IF NOT EXISTS turn_starts (session_id TEXT PRIMARY KEY, turn_id TEXT NOT NULL, "
-               "started TEXT NOT NULL, began REAL NOT NULL)")
+               "started TEXT NOT NULL, began REAL NOT NULL, headed INTEGER NOT NULL DEFAULT 0)")
+    if "headed" not in {row[1] for row in db.execute("PRAGMA table_info(turn_starts)")}:
+        db.execute("ALTER TABLE turn_starts ADD COLUMN headed INTEGER NOT NULL DEFAULT 0")
     return db
 
 
@@ -86,7 +90,8 @@ def began(session_id="", turn_id="", user_message=None, conversation_history=Non
         started = (PRESS if PRESSED.match(_text(user_message)) else CHAT if surface.chat_of(platform) == "cli"
                    else PERSON if _sent(conversation_history) else ENGINE)
         with db:
-            db.execute("INSERT INTO turn_starts VALUES (?, ?, ?, ?)", (session, str(turn_id or ""), started, now))
+            db.execute("INSERT INTO turn_starts (session_id, turn_id, started, began, headed) VALUES (?, ?, ?, ?, ?)",
+                       (session, str(turn_id or ""), started, now, int(bool(HEADED.match(_text(user_message))))))
     finally:
         db.close()
 
@@ -101,11 +106,20 @@ def ended(session_id="", turn_id="", **_kwargs) -> None:
         db.close()
 
 
+def headed(session_id: str) -> bool:
+    """Whether a Team chat's Turn answers a message that begins as a person's does (lib/team-chat.ts). It may only take a right away."""
+    return _kept(session_id, "headed") == 1
+
+
 def started(session_id: str) -> str:
     """What started the Turn this session is in: PERSON, PRESS, CHAT or ENGINE; ENGINE when its start was not seen."""
+    return _kept(session_id, "started") or ENGINE
+
+
+def _kept(session_id: str, column: str):
     db = _db()
     try:
-        row = db.execute("SELECT started FROM turn_starts WHERE session_id = ?", (str(session_id),)).fetchone()
+        row = db.execute(f"SELECT {column} FROM turn_starts WHERE session_id = ?", (str(session_id),)).fetchone()
     finally:
         db.close()
-    return row[0] if row else ENGINE
+    return row[0] if row else None

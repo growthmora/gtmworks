@@ -1,0 +1,4 @@
+{
+  "agentPauseFailed": "That did not reach the Agents. Try again in a moment.",
+  "agentPauseNotAllowed": "Only a Manager or an Administrator can pause the Agents."
+}

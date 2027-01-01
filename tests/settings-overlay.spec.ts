@@ -422,7 +422,7 @@ const surfaces={
 };
 const roleViews=[
  {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-log] .panel-row'],agents:['a[href$="/chat?new=agent"]'],agent:['#danger-pause','#danger-delete']},
- {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:[],agent:[]},
+ {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:[],agent:['#danger-pause']},
  {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
  {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your profile','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
 ];
@@ -468,17 +468,17 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   await expect(overlay.locator('#set-advanced')).not.toHaveAttribute('open');
   await overlay.locator('#set-g-advanced').click();
   await shows('agent',view.agent);
-  // The pinned Engine has no paused state for a profile, so Pause stays "Soon" and opens nothing (#177); force, as Playwright waits on aria-disabled.
-  // Delete's confirm is drawn after the click on Pause, so a confirm Pause opened would be drawn by then too.
+  // Pause asks in a window of its own (#5938, tests/agent-pause.spec.ts), and opens none of Delete's confirm.
   if(view.agent.includes('#danger-pause')) {
-   const pause=overlay.locator('#danger-pause');
-   await expect(pause).toHaveAttribute('aria-disabled','true');
-   await expect(pause).toHaveAttribute('title','Soon');
-   await pause.click({force:true});
+   await overlay.locator('#danger-pause').click();
+   await expect(page.getByRole('dialog',{name:'Pause Ads?'})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(page.getByRole('dialog',{name:'Pause Ads?'})).toHaveCount(0);
+   await expect(overlay.locator('.danger-confirm')).toHaveCount(0);
+  }
+  if(view.agent.includes('#danger-delete')) {
    await overlay.locator('#danger-delete').click();
    await expect(overlay.getByRole('group',{name:'Delete Ads'})).toBeVisible();
-   await expect(overlay.locator('.danger-confirm')).toHaveCount(1);
-   await expect(pause).not.toHaveAttribute('aria-expanded','true');
    await overlay.locator('#danger-delete').click();
    await expect(overlay.locator('.danger-confirm')).toHaveCount(0);
   }

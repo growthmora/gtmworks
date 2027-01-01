@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { answerAppSignIns, beginAppSignIn } from './fake-hermes-app-sign-ins.mjs';
 import { answerPlugins } from './fake-hermes-plugins.mjs';
+import { answerPauses } from './fake-hermes-pauses.mjs';
 import { answerWebhooks, makeWebhook, webhookListener } from './fake-hermes-webhooks.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { isSilence, spokenReply } from '../lib/silent-reply.mjs';
@@ -933,6 +934,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
+  pauses:/** @type {Map<string,{standing:any[],said:any[]}>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[],pending?:number}>>} */(new Map()),
   // The models offered each mark was given, as they came (#1134, #4510): with the mark, or after it.
   ownerModels:/** @type {{session:string,access:{provider:string,models:string[]|null}[]|null}[]} */([]),
@@ -2931,7 +2933,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const members=body.members===undefined||body.members===null?undefined:body.members;
      if(members!==undefined&&(!Array.isArray(members)||!members.every(one=>one&&typeof one.name==='string'&&typeof one.role==='string'&&Array.isArray(one.agents)&&one.agents.every(agent=>typeof agent==='string')))) return send(response,422,{detail:'members'});
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
-     const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
+     const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections','pause'].includes(tool))?body.tools:undefined;
      const effort=typeof body.effort==='string'&&['low','medium','high'].includes(body.effort)?body.effort:undefined;
      held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{}),...(typeof body.events==='string'?{events:body.events}:{}),...(waits?{pending:now}:{})});
      if(!waits) settings.ownerModels.push({session:body.session_id,access:body.access??null});
@@ -4476,6 +4478,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // An Agent's plugins (#4564): tests/fake-hermes-plugins.mjs.
    if(answerPlugins(settings,{path:url.pathname,profile:url.searchParams.get('profile')||'default',method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
    // Webhooks (#3707, #4203): tests/fake-hermes-webhooks.mjs.
+   // Pauses (#5938): tests/fake-hermes-pauses.mjs.
+   if(answerPauses(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(answerWebhooks(settings,{url,method:request.method,body,loaded:name=>pluginLoaded(settings,name),send:(status,answer)=>send(response,status,answer)})) return;
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
     if(body?.scope!=='main') return send(response,400,{detail:"scope must be 'main' or 'auxiliary'"});

@@ -17,6 +17,7 @@ import { besideNow, tellGuest } from '@/app/beside-store';
 import { inSideFrame, sideHost } from '@/lib/side-frame';
 import type { TabsNews } from '@/app/chat-tabs-store';
 import { doubtReach } from '@/lib/install-reach';
+import type { Paused } from '@/lib/agent-paused.mjs';
 
 const pollEvery=5000;
 // How long one read may be out before it is let go (#5014): the timer's reads, one every `pollEvery`, are then four at most
@@ -38,7 +39,8 @@ const redrawEvery=12;
 // page may still stop (app/agent-stop.tsx).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,asks?:Record<string,boolean>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>,open?:TabsNews};
+// `pauses`: what is paused of the Company's Agents (#5938, app/pause-line.tsx); null when that read failed: the line shown stays.
+export type SidebarNow={agents:Record<string,AgentFaceState>,pauses?:Paused[]|null,asks?:Record<string,boolean>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean,hiddenBeside?:boolean,role?:string,tabs?:Record<string,SidebarChat|null>,boards?:Record<string,string|null>,open?:TabsNews};
 type Live=SidebarNow;
 // The Conversations open as tabs (#5035, app/chat-tabs.tsx) go with the poll and come back in its answer's `tabs`, so a tab outside the
 // recent chats has its title too, with no request of its own; null is one the reader may no longer open, or archived.
@@ -93,7 +95,7 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // way, so it offers what they may do now, and takes nothing they are writing. The Plan board's page is not (#4431): drawing it again
 // loads the board inside it anew, with what is being written there; its own socket closes, and the page is drawn for the new
 // Role once the person goes to another.
-export function SidebarLive({company,person,agents,role,states,children}:{company:string,person:string,agents:string[],role?:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
+export function SidebarLive({company,person,agents,role,states,pauses,children}:{company:string,person:string,agents:string[],role?:string,states:Record<string,AgentFaceState>,pauses?:Paused[]|null,children:ReactNode}) {
  const {t}=useI18n(); const words=useRef(t); useEffect(()=>{ words.current=t; });
  const [session]=useState(sessionWatch);
  // The page is this person's from its first drawing: what it writes says so, and the browser's unsent drafts are theirs.
@@ -105,7 +107,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
  // A page drawn again says nothing of the tabs, so what was last said of them stands, for the same reader in the same Company alone.
  const [reader,setReader]=useState({company,person}); if(reader.company!==company||reader.person!==person) { setReader({company,person}); setPolled(null); }
  const said=polled?.now; const tabs=said?.tabs, boards=said?.boards;
- const basis=useMemo(()=>({agents:states}),[states]); const redrawnNow=useMemo(()=>({...basis,tabs,boards}),[basis,tabs,boards]);
+ const basis=useMemo(()=>({agents:states,pauses}),[states,pauses]); const redrawnNow=useMemo(()=>({...basis,tabs,boards}),[basis,tabs,boards]);
  const now=polled?.basis===basis?polled.now:redrawnNow;
  // Asked by a part of the page whose effects ran before the poll began (its children's do, where a page is drawn whole at once): kept until it does.
  const early=useRef(false); const notYet=useCallback(()=>{ early.current=true; },[]); const ask=useRef<()=>void>(notYet);
@@ -215,11 +217,12 @@ function kept(was:{basis:SidebarNow,now:SidebarNow}|null,basis:SidebarNow,answer
  const projects=answer.projects&&typeof answer.projects==='object'?answer.projects:prior.projects;
  const tabs=answer.tabs&&typeof answer.tabs==='object'?answer.tabs:prior.tabs;
  const boards=answer.boards&&typeof answer.boards==='object'?Object.fromEntries(Object.entries({...prior.boards,...answer.boards}).filter(([tab])=>tabbedBoards.includes(tab))):prior.boards;
+ const pauses=Array.isArray(answer.pauses)?answer.pauses:prior.pauses;
  const open=answer.open&&typeof answer.open==='object'?answer.open:prior.open;
  const asks=same(prior.asks,answer.asks)?prior.asks:answer.asks;
- const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,asks,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
+ const now={agents:same(prior.agents,answer.agents)?prior.agents:answer.agents,pauses:same(prior.pauses,pauses)?prior.pauses:pauses,asks,chats:same(prior.chats,chats)?prior.chats:chats,approvals,team:same(prior.team,team)?prior.team:team,
   projects:same(prior.projects,projects)?prior.projects:projects,tabs:same(prior.tabs,tabs)?prior.tabs:tabs,boards:same(prior.boards,boards)?prior.boards:boards,open:same(prior.open,open)?prior.open:open};
- if(now.agents===prior.agents&&now.asks===prior.asks&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards&&now.open===prior.open) return was?.basis===basis?was:{basis,now:prior};
+ if(now.agents===prior.agents&&now.pauses===prior.pauses&&now.asks===prior.asks&&now.chats===prior.chats&&now.approvals===prior.approvals&&now.team===prior.team&&now.projects===prior.projects&&now.tabs===prior.tabs&&now.boards===prior.boards&&now.open===prior.open) return was?.basis===basis?was:{basis,now:prior};
  return {basis,now};
 }
 
@@ -240,6 +243,8 @@ function useSidebarBusy():boolean {
 export function SidebarRegion(props:ComponentPropsWithoutRef<'section'>) {
  return <section {...props} aria-busy={useSidebarBusy()}/>;
 }
+// What is paused of the Company's Agents, as the page was drawn with and the poll last read it (#5938).
+export const useSidebarPauses=()=>useLive(live=>live.pauses,undefined);
 export const useSidebarAsks=()=>useLive(live=>live.asks,undefined);
 export const useSidebarApprovals=()=>useLive(live=>live.approvals,undefined);
 // The reader's team chats with something new as the poll last read them (#1028); undefined until it has answered.

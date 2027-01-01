@@ -172,6 +172,11 @@ export const steps={
  'a Routine is asked to start after others':{routes:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off'],
   does:async({on,kept})=>{ const {routines}=on(); const {id}=await kept.routine; return [await routines.startAfter({id,sources:[{profile:agent,id}]}),await routines.startAfter({id,sources:null})]; },
   works:([itself,off])=>itself.state==='ruled'&&['loop','schedule'].includes(itself.why)&&off.state==='done'},
+ // Of an Agent nothing else here asks for work, and lifted again (#5938).
+ 'an Agent is paused, and the Pause is lifted':{routes:['GET /pause','POST /pause'],
+  does:async({on})=>{ const {plugin}=on(main); const press=(/** @type {'pause'|'lift'} */ act)=>plugin.pause({act,scope:unnamed,person:randomUUID(),reason:'the walk'});
+   const paused=await press('pause'), read=await plugin.pauses(0), lifted=await press('lift'); return [paused,read,lifted]; },
+  works:([paused,read,lifted])=>paused.changed===true&&read.standing?.some((/** @type {any} */ one)=>one.scope===unnamed&&one.reason==='the walk')&&lifted.changed===true&&!lifted.standing.some((/** @type {any} */ one)=>one.scope===unnamed)},
  'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
   does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},

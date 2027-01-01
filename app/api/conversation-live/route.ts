@@ -13,6 +13,7 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { adoptMadeAgents, type LiveMade } from '@/lib/made-agents.mjs';
 import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
+import { keepPauses } from '@/lib/agent-pauses.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat } from '@/lib/live-beat.mjs';
 import { untilMoved, type LiveMoved } from '@/lib/holding.mjs';
@@ -109,7 +110,9 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
   if(!session) return null;
   const messages=turnMessages(conversation);
   const owner=await writerOf(row===undefined?messages.at(-1):messages.find(message=>message.row===row)??{row});
-  const [made,acts]=await Promise.all([
+  const [,made,acts]=await Promise.all([
+   // A Pause the main Agent pressed or lifted shows on every screen at once (#5938).
+   keepPauses(service(),{company}).catch(()=>{ logActionFailure('conversation',new Error('Pause not kept')); }),
    adoptMadeAgents(service(),{company,owner,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],unread:null}; }),
   ]);

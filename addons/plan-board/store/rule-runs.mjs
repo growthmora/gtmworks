@@ -212,7 +212,7 @@ export const ruleRunner=({inCompany,words})=>{
   /** @type {Asker} */
   // In a Run a rule's "mention an Agent" started (#3421, ADR 0068 item 5), the rule's comments ask no Agent either, and
   // what it does is marked as done in that Run.
-  const by={company,person:maker.maker,...maker.byAgent?{agent:maker.maker,role:agentRole}:{role:maker.role??'guest'},rule:asked.id,acted:pressed??acted,...quiet?{asksNoAgent:true,inRuleRun:true}:{}};
+  const by={company,person:maker.maker,...maker.byAgent?{agent:maker.maker,role:agentRole}:{role:maker.role??'guest'},rule:asked.id,acted:pressed??acted,unasked:!pressed,...quiet?{asksNoAgent:true,inRuleRun:true}:{}};
   const access=await accessOf(db,by,asked.board,{lock:true});
   const [rule]=/** @type {Rule[]} */(await db.query(`select id,board_id as board,name,trigger,actions,maker,by_agent as "byAgent",seen,next_at,changed_at::text as changed from plan_board.rules where id=$1 and enabled and stopped is null for update`,[asked.id]));
   if(!rule||rule.maker!==by.person||rule.byAgent!==maker.byAgent) return;

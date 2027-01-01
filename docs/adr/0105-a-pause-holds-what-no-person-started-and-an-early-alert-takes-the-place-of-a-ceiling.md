@@ -9,16 +9,19 @@ Nothing in gtmworks stops a Company's Agents at once. A Manager ends one Agent's
 Nothing limits their use of the models, and three limits stand below Hermes's own that nobody asked for. This records what holds
 work back on purpose when nobody is there, and what no longer does (Omar, 2026-12-30, #5535).
 
-**Decided, not built yet**, but for three limits of item 9, which #5582 built: a goal and a sub-agent take Hermes's numbers, and a
-flagged command passes in a Routine's Run (`scripts/engine-managed.yml`). Hermes's proposals of Routines still wait for the Inbox that
-shows them, and Hermes's `/pause` stays locked, until the spec that follows is built.
+**Built** (#5937): items 1 to 7 by #5938, whose answers of the pinned Engine are in
+[agents-pause](../engine-probes/agents-pause.md), and three limits of item 9 by #5582: a goal and a sub-agent take Hermes's numbers,
+and a flagged command passes in a Routine's Run (`scripts/engine-managed.yml`). **Not built yet**: the Alert of item 8, and
+Hermes's proposals of Routines (item 9), which wait for the Inbox that shows them.
 
 ## Context
 
-- **Hermes has a stop** (`agent/estop.py`): one file, read by the scheduler, by the board's dispatcher, for outside events, and by
-  the gateway's own goals and loops. It holds new work and never ends work that runs. A private Conversation and the Run of a Team
-  chat's message do not read it, so people are still answered. This is read in the pinned Engine's source, and only the private
-  Conversation was run (`docs/engine-probes/conversation-socket.md`).
+- **Hermes has a stop** (`agent/estop.py`): one file, read by the scheduler, by the board's dispatcher and for outside events. It
+  holds new work and never ends work that runs. A private Conversation and the Run of a Team chat's message do not read it, so people
+  are still answered, and the goals and loops of both go on. Each of these was run on the pinned Engine
+  ([agents-pause](../engine-probes/agents-pause.md)); the gateway's goals and loops that read the file are those of messaging
+  platforms, which gtmworks does not use.
+- An outside event that comes while it stands is accepted by the Engine and then dropped: its Run never starts, then or later.
 - The same file in one Agent's profile holds its Routines and not its Tasks: the dispatcher reads its own home and the Engine's root.
 - Hermes ends work that runs in its own three ways: a Task's Run, a Routine's Run (`hermes cron cancel`, which gtmworks does not
   use), and a chat's Turn.
@@ -43,7 +46,7 @@ shows them, and Hermes's `/pause` stays locked, until the spec that follows is b
    Manager or an Administrator tells it to: a brake it could lift by itself would stop nothing. When the main Agent pauses the team
    it goes on working itself, to put right what it paused for, and an Alert tells the Administrators at once.
 5. **The Engine holds it, by Hermes's own stop**, so it stands while gtmworks is down or updated. gtmworks adds what that file does
-   not do: it ends what is running, holds one Agent's Tasks, and holds a goal or a loop of a private Conversation. Who pressed it,
+   not do: it ends what is running, holds one Agent's Tasks, and holds a goal or a loop of a private Conversation or a Team chat. Who pressed it,
    when and why are in the Activity log and on every page while it stands. `/pause` opens to the Roles of item 4 and does the same.
 6. **After it is lifted**, a Routine that missed several times runs once, Hermes's own way. An outside event that came meanwhile was
    answered as not taken, so its sender sends it again ([ADR 0078](0078-a-public-door-for-an-outside-systems-signed-event.md), item 5).
@@ -75,6 +78,9 @@ shows them, and Hermes's `/pause` stays locked, until the spec that follows is b
 
 - A goal that goes wrong may take 250 Turns before it ends by itself. The Alert and the Pause are what catch it sooner.
 - A Task that a Pause cuts may leave something half done outside.
-- Before anything is built on Hermes's stop it is run on a test Company: a Routine, a Task and an outside event held, both kinds of
-  chat answered, a Routine's Run ended, and one run after several missed.
-- One Agent's Pause takes the place of the button that Settings draws as "Soon".
+- What is built on Hermes's stop is run on the pinned Engine, and again at each new release of it
+  (`sh docs/engine-probes/agents-pause/run.sh`): a Routine, a Task and an outside event held, both kinds of chat answered, a Routine's
+  Run ended, and one run after several missed.
+- The stop is a file in each held Agent's own profile, never in the Engine's home, whose stop would hold every Company the Engine
+  serves and is the updater's ([ADR 0058](0058-update-now-through-an-updater-on-the-host.md)).
+- One Agent's Pause took the place of the button that Settings drew as "Soon".

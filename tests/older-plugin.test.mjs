@@ -104,6 +104,8 @@ const acts=[
  ['a look turned off','POST /gtmworks/routine-looks/off',on=>on(profile).routines.look({id:'0123456789ab',look:null})],
  ['what a Routine starts after set','POST /gtmworks/routine-after/on',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:[{profile,id:'ab0123456789'}]})],
  ['what a Routine starts after taken off','POST /gtmworks/routine-after/off',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:null})],
+ ['what is paused read','GET /pause',on=>on().plugin.pauses(0)],
+ ['an Agent paused','POST /pause',on=>on().plugin.pause({act:'pause',scope:profile,person:'10000000-0000-4000-8000-000000000001',reason:''})],
  ['a look\'s fields read','POST /gtmworks/routine-looks/fields',on=>on(profile).routines.lookFields({source:'odoo',kind:'crm.lead'})],
 ];
 

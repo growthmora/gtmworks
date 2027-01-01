@@ -6,21 +6,21 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 122 |
+| Tables | 123 |
 |---|---|
-| people | 59 |
+| people | 60 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 15 |
+| Loops | 16 |
 |---|---|
 | pushes to the Engine | 2 |
 | checks and corrects | 8 |
 | serves the Activity log | 1 |
 | drives Runs | 2 |
-| copies from the Engine | 2 |
+| copies from the Engine | 3 |
 
 ## Removing an Agent reaches switched-off tables only through foreign keys (13)
 
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (59)
+## Tables: people (60)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -105,6 +105,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `whiteboard_image_drops` | Whiteboards deleted for good whose images the worker still has to take out of the install's storage (#5052, ADR 0092). |  |
 | `screen_notes` | Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077). |  |
 | `screen_note_picture_drops` | Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104). |  |
+| `agent_pauses` | Who paused a Company's Agents, or one of them, when and why, as last read beside the Engine's own stop (agent/estop.py), which holds the Agents; and how far its presses and lifts are in the Activity log (#5938, ADR 0105). |  |
 
 ## Tables: install (9)
 
@@ -188,7 +189,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (15)
+## Worker loops (16)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -207,6 +208,7 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Whiteboard images | checks and corrects | Empties the private bucket's folder of each whiteboard deleted for good (#5052). |  |
 | Standing permission lines | checks and corrects | Writes the Activity log's line of a Routine's Run that used a standing permission and whose end the Engine never told, a day after its last call (#5427). |  |
 | Screen note pictures | checks and corrects | Drops each Screen note picture thirty days after its note went live or closed, its words kept, and removes from the private bucket the pictures a deleted note, account or Company let go of (#4104). |  |
+| Agent pauses | copies from the Engine | Keeps what each Engine says of its Companies' Pauses, for the line on every screen, one Activity log line of each press and lift, and the alert when a main Agent paused the Agents by itself; it holds and lifts nothing (#5938). | A written exception of ADR 0036 item 3 (#5938): who paused, when and why is about people, and the Engine tells nobody when the main Agent paused or lifted in a Run no screen follows. What holds the Agents is the Engine's own stop; of gtmworks's own starters only the one of a Plan board rule's mention reads this copy. It goes when the Engine tells gtmworks of a press and a lift. |
 
 ## Worker loops gone (2)
 
