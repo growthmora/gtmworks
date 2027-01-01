@@ -7,8 +7,9 @@
 //   node scripts/device-size.mjs .next/static/device
 //
 // The start script names every later file by the hash of its content, so a change to any screen changes how well it packs
-// (380 bytes in #5946, with no code added to it). Each hash is measured as a stand-in that packs as one does, made from the
-// file's name and, where files share a name, the order the first load mentions them in (never the folder's, which the hashes decide).
+// (380 bytes in #5946, with no code added to it). Before measuring, each hash is replaced by a stable stand-in of the same length,
+// made from the file's name and, where files share a name, the order the first load mentions them in (never the folder's order,
+// which the hashes decide).
 //
 // A change that passes the budget either loads the new part when it is asked for (`apart`, device/apart.ts) or raises the
 // budget here and says why in its pull request.
@@ -30,13 +31,15 @@ try {
     if (build.status !== 0) throw new Error('The Device app does not build');
   }
   const { script, modules, styles } = JSON.parse(readFileSync(join(folder, startFile), 'utf8'));
-  const hashed = /^(.+)-([\w-]{8})(\.\w+)$/, names = readdirSync(folder).filter(name => hashed.test(name));
-  const mentioned = new RegExp(names.map(name => name.replace(/[^\w-]/g, '\\$&')).join('|'), 'g'), shared = new Map(), standIns = new Map();
+  const hashedName = /^(.+)-([\w-]{8})(\.\w+)$/;
+  const names = readdirSync(folder).filter(name => hashedName.test(name));
+  const mentioned = new RegExp(names.map(name => name.replace(/[^\w-]/g, '\\$&')).join('|'), 'g');
+  const metOfName = new Map(), standIns = new Map();
   const standIn = name => {
     if (!standIns.has(name)) {
-      const [, own, hash, kind] = name.match(hashed), at = shared.get(own + kind) ?? 0;
-      shared.set(own + kind, at + 1);
-      standIns.set(name, `${own}-${createHash('sha256').update(`${own}${kind} ${at}`).digest('base64url').slice(0, hash.length)}${kind}`);
+      const [, stem, hash, kind] = name.match(hashedName), nth = metOfName.get(stem + kind) ?? 0;
+      metOfName.set(stem + kind, nth + 1);
+      standIns.set(name, `${stem}-${createHash('sha256').update(`${stem}${kind} ${nth}`).digest('base64url').slice(0, hash.length)}${kind}`);
     }
     return standIns.get(name);
   };
