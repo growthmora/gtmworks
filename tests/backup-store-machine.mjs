@@ -84,7 +84,10 @@ case "$1" in
       kill -KILL 0
     fi
     "$REAL" "\${args[@]}" "$@"; exit $?;;
-  rm) case "$3" in gtmworks-install-backup-*) "$REAL" rm -f "$3-$id" > /dev/null 2>&1; exit 0;; esac;;
+  rm) case "$3" in gtmworks-install-backup-*)
+      # As many more times as the file says, Docker is still at the removal it began, and the name stays taken.
+      if [ -s "$D/removing" ]; then sed -i 1d "$D/removing"; echo "Error response from daemon: removal of container $3 is already in progress" >&2; exit 1; fi
+      "$REAL" rm -f "$3-$id"; exit $?;; esac;;
   volume)
     name=\${!#}; name=\${name/#gtmworks-folder-/gtmworks-work-}
     case "$2" in
@@ -199,6 +202,13 @@ export async function bucketFor(t) {
  await until(()=>existsSync(join(folder,'s3-port')) && readFileSync(join(folder,'s3-port'),'utf8'),'the bucket to listen');
  return {folder,address:`http://127.0.0.1:${readFileSync(join(folder,'s3-port'),'utf8')}/backups`,mode:mode=>writeFileSync(join(folder,'s3-mode'),mode),
   sent:()=>bytes(join(folder,'s3-puts')),read:()=>bytes(join(folder,'s3-gets'))};
+}
+
+/** A store helper of `machine` that Docker is still removing, and says so the next `times` it is asked to remove it. */
+export async function removing(machine,times) {
+ const {status,said}=await run(real,['run','-d','--name',`gtmworks-install-backup-store-${basename(machine.at)}`,alpineImage,'sleep','600']);
+ if(status!==0) throw new Error(said);
+ machine.write('removing','again\n'.repeat(times));
 }
 
 /** The store of `machine` on a disk of its own, of `size` (40m), which a program can fill. */
