@@ -27,6 +27,8 @@ export const AREA_LABELS = [
 // does. Left out, every path is on `main`, empty. A pull request's `files` are the paths it changes (a path, or
 // `{ filename, status }`; a path alone is `added`), and its `head`, a map of paths to text, what its head commit holds (#3775); an `Error` in it is
 // thrown when that path is read, as a 502 would be.
+// An issue's database id is its number and 10000; `blockedBy` holds the numbers its native blocked-by edges name, and an
+// issue with `pull: true` is a pull request, read through the issues API as GitHub gives one, as each of `pulls` is (#5903).
 export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }], pulls = [], main } = {}) => {
   const calls = [];
   // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
@@ -63,10 +65,21 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     }
     const read = line.match(/^api repos\/o\/r\/issues\/(\d+)$/);
     if (read) {
-      const issue = issues[read[1]];
-      return JSON.stringify({ number: Number(read[1]), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), comments: issue.comments.length, html_url: `https://example.test/${read[1]}` });
+      const number = Number(read[1]);
+      if (pulls[number - 900]) return JSON.stringify({ number, id: number + 10000, state: 'open', title: '', body: pulls[number - 900].body, labels: [], comments: 0, html_url: `https://example.test/pull/${number}`, pull_request: {} });
+      const issue = issues[number];
+      if (!issue) throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' });
+      return JSON.stringify({ number, id: number + 10000, ...(issue.pull ? { pull_request: {} } : {}), state: issue.state, title: issue.title, body: issue.body, labels: issue.labels.map(name => ({ name })), comments: issue.comments.length, html_url: `https://example.test/${read[1]}` });
     }
+    const edges = line.match(/^api repos\/o\/r\/issues\/(\d+)\/dependencies\/blocked_by\?per_page=100&page=(\d+)$/);
+    if (edges) return page((issues[edges[1]].blockedBy ?? []).map(number => ({ number, id: number + 10000 })), Number(edges[2]));
     const data = input === undefined ? undefined : JSON.parse(input);
+    const edge = line.match(/^api --method POST repos\/o\/r\/issues\/(\d+)\/dependencies\/blocked_by --input -$/);
+    if (edge) {
+      assert.equal(typeof data.issue_id, 'number', 'an edge names its blocker by its database id');
+      (issues[edge[1]].blockedBy ??= []).push(data.issue_id - 10000);
+      return '{}';
+    }
     if (line === 'api --method POST repos/o/r/issues --input -') {
       const number = next++;
       issues[number] = { title: data.title, body: data.body, labels: data.labels, state: 'open', comments: [] };
