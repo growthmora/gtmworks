@@ -83,8 +83,8 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await inner(page).getByRole('link',{name:'Kanban'}).click(); await expect(page).toHaveURL(`${at}/work/kanban?board=default`);
  await page.getByRole('button',{name:/^Boards/}).click(); await page.getByRole('dialog').getByRole('button',{name:/^Launch/}).click();
  await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible();
- // Closed, its step of the history is taken back: a press before that is lost through both doors.
- await page.keyboard.press('Escape'); await expect(page).not.toHaveURL(/card=/);
+ // Pressed while the window still closes, a link opens its page (#5885).
+ await page.keyboard.press('Escape');
  await work.getByRole('link',{name:'Whiteboards'}).click(); await page.locator(`main a[href$="/work/whiteboards/${whiteboard}"]`).first().click(); await map(page);
  await page.locator(`.chat-tabs [data-tab="plan/b/${board}"] > a`).click(); await boardDrawn(page,board);
  await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
@@ -113,6 +113,30 @@ test('the rail stays as a person moves, the loading frame stands in the page\'s 
  await rail.locator('[data-place="inbox"]').click(); await heading(page,'Inbox'); await expect(rail.locator('[aria-current="page"]')).toHaveAttribute('data-place','inbox');
  expect(lost).toBeGreaterThan(1);
  expect(await rail.evaluate(node=>(node as HTMLElement&{kept?:boolean}).kept),'the same rail through every move').toBe(true);
+});
+
+// #5885: closing takes the window's step out of the history, which the browser does a moment later. Both presses are made in the page,
+// at the moment itself: a test's own press comes too late on a fast machine.
+test('a link pressed as a Task\'s window closes opens its page through both doors, and Back comes to the board',async({browser})=>{
+ test.setTimeout(150000);
+ const walked=await throughEach(browser,{},async page=>{
+  const steps:string[]=[];
+  for(const moment of ['while it leaves','once it has closed'] as const) {
+   await page.goto(`${at}/work/kanban?board=launch`); await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible();
+   await page.evaluate(async when=>{
+    const dialog=document.querySelector<HTMLDialogElement>('dialog.cw')!, link=document.querySelector<HTMLElement>('.shell-rail [data-place="inbox"]')!;
+    const closed=new Promise<void>(done=>new MutationObserver((_,seen)=>{ if(!dialog.open) { seen.disconnect(); done(); } }).observe(dialog,{attributes:true,attributeFilter:['open']}));
+    dialog.querySelector('#cw-title')!.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    if(when==='once it has closed') await closed;
+    link.click();
+   },moment);
+   await heading(page,'Inbox'); await expect(page).not.toHaveURL(/work\/kanban/); steps.push(address(page));
+   await page.goBack(); await expect(taskOn(page)).toBeVisible(); await expect(page).not.toHaveURL(/card=/); await expect(taskWindow(page)).toHaveCount(0); steps.push(address(page));
+  }
+  return steps;
+ });
+ expect(walked.server).toEqual(walked.device);
+ expect(walked.server.slice(0,2)).toEqual(walked.server.slice(2));
 });
 
 test('opened, loaded again, Back and Forward give the same address, place in a long list and open panel through both doors',async({browser})=>{

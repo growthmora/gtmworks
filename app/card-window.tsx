@@ -23,7 +23,7 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useLong } from './card-chip';
 import { useCardChanges } from './board-live';
-import { opensHere } from '@/lib/opens-here';
+import { linkOpenedHere, opensHere } from '@/lib/opens-here';
 import { isolate, ownDirection } from '@/lib/bidi';
 import { DescriptionEdit, EffortEdit, LineMenu, ModelEdit, PriorityEdit, StatusMenu, TitleEdit, WaitsFor, letGo, nextMoment, savedNow, type Chosen } from './card-window-edit';
 import { StatusActions } from './card-window-actions';
@@ -312,8 +312,13 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  // The page beside the window answers while it leaves: a Task pressed there is on the address before it is drawn, and the
  // window stays for it. Else the page hears of the closing as it happens, never from the dialog's event a moment later.
  const close=()=>{ const dialog=box.current; if(!dialog?.open||leaving) return;
-  stopLeaving.current=leave(leaveMs,()=>setLeft(id),()=>{ const asked=new URLSearchParams(location.search).get('card');
-   setLeft(null); if(asked&&asked!==id) return; dialog.close(); onClose(); }); };
+  let cancel=()=>{}; const stop=()=>{ cancel(); window.removeEventListener('click',away,true); };
+  const gone=()=>{ stop(); const asked=new URLSearchParams(location.search).get('card');
+   setLeft(null); if(asked&&asked!==id) return; dialog.close(); onClose(); };
+  // A link to anything but another Task here ends the leave at once: the step back that closing takes would drop a page already asked for (#5885).
+  const away=(event:MouseEvent)=>{ const link=linkOpenedHere(event); if(link&&!(link.pathname===location.pathname&&new URLSearchParams(link.search).has('card'))) gone(); };
+  window.addEventListener('click',away,true); stopLeaving.current=stop;
+  cancel=leave(leaveMs,()=>setLeft(id),gone); };
  // What the window draws before its own read: the board's Card; after it, the Engine's.
  const title=card?.title??seen?.title??'';
  // The browser tab names the open Task over the board (#5418), not one being closed or one that is not there to read.
