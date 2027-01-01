@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { readLaneClock } from './lane.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -150,6 +151,8 @@ async function outOfAccess(page:Page) {
 }
 // When the line says the usage resets, from its time's own stamp.
 const resetsAt=async(page:Page)=>Date.parse(String(await page.locator('.convo-status[role="alert"] time').getAttribute('datetime')));
+// Now on the lane's web server, which an earlier spec on the lane may have moved on (#5932): a reset is named on that clock.
+const serverNow=async()=>Date.now()+await readLaneClock();
 
 test('with None, a request that ran out of every ChatGPT account asks no other kind of provider and says so once', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=models');
@@ -166,7 +169,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  // #642: the Engine's rate limit named when the usage resets (in 120h 58m, as measured): the Turn is sent again then, once
  // the person presses Retry (#2520).
  const at=await limitedUntilReset(page);
- expect(Math.abs(at-Date.now()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
+ expect(Math.abs(at-await serverNow()-(120*60+58)*60_000)).toBeLessThan(5*60_000);
  // Both ChatGPT accounts were asked once each; Claude never was, and no fallback was walked.
  expect(callsOf(session)).toEqual(['openai-codex:c0dex1','openai-codex:c0dex2']);
  expect(fallbacksOf(session)).toEqual([]);
@@ -181,7 +184,7 @@ test('with None, a request that ran out of every ChatGPT account asks no other k
  await outOfAccess(page);
  expect(callsOf(again)).toEqual([]);
  await expect(page.locator('.convo-status[role="alert"] time')).toContainText('The usage resets on');
- expect(Math.abs(await resetsAt(page)-Date.now()-121*3600_000)).toBeLessThan(5*60_000);
+ expect(Math.abs(await resetsAt(page)-await serverNow()-121*3600_000)).toBeLessThan(5*60_000);
  await expect(page.locator('.convo-status[role="alert"]')).toContainText('ChatGPT and Omar’s ChatGPT ran out of usage.');
  await expect(page.getByText('Send the message again.')).toHaveCount(0);
  await testInfo.attach('chat-out-of-usage-again',{body:await page.locator('.convo-status[role="alert"]').screenshot(),contentType:'image/png'});
