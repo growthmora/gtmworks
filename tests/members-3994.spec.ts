@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openMore } from './sign-in';
 import {openedRow} from './opened-row';
+import { opensNotFound } from './doors';
 
 // #3994: Members is in the main menu and the command search, every Role says what it may do, an Agent's page names
 // its people, a former Member recovers their own account with a new invite, a removed person is told so and can sign
@@ -123,8 +124,7 @@ test('an Agent hidden while its chat is open tells the person they no longer hav
   await expect(page.getByRole('alert').filter({ hasText: 'An Administrator hid Hidden While Open from you.' })).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Ask an Administrator if you still need it.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
-  const gone = await page.goto(`/c/pq-learning/chat/${made.id}`);
-  expect(gone?.status()).toBe(404);
+  await opensNotFound(page, `/c/pq-learning/chat/${made.id}`);
  } finally {
   await laneRunAsync(`do $$ begin delete from public.member_audit where agent_id='${made.id}'; delete from public.member_agent_access where agent_id='${made.id}'; delete from public.hermes_agents where id='${made.id}'; delete from public.agent_profiles where agent_id='${made.id}'; end $$;`);
  }
