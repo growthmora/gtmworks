@@ -60,8 +60,9 @@ function listen() {
  // An install on the computer itself still answers with no network, so it is asked all the same, a moment later.
  addEventListener('offline',()=>{ state.asking?.abort(); state.asking=null; missed(true); askLater(); });
  if(navigator.onLine===false) { missed(true); askLater(); }
- let last=Date.now();
- const woke=()=>{ const now=Date.now(), away=now-last; last=now; if(away>slept&&document.visibilityState==='visible') goOn(); };
+ // Found awake while out of sight, it is tried as it is seen again.
+ let last=Date.now(), owed=false;
+ const woke=()=>{ const now=Date.now(); owed||=now-last>slept; last=now; if(owed&&document.visibilityState==='visible') { owed=false; goOn(); } };
  setInterval(woke,beat); document.addEventListener('visibilitychange',woke);
 }
 /** `goOn` is called at each moment it is worth trying again at once; `cut`, as the page is cut off, or at once on one that is. Answers how to end it. */

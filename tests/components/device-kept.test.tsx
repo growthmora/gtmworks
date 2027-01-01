@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { keepReads, keptAt } from '@/device/kept';
 import { cutOffSince } from '@/lib/install-reach';
-import { forgetReads, onForgotten, readsOfPerson } from '@/lib/kept-reads';
+import { deviceCookie } from '@/lib/device-screens.mjs';
+import { forgetDeviceApp, forgetReads, onForgotten, readsOfPerson } from '@/lib/kept-reads';
 import { linesType } from '@/lib/page-read.mjs';
 
 // #5796: what the Device app keeps of its last reads, and when and to whom it gives them. Real storage and a real cookie, and an install
@@ -23,7 +24,7 @@ const kept = async (person = ana) => (await (await caches.open(readsOfPerson(per
 /** The install is gone, and the page knows. */
 const cut = async () => { install = gone; window.dispatchEvent(new Event('offline')); expect(cutOffSince()).not.toBeNull(); };
 beforeEach(async () => {
- await forgetReads(); signIn(ana); asked = []; fetched = window.fetch;
+ await forgetReads(); signIn(ana); document.cookie = `${deviceCookie}=on; path=/`; asked = []; fetched = window.fetch;
  window.fetch = async input => { const address = String(input); if (address === '/api/health') { await install(address); return new Response(null); } asked.push(address); return install(address); };
  keepReads();
 });
@@ -108,4 +109,31 @@ test('sixty reads are kept, the oldest let go first', async () => {
  install = () => screen({ files: 3 });
  for (let n = 0; n < 62; n++) { await read(`${library}&n=${n}`); await expect.poll(async () => (await kept()).at(-1)).toBe(`${library}&n=${n}`); }
  await expect.poll(async () => (await kept()).length).toBe(60); expect((await kept())[0]).toBe(`${library}&n=2`);
+});
+
+/** An answer whose body ends at `over`. */
+function slow(data: object) { let over = () => {}; const body = new ReadableStream<Uint8Array>({ start(to) { over = () => { to.enqueue(new TextEncoder().encode(JSON.stringify(data))); to.close(); }; } }); return { answer: new Response(body, { headers: { 'Content-Type': 'application/json' } }), over: () => over() }; }
+const settled = () => new Promise(done => setTimeout(done, 150));
+
+test('a read still on its way when what was read is forgotten, for a page that is gone or by another tab signing out, is not kept after it', async () => {
+ const skills = '/api/screens/skills?slug=saltmarsh', removed = '/api/screens/agents?slug=elsewhere';
+ for (const forget of [async () => { install = () => Response.json({ kind: 'missing' }); await read(removed); }, () => forgetReads()]) {
+  const late = slow({ kind: 'screen', person: ana, data: { files: 3 } }); install = () => late.answer; const body = window.fetch(library).then(answer => answer.text()); await settled();
+  await forget(); await settled(); late.over(); await body; await settled(); expect(await kept()).toEqual([]);
+ }
+ install = () => screen({ files: 3 }); await read(skills); await expect.poll(() => kept()).toEqual([skills]);
+});
+
+test('of two reads of a Conversation\'s messages that cross, the one asked last is the one kept', async () => {
+ install = () => screen({ title: 'Plan' }); await read(chat);
+ const first = slow({ state: 'found', messages: ['one'] }); install = () => first.answer; const older = window.fetch(messages).then(answer => answer.text()); await settled();
+ install = () => Response.json({ state: 'found', messages: ['one', 'two'] }); await read(messages); await expect.poll(async () => (await kept()).length).toBe(2);
+ first.over(); await older; await settled(); await cut();
+ expect(JSON.parse((await read(chat, true)).trimEnd().split('\n')[1]).value.messages).toEqual(['one', 'two']);
+});
+
+test('once the Device app is turned off, in this tab or another, a page still open keeps no read', async () => {
+ install = address => address === messages ? Response.json({ state: 'found', messages: ['one'] }) : screen({ files: 3 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
+ document.cookie = `${deviceCookie}=; path=/; max-age=0`; await forgetDeviceApp();
+ expect(JSON.parse(await read(library)).data).toEqual({ files: 3 }); await read(messages); await settled(); expect(await kept()).toEqual([]);
 });

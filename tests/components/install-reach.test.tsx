@@ -41,6 +41,8 @@ test('a computer that slept is tried at once as it wakes, on the page in sight',
  beat(); const part = told(); await seconds(5); beat(); expect(part.goOn).not.toHaveBeenCalled();
  vi.setSystemTime(Date.now() + 600_000); beat(); expect(part.goOn).toHaveBeenCalledOnce();
  seen = 'hidden'; vi.setSystemTime(Date.now() + 600_000); beat(); expect(part.goOn).toHaveBeenCalledOnce();
+ // Found awake while it was out of sight, it is tried as it is seen again.
+ seen = 'visible'; beat(); expect(part.goOn).toHaveBeenCalledTimes(2); beat(); expect(part.goOn).toHaveBeenCalledTimes(2);
 });
 
 test('an answer of the gateway with no server behind it is none, and one of the install with another status is one', async () => {

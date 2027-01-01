@@ -52,3 +52,21 @@ test('another person\'s messages are not handed on', async () => {
  queued('c1', 'First', company); await render(<QueueAway person="ben"/>); changeQueue('ben', 'c9', queue => queueActs.add(queue, 'Mine', 'Mine', 'key-Mine', undefined, [], company)); await render(<QueueAway person="ben"/>);
  await expect.poll(() => asked.map(({ message }) => message)).toEqual(['Mine']);
 });
+
+/** What another tab writes, as the browser tells this one. */
+const fromAnotherTab = (write: () => void) => { write(); window.dispatchEvent(new StorageEvent('storage', { key: 'gtmworks:queued' })); };
+
+test('a message another tab queued while it was cut off, and was closed with, is handed on by a page that never was', async () => {
+ await render(<QueueAway person={ana}/>); fromAnotherTab(() => queued('c1', 'First', company)); await expect.poll(() => asked.map(({ message }) => message)).toEqual(['First']);
+ // The part that hands on is here by now, and hears of the next as well.
+ await expect.poll(() => waiting('c1')).toEqual([]); fromAnotherTab(() => queued('c2', 'Second', company)); await expect.poll(() => asked.map(({ message }) => message)).toEqual(['First', 'Second']);
+});
+
+test('an answer that comes once another person has signed in and written leaves their queue as it is', async () => {
+ for (const answer of [() => Response.json({ run: 'r1' }), () => refused('queueBusy'), () => refused('conversationForbidden'), () => { throw new TypeError('cut'); }]) {
+  localStorage.clear(); asked = []; let over = () => {}; answers = () => new Promise<Response>((done, fail) => { over = () => { try { done(answer()); } catch (error) { fail(error); } }; });
+  queued('c1', 'First', company); const page = await render(<QueueAway person={ana}/>); await expect.poll(() => asked.length).toBe(1);
+  changeQueue('ben', 'c9', queue => queueActs.add(queue, 'Mine', 'Mine', 'key-Mine')); over(); await new Promise(done => setTimeout(done, 100));
+  expect(readQueue('ben', 'c9').entries.map(({ text }) => text)).toEqual(['Mine']); await page.unmount();
+ }
+});

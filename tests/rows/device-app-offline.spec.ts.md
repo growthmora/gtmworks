@@ -3,6 +3,7 @@ promise: Cut off for two minutes while a reply runs and a draft is written, the 
 promise: With the install stopped, a new window opens a Conversation read before, marked as last read, and reads it again once the install is back (#5796).
 promise: A new build during a draft is offered and does not load the page; once the message is sent and answered the page takes it (#5796).
 promise: After signing out, and for another person on the same browser, nothing read before is shown (#5796).
+promise: A release taken by its line while what the page holds cannot go over the load has the browser ask the person first (#5796).
 runtime: 40 s
 also guarded by: components/install-reach.test.tsx and components/device-kept.test.tsx (each rule by itself)
 also guarded by: page-loads-itself.spec.ts (what goes over a load, through both doors)

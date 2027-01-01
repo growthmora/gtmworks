@@ -13,8 +13,17 @@ export function onForgotten(then:()=>void):()=>void {
  const channel=new BroadcastChannel(word); channel.onmessage=()=>{ forgetTab(); then(); }; return ()=>channel.close();
 }
 
+// The last time what was read was forgotten in this browser, by a mark of its own: a read asked for before it is not kept after it, whichever tab forgot.
+const forgotten='gtmworks-reads-forgotten';
+let here='';
+/** The mark as it is now, to be asked again once a read has come. */
+export const lastForgotten=()=>{ try { return localStorage.getItem(forgotten)??here; } catch { return here; } };
+function markForgotten() { here=crypto.randomUUID(); try { localStorage.setItem(forgotten,here); } catch { /* the browser keeps nothing: this tab's own */ } }
+
 /** Forgets what was read, here and in this tab (app/conversation/engine-page.ts): the person signed out, or another (`but`) is signed in. */
 export async function forgetReads(but?:string) {
+ // Before they go: a read kept between the two would stay.
+ if(!but) markForgotten();
  if(but===undefined) { forgetTab(); if('BroadcastChannel' in globalThis) { const channel=new BroadcastChannel(word); channel.postMessage(null); channel.close(); } }
  await drop(name=>name.startsWith(readsPrefix)&&(but===undefined||name!==readsOfPerson(but))).catch(()=>undefined);
 }

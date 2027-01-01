@@ -94,6 +94,11 @@ test('a new build during a draft does not load the page, which offers it; once t
   await hide(page); await second.serves('gnewer'); await expect(page.getByRole('button', { name: 'Load it now' })).toBeVisible({ timeout: 20000 });
   // More often than a page that finds two quiet moments in a row needs, and still the same page.
   await expect.poll(looks, { timeout: 20000 }).toBeGreaterThanOrEqual(4); await expect(box(page)).toHaveValue('REPLY On it.');
+  // What the page holds cannot be handed over the load: pressed, the line has the browser ask first, and a person who stays loses nothing.
+  await page.evaluate(() => { const set = Storage.prototype.setItem; Object.assign(window, { mend: () => { Storage.prototype.setItem = set; } }); Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); }; });
+  const asked: string[] = []; page.once('dialog', ask => { asked.push(ask.type()); void ask.dismiss(); });
+  await page.getByRole('button', { name: 'Load it now' }).click({ noWaitAfter: true }); await expect.poll(() => asked).toEqual(['beforeunload']);
+  expect(await looks()).not.toBe('loaded'); await expect(box(page)).toHaveValue('REPLY On it.'); await page.evaluate(() => (window as unknown as { mend: () => void }).mend());
   await box(page).press('Enter'); await expect.poll(() => looks().catch(() => 0), { timeout: 30000 }).toBe('loaded');
   await expect(page.locator('.msg[data-author=agent]').last()).toContainText('On it.', { timeout: 20000 }); await ready(page); await expect(box(page)).toHaveValue(''); expect(inEngine(4, 'On it.')).toBe(1);
  } finally { await second.settle(); await second.stop(); }

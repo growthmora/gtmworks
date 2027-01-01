@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { buildHeader, linesType } from '@/lib/page-read.mjs';
 import { cutOffSince, doubtReach, noInstall, onReach, reaches } from '@/lib/install-reach';
-import { forgetReads, readsOfPerson } from '@/lib/kept-reads';
+import { deviceAppOn } from '@/lib/device-door';
+import { forgetReads, lastForgotten, readsOfPerson } from '@/lib/kept-reads';
 import { movedScreen } from '@/lib/device-screens.mjs';
 
 // The last reads (#5796, ADR 0115): each answer a page is drawn from is kept in this browser, for the signed-in person alone, and given
@@ -45,13 +46,23 @@ function whole(text:string,type:string|null) {
  const pieces=said.filter(line=>'value' in line);
  return pieces.length===(head.coming?.length??0)?{...head,data:{...head.data,...Object.fromEntries(pieces.map(({part,value})=>[part,value]))},pieces:pieces.map(({part})=>part)}:null;
 }
-async function put(person:string,address:string,read:Omit<Kept,'person'|'at'>) {
+// A read as it is asked for: its place among them all, and what was forgotten last by then.
+type Begun={at:number,forgotten:string};
+let asks=0;
+const begin=():Begun=>({at:++asks,forgotten:lastForgotten()});
+/** Whether what came for it may be kept still: nothing was forgotten since, and the Device app is on. */
+const may=({forgotten}:Begun)=>lastForgotten()===forgotten&&deviceAppOn();
+// The newest ask kept at each address. Two reads of one may cross, and the earlier one never takes the later one's place.
+const newest=new Map<string,number>();
+async function put(begun:Begun,person:string,address:string,read:Omit<Kept,'person'|'at'>) {
+ if(!may(begun)||begun.at<(newest.get(address)??0)) return;
+ newest.set(address,begun.at);
  const mine=await caches.open(readsOfPerson(person));
  await mine.put(address,Response.json({person,at:Date.now(),...read} satisfies Kept));
  await forgetReads(person);
  const held=await mine.keys(); await Promise.all(held.slice(0,Math.max(0,held.length-most)).map(each=>mine.delete(each)));
- // They signed out while this was on its way.
- if(signedIn()!==person) await forgetReads();
+ // They signed out while this was on its way, or what was read was forgotten.
+ if(signedIn()!==person) await forgetReads(); else if(!may(begun)) await mine.delete(address);
 }
 const keptRead=async(address:string):Promise<Kept|null>=>{
  const person=signedIn(); if(!person||!stored()) return null;
@@ -61,21 +72,21 @@ const keptRead=async(address:string):Promise<Kept|null>=>{
 
 /** Keeps the answer to a screen's read. One that sends the person away or finds nothing ends what was kept of it, and, as it may be that they
  * are no Member of the Company any more, which it does not say, every other read kept for them: those are kept again as they are opened. */
-async function keepScreen(address:string,answer:Response) {
+async function keepScreen(begun:Begun,address:string,answer:Response) {
  const person=signedIn(), read=whole(await answer.text(),answer.headers.get('content-type')); if(!read) return;
  if(read.kind==='go'&&read.to?.startsWith('/sign-in')) { await forgetReads(); return; }
  if(read.kind==='missing'||read.to?.startsWith('/no-company')) { await forgetReads(''); return; }
- if(read.to!==undefined&&movedScreen(read.to.split(/[?#]/)[0])) { if(person) await put(person,address,{data:{},pieces:[],to:read.to}); return; }
+ if(read.to!==undefined&&movedScreen(read.to.split(/[?#]/)[0])) { if(person) await put(begun,person,address,{data:{},pieces:[],to:read.to}); return; }
  if(read.kind!=='screen') { if(person) await (await caches.open(readsOfPerson(person))).delete(address); return; }
- if(person&&read.person===person) await put(person,address,{data:read.data??{},pieces:read.pieces,...(read.alone?{alone:true}:{})});
+ if(person&&read.person===person) await put(begun,person,address,{data:read.data??{},pieces:read.pieces,...(read.alone?{alone:true}:{})});
 }
 // A Conversation's newest messages are read by its transcript (app/conversation/engine-page.ts) again and again as it grows, so the last
 // of those reads is what its page opens with. That read itself is never answered from here: the transcript would take it for the Engine's word.
 const messagesOf=(conversation:string)=>`/api/conversations/kept/${conversation}`;
 // `person`: who it was asked for, since the answer names nobody and another may have signed in meanwhile.
-async function keepMessages(person:string|null,address:string,answer:Response) {
+async function keepMessages(begun:Begun,person:string|null,address:string,answer:Response) {
  const read=await answer.json() as {state?:string};
- if(person&&person===signedIn()&&(read.state==='found'||read.state==='none')) await put(person,address,{data:read,pieces:[]});
+ if(person&&person===signedIn()&&(read.state==='found'||read.state==='none')) await put(begun,person,address,{data:read,pieces:[]});
 }
 
 /** The kept answer to a screen's read, as it was asked for: in lines, or whole. */
@@ -110,8 +121,8 @@ async function screenRead(address:string,lines:boolean,ask:()=>Promise<Response>
  // Asked once more where the install turns out to be there: one request lost is not an install that is gone.
  for(const last of [false,true]) {
   if(cutOffSince()!==null) { const held=await keptScreen(address,lines); if(held) return held; }
-  const answer=await answerOf(ask);
-  if(answer) { say(address,null); if(answer.ok&&stored()&&ofThisRelease(answer)) void keepScreen(address,answer.clone()).catch(()=>undefined); return answer; }
+  const begun=begin(), answer=await answerOf(ask);
+  if(answer) { say(address,null); if(answer.ok&&stored()&&ofThisRelease(answer)) void keepScreen(begun,address,answer.clone()).catch(()=>undefined); return answer; }
   if(!last&&!await reaches()) { const held=await keptScreen(address,lines); if(held) return held; break; }
  }
  throw new TypeError(`${address.split('?')[0]} could not be read`);
@@ -123,12 +134,13 @@ export function keepReads() {
  window.fetch=async(input,init)=>{
   const url=new URL(input instanceof Request?input.url:String(input),location.href), method=init?.method??(input instanceof Request?input.method:'GET');
   const send=()=>ask(input,init);
-  if(method.toUpperCase()!=='GET'||url.origin!==location.origin) return send();
+  // Turned off, in this tab or another, the app keeps nothing more (app/settings-account-parts.tsx).
+  if(method.toUpperCase()!=='GET'||url.origin!==location.origin||!deviceAppOn()) return send();
   // The Plan board's page is a frame of its own, which only the install fills.
   if(url.pathname.startsWith('/api/screens/')&&url.pathname!=='/api/screens/plan') return screenRead(url.pathname+url.search,new Headers(init?.headers).get('accept')===linesType,send);
   const conversation=url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read'&&url.searchParams.get('offset')==='0'&&url.searchParams.get('conversation');
   if(!conversation||!stored()) return send();
-  const person=signedIn(), answer=await send(); if(answer.ok) void keepMessages(person,messagesOf(conversation),answer.clone()).catch(()=>undefined);
+  const begun=begin(), person=signedIn(), answer=await send(); if(answer.ok) void keepMessages(begun,person,messagesOf(conversation),answer.clone()).catch(()=>undefined);
   return answer;
  };
 }
