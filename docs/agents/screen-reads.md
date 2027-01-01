@@ -76,7 +76,7 @@ A screen whose read is there opens from the device with four additions (#5783), 
 4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. What only the
    server's page has (its status, its HTML before any script) is checked through that door alone (`doorOf`, `opensNotFound`).
 
-A component that hands something to the page it opens through a module's own memory (words for a message box, the page that stands beside)
+A component that hands something to the page it opens through a module's own memory (words for a message box, the page that stands beside, a notice)
 hands it on by name with `handsOn` (`lib/quiet-moment.ts`, #5791): while some pages open from the device and some from the server, the
 next page may be another document, whose memory is its own.
 
