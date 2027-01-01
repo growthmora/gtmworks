@@ -118,7 +118,7 @@ const evidenceText = (folder, evidence, output, github) => {
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
- * Runs the `gate` steps, then, when they passed, every other step at once, but one with `after` once the step it names has ended; when one failed the others are skipped. Prints each step's output when it ends. A step still running `limit` ms after the run began is stopped and red. Resolves to [{ name, result }] in step order, a stopped one's with `pastLimit: true`.
+ * Runs the `gate` steps, then, when they passed, every other step at once, but one with `after` once the step it names has ended; when one failed the others are skipped. Prints each step's output when it ends. A step still running `limit` ms after the run began is stopped and red. Resolves to [{ name, result }] in step order, a stopped one's with `stopped: true`.
  */
 export async function run(list, { skip = [], env = process.env, write = text => process.stdout.write(text), limit = stepLimit } = {}) {
   const github = env.GITHUB_ACTIONS === 'true';
@@ -165,7 +165,7 @@ export async function run(list, { skip = [], env = process.env, write = text => 
         running.delete(child);
         const result = pastLimit ? 'failure' : code === 0 ? 'success' : signal ? 'cancelled' : 'failure';
         const output = pastLimit + Buffer.concat(chunks).toString();
-        const settle = () => { show(step, result, output, started, pastLimit ? 'its limit' : code ?? signal); resolve({ name, result, ...(pastLimit && { pastLimit: true }) }); };
+        const settle = () => { show(step, result, output, started, pastLimit ? 'its limit' : code ?? signal); resolve({ name, result, ...(pastLimit && { stopped: true }) }); };
         // A step is settled once its log file is closed, so nothing writes into the ledger folder after the run returns.
         if (log) { log.once('close', settle); log.end(); } else settle();
       };

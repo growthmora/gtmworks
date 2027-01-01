@@ -63,7 +63,7 @@ test('a round stopped by its limit is named as that, unless a test had already f
     return said.at(-1);
   };
   const [slow, ...broken] = await Promise.all(['✔ quick test (1ms)', '✖ broken test (1ms)', '   \\033[31m×\\033[39m broken test 1ms'].map(stopped));
-  assert.match(slow, /^round 1 of the changed node tests was stopped by its limit, 3 s, and no test had failed: /);
+  assert.match(slow, /^round 1 of the changed node tests was stopped by its limit, 3 s, with no test failed in its output until then: /);
   assert.doesNotMatch(slow, /now and then/);
   assert.match(slow, /quick test/, 'with its output');
   for (const said of broken) assert.match(said, /^round 1 of the changed node tests is red, .*now and then/);

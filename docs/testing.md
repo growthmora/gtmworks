@@ -255,7 +255,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   tests run at a low priority beside a busy process on every core. The first red round fails the job with its failing tests
   named: a wait on the machine's clock, or a box measured while it still moves, is fixed there and not by the next session
   whose pull request meets it (#4362). A round still running at the step's limit of 20 minutes is stopped, and the log says so when
-  no test had failed in it: the changed tests then need to do less, not a steadier wait (#5910).
+  its output names no failed test: the changed tests then need to do less, or one of them never ends (#5910).
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: a test that
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull

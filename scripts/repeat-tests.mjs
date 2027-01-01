@@ -60,10 +60,13 @@ export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, roundL
     const ledger = `${dir}/${step.name}-${done}`;
     mkdirSync(ledger, { recursive: true });
     const output = [];
-    const [{ result, pastLimit }] = await run([step], { env: { ...env, LEDGER: ledger }, limit: roundLimit, write: text => output.push(text) });
+    const [{ result, stopped }] = await run([step], { env: { ...env, LEDGER: ledger }, limit: roundLimit, write: text => output.push(text) });
     if (result !== 'success') {
-      if (pastLimit && !namesFailure(output.join(''))) write(`round ${done} of the changed ${step.name} tests was stopped by its limit, ${roundLimit / 1000} s, and no test had failed: one round takes too long, so the changed tests are made to do less (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
-      else write(`round ${done} of the changed ${step.name} tests is red, after ${done - 1} green: a test that fails now and then throws other pull requests out of the merge queue, so its cause is fixed here (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
+      const log = output.join('');
+      const why = stopped && !namesFailure(log)
+        ? `was stopped by its limit, ${roundLimit / 1000} s, with no test failed in its output until then: a round takes too long, or a test in it never ends`
+        : `is red, after ${done - 1} green: a test that fails now and then throws other pull requests out of the merge queue, so its cause is fixed here`;
+      write(`round ${done} of the changed ${step.name} tests ${why} (docs/testing.md, "Changed tests are repeated")\n${log}`);
       return { rounds: done, passed: false };
     }
     rmSync(ledger, { recursive: true, force: true });
