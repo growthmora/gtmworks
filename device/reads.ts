@@ -6,9 +6,9 @@ import type { Place } from './address';
 /** `ahead`: for a page only prepared; `first`: for the page the browser just opened. */
 type How={ahead?:boolean,first?:boolean};
 type Drawn<Data>=Extract<ScreenRead<Data>,{kind:'screen'}>;
-/** What a place is drawn from, both asked at once; null where the person is told "not found". `to` is where they are sent
- * instead, and then the other two never answer: what is on the page stays until the browser has gone. */
-export type Reads={frame:Promise<Drawn<FrameScreen>|null>,screen:Promise<Drawn<unknown>|null>,to:Promise<string|null>};
+/** What a place is drawn from, all asked at once; null where the person is told "not found". `to` is where they are sent
+ * instead, and then the others never answer: what is on the page stays until the browser has gone. */
+export type Reads={frame:Promise<Drawn<FrameScreen>|null>,around:Promise<Drawn<unknown>|null>|null,screen:Promise<Drawn<unknown>|null>,to:Promise<string|null>};
 
 export const never=new Promise<never>(()=>{});
 /** The build these files are of, said as Next's own requests say it: the gateway answers an open page from its own build
@@ -25,17 +25,19 @@ async function asked<Data>(address:string,{pathname,href}:Place,{ahead,first}:Ho
  return await answer.json() as ScreenRead<Data>;
 }
 
-/** A place's two reads; `frame` is the one already held for its Company. */
+/** A place's reads, the frame's not asked again when it is held. */
 export function readsOf(place:Place,{frame,...how}:{frame?:Reads['frame']}&How):Reads {
- const screenRead=asked<unknown>(place.ask,place,how);
- const frameRead:Promise<ScreenRead<FrameScreen>>=frame?frame.then(held=>held??{kind:'missing'}):asked<FrameScreen>(place.frame,place,how);
- // The screen's own word first: its way back from sign-in is the exact one. Two reads for two people (another signed in on
- // this browser between them) are one page's again once it is loaded.
- const to=Promise.all([screenRead,frameRead]).then(([screen,around])=>screen.kind==='go'?screen.to:around.kind==='go'?around.to
-  :screen.kind==='screen'&&around.kind==='screen'&&screen.person!==around.person?place.href:null);
+ const screenRead=asked<unknown>(place.ask,place,how), aroundRead=place.around===null?null:asked<unknown>(place.around,place,how);
+ const frameRead:Promise<ScreenRead<FrameScreen>>=frame?frame.then(read=>read??{kind:'missing'}):asked<FrameScreen>(place.frame,place,how);
+ // The screen's own word first: its way back from sign-in is the exact one. Reads for two people (another signed in on this
+ // browser between them) are one page's again once it is loaded.
+ const to=Promise.all([screenRead,...aroundRead?[aroundRead]:[],frameRead]).then((all:ScreenRead<unknown>[])=>{
+  const sent=all.find(read=>read.kind==='go');
+  return sent?sent.to:new Set(all.flatMap(read=>read.kind==='screen'?[read.person]:[])).size>1?place.href:null;
+ });
  const drawn=async<Data>(read:Promise<ScreenRead<Data>>)=>{ if(await to!==null) return never; const found=await read; return found.kind==='screen'?found:null; };
- const reads={frame:drawn(frameRead),screen:drawn(screenRead),to};
+ const reads={frame:drawn(frameRead),around:aroundRead&&drawn(aroundRead),screen:drawn(screenRead),to};
  // One that nobody waits for (a page only prepared) fails to nobody; a page that is drawn from it says so there.
- for(const read of Object.values(reads)) read.catch(()=>undefined);
+ for(const read of Object.values(reads)) read?.catch(()=>undefined);
  return reads;
 }

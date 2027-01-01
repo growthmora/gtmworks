@@ -14,6 +14,7 @@ const {actionPermissions}=await import('../lib/route-permissions.mjs');
 
 const place=await companyAsked(); const {company,agent,people,engine}=place;
 after(()=>engine.close());
+Object.assign(place.functions,{set_voice_preferences:()=>null,save_member_note:()=>null});
 /** @param {string|null} who @param {string} name @param {unknown} given @param {Record<string,string>} headers */
 const call=(who,name,given,headers={})=>place.as(who,async()=>{
  const answer=await POST(new NextRequest(`http://app.test/api/actions/${name}`,{method:'POST',headers:{host:'app.test',origin:'http://app.test',...headers},body:typeof given==='string'?given:JSON.stringify(given)}),{params:Promise.resolve({name})});
@@ -55,9 +56,19 @@ test('each action is refused to every Role below its line, to a person of anothe
 
 test('an action of the person\'s own is refused signed out',async()=>{
  const own=Object.keys(deviceActions).filter(name=>!ofACompany.includes(name));
- assert.deepEqual(own.map(name=>[name,levels[name]]),[['revokeOutsideAssistant','signedIn']]);
- await call(null,'revokeOutsideAssistant',['client']);
- assert.deepEqual(past(),[]);
+ assert.deepEqual(own.map(name=>[name,levels[name]]),[['revokeOutsideAssistant','signedIn'],['saveVoicePreferences','signedIn']]);
+ const chosen={longestRecording:60,turnEnd:null,thinkingSound:'tick'};
+ for(const [name,sent] of /** @type {[string,unknown][]} */([['revokeOutsideAssistant','client'],['saveVoicePreferences',chosen]])) {
+  await call(null,name,[sent]);
+  assert.deepEqual(past(),[],name);
+ }
+ // Signed in, the person's choices are kept as they were sent, and one the page does not offer is refused before anything is.
+ assert.equal((await call('viewer','saveVoicePreferences',[chosen])).body,'');
+ assert.deepEqual(past(),['set_voice_preferences']);
+ for(const other of [{...chosen,longestRecording:45},{...chosen,thinkingSound:'bell'},{...chosen,turnEnd:true},{longestRecording:60},{},'x',null]) {
+  assert.match((await call('viewer','saveVoicePreferences',[other])).body,/^Could/);
+  assert.deepEqual(past(),[],JSON.stringify(other));
+ }
 });
 
 test('a page of another site runs none of them',async()=>{
@@ -77,6 +88,24 @@ test('an action asked by the files of another build is "not found", as Next\'s o
  assert.equal((await call('viewer','searchBoxPeople',[company],{'x-deployment-id':'gbefore'})).unknown,'1');
  assert.deepEqual(place.asked(),[]);
  assert.equal((await call('viewer','searchBoxPeople',[company],{'x-deployment-id':'gserving'})).status,200);
+});
+
+test('the note for the Agents is refused as its box says before it is kept',async()=>{
+ const save=async(/** @type {unknown} */ note)=>{ const {body}=await call('viewer','saveMemberNote',[{company,note}]); return [body,past()]; };
+ assert.deepEqual(await save('Answer in short points.'),['memberNoteSaved',['save_member_note']]);
+ assert.deepEqual(await save('x'.repeat(4001)),['memberNoteTooLong',[]]);
+ assert.deepEqual(await save('my api key: sk-abcdefghijklmnopqrstuvwx'),['memberNoteSecret',[]]);
+ assert.deepEqual(await save(null),['memberNoteFailed',[]]);
+ for(const sent of [[],[null]]) assert.deepEqual([(await call('viewer','saveMemberNote',sent)).body,past()],['memberNoteFailed',[]]);
+});
+
+test('a Skill refused by the Role, by what was sent or by its text says so to its box',async t=>{
+ t.mock.method(console,'error',()=>{});
+ const write=async(/** @type {string} */ who,/** @type {unknown[]} */ sent)=>(await call(who,'writeSkill',sent)).body;
+ const notAllowed={state:'problem',problem:'skillProblemNotAllowed'};
+ assert.deepEqual(await write('contributor',given('writeSkill')),notAllowed);
+ assert.deepEqual(await write('manager',[null]),notAllowed);
+ assert.deepEqual(await write('manager',[{company,slug:'saltmarsh',agent,content:''}]),{state:'problem',problem:'skillProblemHeader'});
 });
 
 test('a picked Agent\'s details are answered as plain data to a Member who sees the Agent (#5784)',async()=>{

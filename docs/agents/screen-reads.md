@@ -62,12 +62,17 @@ In this order:
 
 A screen whose read is there opens from the device with four additions (#5783), and no component of it changes:
 
-1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/` and the values of the address its read asks for. This one
+1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/` and the values of the address its read asks for. A part of
+   the path that names something is `:name`, with a `?` when it may be left out, and is asked for by that name (`agents/:agent/:tab?`,
+   #5793). A screen of sections names the read of its frame as `around`, which is asked for beside the section's. This one
    list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
-2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A part only this screen needs is
-   loaded with `lazy`, so the first load keeps to its budget (`scripts/device-size.mjs`).
+2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A screen's code comes
+   apart (`device/apart.ts`, #5793): it is asked for as the screen's read is, so the app's first load keeps to its budget
+   (`scripts/device-size.mjs`) and the screen waits for no second round. What it shares with the first load stays there
+   (`startTogether` in `device/vite.config.mts`).
 3. **Its server actions**, in their area's file in `lib/device-actions/`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
-4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors.
+4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. What only the
+   server's page has (its status, its HTML before any script) is checked through that door alone (`doorOf`, `opensNotFound`).
 
 What Next answers a component (`next/navigation`, `next/link`) the Device app answers by the same names (`device/next-navigation.ts`,
 `device/next-link.tsx`). A module of Next, of Node or of the server alone that a component reaches fails the build by its name.
