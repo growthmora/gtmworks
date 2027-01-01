@@ -24,7 +24,7 @@ test('a day of another year says its year, in the zone it is written in, and one
 const near=new Map(Object.entries({
  'app/model-line.tsx':'when a limit ends, days ahead','app/settings-accounts.ts':'when a limit ends, days ahead','app/provider-limit.tsx':'when a limit ends, days ahead',
  'app/ready-made.tsx':'when a limit ends, days ahead','app/conversation/notes.tsx':'when a limit ends, days ahead','app/team-table.tsx':'when an Invite link ends, days ahead',
- 'app/usage-tables.tsx':'the days of a period of at most 90','app/c/[slug]/numbers/charts.tsx':'the days of a period of at most 30','app/c/[slug]/numbers/tile.tsx':'the days of a period of at most 30',
+ 'app/usage-tables.tsx':'the days of a period of at most 90','app/c/[slug]/numbers/charts.tsx':'the days of a period of at most 30',
  'app/c/[slug]/log/log-client.tsx':'written by workDate, which says the year',
  'addons/plan-board/public/page/automation.js':'a rule\'s day of every year',
 }));

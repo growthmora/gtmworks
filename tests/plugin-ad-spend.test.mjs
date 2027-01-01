@@ -241,6 +241,14 @@ for one in threads: one.start()
 for one in threads: one.join()
 out['together'] = [len(app.calls), got[0] == got[1]]
 
+# The Agents' tool's spend (#5940, figure_five.py) is the page's own reading of the same days.
+app.change = None
+figure_five = importlib.import_module('gtmworks_plugin.figure_five')
+T = 'co-' + 'e' * 32
+company(T, {T: app}).pick(['1', '2', '3'])
+shown = company(T, {T: app}).spend(7, False)
+out['tool'] = [shown, figure_five.Five(lambda kind: company(T, {T: app})).read('spend', {name: shown['current'][name] for name in ('since', 'until')}) if shown['state'] == 'read' else None]
+
 # The routes' own check of a request.
 made = []
 def company_of(main, profiles):
@@ -326,6 +334,12 @@ test('the spend is read for the last whole days and as many before them, added t
  assert.deepEqual(out.asked,['ads_get_ad_entities',{ad_account_id:'1',level:'ad_account',fields:['id','name','amount_spent'],time_range:'{"since": "2026-12-16", "until": "2026-12-22"}',include_additional_context:false}]);
  assert.deepEqual(out.ids,[4,20]);
  assert.deepEqual(out.paged,egp('4'));
+});
+
+test('the Agents\' tool gives the spend the page shows, one amount a currency (#5940)',()=>{
+ const [page,tool]=said().tool;
+ assert.ok(page.current.spend.length);
+ assert.deepEqual([tool.state,tool.at,tool.values],['read',page.current.at,page.current.spend.map(({currency,value})=>({value,unit:currency}))]);
 });
 
 test('opening the page again shortly after does not ask the app again; a fresh reading and a later one do',()=>{

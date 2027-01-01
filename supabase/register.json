@@ -135,6 +135,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "figure_presses": {
+   "group": "people",
+   "why": "Who pressed for one of a Company's figures, and when (#5940): switched on, put in place, declined, switched off, a Target or who looks after it. The figure and the number are the plugin's, in the Engine."
+  },
   "numbers_layouts": {
    "group": "people",
    "why": "How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager."

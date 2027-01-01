@@ -128,6 +128,63 @@
 .gw .numbers-page .chart-table thead th { color: var(--gw-text-3); border-color: var(--gw-border-2); }
 .gw .numbers-page .chart-table tfoot :is(th, td) { font-weight: var(--gw-fw-semibold); border-bottom: 0; border-top: 0.5px solid var(--gw-border-2); }
 
+/* The Company's Saved figures (#5940): a card for each, two by two on a desk, with what waits for an Administrator's press in its own
+   part. A Target's lines are the same under a tile and in a card. */
+.gw .numbers-page .figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--s5); align-items: start; }
+.gw .numbers-page .figs__none { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .numbers-page .figs__none .link-btn { position: relative; padding-inline: 0; font-size: inherit; color: var(--gw-text-1); }
+.gw .numbers-page .figs__wait { height: 64px; border-radius: var(--gw-r-sm); }
+.gw .numbers-page .fig { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; padding: var(--s4); border: 0.5px solid var(--gw-border-2); border-radius: var(--gw-r-md); }
+.gw .numbers-page .fig p { margin: 0; }
+.gw .numbers-page .fig__h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--s2); }
+.gw .numbers-page .fig__h h3 { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); overflow-wrap: anywhere; }
+.gw .numbers-page .fig__mark { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-wait-text); }
+.gw .numbers-page :is(.fig__mark, .fig__waits-h) .gw-icon { flex: none; width: 14px; height: 14px; }
+.gw .numbers-page .fig .kpi__val { white-space: normal; overflow-wrap: anywhere; }
+.gw .numbers-page .fig__line { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
+.gw .numbers-page .fig__sentence { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .numbers-page .fig__why { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-wait-text); overflow-wrap: anywhere; }
+.gw .numbers-page .fig__doubt { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--gw-wait-text); font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .numbers-page .fig .chart { grid-template-columns: minmax(0, 1fr); min-width: 0; margin-top: var(--s2); gap: 0; }
+.gw .numbers-page .fig .chart__h { min-height: 20px; margin-bottom: var(--s2); }
+.gw .numbers-page .fig .chart-table { margin-top: var(--s3); }
+/* The question changed here: what stands on the two sides of the line does not count the same. */
+.gw .numbers-page .chart__bars > [data-break] { border-inline-start: 1px dashed var(--gw-text-2); }
+.gw .numbers-page .chart__bars > [data-open] i { opacity: .5; }
+.gw .numbers-page .fig .chart-table__box:first-child { margin-top: 0; }
+.gw .numbers-page .fig .chart-table :is(tbody th, td[data-unread]) { white-space: normal; }
+.gw .numbers-page .fig__how { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); min-width: 0; }
+.gw .numbers-page :is(.fig__how, .target__before) summary { position: relative; inline-size: fit-content; cursor: pointer; }
+.gw .numbers-page .fig__how dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--s3); margin: var(--s2) 0; }
+.gw .numbers-page .fig__how dt { color: var(--gw-text-3); }
+.gw .numbers-page .fig__how dd { margin: 0; overflow-wrap: anywhere; }
+.gw .numbers-page .fig__how code { font-family: var(--gw-font-mono); overflow-wrap: anywhere; }
+.gw .figs__checks { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .figs__checks ul { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 4px; }
+.gw .figs__checks b { font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
+.gw .figs__checks [data-differs] > span { color: var(--gw-wait-text); }
+.gw .numbers-page .fig__waits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.gw .numbers-page .fig__waits:not(.fig__h + .fig__waits) { margin-top: var(--s3); padding-top: var(--s4); border-top: 0.5px solid var(--gw-border-2); }
+.gw .numbers-page .fig__waits-h { display: flex; align-items: center; gap: 6px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-wait-text); }
+.gw .numbers-page .fig__press { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.gw .numbers-page .fig__press .btn { position: relative; }
+.gw .numbers-page .fig__press .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+@media (hover: hover) { .gw .numbers-page .fig__press .btn--primary:hover { background: var(--gw-primary-hover); } }
+.gw .numbers-page .target { display: grid; gap: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .numbers-page .target p { margin: 0; }
+.gw .numbers-page .target__line { display: flex; flex-wrap: wrap; gap: 0 var(--s2); }
+.gw .numbers-page .target__line b { font-weight: var(--gw-fw-medium); color: var(--gw-text-1); }
+.gw .numbers-page .target__before ul { list-style: none; margin: 2px 0 0; padding: 0; }
+.gw.ad-dlg .target-fields { display: flex; gap: var(--s3); margin-bottom: var(--s2); }
+.gw.ad-dlg .target-fields > span { flex: 1 1 0; min-width: 0; display: grid; gap: var(--s1); }
+.gw.ad-dlg .target-none { margin-inline-end: auto; }
+.gw.ad-dlg .figs__known { display: grid; gap: var(--s2); margin-bottom: var(--s4); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw.ad-dlg .figs__known p { margin: 0; }
+.gw.ad-dlg .figs__known .chart-table__box { max-height: 30vh; overflow: auto; }
+.gw.ad-dlg .figs__known table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gw.ad-dlg .figs__known :is(th, td) { padding: 4px var(--s2); border-bottom: 0.5px solid var(--gw-border-3); text-align: end; font-weight: var(--gw-fw-regular); }
+.gw.ad-dlg .figs__known th:first-child { text-align: start; padding-inline-start: 0; }
+
 /* The campaigns (#4200): a table of figures that end on one line, wider than a phone, so there it scrolls inside its panel with
    the campaign's name kept in sight. The header's words are the buttons that order it; a campaign with ads opens under its row. */
 .gw .numbers-page .camps__scroll { container-type: inline-size; overflow-x: auto; margin-inline: calc(-1 * var(--s2)); border-radius: var(--gw-r-xs); }
@@ -213,7 +270,12 @@
   .gw.ad-dlg :is(.rule-own .set-input, .modal__foot .btn) { min-height: 44px; }
   .gw.ad-dlg .rule-guide { display: inline-flex; align-items: center; min-height: 44px; }
   .gw .numbers-page .kpi__rule summary::before { content: ""; position: absolute; inset: -14px 0; }
-  .gw .numbers-page :is(.chart .link-btn, .chart-table summary)::before { content: ""; position: absolute; inset: -14px -4px; }
+  .gw .numbers-page :is(.chart .link-btn, .figs__none .link-btn, .chart-table summary)::before { content: ""; position: absolute; inset: -14px -4px; }
+  .gw .numbers-page :is(.fig__how, .target__before) summary::before { content: ""; position: absolute; inset: -14px -4px; }
+  .gw .numbers-page .fig__press .btn::before { content: ""; position: absolute; inset: -7px 0; }
+  .gw.ad-dlg .modal__foot:has(.target-none) { flex-wrap: wrap; }
+  .gw.ad-dlg .target-none { flex: 1 0 100%; }
+  .gw.ad-dlg .target-fields .set-input, .gw.ad-dlg select.set-input { min-height: 44px; }
   .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .camps__table th:first-child { width: auto; min-width: 136px; max-width: 160px; }
   .gw .numbers-page .camps__sort { min-height: 44px; }

@@ -6134,6 +6134,35 @@ $$;
 ALTER FUNCTION public.fallback_model_work() OWNER TO postgres;
 
 --
+-- Name: figure_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.figure_agents(c uuid) RETURNS TABLE(profile text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select p.profile,k.name from public.company_profiles p left join public.hermes_agents k on k.company_id=c and k.id=public.company_profile_keeper(c) where p.company_id=c
+ union all
+ select o.profile,a.name from public.hermes_agents a cross join lateral (select public.agent_own_profile(c,a.id) as profile) o where a.company_id=c and o.profile is not null;
+$$;
+
+ALTER FUNCTION public.figure_agents(c uuid) OWNER TO postgres;
+
+--
+-- Name: figure_pressed(uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.figure_pressed(c uuid, presses uuid[]) RETURNS TABLE(press uuid, person text, pressed_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select f.id,p.name,f.pressed_at from public.figure_presses f left join public.people p on p.id=f.person_id
+  where f.company_id=c and f.id=any(presses) and public.can_manage_company(c);
+$$;
+
+ALTER FUNCTION public.figure_pressed(c uuid, presses uuid[]) OWNER TO postgres;
+
+--
 -- Name: finish_agent_change(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11148,6 +11177,24 @@ begin
 end $$;
 
 ALTER FUNCTION public.press_agent_access(c uuid, conversation uuid, request bigint, ask boolean) OWNER TO postgres;
+
+--
+-- Name: press_figure(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.press_figure(c uuid, act text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ made uuid;
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'numbersNotAllowed' using errcode='42501'; end if;
+ insert into public.figure_presses(company_id,person_id,act) values (c,auth.uid(),press_figure.act) returning id into made;
+ return made;
+end $$;
+
+ALTER FUNCTION public.press_figure(c uuid, act text) OWNER TO postgres;
 
 --
 -- Name: provider_accounts_work(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -18824,6 +18871,27 @@ CREATE SEQUENCE public.engine_dashboard_log_ids
 ALTER SEQUENCE public.engine_dashboard_log_ids OWNER TO postgres;
 
 --
+-- Name: figure_presses; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.figure_presses (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    person_id uuid,
+    act text NOT NULL,
+    pressed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT figure_presses_act_check CHECK ((act = ANY (ARRAY['switch_on'::text, 'put_in_place'::text, 'take_off'::text, 'target'::text, 'looks_after'::text])))
+);
+
+ALTER TABLE public.figure_presses OWNER TO postgres;
+
+--
+-- Name: TABLE figure_presses; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.figure_presses IS 'Who switched a Saved figure on, put a correction in place, set a Target or named who looks after one (#5940), and when. The Engine keeps the press''s id beside what it changed.';
+
+--
 -- Name: good_morning_results; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -20758,6 +20826,13 @@ ALTER TABLE ONLY public.conversations
     ADD CONSTRAINT conversations_pkey PRIMARY KEY (id);
 
 --
+-- Name: figure_presses figure_presses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.figure_presses
+    ADD CONSTRAINT figure_presses_pkey PRIMARY KEY (id);
+
+--
 -- Name: good_morning_results good_morning_results_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21702,6 +21777,18 @@ CREATE UNIQUE INDEX conversations_one_good_morning ON public.conversations USING
 --
 
 CREATE INDEX conversations_session_mark ON public.conversations USING btree (id) WHERE ((hermes_session_id IS NOT NULL) AND ((archived_at IS NOT NULL) IS DISTINCT FROM COALESCE(session_archived, false)));
+
+--
+-- Name: figure_presses_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX figure_presses_company ON public.figure_presses USING btree (company_id);
+
+--
+-- Name: figure_presses_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX figure_presses_person ON public.figure_presses USING btree (person_id);
 
 --
 -- Name: good_morning_results_morning; Type: INDEX; Schema: public; Owner: postgres
@@ -23411,6 +23498,20 @@ ALTER TABLE ONLY public.conversations
     ADD CONSTRAINT conversations_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id);
 
 --
+-- Name: figure_presses figure_presses_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.figure_presses
+    ADD CONSTRAINT figure_presses_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: figure_presses figure_presses_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.figure_presses
+    ADD CONSTRAINT figure_presses_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
 -- Name: good_morning_results good_morning_results_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -24884,6 +24985,12 @@ ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY conversations_read ON public.conversations FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND ((person_id = auth.uid()) OR public.is_company_owner(company_id))));
+
+--
+-- Name: figure_presses; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.figure_presses ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: good_morning_results; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -27335,6 +27442,20 @@ REVOKE ALL ON FUNCTION public.fallback_model_work() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.fallback_model_work() TO service_role;
 
 --
+-- Name: FUNCTION figure_agents(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.figure_agents(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.figure_agents(c uuid) TO service_role;
+
+--
+-- Name: FUNCTION figure_pressed(c uuid, presses uuid[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.figure_pressed(c uuid, presses uuid[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.figure_pressed(c uuid, presses uuid[]) TO authenticated;
+
+--
 -- Name: FUNCTION finish_agent_change(change uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -28960,6 +29081,13 @@ GRANT ALL ON FUNCTION public.postpone_app_card(c uuid, conversation uuid, card b
 
 REVOKE ALL ON FUNCTION public.press_agent_access(c uuid, conversation uuid, request bigint, ask boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.press_agent_access(c uuid, conversation uuid, request bigint, ask boolean) TO authenticated;
+
+--
+-- Name: FUNCTION press_figure(c uuid, act text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.press_figure(c uuid, act text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.press_figure(c uuid, act text) TO authenticated;
 
 --
 -- Name: FUNCTION provider_accounts_work(); Type: ACL; Schema: public; Owner: postgres

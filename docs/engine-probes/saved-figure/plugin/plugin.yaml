@@ -1,0 +1,6 @@
+name: savedfigure
+version: 1.0.0
+description: "The probe plugin of #5940: calls one tool of any connected App of a profile from the gateway's own HTTP listener, with no model, and says how its maker marked it."
+author: gtmworks
+# As gtmworks's own: loaded for every profile without a list naming it.
+kind: backend

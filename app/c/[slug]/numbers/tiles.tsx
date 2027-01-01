@@ -1,5 +1,5 @@
 'use client';
-import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { later } from '@/lib/later';
 import { useI18n } from '@/lib/i18n-client';
@@ -7,12 +7,15 @@ import type { Period } from '@/lib/numbers.mjs';
 import { changed, isFigure, numbersTiles, tileWidths, type KeptLayout, type Layout, type Tile, type TilesChange } from '@/lib/numbers-tiles.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
+import type { CompanyFigures } from '@/lib/numbers-figures.mjs';
 import { toast } from '@/app/toast';
 import { ask, useAppRead } from './app-read';
 import { Campaigns } from './campaigns';
 import { ChartsPanel, useCharts } from './charts';
 import { AppFigure } from './figures';
 import { FigureRow } from './numbers-client';
+import { SavedFigures } from './saved-figures';
+import { PageTargets, type TargetsOfPage } from './target';
 
 // Loaded with the first press of Edit tiles.
 const TilesDialog=later(()=>import('./tiles-dialog'),file=>file.default);
@@ -82,12 +85,15 @@ function useLayout(company:string,person:string,drawn:KeptLayout) {
  return {layout:waiting.reduce<Layout>(changed,newer(drawn,newest)),change};
 }
 
-/** The Company's tiles under their line, then the rest of the page (`children`). */
+/** The Company's tiles under their line, its Saved figures (#5940), then the rest of the page (`children`). One read has the Saved figures
+ * and the Targets, which the tiles show theirs of. */
 export function NumbersTiles({company,person,period,owner,drawn,noApp,children}:{company:string,person:string,period:Period,owner:boolean,drawn:KeptLayout,noApp:ReactNode,children?:ReactNode}) {
  const {t}=useI18n(); const [editing,setEditing]=useState(false);
  const {layout,change}=useLayout(company,person,drawn);
  const tiles=layout.order.filter(tile=>!layout.hidden.includes(tile));
+ const saved=useAppRead<CompanyFigures>('/api/numbers/figures',company,period), {read,reading,again}=saved;
+ const page=useMemo<TargetsOfPage>(()=>read?.state==='read'?{company,owner,figures:read,reading,again:figure=>again(figure??false)}:null,[company,owner,read,reading,again]);
  return <><NumbersHead><button type="button" className="btn btn--secondary btn--sm" aria-haspopup="dialog" onClick={()=>setEditing(true)}>{t('numbersTilesEdit')}</button></NumbersHead>
-  <div className="dash__inner">{tiles.length>0&&<AppNumbers company={company} period={period} owner={owner} noApp={noApp} tiles={tiles}/>}{children}</div>
+  <PageTargets value={page}><div className="dash__inner">{tiles.length>0&&<AppNumbers company={company} period={period} owner={owner} noApp={noApp} tiles={tiles}/>}<SavedFigures company={company} page={page} read={saved}/>{children}</div></PageTargets>
   {editing&&<TilesDialog layout={layout} change={change} closed={()=>setEditing(false)}/>}</>;
 }

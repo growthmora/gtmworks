@@ -3,6 +3,7 @@
 // gets a reply ("Reply to: …") with no model, no key and no outside call. It runs until it is stopped.
 // Its Kanban board holds one Card being worked (spec #831): every seeded Company's board is this Engine's, and the
 // journey (scripts/cloud-verify.mjs, step 5) finds that Card in In progress.
+import { fakeFigures } from '../tests/fake-figures.mjs';
 import { fakeHermes } from '../tests/fake-hermes.mjs';
 import { hermesHostOf } from '../tests/lane.mjs';
 
@@ -39,7 +40,11 @@ const split=(total,shares)=>{ const all=shares.reduce((sum,one)=>sum+one,0); con
 const daily=(total,days)=>split(total,Array.from({length:days},(_,at)=>at%7===3?0:3+at*5%7));
 const byChannel=(total,names)=>split(total,names.map((_,at)=>names.length-at)).map((value,at)=>({name:names[at],value}));
 const drawn=(total,days,names)=>({state:'read',at:readAt,series:[{unit:null,total,days:daily(total,days),channels:byChannel(total,names)}]});
+// Its Saved figures (#5940) are the plugin's own over a shop's App: one of each kind the page draws, once the Company has
+// an Agent beside its main one, whose figures they are.
+const figures=fakeFigures({several:true});
 fake.settings.adAnswers={
+ ...figures.answers,
  '/gtmworks/ad-accounts':({company})=>({state:'read',partial:false,accounts,picked:picked.get(company)??[]}),
  '/gtmworks/ad-accounts/pick':body=>{ picked.set(body.company,body.accounts); return {state:'saved'}; },
  '/gtmworks/ad-spend':({company,days})=>{
@@ -89,6 +94,6 @@ fake.settings.lookKinds=[{id:'res.partner',name:'Contact'},{id:'crm.lead',name:'
 fake.settings.lookFields=[{id:'name',name:'Reference',type:'char',compares:['contains','is','not'],options:[]},
  {id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'draft',name:'Quotation'},{id:'sale',name:'Sales Order'}]},{id:'amount_total',name:'Total',type:'monetary',compares:['is','more','less'],options:[]}];
 console.log(`fake Hermes listening on http://${host}:8642 (management ${host}:9119), key ${fake.settings.key}`);
-const stop=async()=>{ await fake.close(); process.exit(0); };
+const stop=async()=>{ figures.close(); await fake.close(); process.exit(0); };
 process.on('SIGTERM',stop);
 process.on('SIGINT',stop);

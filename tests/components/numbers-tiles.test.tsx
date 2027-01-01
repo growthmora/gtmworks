@@ -49,7 +49,7 @@ const rows = () => [...document.querySelectorAll('[data-row]')].map(row => row.g
 const box = (tile: string) => document.querySelector(`[data-tile="${tile}"]`)!.getBoundingClientRect();
 const without = (...gone: string[]) => first.filter(tile => !gone.includes(tile));
 
-test('the first layout is the page as it was: four figures in a row, two under them, then the charts by day, by channel and the campaigns', async () => {
+test('the first layout is the page as it was: four figures in a row, two under them, then the charts by day, by channel and the campaigns, and the Saved figures after them', async () => {
  await page.viewport(1440, 900);
  const { screen } = await numbers();
  await expect.element(screen.getByRole('heading', { name: 'Campaigns' })).toBeVisible();
@@ -59,8 +59,8 @@ test('the first layout is the page as it was: four figures in a row, two under t
  expect(Math.round(box('costPerLead').right)).toBe(Math.round(box('costPerSale').right));
  // The figures stand 12px apart and the panels 16px, as the page's other parts do.
  expect(Math.round(box('revenue').top - box('spend').bottom)).toBe(12);
- const after = document.querySelector('.after')!.getBoundingClientRect();
- expect([box('days').top - box('revenue').bottom, box('channels').top - box('days').bottom, box('campaigns').top - box('channels').bottom, after.top - box('campaigns').bottom].map(Math.round)).toEqual([16, 16, 16, 16]);
+ const after = document.querySelector('.after')!.getBoundingClientRect(), saved = document.querySelector('[aria-labelledby="h-saved"]')!.getBoundingClientRect();
+ expect([box('days').top - box('revenue').bottom, box('channels').top - box('days').bottom, box('campaigns').top - box('channels').bottom, saved.top - box('campaigns').bottom, after.top - saved.bottom].map(Math.round)).toEqual([16, 16, 16, 16, 16]);
 });
 
 test('a tile is taken off, put back and moved by keyboard alone, and Reset tiles brings the first layout back', async () => {
@@ -140,7 +140,7 @@ test('a tile off the page leaves no hole, and with every panel off the charts an
  await screen.unmount();
  const again = await render(tree(kept.now));
  await expect.element(again.getByText('EGP').first()).toBeVisible();
- expect(new Set(asked)).toEqual(new Set(['/api/numbers/spend', '/api/numbers/sales']));
+ expect(new Set(asked)).toEqual(new Set(['/api/numbers/spend', '/api/numbers/sales', '/api/numbers/figures']));
 });
 
 test('another person\'s change made meanwhile is drawn with one\'s own, and it says so', async () => {

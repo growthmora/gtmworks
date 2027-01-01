@@ -1,0 +1,5 @@
+{
+ "issue": 5940,
+ "date": "2027-01-01",
+ "en": { "title": "Your company’s own figures, with Targets, on Numbers", "body": "Ask an agent for a number you care about and it proposes a figure that gtmworks then reads by itself every week or month. The main agent checks it, you switch it on under Saved figures, and you can set a Target on it or on a tile such as sales or cost per lead. Agents read the same numbers you do." }
+}

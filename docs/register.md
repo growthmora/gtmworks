@@ -77,6 +77,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `member_activity` | When a Member was last active in a Company, written at most once in five minutes, so Settings › Members can say when each Member was last seen (#3704). |  |
 | `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `people` | Each person who signs in: their name, their language and their account. |  |
+| `figure_presses` | Who pressed for one of a Company's figures, and when (#5940): switched on, put in place, declined, switched off, a Target or who looks after it. The figure and the number are the plugin's, in the Engine. |  |
 | `numbers_layouts` | How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager. |  |
 | `open_tabs` | Which chats and boards a person has open as tabs in a Company (#5795), kept for them alone so their next device has them: addresses in their order, never a title, and gone with their place in the Company. |  |
 | `sidebar_views` | Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same. |  |

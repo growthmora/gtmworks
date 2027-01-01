@@ -108,6 +108,9 @@ const acts=[
  ['what is paused read','GET /pause',on=>on().plugin.pauses(0)],
  ['an Agent paused','POST /pause',on=>on().plugin.pause({act:'pause',scope:profile,person:'10000000-0000-4000-8000-000000000001',reason:''})],
  ['a look\'s fields read','POST /gtmworks/routine-looks/fields',on=>on(profile).routines.lookFields({source:'odoo',kind:'crm.lead'})],
+ ['the Saved figures read','POST /gtmworks/figures',on=>on().figures.read({profiles:[profile]})],
+ ['a figure asked of by an Agent','POST /gtmworks/figures/agent',on=>on().figures.agent({profiles:[profile],by:profile,ask:{do:'list'}})],
+ ['a figure switched on','POST /gtmworks/figures/press',on=>on().figures.press({profiles:[profile],press:randomUUID(),act:{do:'switch_on',key:'visits',version:1}})],
 ];
 
 // An answer that stands but for a part the plugin cannot say yet names it beside its state.
