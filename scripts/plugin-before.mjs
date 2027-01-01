@@ -145,12 +145,11 @@ async function prove(base) {
 
 /** @param {string} base */
 async function own(base) {
+ // By its files, as its revision leaves its manifest out.
+ if(!git('diff','--name-only',base,'--',source)) { console.log(`The plugin is the one of ${base.slice(0,12)}, which \`prove\` walks with.`); return; }
  const work=mkdtempSync(join(tmpdir(),'plugin-own-'));
  try {
-  const revision=pluginRevision(await pluginFiles(source));
-  if(revision===pluginRevision(await pluginFiles(join(treeOf(base,join(work,'before')),source)))) { console.log(`The plugin is the one of ${base.slice(0,12)} (revision ${revision}), which \`prove\` walks with.`); return; }
-  const now=resolve('.'), plugin=join(work,'plugin');
-  await writePackage(source,plugin);
+  const now=resolve('.'), plugin=join(work,'plugin'), revision=await writePackage(source,plugin);
   console.log(`This app, on an Engine with its own plugin (revision ${revision}).`);
   for(const [at,is] of (await onEngine(`plugin-own-${revision}`,now,plugin,[now,now],work)).entries()) {
    const broken=lost(is), walk=`walk ${at+1} of 2`;

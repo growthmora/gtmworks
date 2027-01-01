@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +28,20 @@ test('what worked and no longer does fails, and a new capability passes only whe
 test('with the app\'s own plugin every step has to work, one that says it needs a newer plugin included',()=>{
  assert.deepEqual(lost({edit:ok}),[]);
  assert.deepEqual(lost({edit:ok,states:failed,figures:needsNewer}).map(one=>one.step),['states','figures']);
+});
+
+// The plugin's revision leaves its manifest out, so a change of that alone was taken for none.
+test('the app is walked with its own plugin when any file of it changed, its manifest included, and not when none did',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'plugin-own-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const git=(/** @type {string[]} */ ...args)=>execFileSync('git',['-c','user.name=ci','-c','user.email=ci@example.invalid',...args],{cwd:dir,encoding:'utf8'}).trim();
+ const stack='docs/engine-probes/engine-stack/stack.sh', manifest='lib/engine/gtmworks-plugin/plugin.yaml';
+ for(const part of ['scripts/plugin-before.mjs','lib/engine/plugin-package.mjs','lib/engine/gtmworks-plugin','package.json']) { mkdirSync(join(dir,part,'..'),{recursive:true}); cpSync(part,join(dir,part),{recursive:true}); }
+ mkdirSync(join(dir,stack,'..'),{recursive:true}); writeFileSync(join(dir,stack),'echo "the stack was started"; exit 3\n');
+ git('init','-q','-b','main'); git('add','.'); git('commit','-q','-m','the build before');
+ const own=()=>spawnSync('node',['scripts/plugin-before.mjs','own','HEAD'],{cwd:dir,encoding:'utf8'});
+ const same=own(); assert.equal(same.status,0,same.stderr); assert.match(same.stdout,/The plugin is the one of/);
+ writeFileSync(join(dir,manifest),`${readFileSync(join(dir,manifest),'utf8')}# changed\n`);
+ const changed=own(); assert.equal(changed.status,1); assert.match(changed.stderr,/the stack was started/);
 });
 
 test('an answer says the plugin is behind in any of its parts',()=>{
