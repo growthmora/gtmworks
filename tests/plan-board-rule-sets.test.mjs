@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOf, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
-import { answerRule, answersUnrouted, rulesEntering, ruleSets, setLeaves, setRules, setSends, setWrong } from '../addons/plan-board/public/rule-sets.mjs';
+import { answerRule, answersUnrouted, enteringList, ruleSets, setLeaves, setRules, setSends, setWrong } from '../addons/plan-board/public/rule-sets.mjs';
 import { suggestionMade } from '../addons/plan-board/public/suggestions.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -51,7 +51,7 @@ test('a set needs a list for each part, and two parts are never one list (#5841)
 });
 
 test('an answer is unrouted until a rule that is on moves the card for it, from wherever it is or from every list that sends (#5841)',()=>{
- const all=['accepted','changes','rejected'], left=rules=>answersUnrouted(rules,lists,board);
+ const all=['accepted','changes','rejected'], reviewer='dddddddd-0000-4000-8000-000000000001', left=rules=>answersUnrouted(rules,lists,board,reviewer);
  assert.deepEqual(left([]),all);
  const accepted=answerRule('accepted',id(1));
  assert.deepEqual(left([kept(accepted)]),['changes','rejected']);
@@ -61,6 +61,10 @@ test('an answer is unrouted until a rule that is on moves the card for it, from 
  assert.deepEqual(left([kept({...accepted,actions:[{do:'complete',on:true}]})]),all);
  assert.deepEqual(left([kept(answerRule('accepted',id(9)))]),all);
  assert.deepEqual(left([kept({...accepted,actions:[{do:'move',board:'cccccccc-0000-4000-8000-000000000001',list:id(9),at:'top'}]})]),['changes','rejected']);
+ // One that hears everyone but the reviewer, or somebody else alone, never hears an answer.
+ const by=who=>kept({...accepted,trigger:{...accepted.trigger,by:who}}), someone='dddddddd-0000-4000-8000-000000000002';
+ for(const who of [`except:${reviewer}`,someone]) assert.deepEqual(left([by(who)]),all);
+ for(const who of [reviewer,`except:${someone}`]) assert.deepEqual(left([by(who)]),['changes','rejected']);
  // One list's own rule is enough while that list alone sends, and not once another does.
  const sends=n=>kept(enters(id(n),{do:'submitContent'})), ofOne=kept(moves('contentAccepted',id(1),id(2)));
  assert.deepEqual(left([sends(1),ofOne]),['changes','rejected']);
@@ -72,9 +76,9 @@ test('an answer is unrouted until a rule that is on moves the card for it, from 
  assert.deepEqual(left(setRules(set('content'),chosen,{rejected:id(4)}).map(one=>kept(one))),[]);
 });
 
-test('the rules that act on a card entering a list are those on, of that list or of any (#5841)',()=>{
+test('the triggers of a card entering a list are that list\'s and those of any (#5841)',()=>{
  const here=kept(enters(id(1),{do:'submitContent'})), anywhere=kept(enters(null,{do:'complete',on:true})), other=kept(enters(id(2),{do:'join'}));
- const rules=[here,anywhere,other,kept(enters(id(1),{do:'join'}),{enabled:false}),kept(moves('contentAccepted',id(1),id(2)))];
- assert.deepEqual(rulesEntering(rules,id(1)),[here,anywhere]);
- assert.deepEqual(rulesEntering(rules,id(3)),[anywhere]);
+ const on=list=>[here,anywhere,other,kept(moves('contentAccepted',id(1),id(2)))].filter(rule=>enteringList(rule.trigger,list));
+ assert.deepEqual(on(id(1)),[here,anywhere]);
+ assert.deepEqual(on(id(3)),[anywhere]);
 });

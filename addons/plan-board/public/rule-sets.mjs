@@ -48,20 +48,24 @@ export function setWrong(set, lists, more = {}) {
 const running = rule => rule.enabled && !rule.stopped;
 /** Whether a trigger is of a card that enters a list: made there or moved in. */
 export const entering = trigger => trigger.kind === 'card' && ['added', 'created', 'moved'].includes(trigger.event);
-/** The rules of a board that act on a card entering a list: that list's, and those of any list. */
-export const rulesEntering = (rules, list) => rules.filter(rule => running(rule) && entering(rule.trigger) && (!rule.trigger.list || rule.trigger.list === list));
+/** Whether it is of a card that enters this list: its own, or one of any list. */
+export const enteringList = (trigger, list) => entering(trigger) && (!trigger.list || trigger.list === list);
+/** Whether a rule's actions send a card's content to its board's reviewer. */
+export const sendsToReview = actions => actions.some(action => action.do === 'submitContent');
+/** Whether a rule hears the reviewer, whom it may leave out by who it listens to (../rules.mjs `byMember`). */
+const hearsReviewer = ({ trigger: { by = 'anyone' }, maker }, reviewer) => by === 'anyone' || (by.startsWith('except:') ? by !== `except:${reviewer}` : (by === 'me' ? maker?.id : by) === reviewer);
 
 /**
  * The reviewer's answers that no rule of the board moves the card for (#5841), in order: a rule that is on, moves the card
- * to a list still there, and hears the answer wherever the card is, or in every list whose own rule sends its cards to
+ * to a list still there, hears that reviewer, and hears the answer wherever the card is, or in every list whose own rule sends its cards to
  * the reviewer.
- * @param {any[]} rules the board's @param {Array<{id:string}>} lists its open lists @param {string} board its id
+ * @param {any[]} rules the board's @param {Array<{id:string}>} lists its open lists @param {string} board its id @param {string} reviewer who answers on it
  */
-export function answersUnrouted(rules, lists, board) {
+export function answersUnrouted(rules, lists, board, reviewer) {
   const open = new Set(lists.map(list => list.id));
-  const sending = [...new Set(rules.filter(rule => running(rule) && entering(rule.trigger) && (!rule.trigger.list || open.has(rule.trigger.list)) && rule.actions.some(action => action.do === 'submitContent')).map(rule => rule.trigger.list ?? null))];
+  const sending = [...new Set(rules.filter(rule => running(rule) && entering(rule.trigger) && (!rule.trigger.list || open.has(rule.trigger.list)) && sendsToReview(rule.actions)).map(rule => rule.trigger.list ?? null))];
   return Object.entries(answerEvents).filter(([, event]) => {
-    const moving = rules.filter(rule => running(rule) && rule.trigger.kind === 'card' && rule.trigger.event === event
+    const moving = rules.filter(rule => running(rule) && rule.trigger.kind === 'card' && rule.trigger.event === event && hearsReviewer(rule, reviewer)
       && rule.actions.some(action => action.do === 'move' && ((action.board && action.board !== board) || open.has(action.list)))).map(rule => rule.trigger.list ?? null);
     return !(moving.includes(null) || (moving.some(list => open.has(list)) && sending.every(list => list !== null && moving.includes(list))));
   }).map(([answer]) => answer);

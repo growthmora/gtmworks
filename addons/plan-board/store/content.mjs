@@ -157,10 +157,10 @@ async function toSubmit(db,card,body,board=card.board) {
  if(unseen) throw new Refused(409,'contentUnsent',{channel:unseen.name});
  return {newest,channels,checkedBy};
 }
-/** A card's next version written, waiting for the reviewer from now on. @param {Connection} db @param {Asker} by @param {any} card @param {{newest?:{version:number},channels:Channel[],checkedBy:string}} asked */
+/** A card's next version written, waiting for the reviewer from now on. A rule's is submitted by whoever moved the card or pressed (#5841), who then hears the answer; by its maker when a clock set it going. @param {Connection} db @param {Asker} by @param {any} card @param {{newest?:{version:number},channels:Channel[],checkedBy:string}} asked */
 async function submittedNow(db,by,card,{newest,channels,checkedBy}) {
  const [made]=await db.query(`insert into plan_board.content_submissions(company_id,card_id,version,channels,attachments,checked_by,submitted_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7) returning id,version`,
-  [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.person]);
+  [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.rule&&by.acted||by.person]);
  await recordActivity(db,by,{...aboutCard(card),kind:'card.content_submitted',after:{submission:made.id,version:made.version,platforms:platformsOf(channels)}});
 }
 /** What a rule's "Send to review" answers when the card's content is with the reviewer already, or has their answer, letter for letter. */

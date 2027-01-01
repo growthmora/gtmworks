@@ -12,6 +12,7 @@
 .card-sent[data-sent="rejected"] { color: var(--pb-text-danger); }
 .content-unsent { color: var(--pb-wait); }
 .content-unsent-count { color: var(--pb-wait); }
+.content-button .content-unsent-pill { display: none; background: var(--pb-wait); color: var(--pb-page-bg); }
 
 /* ───────── Automation ───────── */
 .rules-of-list, .answers-unrouted { display: grid; justify-items: start; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-lg); }
@@ -39,6 +40,7 @@
 
 @media (max-width: 860px) {
   .content-button .content-unsent-count { display: none; }
+  .content-button .content-unsent-pill { display: inline-block; }
   .content-not-sent summary, .content-not-sent a { display: flex; align-items: center; min-height: var(--pb-row-touch); }
   :is(.rule-set, .answers-unrouted, .rules-of-list) :is(select, .btn) { min-height: var(--pb-row-touch); }
 }

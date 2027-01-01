@@ -114,6 +114,9 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   // The reviewer's button and page say how many were not sent, and leads to each.
   await reviewer.page.goto(`${frame}/b/${board}`);
   await expect(reviewer.inner.locator('.content-button')).toHaveAttribute('aria-label',`${fill(en.contentReviewCount,1)}, ${en.contentUnsentOne}`);
+  await expect(reviewer.inner.locator(small?'.content-unsent-pill':'.content-unsent-count')).toHaveText(small?'1':en.contentUnsentOne);
+  await expect(reviewer.inner.locator(small?'.content-unsent-pill':'.content-unsent-count')).toBeVisible();
+  await shot('reviewer-board',reviewer.page);
   await feedOpen(reviewer.page,reviewer.inner,board);
   const left=reviewer.inner.locator('#content-not-sent');
   await expect(left.locator('summary')).toHaveText(en.contentUnsentOne);
@@ -181,7 +184,7 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await expect(panel.locator('#rule-action-0-reviewer-said')).not.toHaveText(en.ruleSendNoReviewer);
   await expect(checked).toHaveValue('مكتب الليل');
   await tabTo(page,panel.locator('#rule-save'),'Shift+Tab'); await page.keyboard.press('Enter');
-  await expect(panel.locator('.rule-says')).toContainText(fill(en.ruleSendToReviewBy,'مكتب الليل'));
+  await expect(panel.locator('.rule-says')).toContainText(fill(en.ruleSendToReviewBy,isolated('مكتب الليل')));
   expect(await panel.locator('#automation-main').evaluate(one=>one.scrollWidth-one.clientWidth)).toBeLessThanOrEqual(0);
 
   // A card button with nothing to send says what, on the card.
@@ -193,4 +196,47 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await expect(inner.locator('.card-window .button-said')).toContainText(fill(en.buttonNotSent,fill(en.contentNoText,'Pigeon post')));
   await shot('button');
  } finally { await admin.context.close(); }
+});
+
+for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${width} px a finger adds the client set, offers a rule for an answer, writes Send to review and opens a list's rules from its line (#5841)`,async({browser})=>{
+ test.setTimeout(120000);
+ const {context,page,inner,request}=await signedIn(browser,'manager@example.com',{viewport,hasTouch:true}), panel=inner.locator('#automation-panel');
+ const choose=async(select:Locator,value:string)=>{ await select.tap(); await select.selectOption(value); await expect(select).toHaveValue(value); };
+ try {
+  const {board,lists}=await boardOf(request,`Finger ${width}`);
+  await page.goto(`${frame}/b/${board}?automation=sets`);
+  const set=panel.locator('[data-set="client"]');
+  await choose(set.locator('#rule-set-client-client'),lists.review);
+  await choose(set.locator('#rule-set-client-approved'),lists.out);
+  await choose(set.locator('#rule-set-client-reviewer'),people.reviewer);
+  await set.locator('#rule-set-client-add').tap();
+  await expect(panel.locator('.au-said')).toHaveText(fill(en.ruleSetAdded,en.ruleSet_client));
+  await panel.locator('[data-auv="rules"]').tap();
+  const unrouted=panel.locator('#answers-unrouted');
+  await expect(unrouted.locator('li p')).toHaveText([en.answerUnrouted_changes,en.answerUnrouted_rejected]);
+  await choose(unrouted.locator('#answer-changes'),lists.back);
+  await unrouted.locator('#answer-changes-add').tap();
+  await expect(unrouted.locator('li p')).toHaveText([en.answerUnrouted_rejected]);
+
+  // The rule editor: a rule of any list, which sends, with who checked.
+  await panel.locator('#rule-new').tap();
+  await panel.locator('.au-trigger .go').tap();
+  await panel.locator('#rule-add-action').tap();
+  await panel.locator('[data-cat="content"]').tap();
+  const offered=panel.locator('.rule-action').filter({hasText:en.automationSendToReview});
+  await expect(offered).not.toContainText(en.ruleSendNoReviewer);
+  await offered.locator('.go').tap();
+  await panel.locator('#rule-action-0-checked').tap();
+  await page.keyboard.type('The night desk');
+  await panel.locator('#rule-save').tap();
+  await expect(panel.locator('.rule-says').filter({hasText:'The night desk'})).toHaveCount(1);
+
+  await page.goto(`${frame}/b/${board}`);
+  const line=inner.locator(`.lists > [data-list="${lists.review}"] .list-enters`);
+  await expect(line).toContainText('The night desk');
+  await line.tap();
+  await expect(panel.locator('.rules > .rule')).toHaveCount(2);
+  await panel.locator('#rules-show-all').tap();
+  await expect(panel.locator('.rules > .rule')).toHaveCount(4);
+ } finally { await context.close(); }
 });

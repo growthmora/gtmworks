@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync as rows } from './fresh-seed';
+import { test, expect, freshSeed, laneHeld, laneRowsAsync as rows } from './fresh-seed';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
@@ -66,6 +66,9 @@ test('through the gate, a card moved into a list is sent once for the same conte
 
   // The same after changes were requested: the answer stands, and the card says nothing changed since.
   expect((await answer(member.request,(await waitingOn(member.request,board))[0].id,'changes',{note:'Name the pier'})).status).toBe(200);
+  // It was submitted by who moved it, so they hear the answer.
+  const told=(await call(admin.request,'GET','notifications')).body.notifications as {kind:string,card:{id:string}|null}[];
+  expect(told.filter(note=>note.kind==='contentAnswered'&&note.card?.id===card)).toHaveLength(1);
   const answered=(await versions(admin.request,card))[0].answer;
   await moved(admin.request,card,start); await moved(admin.request,card,lantern);
   expect(await ran(admin.request,board,rule,4)).toMatchObject({outcome:'done',did:['submitRepeated']});
@@ -83,6 +86,15 @@ test('through the gate, a card moved into a list is sent once for the same conte
   expect(await ran(admin.request,board,rule,6)).toMatchObject({outcome:'failed',why:'contentRejected'});
   expect((await versions(admin.request,card)).map(one=>one.answer)).toEqual(before);
   expect(await standing(admin.request,board,card)).toEqual({why:'contentRejected'});
+  // Moved to another board before the rule ran: neither card nor board there is told of it.
+  const away=await boardWith(admin.request,'Away'), gone=await cardIn(admin.request,start,'Gone by then');
+  await laneHeld(`select pg_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext('${rule}:${gone}'))`,async({pid})=>{
+   await moved(admin.request,gone,lantern);
+   await expect.poll(async()=>Number((await rows<{n:number}>(`select count(*)::int as n from pg_locks w join pg_locks h on h.locktype='advisory' and w.locktype='advisory' and h.classid=w.classid and h.objid=w.objid and h.objsubid=w.objsubid where h.pid=${pid} and h.granted and not w.granted`))[0].n),{timeout:20000}).toBe(1);
+   await moved(admin.request,gone,away.list);
+  });
+  expect((await ran(admin.request,board,rule,7)).outcome).toBe('failed');
+  expect((await rows<{n:number}>(`select count(*)::int as n from plan_board.activity where card_id='${gone}' and kind='card.content_unsent'`))[0].n).toBe(0);
   // An answer is no action of a rule at all.
   for(const wrong of ['answerContent','acceptContent']) expect((await call(admin.request,'POST',`boards/${board}/rules`,{name:'x',trigger:sends(lantern).trigger,actions:[{do:wrong,answer:'accepted'}]})).status).toBe(400);
 
@@ -90,11 +102,15 @@ test('through the gate, a card moved into a list is sent once for the same conte
   expect((await call(admin.request,'PATCH',`rules/${rule}`,{name:'Send',...sends(lantern,{checkedBy:'The night desk'})})).status).toBe(200);
   const named=await cardIn(admin.request,start,'Tide table'), bare=await cardIn(admin.request,start,'Bare');
   await write(admin.request,named,'Harbour radio','High at nine');
-  await moved(member.request,named,lantern); await ran(admin.request,board,rule,7);
-  expect(await versions(admin.request,named)).toMatchObject([{checkedBy:'The night desk'}]);
+  await moved(member.request,named,lantern); await ran(admin.request,board,rule,8);
+  expect(await versions(admin.request,named)).toMatchObject([{checkedBy:'The night desk',by:{id:people.reviewer}}]);
   await moved(admin.request,bare,lantern);
-  expect(await ran(admin.request,board,rule,8)).toMatchObject({outcome:'failed',why:'contentNoChannels'});
+  expect(await ran(admin.request,board,rule,9)).toMatchObject({outcome:'failed',why:'contentNoChannels'});
   expect(await standing(admin.request,board,bare)).toEqual({why:'contentNoChannels'});
+  // A template is no piece until it is sent, and a mirror is sent from the card it shows.
+  expect((await call(admin.request,'PATCH',`cards/${bare}`,{template:true})).status).toBe(200);
+  const mirror=(await call(admin.request,'POST',`cards/${named}/mirror`,{list:lantern})).body.id as string;
+  expect([await standing(admin.request,board,bare),await standing(admin.request,board,mirror)]).toEqual([undefined,{why:'contentMirror'}]);
  } finally { for(const one of [admin,member]) await one.context.close(); }
 });
 

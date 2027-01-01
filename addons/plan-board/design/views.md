@@ -140,7 +140,7 @@ The reviewer's feed of finished content (`public/page/content-feed.js`, `public/
 - Opened from a notification of one piece (`?piece=<submission>`), that piece is first while it waits (#5809).
 - A picture or a video that did not load says so in its place with "Try again", and Accept is off until it loads. A save that failed says so over the answers with "Try again".
 - With none left, the page says so and leads back to the board.
-- The cards a list's rule was to send and did not (#5841) are counted under the head in `pb-wait`; pressed, the count opens to each card, a link, with why. The board's "Review content" says the same number after the one that waits; on a phone it is in its label alone.
+- The cards a list's rule was to send and did not (#5841) are counted under the head in `pb-wait`; pressed, the count opens to each card, a link, with why. The board's "Review content" says the same number after the one that waits; on a phone it is a second number, on `pb-wait`, and the words are its label.
 
 ## What a list does to a card that enters it (#5841)
 

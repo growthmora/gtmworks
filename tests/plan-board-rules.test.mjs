@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextRun } from '../addons/plan-board/dates.mjs';
-import { actionsOf, heard, heardKinds, listOfTrigger, otherBoards, reviewBoards, ruleName, sendsToReview, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
+import { actionsOf, heard, heardKinds, listOfTrigger, otherBoards, reviewBoards, ruleName, triggerOf, triggerWithActions } from '../addons/plan-board/rules.mjs';
+import { sendsToReview } from '../addons/plan-board/public/rule-sets.mjs';
 
 // A board's automation rules (#1392, spec #1365 stories 29, 66 and 78), the Add-on's side without its database: what a
 // trigger and its actions may be, which activity entry sets a card rule going (never a rule's own), and when a calendar

@@ -2,7 +2,7 @@ import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { moreActions, reasons, redraw, ruleListeners } from './automation.js';
 import { insideInput, word } from './rule-editor.js';
-import { contentRefused, reviewersOf } from './content-parts.js';
+import { contentRefused, isolated, reviewersOf } from './content-parts.js';
 import { nameReviewer } from './content.js';
 import { readOrder } from './read-order.js';
 import { held } from './state.js';
@@ -38,7 +38,7 @@ export function reviewerPicker(id, now, set) {
 async function name(person, id) {
   if (!person) return;
   const refused = await nameReviewer(person);
-  held.autoSaid = refused ? contentRefused(refused) : t('ruleReviewerNamed', held.board.content.reviewer?.name ?? '…');
+  held.autoSaid = refused ? contentRefused(refused) : t('ruleReviewerNamed', isolated(held.board.content.reviewer?.name ?? '…'));
   redraw();
   (document.getElementById(id) ?? document.getElementById('rule-save'))?.focus();
 }
@@ -49,12 +49,12 @@ export const start = () => {
   moreActions.push({
     kind: 'submitContent', cat: 'content', of: action => action.do === 'submitContent',
     fresh: () => ({ do: 'submitContent', checkedBy: '' }),
-    said: action => action.checkedBy ? t('ruleSendToReviewBy', action.checkedBy) : t('ruleSendToReview'),
+    said: action => action.checkedBy ? t('ruleSendToReviewBy', isolated(action.checkedBy)) : t('ruleSendToReview'),
     draw: (row, action, id) => {
       const reviewer = held.board.content?.reviewer;
       row.append(el('span', { class: 'words' }, word(t('automationSendToReview')),
         insideInput(id('checked'), t('contentCheckedBy'), action.checkedBy ?? '', said => { action.checkedBy = said; }, { type: 'text', maxlength: '200', dir: 'auto', placeholder: t('ruleCheckedByEmpty') }),
-        el('span', { class: 'note rule-send-note', id: id('reviewer-said'), text: reviewer ? t('ruleSendTo', reviewer.name) : t('ruleSendNoReviewer') }),
+        el('span', { class: 'note rule-send-note', id: id('reviewer-said'), text: reviewer ? t('ruleSendTo', isolated(reviewer.name)) : t('ruleSendNoReviewer') }),
         !reviewer && reviewerPicker(id('reviewer'), '', person => name(person, id('reviewer')))));
     },
   });

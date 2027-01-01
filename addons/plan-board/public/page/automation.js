@@ -12,7 +12,6 @@ import { icon } from '../auto-icons.mjs';
 import { drawApps } from './app-automations.js';
 import { copyRule } from './rule-copy.js';
 import { closeRuleLog, keepRuleLog, refreshRuleLog, toggleRuleLog } from './rule-log.js';
-import { drawRuleSets } from './rule-sets.js';
 import { drawVideo } from './rule-video.js';
 import { contentWhy, pressSaid } from './content-parts.js';
 import { drawSuggestions } from './suggestions.js';
@@ -42,6 +41,8 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
 export const moreTriggers = [], moreActions = [], directoryParts = [], ruleListeners = [];
 /** What other areas draw at the head of the Rules view, { draw(), only(rules) }: which of its rules it lists, when it is asked for some alone (entering.js, rule-sets.js, #5841). */
 export const ruleHeads = [];
+/** The views of the side menu another area draws, by their name (rule-sets.js). @type {Record<string,(main:HTMLElement)=>void>} */
+export const moreViews = {};
 /** What other areas draw in the reports view, { group, draw() }, after its lede (reports.js, #1393). */
 Object.assign(held, { rules: null, ruleLogOf: null, ruleLogProblems: false, ruleLogMore: false, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [],
   ruleBoardLists: {}, ruleSaving: false, runningNow: null, autoOpen: false, autoView: 'rules', autoList: null, autoSaid: '', autoPicking: null });
@@ -514,7 +515,7 @@ export function drawAutomation() {
   if (held.ruleDraft) drawEditor(main);
   else if (held.autoView === 'reports') drawReports(main);
   else if (held.autoView === 'apps') drawApps(main);
-  else if (held.autoView === 'sets') drawRuleSets(main);
+  else if (moreViews[held.autoView]) moreViews[held.autoView](main);
   else if (held.autoView === 'suggestions') drawSuggestions(main);
   else if (held.autoView === 'activity') drawActivity(main);
   else drawList(main);

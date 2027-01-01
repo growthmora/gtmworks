@@ -1,8 +1,9 @@
 import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
-import { actionSaid, listName, listOptions, mayChange, readRules, reasonSaid, redraw, ruleHeads, triggerSaid } from './automation.js';
+import { actionSaid, listName, listOptions, mayChange, moreViews, readRules, reasonSaid, redraw, ruleHeads, triggerSaid } from './automation.js';
 import { answerRule, answersUnrouted, ruleSets, setLeaves, setRules, setSends, setWrong } from '../rule-sets.mjs';
 import { suggestionMade } from '../suggestions.mjs';
+import { isolated } from './content-parts.js';
 import { reviewerPicker } from './rule-review.js';
 import { icon } from '../auto-icons.mjs';
 import { held } from './state.js';
@@ -36,8 +37,8 @@ async function add(body, said, focus) {
   return made;
 }
 /** One line of a set: what happens, and the list it happens in. */
-const lineOf = (id, word, now, first, set) => el('label', { class: 'rule-field rule-set-line', for: id }, el('span', { text: t(word) }),
-  el('select', { id, disabled: !mayChange(), onchange: event => { set(event.target.value); redraw(); document.getElementById(id)?.focus(); } }, [['', t(first)], ...listOptions()].map(([key, text]) => el('option', { value: key, selected: key === (now ?? ''), text }))));
+const listLine = (id, word, now, first, chose) => el('label', { class: 'rule-field rule-set-line', for: id }, el('span', { text: t(word) }),
+  el('select', { id, disabled: !mayChange(), onchange: event => { chose(event.target.value); redraw(); document.getElementById(id)?.focus(); } }, [['', t(first)], ...listOptions()].map(([key, text]) => el('option', { value: key, selected: key === (now ?? ''), text }))));
 function drawSet(set) {
   const choice = choiceOf(set.key), lists = openOnly(choice.lists), more = openOnly(choice.more), sends = setSends(set), reviewer = held.board.content?.reviewer;
   const id = part => `rule-set-${set.key}-${part}`, wrong = setWrong(set, lists, more), name = t(`ruleSet_${set.key}`);
@@ -48,16 +49,16 @@ function drawSet(set) {
     if (made) delete chosen[set.key];
   };
   return el('li', { class: 'rule rule-set', 'data-set': set.key }, el('h2', { id: id('title'), tabindex: '-1', text: name }),
-    set.parts.map(part => lineOf(id(part), `ruleSetPart_${part}`, lists[part], 'ruleSetPick', list => { choice.lists[part] = list; })),
-    sends && (reviewer ? el('p', { class: 'note', id: id('reviewer'), text: t('ruleReviewerNamed', `\u2068${reviewer.name}\u2069`) })
+    set.parts.map(part => listLine(id(part), `ruleSetPart_${part}`, lists[part], 'ruleSetPick', list => { choice.lists[part] = list; })),
+    sends && (reviewer ? el('p', { class: 'note', id: id('reviewer'), text: t('ruleReviewerNamed', isolated(reviewer.name)) })
       : mayChange() && reviewerPicker(id('reviewer'), choice.reviewer, person => { choice.reviewer = person; redraw(); document.getElementById(id('reviewer'))?.focus(); })),
-    setLeaves(set).map(answer => lineOf(id(answer), `ruleSetLeaves_${answer}`, more[answer], 'ruleSetStay', list => { choice.more[answer] = list; })),
+    setLeaves(set).map(answer => listLine(id(answer), `ruleSetLeaves_${answer}`, more[answer], 'ruleSetStay', list => { choice.more[answer] = list; })),
     rules.length > 0 && el('ul', { class: 'rule-set-rules' }, rules.map(rule => el('li', { 'data-made': String(!fresh.includes(rule)) }, !fresh.includes(rule) && icon('check', 12), el('span', { dir: 'auto', text: `${triggerSaid(rule.trigger)}: ${rule.actions.map(actionSaid).join(t('ruleJoiner'))}` })))),
     mayChange() && el('div', { class: 'row' }, el('button', { type: 'button', class: 'btn btn-primary', id: id('add'), disabled: Boolean(problem), 'aria-label': t('ruleSetAddLabel', name), 'aria-describedby': problem ? id('problem') : undefined, text: t('ruleSetAdd'), onclick: press }),
       problem && el('span', { class: 'note', id: id('problem'), text: problem })));
 }
 /** The view of the sets: what one is, then each. */
-export function drawRuleSets(main) {
+function drawRuleSets(main) {
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: t('ruleSets') })), el('p', { class: 'note', text: t('ruleSetsSaid') }));
   if (!mayChange()) main.append(el('p', { class: 'note', text: reasonSaid('adminOnly') }));
   if (!held.rules) { main.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
@@ -70,15 +71,15 @@ const routes = {};
 /** In the Rules view, each answer no rule moves the card for, and a rule to add for it; null when there is nothing of it to say. */
 function drawUnrouted() {
   if (!held.rules || held.autoList || !held.board.content?.reviewer) return null;
-  const left = answersUnrouted(held.rules, held.board.lists, held.board.id);
+  const left = answersUnrouted(held.rules, held.board.lists, held.board.id, held.board.content.reviewer.id);
   if (!left.length) return null;
   return el('section', { class: 'answers-unrouted', id: 'answers-unrouted', 'aria-labelledby': 'answers-unrouted-title' }, el('h2', { id: 'answers-unrouted-title', tabindex: '-1', text: t('answersUnrouted') }),
     el('ul', {}, left.map(answer => {
       const id = `answer-${answer}`, to = openOnly(routes)[answer] ?? '';
       const press = async () => { if (await add({ rules: [{ name: nameOf({ name: `ruleSetNamed_${answer}`, named: to }), ...answerRule(answer, to) }] }, t('ruleMadeRunning'), 'automation-title')) delete routes[answer]; };
       return el('li', { 'data-answer': answer }, el('p', { text: t(`answerUnrouted_${answer}`) }),
-        mayChange() && el('div', { class: 'row' }, lineOf(id, 'answerMoveTo', to, 'ruleSetPick', list => { routes[answer] = list; }),
+        mayChange() && el('div', { class: 'row' }, listLine(id, 'answerMoveTo', to, 'ruleSetPick', list => { routes[answer] = list; }),
           el('button', { type: 'button', class: 'btn', id: `${id}-add`, disabled: !to, 'aria-label': t(`answerAddLabel_${answer}`), text: t('answerAdd'), onclick: press })));
     })));
 }
-export const start = () => { ruleHeads.push({ draw: drawUnrouted }); };
+export const start = () => { moreViews.sets = drawRuleSets; ruleHeads.push({ draw: drawUnrouted }); };

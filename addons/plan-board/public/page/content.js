@@ -5,7 +5,7 @@ import { closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from '.
 import { myself, redraw } from './card.js';
 import { answerWords, commentShown, contentRefused, reviewersOf, unsentCount } from './content-parts.js';
 import { channelShown, drawChannels, writeChannel, writingChannel } from './content-channels.js';
-import { unsentCards, unsentNote } from './entering.js';
+import { unsentCards, unsentNote } from './sent-marks.js';
 import { focusChanged } from './focus-view.js';
 import { when } from './activity-words.js';
 import { icon } from './plan-icons.js';
@@ -30,7 +30,7 @@ function drawButton() {
   // The number is of the last read alone: one that failed shows none rather than an old one.
   const known = content.waiting !== null, unsent = unsentCards(), notSent = unsent ? unsentCount(unsent) : '';
   button.setAttribute('aria-label', [known ? t('contentReviewCount', String(content.waiting)) : t('contentReview'), notSent].filter(Boolean).join(', '));
-  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), known ? el('span', { class: 'count-pill', text: String(content.waiting) }) : '', notSent ? el('span', { class: 'content-unsent-count', text: notSent }) : '');
+  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), known ? el('span', { class: 'count-pill', text: String(content.waiting) }) : '', ...notSent ? [el('span', { class: 'content-unsent-count', text: notSent }), el('span', { class: 'count-pill content-unsent-pill', text: String(unsent) })] : []);
   if (!button.isConnected) document.getElementById('board-tools')?.prepend(button);
 }
 const countReads = readOrder();

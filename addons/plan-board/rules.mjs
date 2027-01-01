@@ -329,8 +329,6 @@ export function triggerWithActions(trigger,actions) {
 /** Whether a rule's actions only make reports: its trigger then names no list. @param {Action[]} actions */
 export const onlyReports=actions=>actions.every(action=>action.do==='report');
 
-/** Whether a rule's actions send a card's content to its board's reviewer (#5841). @param {Action[]} actions */
-export const sendsToReview=actions=>actions.some(action=>action.do==='submitContent');
 /** The boards whose reviewer a rule's "Send to review" asks: where the card is by then, moved by the actions before it or not (#5841). @param {Action[]} actions @param {string} own */
 export function reviewBoards(actions,own) {
  const boards=new Set();

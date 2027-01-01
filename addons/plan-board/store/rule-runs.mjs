@@ -1,6 +1,7 @@
 import { dateOn, later, nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { heard, heardKinds, otherBoards, reviewBoards, sendsToReview } from '../rules.mjs';
+import { sendsToReview } from '../public/rule-sets.mjs';
+import { heard, heardKinds, otherBoards, reviewBoards } from '../rules.mjs';
 import { agentRole } from '../contract.mjs';
 import { accessOf, lockedCard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
@@ -125,9 +126,9 @@ const aboutOf=error=>{
  const detail=error instanceof Refused?error.detail??{}:{}, about=Object.fromEntries(['channel','attachment'].flatMap(key=>typeof detail[key]==='string'?[[key,detail[key]]]:[]));
  return Object.keys(about).length?about:null;
 };
-/** A card a rule was to send to the reviewer and did not, said on the card itself (#5841). @param {Connection} db @param {Asker} by @param {string} cardId @param {string} why @param {object|null} about */
-async function unsentSaid(db,by,cardId,why,about) {
- const [card]=await db.query('select id,board_id as board,list_id as list from plan_board.cards where id=$1',[cardId]);
+/** A card a rule was to send to the reviewer and did not, said on the card itself (#5841), while it is still on the rule's board: one moved away or archived since is no longer this rule's to speak of. @param {Connection} db @param {Asker} by @param {string} board @param {string} cardId @param {string} why @param {object|null} about */
+async function unsentSaid(db,by,board,cardId,why,about) {
+ const [card]=await db.query('select id,board_id as board,list_id as list from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[cardId,board]);
  if(card) await recordActivity(db,by,{...aboutCard(card),kind:'card.content_unsent',after:{why,...about?{about}:{}}});
 }
 
@@ -291,8 +292,8 @@ export const ruleRunner=({inCompany,words})=>{
    [company,rule.board,rule.id,on,failed?'failed':'done',failed,JSON.stringify(failed?[]:did),pressed,rule.maker,what&&JSON.stringify(what)]);
   await logged(card,why,about);
   // What was to go to the reviewer and did not is said on its card, and on a line of its own when the run was of a list.
-  if(why&&card&&sends) await unsentSaid(db,by,card,why,about);
-  for(const left of unsent) { await logged(left.card,left.why,left.about); await unsentSaid(db,by,left.card,left.why,left.about); }
+  if(why&&card&&sends) await unsentSaid(db,by,rule.board,card,why,about);
+  for(const left of unsent) { await logged(left.card,left.why,left.about); await unsentSaid(db,by,rule.board,left.card,left.why,left.about); }
   await after(db,rule);
   return {outcome:why?'failed':'done',why,did,...about?{about}:{},...unsent.length?{unsent:unsent.length}:{}};
  });
