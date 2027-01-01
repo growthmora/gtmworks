@@ -206,8 +206,13 @@ test('an install that stops says so in its own view, and Try again opens the pag
   await choose(app, 'View', 'Reload');
   await expect(frame.getByRole('heading')).toHaveText(`${new URL(second.origin).host} does not answer`);
   expect(await drawn(app, second.origin)).toBe(false);
-  // The keys go to what is seen: the button, not the page that is not.
-  await expect.poll(() => app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().startsWith('file:'))).toBe(true);
+  // The keys go to what is seen: the button, not the page that is not. The display is shared with the other tests' programs, and the
+  // window of one may have come in front of this one, which a person would press to have back.
+  await expect.poll(() => app.evaluate(({ BaseWindow, webContents }) => {
+    const window = BaseWindow.getAllWindows()[0]!;
+    if (!window.isFocused()) window.focus();
+    return webContents.getFocusedWebContents()?.getURL().startsWith('file:');
+  })).toBe(true);
   await expect(frame.getByRole('button', { name: 'Try again' })).toBeFocused();
   await frame.getByRole('button', { name: 'Try again' }).click();
   await expect(frame.getByRole('button', { name: 'Try again' })).toBeEnabled();
@@ -237,6 +242,8 @@ test('a page the network changed under is asked for once more, before the instal
   const moved = () => app.evaluate(({ webContents }, origin) => { webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.emit('did-fail-load', {}, -21, 'ERR_NETWORK_CHANGED', `${origin}/`, true); }, at.origin);
   await moved();
   await expect.poll(() => read).toBe(2);
+  // Once the page is there: a change while it is still on its way is the same one.
+  await expect.poll(() => app.evaluate(({ webContents }, origin) => webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.isLoading(), at.origin)).toBe(false);
   expect(await drawn(app, at.origin)).toBe(true);
   await at.stop();
   await moved();
