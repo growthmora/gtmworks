@@ -16,8 +16,8 @@ export function onForgotten(then:()=>void):()=>void {
 // The last time what was read was forgotten in this browser, by a mark of its own: a read asked for before it is not kept after it, whichever tab forgot.
 const forgotten='gtmworks-reads-forgotten';
 let here='';
-/** The mark as it is now, to be asked again once a read has come. */
-export const lastForgotten=()=>{ try { return localStorage.getItem(forgotten)??here; } catch { return here; } };
+/** The mark as it is now, to be asked again once a read has come: the browser's and this tab's own, which changes also where storage takes none. */
+export const lastForgotten=()=>{ let stored:string|null=null; try { stored=localStorage.getItem(forgotten); } catch { /* the browser keeps nothing */ } return `${stored}|${here}`; };
 function markForgotten() { here=crypto.randomUUID(); try { localStorage.setItem(forgotten,here); } catch { /* the browser keeps nothing: this tab's own */ } }
 
 /** Forgets what was read, here and in this tab (app/conversation/engine-page.ts): the person signed out, or another (`but`) is signed in. */

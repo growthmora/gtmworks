@@ -59,10 +59,10 @@ async function put(begun:Begun,person:string,address:string,read:Omit<Kept,'pers
  newest.set(address,begun.at);
  const mine=await caches.open(readsOfPerson(person));
  await mine.put(address,Response.json({person,at:Date.now(),...read} satisfies Kept));
- await forgetReads(person);
+ if(signedIn()===person) await forgetReads(person);
  const held=await mine.keys(); await Promise.all(held.slice(0,Math.max(0,held.length-most)).map(each=>mine.delete(each)));
- // They signed out while this was on its way, or what was read was forgotten.
- if(signedIn()!==person) await forgetReads(); else if(!may(begun)) await mine.delete(address);
+ // They signed out while this was on its way, or what was read was forgotten. Only theirs goes: another may have signed in, and be reading.
+ if(signedIn()!==person) await caches.delete(readsOfPerson(person)); else if(!may(begun)) await mine.delete(address);
 }
 const keptRead=async(address:string):Promise<Kept|null>=>{
  const person=signedIn(); if(!person||!stored()) return null;

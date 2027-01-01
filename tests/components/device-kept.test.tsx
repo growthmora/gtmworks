@@ -137,3 +137,19 @@ test('once the Device app is turned off, in this tab or another, a page still op
  document.cookie = `${deviceCookie}=; path=/; max-age=0`; await forgetDeviceApp();
  expect(JSON.parse(await read(library)).data).toEqual({ files: 3 }); await read(messages); await settled(); expect(await kept()).toEqual([]);
 });
+
+test('what was read is forgotten also where the browser\'s storage takes no new mark of it', async () => {
+ await forgetReads(); const late = slow({ kind: 'screen', person: ana, data: { files: 3 } }); install = () => late.answer; const body = window.fetch(library).then(answer => answer.text()); await settled();
+ vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+ await forgetReads(); late.over(); await body; await settled(); expect(await kept()).toEqual([]);
+});
+
+test('a late read of one person\'s, put away as another has signed in, takes nothing of the other\'s with it', async () => {
+ install = () => screen({ files: 1 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
+ // Ana's is stored, and held there while Ben signs in and asks for his own.
+ let on = () => {}; const held = new Promise<void>(done => { on = done; }), all = Cache.prototype.keys; let holding = false;
+ const keys = vi.spyOn(Cache.prototype, 'keys').mockImplementation(async function (this: Cache) { holding = true; await held; return all.call(this); });
+ await read('/api/screens/skills?slug=saltmarsh'); await expect.poll(() => holding).toBe(true); keys.mockRestore();
+ signIn(ben); const his = slow({ kind: 'screen', person: ben, data: { files: 2 } }); install = () => his.answer; const body = window.fetch(library).then(answer => answer.text()); await settled();
+ on(); await settled(); his.over(); await body; await expect.poll(() => kept(ben)).toEqual([library]); expect(await kept()).toEqual([]);
+});
