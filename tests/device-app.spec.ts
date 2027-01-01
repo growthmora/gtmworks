@@ -129,10 +129,12 @@ test('a session that ended goes to sign in and returns; a Company of others is "
  // An answer of a newer release than the files on the page is not drawn: the address is loaded anew.
  await page.goto(home); await expect(rows(page)).toHaveCount(8);
  const asked=pagesAsked(page);
- await page.route('**/api/screens/conversations?*',async route=>{ const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); },{times:1});
+ // The route stays until the load is heard: one of `times:1` is taken off the browser as it answers, and the load's own request may go by untold.
+ await page.route('**/api/screens/conversations?*',async route=>{ if(asked.length) return route.continue(); const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); });
  await rows(page).last().hover(); await rows(page).last().getByRole('button',{name:/^Archive/}).click();
  await expect.poll(()=>asked).toEqual([home]);
  await expect(rows(page)).toHaveCount(7);
+ await page.unroute('**/api/screens/conversations?*');
  let failing=true;
  await page.route('**/api/screens/conversations?*',route=>failing?route.fulfill({status:503,json:{error:'screenUnread'}}):route.continue());
  await page.goto(home);
