@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { closedBy } from './closing-keywords.mjs';
+import { closedBy, isRepository } from './closing-keywords.mjs';
 import { pages, post, realGh } from './gh-rest.mjs';
 import { charterWith } from './hermes-charter.mjs';
 import { STATES, labelNames } from './issue-state.mjs';
@@ -58,6 +58,12 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // refused the same way only when an open pull request holds it, a name in its head's copy of one of those files (#5494;
 // #5470's fix built on a component only #5469 had). A wish or a call for Omar names no file to build on and is not
 // checked. A bare file name (`file.mjs`) names no path and is not read.
+// An order to build a fault after other work is kept as the dispatcher reads it, a native blocked-by edge (#5903; #5865's
+// prose said "after" an open pull request, and its session waited about three hours for it). Each issue or pull request
+// **The fix** names is read before anything is written: an open pull request refuses the fault with exit code 2, as code
+// only it holds does; an open issue the fix says it is built after (`orderedAfter`) puts the fault on a ticket of its own
+// (`WAITS`), which no other finding joins, blocked by that issue before it is `ready-for-agent`. A closed one is no order.
+// shortcut: the order is read from the wordings `orderedAfter` lists. Upgrade when a brief words one it misses.
 // shortcut: a head cut before `main` removed a name still holds it, and a brief naming both the removed name and its file
 // is refused for it. Upgrade when one is seen.
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
@@ -74,7 +80,8 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 //                                          --category bug|enhancement [--effort high]      a fault: lands on the findings ticket
 //                                          --category wish | --needs-omar [--category …]   waits for triage
 //          files the finding; prints what it did
-//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that hold it (#3775, #5494)
+//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that hold it (#3775, #5494),
+//          and on one whose fix names an open pull request (#5903)
 // The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs). FINDING_SETTLE_MS sets the wait for GitHub's
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
@@ -90,12 +97,17 @@ const MOVED_ON = STATES.filter(state => state !== TRIAGE);
 export const INTAKE = '<!-- findings-to-triage: scripts/finding.mjs -->';
 /** The mark an area's findings ticket carries, written by this script in each one it opens (#3130). */
 export const TICKET = '<!-- findings-ticket: scripts/finding.mjs -->';
+/** The mark beside it in the ticket of one fault that is built after open issues: no other finding is added there (#5903). */
+const WAITS = '<!-- findings-ticket-waits: scripts/finding.mjs -->';
 /** Whether an issue (`body`, label names) is a triage issue this script opened, still waiting: its mark and `needs-triage`,
  * and none of the states triage moves it to. */
 const waitingIntake = ({ body, labels }) => String(body ?? '').includes(INTAKE) && labels.includes(TRIAGE) && !labels.some(label => MOVED_ON.includes(label));
-/** Whether an issue is a findings ticket this script opened, still open to new lines: its mark and `ready-for-agent`, no
+/** Whether an issue is a findings ticket this script opened that no session has: its mark and `ready-for-agent`, no
  * other state, and not labelled `building`. An open pull request that closes it is checked apart (`closedByOpenPulls`). */
-const openTicket = ({ body, labels }) => String(body ?? '').includes(TICKET) && labels.includes(READY) && !labels.includes(BUILDING) && !labels.some(label => STATES.includes(label) && label !== READY);
+const untakenTicket = ({ body, labels }) => String(body ?? '').includes(TICKET) && labels.includes(READY) && !labels.includes(BUILDING) && !labels.some(label => STATES.includes(label) && label !== READY);
+/** Whether an issue is one that waits on other issues, its one fault's own; and whether it is one open to new lines. */
+const waitingTicket = issue => untakenTicket(issue) && issue.body.includes(WAITS);
+const openTicket = issue => untakenTicket(issue) && !issue.body.includes(WAITS);
 /** The categories a finding may name (`docs/agents/triage-labels.md`). `flaky` is the recorder's. */
 export const CATEGORIES = ['bug', 'enhancement', 'wish'];
 /** The categories of a fault: a finding of one lands on its area's findings ticket, ready to build. */
@@ -120,7 +132,7 @@ export const FORM = [
   'What fails and where, naming the file as `main` has it (`path/to/file.mjs:12`, an export as `path/to/file.mjs:name`); code only an open pull request has, named here or in any part below, is a comment on that pull request instead.',
   '',
   '## The fix',
-  'Its shape: what changes, in which file.',
+  'Its shape: what changes, in which file. Work it is built after is named as an open issue (`Build it after #<issue>`), and the finding then waits for it; one that builds on an open pull request is a comment on that pull request instead.',
   '',
   '## Proved by',
   'The test that fails before the fix and passes after it.',
@@ -139,6 +151,7 @@ export const FORM = [
   'A part\'s heading may be a Markdown heading (`## The fix`) or a bold line (`**The fix**`, its text on the same line or below).',
 ].join('\n');
 
+const numbers = issues => issues.map(({ number }) => `#${number}`).join(', ');
 const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 const titleKey = title => oneLine(title).toLowerCase().toWellFormed();
 
@@ -247,9 +260,10 @@ function intakeBody(area, finding) {
   ].join('\n');
 }
 
-function ticketBody(area, finding) {
+function ticketBody(area, finding, waits) {
   return [
     TICKET,
+    ...(waits.length ? [WAITS, `**Built after ${numbers(waits)}**, which blocks this ticket: its one finding waits for that work, and no other is added here (#5903).`, ''] : []),
     `The findings of \`${area}\` ready to build, each filed complete by \`scripts/finding.mjs\` (#3130): one acceptance line below with where it came from, and its brief (what is wrong, the fix, the test that proves it, its Home) in the comment that names it.`,
     '',
     '**The building session checks each line on `main` first** (`docs/agents/issue-tracker.md`): a line already fixed is ticked in the pull request body with the commit that fixed it; a line it judges wrong is answered on this issue with why, and the pull request body leaves the line unticked with that answer\'s link, which `check` accepts. Once this ticket is `building` or a pull request that closes it is open, the next finding of the area opens a new ticket.',
@@ -509,6 +523,76 @@ function refuseUnmergedBase({ repository, body, gh }) {
   ].join('\n'));
 }
 
+/** A text with each way of naming an issue or a pull request of the repository written `#12` (a link, an address,
+ * `owner/name#412`), another repository's left out, and the marks of emphasis and code removed. */
+function plainReferences(text, repository) {
+  const own = (whole, name, number) => (isRepository(name, repository) ? ` #${number}` : ' ');
+  const address = 'https://github\\.com/([\\w.-]+/[\\w.-]+)/(?:issues|pull)/(\\d+)\\b(?:[/?#][\\w=&/?#-]*)?';
+  return String(text ?? '')
+    .replace(new RegExp(`\\[[^\\[\\]]{0,300}\\]\\(${address}\\)`, 'gi'), own)
+    .replace(new RegExp(address, 'gi'), own)
+    .replace(/(?<![\w./-])([\w.-]+\/[\w.-]+)#(\d+)(?!\w)/g, own)
+    .replace(/[`*_[\]]/g, '');
+}
+
+const REFERENCE = '(?<![\\w#&])#\\d+(?!\\w)';
+const referencesIn = text => [...new Set([...text.matchAll(new RegExp(REFERENCE, 'g'))].map(([found]) => Number(found.slice(1))))];
+
+// The words that may stand between an order and what it names ("after the pull request of #12"), and the references it
+// names: one, or a list (21 at most, so a long run is read at once), each with a note in brackets after it or not.
+const BETWEEN = '(?:(?:the|both|open|issues?|tickets?|spec|pull|requests?|prs?|work|merge|close|closing|landing|of|in|on|from|by|for|that|closes|fixes)\\s+){0,8}';
+const LISTED = `${REFERENCE}(?:(?:\\s*\\([^()]{0,200}\\))?(?:\\s*[,&+/]\\s*(?:and\\s+)?|\\s+(?:and|or)\\s+)${BETWEEN}${REFERENCE}){0,20}`;
+const ORDERS = [
+  `\\b(?:after|once|when|until|on top of)\\s+${BETWEEN}(${LISTED})`,
+  // "does not wait for #12" gives no order.
+  `(?<!(?:\\b(?:not|never|without|no need to)|n't)\\s+(?:be\\s+|being\\s+|to\\s+)?)\\b(?:wait(?:s|ing)? (?:on|for)|blocked (?:by|on)|depend(?:s|ing)? on|needs?|requires?|buil(?:ds?|t|ding) on)\\b:?\\s+${BETWEEN}(${LISTED})`,
+  `\\b(?:not|never|cannot)\\b[^.;\\n#]{0,60}\\bbefore\\s+${BETWEEN}(${LISTED})`,
+  `(${LISTED})\\s+(?:[a-z]+\\s+){0,4}(?:first|before (?:this|it))\\b`,
+].map(order => new RegExp(order, 'gi'));
+
+/** The numbers a fix says it is built after: `Build it after #12`, `once #12 is merged`, `it waits on #12 and #13`,
+ * `#12 must land first` (#5903). A number it names otherwise (`as #12 does`) is none. */
+export function orderedAfter(fix, repository) {
+  const text = plainReferences(fix, repository);
+  const named = ORDERS.flatMap(order => [...text.matchAll(order)].flatMap(([, list]) => referencesIn(list.replace(/\([^()]*\)/g, ' '))));
+  return [...new Set(named)].sort((a, b) => a - b);
+}
+
+/** An issue or a pull request by its number, or undefined when GitHub has none (a 404, or a 410 for one deleted). */
+function numbered({ repository, number, gh }) {
+  try {
+    return JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
+  } catch (error) {
+    if (/HTTP 4(?:04|10)|Not Found/.test(String(error.stderr || error.message))) return undefined;
+    throw error;
+  }
+}
+
+/** The open issues a fault's **The fix** says it is built after, each `{ number, id }` (`id` is what an edge names); a fix
+ * that names an open pull request, in any words, is refused with it as the place to comment (#5903). */
+function openWorkBefore({ repository, body, gh }) {
+  const fix = briefParts(body)['The fix'];
+  const open = referencesIn(plainReferences(fix, repository)).map(number => numbered({ repository, number, gh })).filter(found => found?.state === 'open');
+  const pulls = open.filter(found => found.pull_request);
+  if (pulls.length) {
+    throw new HeldOnPull([
+      'A fault is built on `main`, and the **The fix** of this one names work that has not merged (#5903):',
+      ...pulls.map(({ number, html_url: url }) => `  #${number} ${url ?? ''} is an open pull request.`),
+      'It is not filed: post it as a comment on that pull request, so its own session fixes it before the merge; once it is merged, the finding is filed.',
+    ].join('\n'));
+  }
+  const after = orderedAfter(fix, repository);
+  return open.filter(({ number }) => after.includes(number)).map(({ number, id }) => ({ number, id }));
+}
+
+/** Gives an issue the native blocked-by edges it lacks on those it waits for. */
+function blockBy({ repository, number, waits, gh }) {
+  if (!waits.length) return;
+  const path = `repos/${repository}/issues/${number}/dependencies/blocked_by`;
+  const has = new Set(pages(gh, path).map(({ id }) => id));
+  for (const { id } of waits) if (!has.has(id)) post(gh, 'POST', path, { issue_id: id });
+}
+
 function commentOf(clean, again, full = false) {
   const text = commentText(clean, again);
   const note = full ? fullNote : '';
@@ -528,8 +612,9 @@ export function closedByOpenPulls({ repository, gh }) {
 }
 
 /** Where a kind of finding lands in an area: the labels its issue is listed by, whether an issue is one, what one is opened
- * as, and the labels a finding adds to one. */
-function destination({ repository, area, kind, category, effortHigh, today, gh }) {
+ * as, and the labels a finding adds to one. A fault that waits on open issues (`waits`) lands on a ticket of its own, found
+ * again by its title (#5903). */
+function destination({ repository, area, kind, category, effortHigh, title, waits, today, gh }) {
   if (kind === 'triage') {
     return {
       labels: [TRIAGE, area],
@@ -545,9 +630,9 @@ function destination({ repository, area, kind, category, effortHigh, today, gh }
   const takenNow = number => (taken ??= closedByOpenPulls({ repository, gh })).has(number);
   return {
     labels: [READY, category, area],
-    fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && openTicket(issue) && !takenNow(issue.number),
+    fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && (waits.length ? waitingTicket(issue) && listed(issue.body, title) : openTicket(issue)) && !takenNow(issue.number),
     // `ready-for-agent` is what the dispatcher launches a session on, so it goes on only once the brief is posted (#3136).
-    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}`, body: ticketBody(area, clean), labels: [category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
+    opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}${waits.length ? `, after ${numbers(waits)}` : ''}`, body: ticketBody(area, clean, waits), labels: [category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
     afterBrief: [READY],
     // The open pull requests are read again after the settle: one opened meanwhile takes the ticket it closes.
     refresh: () => { taken = undefined; },
@@ -611,8 +696,10 @@ const SETTLE_MS = Number(process.env.FINDING_SETTLE_MS ?? 6000);
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Writes the finding into an issue that fits: the details first, then its line unless it is listed already or the body has
- * no room for it (`full`: the comment alone, which says so), then the labels the finding adds that it lacks. */
-function addTo({ repository, issue, clean, adds, gh }) {
+ * no room for it (`full`: the comment alone, which says so), then the labels the finding adds that it lacks. An issue it
+ * waits on blocks the ticket first. */
+function addTo({ repository, issue, clean, adds, waits, gh }) {
+  blockBy({ repository, number: issue.number, waits, gh });
   const again = listed(issue.body, clean.title);
   const body = again ? undefined : withLine(issue.body, lineOf(clean));
   const full = body !== undefined && body.length > LIMIT;
@@ -624,7 +711,7 @@ function addTo({ repository, issue, clean, adds, gh }) {
 }
 
 /** What a filing did, in one line; a full list says so. */
-export const filedLine = ({ action, number, url, full }) => [`${action} #${number} ${url ?? ''}`.trim(), ...(full ? [`the list of #${number} is full (GitHub keeps 65,536 characters of an issue's body): the finding is filed as its comment alone`] : [])].join('\n');
+export const filedLine = ({ action, number, url, full, waits }) => [`${action} #${number} ${url ?? ''}`.trim(), ...(full ? [`the list of #${number} is full (GitHub keeps 65,536 characters of an issue's body): the finding is filed as its comment alone`] : []), ...(waits ? [`#${number} waits on ${waits.map(blocker => `#${blocker}`).join(', ')} (a blocked-by edge each): it is built once that work is closed`] : [])].join('\n');
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
@@ -639,17 +726,19 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const needsOmar = Boolean(finding.needsOmar);
   const kind = kindOf({ category: finding.category, needsOmar, body: finding.body });
   const clean = { title, source, body: finding.body ?? '', category: finding.category, needsOmar };
+  let waits = [];
   if (kind === 'fault') {
     refuseTooLongFault(clean);
+    waits = openWorkBefore({ repository, body: clean.body, gh });
     refuseUnmergedBase({ repository, body: clean.body, gh });
   }
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
-  const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', today, gh });
+  const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', title, waits, today, gh });
   const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
   const listedIssue = list();
   // Read again just before writing: it may have been moved on, taken, or its body edited since the list was read.
   const issue = listedIssue && current({ repository, number: listedIssue.number, fits: where.fits, gh });
-  if (issue) return { ...addTo({ repository, issue, clean, adds: where.adds, gh }), kind };
+  if (issue) return { ...addTo({ repository, issue, clean, adds: where.adds, waits, gh }), kind };
   const opened = post(gh, 'POST', `repos/${repository}/issues`, where.opened(clean));
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
@@ -657,6 +746,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   let labelTried = false;
   try {
     post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: commentOf(clean, false) });
+    blockBy({ repository, number: opened.number, waits, gh });
     labelTried = true;
     if (where.afterBrief.length) post(gh, 'POST', `repos/${repository}/issues/${opened.number}/labels`, { labels: where.afterBrief });
   } catch (error) {
@@ -672,7 +762,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
     }
     throw error;
   }
-  const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind };
+  const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind, ...(waits.length ? { waits: waits.map(({ number }) => number) } : {}) };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
   settle();
   where.refresh();
@@ -685,7 +775,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   // Its own brief is its one comment: a second is another filing's ("met again"), which a close would lose.
   const onlyOwn = findingLines(own.body).every(line => listed(line, title)) && own.comments <= 1;
   if (own.open && (!where.fits(own) || !onlyOwn)) return kept;
-  const filed = addTo({ repository, issue: earlier, clean, adds: where.adds, gh });
+  const filed = addTo({ repository, issue: earlier, clean, adds: where.adds, waits, gh });
   if (!own.open) return { ...filed, kind };
   post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: `Duplicate of #${earlier.number}, the area's ${where.name}, which GitHub's list did not show yet when this was opened; the finding is filed there.` });
   post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'duplicate' });
