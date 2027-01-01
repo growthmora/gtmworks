@@ -27,7 +27,7 @@ const zone='Africa/Cairo';
 test.describe.configure({mode:'serial'});
 // The phone's notifications are the browser's own: the suite's headless shell refuses every site notifications, so this
 // file runs in Chromium's own headless mode, as the notifications' own file does (tests/plan-board-notifications.spec.ts).
-test.use({channel:'chromium'});
+test.use({channel:'chromium',serviceWorkers:'allow'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
 /** A phone: an Android phone's screen, its touch and its browser. */
