@@ -7529,7 +7529,8 @@ begin
   if done>kept.seq then update public.agent_pauses p set seq=done where p.company_id=c; end if;
   return changed;
  end if;
- if kept.company_id is not null and kept.standing=keep_agent_pauses.standing and done=kept.seq then return changed; end if;
+ -- Nothing new: no row is written, nor one made for a Company whose Agents were never paused.
+ if coalesce(kept.standing,'[]'::jsonb)=keep_agent_pauses.standing and done=coalesce(kept.seq,0) then return changed; end if;
  insert into public.agent_pauses(company_id,read_at,seq,standing) values(c,keep_agent_pauses.read_at,done,keep_agent_pauses.standing)
   on conflict (company_id) do update set read_at=excluded.read_at,seq=excluded.seq,standing=excluded.standing;
  -- The Administrators are told of a Pause no person pressed, for as long as it stands.

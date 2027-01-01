@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(24);
 -- #5938: what the plugin says of a Company's Pauses is kept once, whoever reads it first; every Member reads what stands of the
 -- Agents they see; and a Pause the main Agent pressed by itself is an alert for as long as it stands.
 insert into public.members(company_id,person_id,role) values
@@ -17,6 +17,8 @@ create function pg_temp.lines() returns table(action text,actor text,agent uuid,
  $$select action,actor_kind||' '||coalesce(actor_name,''),agent_id,details->>'reason' from public.company_log
   where company_id='10000000-0000-0000-0000-000000000002' and action ~ '^agents?_(paused|resumed)$' order by id$$;
 
+select is(pg_temp.keep(0,'[]','[]'),false,'a Company whose Agents were never paused changes nothing');
+select is((select count(*) from public.agent_pauses where company_id='10000000-0000-0000-0000-000000000002'),0::bigint,'and is given no row');
 select is(pg_temp.keep(1,'[{"id":"p1","scope":"team","person":"20000000-0000-0000-0000-000000000001","reason":"too many ads","at":1000}]',
  '[{"seq":1,"id":"l1","act":"pause","scope":"team","person":"20000000-0000-0000-0000-000000000001","reason":"too many ads","at":AT}]'),true,'a press changes what people see');
 select is(pg_temp.keep(2,'[{"id":"p1","scope":"team","person":"20000000-0000-0000-0000-000000000001","reason":"too many ads","at":1000}]',
