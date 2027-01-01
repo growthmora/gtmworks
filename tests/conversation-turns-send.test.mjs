@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { heldSession, followTurns, lostAnswer, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnKey, turnRow, turnRows } from '../lib/engine/turns.mjs';
 import { chatOf } from '../lib/engine/turns/chats.mjs';
 import { askedRowWait } from '../lib/engine/turns/asked-row.mjs';
+import { watchQueued } from '../lib/engine/turns/dropped.mjs';
 import { giveTurns } from '../lib/engine/turns/handover.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
@@ -261,7 +262,8 @@ test('a queued message whose Turn ends before its row is answered still names th
  // The row its start read is answered only now, after its Turn ended.
  const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content==='REPLY second')?.id;
  assert.equal(turnRow(conversation,second.turn),null,'not named before the answer');
- release();
+ // The Turn can end before the read reaches the Engine: there is an answer to let go only once it did.
+ await until(()=>!fake.settings.chat.beforeRows,'the read to reach the Engine'); release();
  await until(()=>turnRow(conversation,second.turn)===row,'the row its end names once the read answers');
 });
 
@@ -341,6 +343,93 @@ test('a message whose answer is lost and that the Engine never took ends lost, a
  assert.equal(openTurn(conversation),null);
  assert.equal(fake.settings.chat.submitted.length,submits,'nothing was sent again');
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user'),[]);
+});
+
+// The same words sent again while their own Turn runs (#5897): the Engine answers `queued` and drops them, writing no row.
+const shortWait=(t,ms=300)=>{ const wait=lostAnswer.wait; lostAnswer.wait=ms; t.after(()=>{ lostAnswer.wait=wait; }); };
+const runningTurn=async text=>{
+ const conversation=randomUUID(); const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text}); await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ return {conversation,session,first,release:()=>fake.settings.chat.release(liveOf(session).live)};
+};
+const endOfTurn=(conversation,turn)=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn);
+const personRows=session=>fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content);
+
+test('the same words sent again while their Turn runs end lost, the live read says so, and the next message has its own Turn',async()=>{
+ const text='DELAY 1\nREPLY once'; const {conversation,session,first,release}=await runningTurn(text);
+ const lines=[]; const reading=(async()=>{ for await(const line of turnLines(conversation,AbortSignal.timeout(10000))) lines.push(line); })();
+ const copy=await sendTurn({conversation,text,onRow:()=>assert.fail('told a row of a message the Engine dropped')}); assert.equal(copy.state,'queued');
+ const after=await sendTurn({conversation,text:'REPLY after'}); assert.equal(after.state,'queued');
+ await until(()=>endOfTurn(conversation,copy.turn),'the dropped message to end');
+ assert.equal(openTurn(conversation),first.turn,'the Turn that runs goes on');
+ release(); await reading; await ended(conversation,3);
+ assert.deepEqual([endOfTurn(conversation,copy.turn).outcome,endOfTurn(conversation,copy.turn).cause],['failed','lost']);
+ assert.deepEqual(lines.at(-1).unsent,[copy.turn]);
+ assert.equal(endOfTurn(conversation,after.turn).outcome,'done'); assert.deepEqual(personRows(session),[text,'REPLY after']);
+ assert.equal(openTurn(conversation),null); assert.equal((await sendTurn({conversation,text:'REPLY from the queue',idle:true})).state,'started');
+});
+
+test('a queued message the Engine dropped ends lost once no Turn has run for the limit, though its session could not be read',async t=>{
+ shortWait(t); const text='DELAY 1\nREPLY once'; const {conversation,release}=await runningTurn(text);
+ fake.settings.chat.beforeRows=(_ws,fail)=>{ fail(); return Promise.resolve('answered'); };
+ const copy=await sendTurn({conversation,text});
+ await new Promise(resolve=>setTimeout(resolve,700)); assert.equal(endOfTurn(conversation,copy.turn),undefined,'a Turn runs, so it may wait');
+ release(); await until(()=>endOfTurn(conversation,copy.turn),'its name to be let go');
+ assert.equal(endOfTurn(conversation,copy.turn).cause,'lost'); assert.equal(openTurn(conversation),null);
+});
+
+test('a message sent after one the Engine dropped, before its name was let go, has its own Turn',async()=>{
+ const text='DELAY 1\nREPLY once'; const {conversation,release}=await runningTurn(text);
+ fake.settings.chat.beforeRows=(_ws,fail)=>{ fail(); return Promise.resolve('answered'); };
+ const copy=await sendTurn({conversation,text}); await until(()=>!fake.settings.chat.beforeRows,'the read that fails'); release(); await ended(conversation);
+ const next=await sendTurn({conversation,text:'REPLY next',idle:true}); assert.equal(next.state,'started');
+ await until(()=>endOfTurn(conversation,next.turn),'its own Turn to end'); assert.equal(endOfTurn(conversation,next.turn).outcome,'done');
+ assert.equal(endOfTurn(conversation,copy.turn).cause,'lost'); assert.equal(openTurn(conversation),null);
+});
+
+test('the same words sent twice before the first\'s Turn is heard to begin end lost once it runs',async()=>{
+ const conversation=randomUUID(); const {session}=await openTurns(connection,{conversation,session:null}); const text='DELAY 1\nREPLY once';
+ let start; fake.settings.chat.startLater=()=>new Promise(resolve=>{ start=resolve; });
+ const first=await sendTurn({conversation,text}); liveOf(session).prompt=text;
+ const copy=await sendTurn({conversation,text}); assert.equal(copy.state,'queued'); assert.equal(chatOf(conversation).turn,null);
+ start(); await until(()=>endOfTurn(conversation,copy.turn),'the copy to end'); assert.equal(endOfTurn(conversation,copy.turn).cause,'lost');
+ assert.equal(openTurn(conversation),first.turn); fake.settings.chat.release(liveOf(session).live); await ended(conversation,2);
+});
+
+test('a dropped message whose session is read only after the next Turn began leaves that Turn its own name',async()=>{
+ const text='DELAY 1\nREPLY once'; const {conversation,session,release}=await runningTurn(text);
+ let read=()=>{}; fake.settings.chat.beforeRows=()=>new Promise(resolve=>{ read=()=>resolve(undefined); });
+ const copy=await sendTurn({conversation,text}); await until(()=>!fake.settings.chat.beforeRows,'the read to be asked');
+ const after=await sendTurn({conversation,text:'REPLY after'}); release();
+ await until(()=>endOfTurn(conversation,after.turn),'the next message\'s own Turn to end'); read();
+ assert.equal(endOfTurn(conversation,after.turn).outcome,'done'); assert.equal(endOfTurn(conversation,copy.turn).cause,'lost');
+ assert.deepEqual(personRows(session),[text,'REPLY after']); assert.equal(openTurn(conversation),null);
+});
+
+test('messages the Engine dropped end together once no Turn has run for the limit, none waiting it out again after another',async t=>{
+ shortWait(t,200); const {conversation,release}=await runningTurn('DELAY 1\nREPLY once'); const chat=chatOf(conversation); const names=['t-one','t-two','t-three'];
+ for(const name of names) { chat.waiting.push(name); void watchQueued(chat,name); }
+ release(); await until(()=>names.some(name=>endOfTurn(conversation,name)),'the first to end');
+ assert.deepEqual(names.map(name=>endOfTurn(conversation,name)?.cause),['lost','lost','lost']);
+});
+
+test('other words wait past the limit while a Turn runs, and run after it; so does a message sent behind the gateway\'s own Turn',async t=>{
+ shortWait(t,200); const {conversation,release}=await runningTurn('DELAY 1\nREPLY first');
+ const other=await sendTurn({conversation,text:'REPLY second'});
+ await new Promise(resolve=>setTimeout(resolve,700)); release();
+ await ended(conversation,2); assert.equal(endOfTurn(conversation,other.turn).outcome,'done');
+ // The gateway's own Turn is one this socket is not told of, so nothing says how long its queue holds the message.
+ const waits=chatOf(conversation); waits.waiting.push('t-behind'); waits.forwarded.add('t-behind'); watchQueued(waits,'t-behind');
+ await new Promise(resolve=>setTimeout(resolve,700)); assert.deepEqual(waits.waiting,['t-behind']);
+});
+
+test('Try again on a message whose Turn runs starts nothing and names that Turn, two presses at once as well',async()=>{
+ const text='DELAY 1\nREPLY once'; const {conversation,first,release}=await runningTurn(text); const submits=fake.settings.chat.submitted.length;
+ assert.deepEqual(await sendTurn({conversation,text,rerun:true}),{state:'running',turn:first.turn});
+ assert.equal(fake.settings.chat.submitted.length,submits); release(); await ended(conversation);
+ const pressed=await Promise.all([sendTurn({conversation,text,rerun:true}),sendTurn({conversation,text,rerun:true})]);
+ assert.deepEqual(pressed.map(each=>each.state),['started','running']); assert.equal(pressed[1].turn,pressed[0].turn);
+ assert.equal(fake.settings.chat.submitted.length,submits+1); await until(()=>openTurn(conversation)===pressed[0].turn,'it to open'); release(); await ended(conversation,2);
 });
 
 test('a queued message\'s Turn, once it begins and is stopped, names the Engine\'s row of its message',async()=>{

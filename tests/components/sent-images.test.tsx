@@ -32,7 +32,7 @@ const draw = async (kind: Kind, stored: ConversationMessage[] = []) => {
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   const path = String(url);
   if (path.startsWith('/api/team-chat-live')) return new Promise<Response>(() => {});
-  if (path.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ end: 'ended' })}\n`));
+  if (path.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
   if (path.startsWith('/api/conversation-references?')) return Promise.resolve(Response.json({ entries: [], tools: [] }));
   if (init?.method === 'POST') { held.posts += 1; return new Promise<Response>(resolve => { held.answer = () => resolve(Response.json(kind === 'a Team chat' ? { state: 'started', run: `run-${held.posts}`, refs: held.refs } : { conversation: id })); }); }
   if (path.includes('&intent=usage')) return Promise.resolve(Response.json({}));

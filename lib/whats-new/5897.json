@@ -1,0 +1,5 @@
+{
+ "issue": 5897,
+ "date": "2027-01-01",
+ "en": { "title": "A chat no longer says Thinking when nothing runs", "body": "The same message sent twice while your agent works is shown as not sent, with Send again, and Try again is offered only when no work is under way." }
+}

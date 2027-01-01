@@ -5,6 +5,7 @@ promise; each Turn, a queued one's too, names the Engine's row of its message, s
 promise; every event of a Turn and every line the live read relays for it carries the key of the send that started it, the key goes to no Engine message or prompt.submit (#2839), and is let go with the Turn's end (#2755).
 promise; a Turn sent through an Outside assistant tells every reading page its assistant beside the person's unmarked words (#2135)
 promise; an Engine that cannot be reached is answered unreachable and nothing is sent.
+promise; the same words sent again while their Turn runs, which the Engine drops, end `lost` and take no later Turn's name, at once where the session says so, else once no Turn has run for the limit, all of them together, and before the next Turn is named though the session is read late; other words, and a message behind the gateway's own Turn, wait on; Try again while the message's Turn runs sends nothing and names that Turn (#5897)
 runtime: 1 s
 also guarded by: conversation-socket.spec.ts (the same Turn on a person's page)
 also guarded by, conversation-send.spec.ts

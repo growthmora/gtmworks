@@ -1,6 +1,6 @@
 import { hasThing } from '@/lib/carried-boards.mjs';
 import { carryOf } from '@/app/conversation/carried';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { ConversationMessage } from '@/lib/conversations';
 import { carriedOf, type Carried, type Sending } from '@/lib/sending';
@@ -10,6 +10,21 @@ import type { useConversationRecord } from '@/app/conversation/record';
 import type { useEngineRun } from '@/app/conversation/engine-run';
 
 type DrawnRecord=ReturnType<typeof useConversationRecord>;
+
+/** Whether the live read is still to be asked before Try again is offered on the message `id`. A page the browser kept from before the
+ * message's Turn began (one opened again from the Inbox, #5897) follows nothing yet, so the live read says first, once for each
+ * message, whether a Turn runs, and follows it if one does. */
+export function useLiveFirst(id:number|null,follow:ReturnType<typeof useEngineRun>['follow']) {
+ const [asked,setAsked]=useState<number|null>(null);
+ const unasked=id!==null&&asked!==id;
+ useEffect(()=>{
+  if(!unasked) return;
+  let gone=false;
+  queueMicrotask(()=>{ if(!gone) { setAsked(id); follow(true); } });
+  return ()=>{ gone=true; };
+ },[unasked,id,follow]);
+ return unasked;
+}
 
 /** The person's words asked again: Try again on the message left with no reply (`askAgain`), and Send again on a message
  * that was not sent (`sendAgainOf`, by its drawn id). `said` is the last message the session holds and `retried` the person's
@@ -54,7 +69,8 @@ export function useAskAgain({slug,company,conversation,writer,said,retried,remem
    // The Run's own row for these words is the one the page hides; the Run id is the Engine's stamp on it, and a Turn on
    // the Engine's socket (#1473) names the row it wrote.
    const started=answer?.row!==undefined?`row:${answer.row}`:answer?.run;
-   if(started) remember(started);
+   // A Turn that was running already answers the message itself (#5897): it wrote no copy of the words to hide.
+   if(started&&!answer?.running) remember(started);
    // The Turn it started is followed by its name (#1511), so one that fails at once is told by its own end and cause.
    follow(false,false,answer?.run??null);
   }

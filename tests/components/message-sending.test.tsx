@@ -631,7 +631,11 @@ test('a lost send is offered again only after a read that landed with no row of 
 
 // The Engine holds its queue in memory alone: a message that waited there when the Engine restarted is gone from it and,
 // with its row retired, from the session. The page that sent it keeps the words, says so and offers Send again.
-test('a message that waited in the Engine\'s queue when the Engine restarted stays, not sent, with Send again', async () => {
+test.each([
+ ['when the Engine restarted', { outcome: 'failed', restarted: true }],
+ // #5897: the same words as the running Turn's own message, which the Engine drops, and the Turn ends well.
+ ['and the Engine dropped, its Turn done,', {}],
+])('a message that waited in the Engine\'s queue %s stays, not sent, with Send again', async (_when, how) => {
  let write!: (line: object) => void; let close!: () => void;
  const live = new ReadableStream<Uint8Array>({ start(controller) {
   write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
@@ -649,7 +653,7 @@ test('a message that waited in the Engine\'s queue when the Engine restarted sta
  await screen.getByRole('button', { name: 'Send', exact: true }).click();
  await expect.poll(() => liveReads).toBe(1);
  write({ run: 't-running', steps: [], now: null });
- write({ end: 'ended', run: 't-running', outcome: 'failed', restarted: true, dropped: ['t-queued'], unsent: ['t-queued'] }); close();
+ write({ end: 'ended', run: 't-running', ...how, dropped: ['t-queued'], unsent: ['t-queued'] }); close();
  await expect.poll(() => document.querySelector('[data-outcome="unsent"]')?.textContent, { timeout: 10000 }).toContain('Send again');
  expect(turnOf('Add the budget table')).toHaveLength(1);
 });

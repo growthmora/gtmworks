@@ -471,7 +471,8 @@ export function turnCalls(ctx) {
    const read=sent;
    // The gateway runs a Turn of its own in the session (a Kanban wake, owner.mjs): the message goes to its queue (#2882).
    if(!cut&&forward(chat,text,ok)) return true;
-   if(chat.running) { queued(chat,sent,images); return ok({status:'queued'}),true; }
+   // Words alone that are the running turn's own message are dropped, with the same answer: nothing waits and no row is written (#5897).
+   if(chat.running) { if(images.length||sent!==chat.prompt) queued(chat,sent,images); return ok({status:'queued'}),true; }
    let survivors=null;
    if(cut) {
     const rows=store(chat)?.messages??[];

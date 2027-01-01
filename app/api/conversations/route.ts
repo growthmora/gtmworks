@@ -137,7 +137,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
   after(()=>bringBack(db,company,conversation,person));
-  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{}),...await movedTold(db,{company,person,conversation},engine.moved)});
+  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{}),...(engine.running?{running:true}:{}),...await movedTold(db,{company,person,conversation},engine.moved)});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
 }
