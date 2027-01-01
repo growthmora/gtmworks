@@ -839,6 +839,11 @@ jobs:
         env:
           PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
         run: ./ci.sh plugin-before
+      # A new step only has to say `older` above, so it is taken here with the plugin that has its route (#5950).
+      - name: the app works with its own plugin
+        env:
+          PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
+        run: ./ci.sh plugin-own
       # Beside it, as this job has the pinned Engine's image (#4962).
       - name: the plugin's new store takes several first openings at once
         run: ./ci.sh plugin-store

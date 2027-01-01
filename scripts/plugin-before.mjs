@@ -3,6 +3,7 @@
 // updated while a Company's Engine still runs the plugin it loaded, so what worked with that plugin has to go on working.
 //
 //   node scripts/plugin-before.mjs prove <base commit>       runs both apps on the pinned Engine with the plugin of <base>
+//   node scripts/plugin-before.mjs own <base commit>         runs this app on the pinned Engine with its own plugin
 //
 // `prove` starts the Engine of <base>, exactly as its own files start it, with <base>'s own plugin, and has the app of
 // <base> and then this one do the same walk on it (scripts/plugin-walk.mjs, each its own copy). A step that worked and no
@@ -13,6 +14,10 @@
 // A change that cannot work with the plugin before it says so in one place: a file it adds under
 // lib/engine/plugin-breaks/ (its README says what is in it). `prove` then proves nothing, and a release names no plugin from
 // before that file, so an install whose Engines run one gets the pages only with their Agents.
+//
+// `own` has this app do the walk with this change's own plugin, when that is another than <base>'s: every step has to work.
+// With the plugin before it a new step only has to say `older`, so one that fails where the plugin has its route was seen
+// by nobody before the merge, and failed every change after it (#5950).
 //
 // Which plugins a release is proven with is scripts/plugins-proven.mjs's to say (#5815). `builds` is what it falls back to: the
 // last `earlierPlugins` different ones before this commit, read from main's own history. <base> holds the newest, and the
@@ -50,6 +55,9 @@ export function judge(before,now) {
  }
  return {broken,newer};
 }
+
+/** The steps that do not work with the app's own plugin: none may, whatever they say. @param {Walked} now */
+export const lost=now=>Object.entries(now).filter(([,is])=>!is.ok).map(([step,is])=>({step,why:is.older?`it says that it needs a newer plugin: ${is.said}`:is.said}));
 
 export const git=(/** @type {string[]} */ ...args)=>{
  const ran=spawnSync('git',args,{encoding:'utf8',maxBuffer:64*1024*1024});
@@ -134,6 +142,23 @@ async function prove(base) {
  } finally { rmSync(work,{recursive:true,force:true}); }
 }
 
+/** @param {string} base */
+async function own(base) {
+ const work=mkdtempSync(join(tmpdir(),'plugin-own-'));
+ try {
+  const revision=pluginRevision(await pluginFiles(source));
+  if(revision===pluginRevision(await pluginFiles(join(treeOf(base,join(work,'before')),source)))) { console.log(`The plugin is the one of ${base.slice(0,12)} (revision ${revision}), which \`prove\` walks with.`); return; }
+  const now=resolve('.'), plugin=join(work,'plugin');
+  await writePackage(source,plugin);
+  console.log(`This app, on an Engine with its own plugin (revision ${revision}).`);
+  const [is]=await onEngine(`plugin-own-${revision}`,now,plugin,[now],work);
+  const broken=lost(is);
+  console.log(`${Object.keys(is).length-broken.length} of ${Object.keys(is).length} steps work with the app's own plugin.`);
+  for(const {step,why} of broken) console.error(`::error::With this change's own plugin, "${step}" does not work: ${why}`);
+  if(broken.length) process.exitCode=1;
+ } finally { rmSync(work,{recursive:true,force:true}); }
+}
+
 /** This commit's plugin, and the last `earlierPlugins` different ones main held before it, up to the first a change since says it cannot
  * work with: what each one's revision is, and the newest commit of main that holds it.
  * @param {string} base @returns {Promise<{revision:string,commit:string}[]>} */
@@ -154,6 +179,7 @@ export async function builds(base) {
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
  const [command,base,...rest]=process.argv.slice(2);
- if(command!=='prove'||!base||rest.length) { console.error('usage: node scripts/plugin-before.mjs prove <base commit>'); process.exit(2); }
- await prove(git('rev-parse','--verify',`${base}^{commit}`).trim());
+ const run={prove,own}[command];
+ if(!run||!base||rest.length) { console.error('usage: node scripts/plugin-before.mjs prove|own <base commit>'); process.exit(2); }
+ await run(git('rev-parse','--verify',`${base}^{commit}`).trim());
 }
