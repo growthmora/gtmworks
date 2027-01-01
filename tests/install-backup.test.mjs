@@ -708,8 +708,7 @@ test('the archive never takes the last of the disk, and is written once', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-archive-room-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['bin','.install-lock']) mkdirSync(join(directory,folder));
- const install=readFileSync('scripts/install.sh','utf8'),from=(/** @type {string} */ opens)=>{ const start=install.indexOf(opens); return install.slice(start,install.indexOf('\n}\n',start)+3); };
- const script=from('helper_gone() {')+from('backup_helper=');
+ const install=readFileSync('scripts/install.sh','utf8'),from=(/** @type {string} */ words)=>{ const start=install.indexOf(words); return install.slice(start,install.indexOf('\n}\n',start)+3); },script=from('helper_gone() {')+from('backup_helper=');
  writeFileSync(join(directory,'bin/docker'),'#!/bin/sh\nprintf "%s\\n" "$1 $2 $3 $4 $5 $6" >> commands\n[ "$1" = run ] || exit 0\nhead -c 3000000 /dev/zero; exit "${HELPER_EXIT:-0}"\n',{mode:0o755});
  writeFileSync(join(directory,'bin/df'),'#!/bin/sh\nprintf "Filesystem 1M-blocks Used Available\\n/dev/x 100000 1 %s 1%% /\\n" "$FREE"\n',{mode:0o755});
  const run=(/** @type {Record<string,string>} */ extra)=>{ writeFileSync(join(directory,'commands'),'');

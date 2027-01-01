@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, namedIdentifiers, untickedFindings } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding, namedIdentifiers, orderedAfter, untickedFindings } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -973,4 +973,144 @@ test('a name an import or a type gives, one beside backticks in a fence, and one
   const refused = error => error.exitCode === 2 && /`ChatCounts`.*#900/.test(error.message);
   assert.throws(chatFault({ home: 'About people: what was read.\n\n## Why\nIt stands beside `ChatCounts`.' }).run, refused, 'a part no fault needs');
   assert.throws(chatFault(beside, withCounts, { [chats]: `${listAlone}// ChatCounts comes later\n` }).run, refused, 'only a comment on main');
+});
+
+// #5903: the dispatcher reads only native blocked-by edges, so an order a brief's prose gives is made one, or refused.
+// #5865's brief said "Build it after #5861", an open pull request: its session waited 175 minutes for that merge.
+const openIssue = (more = {}) => ({ title: 'Split the list', body: '', labels: ['ready-for-agent'], state: 'open', comments: [], ...more });
+const ordered = (fix, more = {}) => ({ body: faultBody({ fix }), ...more });
+
+test('a fault whose fix names an open pull request is refused with exit code 2, naming it, though every file and name it mentions is on main', () => {
+  for (const named of ['#901', '[#901](https://github.com/o/r/pull/901)', 'https://github.com/o/r/pull/901/files', 'o/r#901', '`#901`']) {
+    const { gh, issues, calls } = fakeGithub({}, { main: { ...onMain, 'tests/settings-apps.spec.ts': '' }, ...twin });
+    assert.throws(() => file(gh, ordered(`One file for each area behind \`KeyField\` (\`app/settings/apps/key-field.tsx\`). Build it after ${named}, which changes the shape of all three.`)), error => {
+      assert.equal(error.exitCode, 2);
+      assert.match(error.message, /#901 https:\/\/example\.test\/pull\/901/, named);
+      assert.doesNotMatch(error.message, /#900/);
+      assert.match(error.message, /comment on that pull request/);
+      return true;
+    });
+    assert.deepEqual(issues, {}, 'nothing is filed');
+    assert.ok(calls.every(({ args }) => !args.includes('--method')), 'no write');
+  }
+  const { gh } = fakeGithub({}, { main: onMain, ...twin });
+  assert.throws(() => file(gh, ordered('Draw it as #901 does.')), error => error.exitCode === 2, 'named without an order too');
+});
+
+test('a fault built after an open issue lands on a ticket of its own, blocked by that issue before it is ready, which no other finding joins', () => {
+  const { gh, issues, calls } = fakeGithub({ 412: openIssue(), 413: openIssue(), 414: openIssue({ state: 'closed' }) });
+  const plain = file(gh, { title: 'Ready at once' });
+  const filed = file(gh, ordered('Build it after #412, #413 and #414.'));
+  assert.equal(filed.action, 'opened');
+  assert.notEqual(filed.number, plain.number, 'not a line of the area\'s ticket');
+  assert.deepEqual(issues[filed.number].blockedBy, [412, 413], 'an edge for each open issue');
+  assert.deepEqual(issues[filed.number].labels, ['bug', 'area:apps', 'ready-for-agent']);
+  assert.equal(lines(issues[filed.number].body).length, 1);
+  const writes = calls.map(({ args }) => args.join(' ')).filter(line => line.includes(`--method POST repos/o/r/issues/${filed.number}/`)).map(line => line.match(/\/(\w+) --input/)[1]);
+  assert.deepEqual(writes, ['comments', 'blocked_by', 'blocked_by', 'labels'], 'ready last');
+
+  issues[plain.number].labels.push('building');
+  const next = file(gh, { title: 'Another, ready at once' });
+  assert.equal(next.action, 'opened', 'a finding that waits on nothing never joins a ticket that waits');
+  assert.equal(issues[next.number].blockedBy, undefined);
+  const other = file(gh, ordered('Build it after #412.', { title: 'Another that waits' }));
+  assert.ok(![filed.number, next.number].includes(other.number), 'nor does another that waits');
+  assert.equal(areas({ repository: 'o/r', gh }).find(({ name }) => name === 'area:apps').ticket.number, next.number, 'the areas list names the ticket open to new lines');
+
+  issues[415] = openIssue();
+  const again = file(gh, ordered('Build it after #412 and #415.'));
+  assert.deepEqual([again.action, again.number], ['commented', filed.number], 'the same fault met again is a comment on its own ticket');
+  assert.deepEqual(issues[filed.number].blockedBy, [412, 413, 415], 'with the edge it lacked');
+  const unordered = file(gh);
+  assert.deepEqual([unordered.action, unordered.number], ['commented', filed.number], 'and so is one met again without its order: it is never made ready beside it');
+});
+
+test('a ticket whose blocked-by edge could not be written is closed and never ready', () => {
+  const { gh: working, issues } = fakeGithub({ 412: openIssue() });
+  const gh = Object.assign((args, input) => {
+    if (args.includes('POST') && args.some(arg => arg.endsWith('/blocked_by'))) throw new Error('HTTP 502: edge write failed');
+    return working(args, input);
+  }, { settle: working.settle });
+  assert.throws(() => file(gh, ordered('Build it after #412.')), /edge write failed/);
+  const [opened] = Object.entries(issues).filter(([number]) => number !== '412').map(([, issue]) => issue);
+  assert.deepEqual([opened.state, opened.labels.includes('ready-for-agent')], ['closed', false]);
+});
+
+// CodeRabbit's late review of #5905.
+test('a waiting fault met again whose new blocked-by edge could not be written leaves no ready ticket, and filing it again opens a blocked one', () => {
+  const { gh: working, issues } = fakeGithub({ 412: openIssue(), 414: openIssue() });
+  const first = file(working, ordered('Build it after #412.'));
+  issues[412].state = 'closed';
+  const gh = Object.assign((args, input) => {
+    if (args.includes('POST') && args.some(arg => arg.endsWith('/blocked_by'))) throw new Error('HTTP 502: edge write failed');
+    return working(args, input);
+  }, { settle: working.settle });
+  assert.throws(() => file(gh, ordered('Build it after #414.')), new RegExp(`#${first.number} .*was closed: file the finding again.*edge write failed`));
+  assert.equal(issues[first.number].state, 'closed');
+  const retried = file(working, ordered('Build it after #414.'));
+  assert.deepEqual([retried.action, issues[retried.number].blockedBy], ['opened', [414]]);
+});
+
+test('a fault first filed without its order is taken off the ready ticket once it is filed with it, and a ticket left with no line is closed', () => {
+  const { gh, issues } = fakeGithub({ 412: openIssue() });
+  const alone = file(gh);
+  const moved = file(gh, ordered('Build it after #412.'));
+  assert.notEqual(moved.number, alone.number);
+  assert.equal(issues[alone.number].state, 'closed', 'its one line moved');
+  assert.match(issues[alone.number].comments.at(-1), new RegExp(`moved to #${moved.number}`));
+
+  const shared = file(gh, { title: 'Stays ready' });
+  file(gh, { title: 'Comes to wait' });
+  const waiting = file(gh, ordered('Build it after #412.', { title: 'Comes to wait' }));
+  assert.equal(issues[shared.number].state, 'open');
+  assert.deepEqual(lines(issues[shared.number].body), ['- [ ] Stays ready — from review thread https://example.test/pr/5#r1']);
+  assert.match(issues[shared.number].body, /## Hermes charter/, 'the rest of the ticket is kept');
+  assert.deepEqual(issues[waiting.number].blockedBy, [412]);
+
+  const building = file(gh, { title: 'A session has it' });
+  issues[building.number].labels.push('building');
+  const before = JSON.stringify(issues[building.number]);
+  file(gh, ordered('Build it after #412.', { title: 'A session has it' }));
+  assert.equal(JSON.stringify(issues[building.number]), before, 'a ticket a session has is never written');
+});
+
+test('a fault whose fix names only closed issues, merged pull requests or a number GitHub does not have is filed as before, and so is one that names an open issue without an order', () => {
+  const { gh, issues } = fakeGithub({ 412: openIssue({ state: 'closed' }), 413: openIssue({ state: 'closed', pull: true }), 414: openIssue() });
+  const first = file(gh, { title: 'The first' });
+  for (const [n, fix] of ['Build it after #412 and #413, as `#999999` is drawn.', 'Draw it as #414 asks.', 'Build it after other/repo#414.'].entries()) {
+    const filed = file(gh, ordered(fix, { title: `Finding ${n}` }));
+    assert.deepEqual([filed.action, filed.number], ['added', first.number], fix);
+  }
+  assert.equal(issues[first.number].blockedBy, undefined);
+});
+
+test('an issue that cannot be read files nothing', () => {
+  const { gh: working, issues } = fakeGithub({ 412: openIssue() });
+  const gh = Object.assign((args, input) => {
+    if (args.join(' ') === 'api repos/o/r/issues/412') throw new Error('HTTP 502: read failed');
+    return working(args, input);
+  }, { settle: working.settle });
+  assert.throws(() => file(gh, ordered('Build it after #412.')), /read failed/);
+  assert.deepEqual(Object.keys(issues), ['412']);
+});
+
+test('an order is read however a fix words it, and words that give none are not one', () => {
+  const after = text => orderedAfter(text, 'o/r');
+  for (const text of ['Build it after #412.', 'Built **after** `#412`, which moves it.', 'After the pull request of #412 lands, split it.', 'after [the split](https://github.com/o/r/issues/412#issuecomment-5)', 'Once #412 is closed, split it.', 'Do not build it until #412 merges.', 'Do not build it before #412 merges.', 'It waits on #412.', 'Wait for issue #412.', 'Blocked by: #412', 'It depends on #412.', 'This needs #412.', 'Built on top of #412.', '#412 must land first.', 'Build #412 first.', '#412 is merged before this.',
+    'Build it after the fix for #412.', 'Build it after the shape change in #412.', 'Once the shape change (#412) is merged, split it.', 'Build it after (#412).', 'Blocked-by: #412', 'Build it after: #412', 'Build it following #412.', 'Stacked on #412.', '#412 is a prerequisite.', 'Prerequisite: #412', 'It requires the new helper from #412.', 'Land #412 before starting this.', 'Do not start until after #412 merges.', 'It is not safe yet and needs #412.']) {
+    assert.deepEqual(after(text), [412], text);
+  }
+  assert.deepEqual(after('Build it after #412 (the split), #413 and the work of #414, as #415 asks.'), [412, 413, 414]);
+  for (const text of ['Draw it as #412 asks.', 'Keep the focus after a save, as #412 asks.', 'It runs after the merge (#412).', 'It does not depend on #412.', 'It need not wait for #412.', 'It is not blocked by #412.', 'As it was before #412.', 'After docs/a.md#412 is read.', 'Build it after other/repo#412.', 'Colour it `#12ab00` after that.',
+    'Draw it as #412 does for the first row.', 'Reuse the helper #412 added to the first column.', 'It does not have to wait for #412.', 'Do not wait until #412 merges.', 'Do it now, not after #412.', 'Never build it on top of #412.', 'It no longer depends on #412.', 'Do not wait for #412 before building this.', 'Do not wait for #412, #413 and #414 before building this.', 'It does not have to wait for #412 or #413 before starting.']) {
+    assert.deepEqual(after(text), [], text);
+  }
+  // A fault holds 65,536 characters at most. The processor time is read, not the clock, which a busy runner stretches.
+  for (const run of ['#1, ', '#1 and ', '#1 is ', 'after the ', 'not a word ', 'until wait ', 'needs ', '[(', 'x']) {
+    const text = `after ${run.repeat(Math.ceil(65536 / run.length))}`;
+    const before = process.cpuUsage();
+    after(text);
+    const { user, system } = process.cpuUsage(before);
+    assert.ok(user + system < 1_000_000, `65,536 characters of ${JSON.stringify(run)} are not read quadratically`);
+  }
 });

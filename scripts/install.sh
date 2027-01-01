@@ -128,15 +128,15 @@ start_stopped() {
   [ "$ss_left" -eq 0 ] || return 1
   rm -f .install-stopped
 }
-# A backup's helper $1 that an earlier run may have left, gone, its name and its volumes free again. Docker refuses to remove
-# a container it is removing already (one started with --rm that was just ended) and keeps its name until that is done, so
-# it is asked again until then (#5902).
+# The helper container $1 removed, its name and its volumes free. Docker refuses to remove one whose removal it has already
+# begun, as of a helper that was ended a moment ago, and its name stays taken until that is done: so it is asked again, for
+# up to a minute. Whatever else Docker refuses, the step that needs the name or the volume says.
 helper_gone() {
-  hg_left=60
+  hg_tries=60
   until hg_said=$(docker rm -f "$1" 2>&1); do
-    case "$hg_said" in *'already in progress'*) ;; *) hg_left=0;; esac
-    [ "$hg_left" -gt 0 ] || { printf '%s\n' "$hg_said" >&2; return 1; }
-    hg_left=$((hg_left-1))
+    case "$hg_said" in *'already in progress'*) ;; *) return 0;; esac
+    hg_tries=$((hg_tries - 1))
+    [ "$hg_tries" -gt 0 ] || return 0
     sleep 1
   done
 }
@@ -144,7 +144,7 @@ helper_gone() {
 backup_unstage() {
   [ "${backup_staged:-}" = yes ] || return 0
   # A helper that still reads the volume would keep it.
-  [ -z "${store_used:-}" ] || helper_gone "$store_helper" || true
+  [ -z "${store_used:-}" ] || helper_gone "$store_helper"
   docker volume rm -f "$backup_staging" > /dev/null 2>&1 || { echo "Could not remove the backup staging volume: remove it with docker volume rm $backup_staging" >&2; return 1; }
   backup_staged=
 }
@@ -2913,9 +2913,9 @@ backup_begin() {
   # replace one that still names a held container.
   backup_release || { echo 'A container an earlier backup held could not run again yet, so nothing was archived: run the install command again.' >&2; return 1; }
   backup_list || { echo 'Could not list the containers the backup holds, so nothing was archived.' >&2; return 1; }
-  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first, after the helpers that would keep it;
-  # one that cannot go is never reused.
-  helper_gone "$store_helper" && helper_gone "$backup_helper" || return 1
+  # A staging volume an earlier run left (a machine that stopped mid-copy) goes first; one that cannot go is never reused.
+  # So does the helper that run left, which would keep it.
+  helper_gone "$store_helper"; helper_gone "$backup_helper"
   docker volume rm -f "$backup_staging" > /dev/null \
     || { echo "Could not remove the staging volume an earlier backup left, so nothing was archived: remove it with docker volume rm $backup_staging" >&2; return 1; }
   docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the backup staging volume, so nothing was archived.' >&2; return 1; }
@@ -3195,7 +3195,7 @@ backup_compress() {
   bc_free=$(df -Pm .install-lock 2> /dev/null | awk 'NR == 2 { print $4 }')
   case "$bc_free" in ''|*[!0-9]*) bc_room=9000000;; *) bc_room=$((bc_free - backup_spare)); [ "$bc_room" -gt 0 ] || bc_room=1;; esac
   rm -f .install-lock/uncompressed
-  helper_gone "$backup_helper" || return 1
+  helper_gone "$backup_helper"
   { docker run --rm --name "$backup_helper" --log-driver none -v "$backup_staging:/staging" -e "BACKUP_SLOW=${GTMWORKS_BACKUP_SLOW_COMPRESS:-}" "$alpine_image" sh -ec '
     [ -z "$BACKUP_SLOW" ] || sleep "$BACKUP_SLOW"
     cd /staging/data
@@ -3214,7 +3214,7 @@ backup_compress() {
   ' || : > .install-lock/uncompressed; } | head -c "$((bc_room * 1048576))" > .install-lock/backup.tgz || : > .install-lock/uncompressed
   if [ "$(wc -c < .install-lock/backup.tgz)" -ge "$((bc_room * 1048576))" ]; then
     # It goes on reading the staging volume otherwise, which then could not be removed.
-    helper_gone "$backup_helper" || true
+    helper_gone "$backup_helper"
     echo "Not enough free space in $PWD for the backup: its archive needs more than the $bc_room MB it may take there, as $backup_spare MB stay for gtmworks itself. Free space, then run this again. Nothing was archived." >&2
     return 1
   fi
@@ -3294,7 +3294,7 @@ store_run() {
   esac
   sr_id=$(store_id) && [ -n "$sr_id" ] || { echo "Could not write $PWD/$store_id_file (the reason is above)." >&2; return 1; }
   # One an earlier run left when it was cut off reads and sends no more.
-  helper_gone "$store_helper" || return 1
+  helper_gone "$store_helper"
   $sr_run --name "$store_helper" --network host --hostname "gtmworks-$sr_id" -e "STORE_ID=$sr_id" -v "$PWD/$store_file:/store.env:ro" -e "STORE_CACHE=$store_cache" -e "STORE_WAIT=$store_wait" "$@" \
     --entrypoint sh "$restic_image" -ec "$store_open$sr_script"
 }
@@ -3396,7 +3396,7 @@ store_checked() {
     none) echo "The backup store holds no backup named $1: gtmworks backups lists what it holds." >&2; return 1;;
     part) echo "The backup $1 is not whole: a part of it is missing from the store." >&2; return 1;;
   esac
-  helper_gone "$store_helper" && helper_gone "$backup_helper" || return 1
+  helper_gone "$store_helper"; helper_gone "$backup_helper"
   docker volume rm -f "$backup_staging" > /dev/null && docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the staging volume for the backup.' >&2; return 1; }
   backup_staged=yes
   store_read "$1"

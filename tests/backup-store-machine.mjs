@@ -85,21 +85,18 @@ case "$1" in
     fi
     "$REAL" "\${args[@]}" "$@"; exit $?;;
   rm) case "$3" in gtmworks-install-backup-*)
-    # Docker still at the removal of a helper that was cut off (stillRemoving): it refuses to remove it twice.
-    if [ -f "$D/removing" ]; then
-      rm -f "$D/removing"
-      echo "Error response from daemon: removal of container $3 is already in progress" >&2; exit 1
-    fi
-    "$REAL" rm -f "$3-$id"; exit $?;; esac;;
+      # As many more times as the file says, Docker is still at the removal it began, and the name stays taken.
+      if [ -s "$D/removing" ]; then sed -i 1d "$D/removing"; echo "Error response from daemon: removal of container $3 is already in progress" >&2; exit 1; fi
+      "$REAL" rm -f "$3-$id"; exit $?;; esac;;
   volume)
     name=\${!#}; name=\${name/#gtmworks-folder-/gtmworks-work-}
     case "$2" in
       create) mkdir -p "$D/volumes/$name"; exit 0;;
       inspect) [ -d "$D/volumes/$name" ]; exit $?;;
       rm)
+        # A helper Docker is still removing (removing) keeps its volume.
+        [ ! -s "$D/removing" ] || { echo "Error response from daemon: remove $name: volume is in use" >&2; exit 1; }
         [ -d "$D/volumes/$name" ] || exit 0
-        # Docker keeps a volume as long as a container that has it is there, one it is still removing included.
-        if [ -n "$("$REAL" ps -aq --filter "name=gtmworks-install-backup-store-$id")" ]; then echo "volume $name is in use" >&2; exit 1; fi
         # What a backup kept on this server at its largest, but for restic's own lists, is read as it goes.
         "$REAL" run --rm -v "$D/volumes:/volumes" ${alpineImage} sh -c 'cd "/volumes/$1" && find . -path ./cache -prune -o -type f -exec stat -c "%s %n" {} +; rm -rf "/volumes/$1"' sh "$name" >> "$D/staged"
         exit 0;;
@@ -187,13 +184,6 @@ export async function machineFor(t,{empty=false,bucket=null}={}) {
  machine.within=script=>within(machine,script);
  machine.file=name=>existsSync(join(at,name))?readFileSync(join(at,name),'utf8'):'';
  machine.write=(name,text)=>writeFileSync(join(at,name),text);
- // The store's helper of a run that was cut off, which Docker is still removing: its name and its volume are taken until the
- // installer has asked once more (#5902).
- machine.stillRemoving=async()=>{
-  // The create may be refused, which is left so: Docker then really is at that removal, and the name is taken as it should be.
-  await run(real,['create','--name',`gtmworks-install-backup-store-${basename(at)}`,alpineImage,'true']);
-  machine.write('removing','');
- };
  machine.clear=(...names)=>names.forEach(name=>existsSync(join(at,name))&&renameSync(join(at,name),join(at,`${name}.old`)));
  machine.setting=name=>new RegExp(`^${name}=(.*)$`,'m').exec(readFileSync(join(install,'.env.install'),'utf8'))?.[1];
  machine.address=bucket?.address ?? join(at,'store');
@@ -214,6 +204,13 @@ export async function bucketFor(t) {
  await until(()=>existsSync(join(folder,'s3-port')) && readFileSync(join(folder,'s3-port'),'utf8'),'the bucket to listen');
  return {folder,address:`http://127.0.0.1:${readFileSync(join(folder,'s3-port'),'utf8')}/backups`,mode:mode=>writeFileSync(join(folder,'s3-mode'),mode),
   sent:()=>bytes(join(folder,'s3-puts')),read:()=>bytes(join(folder,'s3-gets'))};
+}
+
+/** A store helper of `machine` that Docker is still removing, and says so the next `times` it is asked to remove it. */
+export async function removing(machine,times) {
+ const {status,said}=await run(real,['run','-d','--name',`gtmworks-install-backup-store-${basename(machine.at)}`,alpineImage,'sleep','600']);
+ if(status!==0) throw new Error(said);
+ machine.write('removing','again\n'.repeat(times));
 }
 
 /** The store of `machine` on a disk of its own, of `size` (40m), which a program can fill. */
