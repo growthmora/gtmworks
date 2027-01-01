@@ -82,7 +82,8 @@ test('answers chosen and written on a question\'s card, not confirmed yet, are o
 
 test('the place in a long Conversation is the same, and one read at its end opens at its end', async ({ page }) => {
  test.setTimeout(90000); await page.setViewportSize({ width: 1280, height: 700 }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(1)}`); await ready(page);
- const view = page.locator('.transcript'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
+ // The chat itself: as the server's page arrives, the one still to be shown stands a moment beside its placeholder.
+ const view = page.locator('.transcript:not(.sk-hold)'); await expect(view.getByText('Answer 59.')).toBeVisible({ timeout: 20000 });
  // Null while no turn is drawn yet.
  const reads = () => view.evaluate(one => { const top = one.getBoundingClientRect().top; const turn = [...one.querySelectorAll('.turns > li')].find(each => each.getBoundingClientRect().bottom > top); return turn ? [turn.textContent?.slice(0, 40), Math.round(turn.getBoundingClientRect().top - top)] : null; });
  await view.hover(); for (let n = 0; n < 8; n++) await page.mouse.wheel(0, -400);

@@ -285,7 +285,7 @@ test('a new chat and a long Team chat, opened, loaded again, Back and Forward, k
    now.push(['a new chat loaded again',new URL(page.url()).search]);
    await row(page,'One short word').click(); await expect(said(page,'We are.')).toBeVisible();
    await page.goBack(); await expect(page).toHaveURL(`${at}/chat/${scout}?tab=files`); await expect(files).toHaveAttribute('aria-selected','true');
-   await page.goBack(); await expect(page).toHaveURL(`${at}/team/${scout}`); await expect(said(page,'Line 30')).toBeVisible(); await framesDrawn(page); await note('Back to the Team chat');
+   await page.goBack(); await expect(page).toHaveURL(`${at}/team/${scout}`); await expect(said(page,'Line 30')).toBeInViewport(); await framesDrawn(page); await note('Back to the Team chat');
    await page.goForward(); await expect(page).toHaveURL(`${at}/chat/${scout}?tab=files`); await expect(files).toHaveAttribute('aria-selected','true');
   }
  } finally { messages.splice(first); }
