@@ -395,8 +395,11 @@ test('in the board menu, an Admin passes lists with the arrow keys and names onl
   await elsewhere(order[3]);
   await expect(choice).toHaveValue(order[2]);
   await expect(save).toBeEnabled();
+  // The keyboard on Save as it turns off goes to the select, not out of the menu.
+  await save.focus();
   await elsewhere(order[2]);
   await expect(save).toBeDisabled();
+  await expect(choice).toBeFocused();
 
   // A pick left without Save is gone when the panel is opened again, and so is one whose list was archived meanwhile.
   await choice.selectOption(order[1]);

@@ -24,7 +24,6 @@ summary.focus-head:hover { background: var(--pb-hover); }
 .focus-list { font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
 .focus-name-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; max-width: 840px; margin: 0 auto; }
 .card-number { margin-inline-start: 6px; font-weight: 400; font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); white-space: nowrap; }
-#save-schedule-list:disabled { opacity: 0.45; cursor: default; }
 .board-table .card-number { flex: none; margin: 0; }
 
 .cal-piece .cal-piece-name { display: block; font-weight: var(--pb-fw-600); overflow-wrap: anywhere; }
