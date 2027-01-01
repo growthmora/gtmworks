@@ -8,7 +8,7 @@ export type Place={screen:MovedScreen,slug:string,pathname:string,href:string,fr
 export function placeAt({pathname,search,searchParams}:URL):Place|null {
  const moved=movedScreen(pathname);
  if(!moved) return null;
- const {screen,values}=moved, listed:{asks:readonly string[],around?:string}=movedScreens[screen];
+ const {screen,values}=moved, listed=movedScreens[screen];
  const slug=decodeURIComponent(moved.slug), ofCompany=new URLSearchParams({slug}), asked=new URLSearchParams({slug});
  for(const [name,value] of Object.entries(values)) if(value!==undefined) asked.append(name,decodeURIComponent(value));
  for(const name of listed.asks) for(const value of searchParams.getAll(name)) asked.append(name,value);

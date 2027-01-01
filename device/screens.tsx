@@ -1,25 +1,15 @@
 import type { ReactNode } from 'react';
 import type { MovedScreen } from '@/lib/device-screens.mjs';
-import { ConversationsView } from '@/app/c/[slug]/conversations/screen';
-import type { ConversationsScreen } from '@/app/c/[slug]/conversations/screen-read';
-import type { AgentScreen, AgentsScreen } from '@/app/c/[slug]/agents/[[...rest]]/screen-read';
-import type { OpenedSection, SettingsFrameData } from '@/app/c/[slug]/settings/screen-read';
-import type { SkillsScreen } from '@/app/c/[slug]/[[...section]]/skills-read';
-import { agents, library, settings, skills } from './apart';
+import type * as listed from '@/lib/device-screens/areas.mjs';
+import * as areas from './screens/areas';
 
 /** What a screen is drawn from: its read's `data`, and `around`, the read of what stands around it, for a screen that has one. */
-type Given={slug:string,person:string,data:unknown,around?:unknown};
+export type Given={slug:string,person:string,data:unknown,around?:unknown};
 type Draw=(given:Given)=>ReactNode;
+/** What draws the screens of an area: each its file in lib/device-screens/ lists, and no other. */
+export type Draws<Area extends keyof typeof listed>=Record<keyof typeof listed[Area],Draw>;
 
-// A screen whose code comes apart from the app's first load (device/apart.ts).
-function Agents({slug,data}:Given) { const {AgentsView}=agents.useCode(); return <AgentsView slug={slug} data={data as AgentsScreen}/>; }
-function Agent({slug,person,data}:Given) { const {AgentView}=agents.useCode(); return <AgentView slug={slug} person={person} data={data as AgentScreen}/>; }
-function Library({slug,data}:Given) { const {LibraryView}=library.useCode(); return <LibraryView slug={slug} data={data as {company:string}}/>; }
-function Settings({slug,person,data,around}:Given) { const {SettingsView}=settings.useCode(); return <SettingsView slug={slug} person={person} frame={around as SettingsFrameData} opened={data as OpenedSection}/>; }
-function Skills({slug,person,data}:Given) { const {SkillsView}=skills.useCode(); return <SkillsView slug={slug} person={person} data={data as SkillsScreen}/>; }
-
-/** What draws each screen of the one list (lib/device-screens.mjs) from its read: the component its page on the server draws. */
-export const screens:Record<MovedScreen,Draw>={
- agent:Agent,agents:Agents,library:Library,'settings-section':Settings,skills:Skills,
- conversations:({slug,person,data})=><ConversationsView slug={slug} person={person} data={data as ConversationsScreen}/>,
-};
+const drawn:{[Area in keyof typeof listed]:Draws<Area>}=areas;
+/** What draws each screen of the one list (lib/device-screens.mjs) from its read: the component its page on the server draws. Each is in
+ * its area's file in device/screens/, so two tickets on different areas never edit one file (#5865). */
+export const screens:Record<MovedScreen,Draw>=Object.assign({},...Object.values(drawn));
