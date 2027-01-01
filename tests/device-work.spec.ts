@@ -125,7 +125,9 @@ test('opened, loaded again, Back and Forward give the same address, place in a l
   for(let made=0;made<24;made++) await ask(page,'POST','/api/whiteboards',{company});
   await page.goto(`${at}/work/whiteboards`); await expect(list.locator('a[href*="/work/whiteboards/"]').nth(20)).toBeVisible();
   await list.hover(); await page.mouse.wheel(0,150); await expect.poll(down).toBe(150);
-  await page.locator('.shell-rail').getByRole('link',{name:'Numbers'}).click(); await heading(page,'Numbers'); await stands('Numbers');
+  await page.locator('.shell-rail').getByRole('link',{name:'Numbers'}).click();
+  // Its loading frame has the page's heading already, before the address is the page's.
+  await expect(page).toHaveURL(`${at}/numbers`); await heading(page,'Numbers'); await stands('Numbers');
   await page.goBack(); await expect.poll(down).toBe(150); await stands('the Whiteboards by Back');
   await page.goForward(); await heading(page,'Numbers'); await stands('Numbers by Forward');
   // The log, filtered by its address.
