@@ -523,6 +523,7 @@ const SPEC_NAMES = {
   // The door every send and live read passes (#4494); the takeover itself is measured alone (tests/takeover.spec.ts).
   'lib/holding': 'conversation',
   'lib/takeover.mjs': 'conversation',
+  'lib/passed-on.mjs': 'conversation',
   // When an open page may load itself for a new version (#5814).
   'lib/quiet-moment.ts': 'page-loads-itself',
   'lib/new-release.ts': 'page-loads-itself',

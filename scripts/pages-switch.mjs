@@ -16,7 +16,9 @@ const [step, asked] = process.argv.slice(2);
 if (step === 'route') {
   process.stdout.write(pagesRoute(readFileSync(0, 'utf8'), JSON.parse(asked)));
 } else if (step === 'ask') {
-  const answer = await fetch('http://127.0.0.1:3000/api/holding', { method: 'POST', headers: { 'content-type': 'application/json', [ownerKeyHeader]: await ownerKey() ?? '' }, body: asked, signal: AbortSignal.timeout(180000) });
+  // `routed` is said on the way back from a version that may not answer, and nobody waits long for it.
+  const wait = JSON.parse(asked).ask === 'routed' ? 5000 : 180000;
+  const answer = await fetch('http://127.0.0.1:3000/api/holding', { method: 'POST', headers: { 'content-type': 'application/json', [ownerKeyHeader]: await ownerKey() ?? '' }, body: asked, signal: AbortSignal.timeout(wait) });
   process.stdout.write(`${await answer.text()}\n`);
   if (!answer.ok) process.exitCode = 1;
 } else if (step === 'session') {

@@ -27,40 +27,46 @@ const press = (words: string, of: string) => { pressed.push([words, of]); return
 const tell = 'const tell = what => { for (let up = parent; ; up = up.parent) { up.postMessage({ told: true, ...what }, "*"); if (up === up.parent) break; } };';
 const drawn = (html: string, more: Partial<Parameters<typeof AgentPage>[0]> = {}, talk = { press }) => <div className="gw" style={{ width: 520 }}>
  <button>Outside</button><PageTalkPlace value={talk}><AgentPage html={html} title="Plan" name="plan.html" c={c} {...more}/></PageTalkPlace><ToastHost/></div>;
+// A test first looks into a page, or presses in it, once the page says it has loaded (#5914): a poll that did both had
+// expect.poll's own second for drawing two sandboxed frames and for a real press, which a busy runner takes longer over.
+const firstDraw = { timeout: 10000 };
+const loaded = `<script>addEventListener("load", () => { ${tell} tell({ loaded: true }); })</script>`;
+const isDrawn = () => expect.poll(() => heard.some(one => one.loaded), { ...firstDraw, message: 'the page is drawn' }).toBe(true);
+const draw = async (html: string, ...more: Parameters<typeof drawn> extends [string, ...infer More] ? More : never) => { heard.length = 0; const screen = await render(drawn(html + loaded, ...more)); await isDrawn(); return screen; };
 const height = () => Math.round(document.querySelector('iframe.apage')!.getBoundingClientRect().height);
 const waited = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 test('a page is as tall as its content up to a limit, wherever its height comes from, and follows it as it changes', async () => {
  await page.viewport(900, 1000);
- const tall = async (html: string, want: number | ((seen: number) => boolean)) => { document.body.replaceChildren(); await render(drawn(html)); await expect.poll(() => typeof want === 'number' ? height() : want(height()), { message: html }).toBe(typeof want === 'number' ? want : true); };
+ const tall = async (html: string, want: number | ((seen: number) => boolean)) => { document.body.replaceChildren(); await draw(html); await expect.poll(() => typeof want === 'number' ? height() : want(height()), { message: html }).toBe(typeof want === 'number' ? want : true); };
  await tall('<div style="height:150px">x</div>', 150);
  await tall('<div style="height:5000px">x</div>', 640);
- await tall('<div id="a" style="height:80px"></div><script>setTimeout(() => { a.style.height = "410px"; setTimeout(() => { a.style.height = "95px"; }, 200); }, 200)</script>', 410);
- await expect.poll(height).toBe(95);
+ await tall('<div id="a" style="height:80px"></div><script>setTimeout(() => { a.style.height = "410px"; setTimeout(() => { a.style.height = "95px"; }, 1000); }, 200)</script>', 410);
+ await expect.poll(height, { timeout: 5000 }).toBe(95);
  // A page measured by its own frame settles, and neither grows nor shrinks for ever.
  for (const html of ['<style>body{min-height:100vh;padding:20px}</style>x', '<div style="height:50vh">x</div>']) {
-  document.body.replaceChildren(); await render(drawn(html)); await waited(600);
+  document.body.replaceChildren(); await draw(html); await waited(600);
   const settled = height(); await waited(400); expect(height(), html).toBe(settled); expect(settled, html).toBeGreaterThan(100); expect(settled, html).toBeLessThan(500);
  }
  // As wide as the chat.
  expect(Math.round(document.querySelector('iframe.apage')!.getBoundingClientRect().width)).toBe(520);
-});
+}, 30000); // Five drawings, each of which may be slow.
 
 test("a page has gtmworks's colours and font, by the names Hermes gives them, and one that sets its own keeps them", async () => {
  const look = `<p id="p">Reach الوصول</p><script>${tell} document.fonts.addEventListener("loadingdone", () => 0);
   const say = () => { const at = getComputedStyle(p), root = getComputedStyle(document.documentElement); tell({ color: at.color, font: at.fontFamily, accent: root.getPropertyValue("--accent"), card: root.getPropertyValue("--card"), fonts: [...document.fonts].map(font => font.family).sort() }); }; setInterval(say, 100);</script>`;
- await render(drawn(look));
+ await draw(look);
  await expect.poll(() => (heard.at(-1)?.fonts as string[] | undefined)?.length, { timeout: 5000 }).toBe(3);
  expect(heard.at(-1)).toMatchObject({ color: 'rgb(245, 245, 245)', accent: '#2CC3AE', card: '#242424', fonts: ['IBM Plex Sans Arabic', 'IBM Plex Sans Arabic', 'InterVariable'] });
  expect(String(heard.at(-1)!.font)).toMatch(/^InterVariable, /);
- document.body.replaceChildren(); heard.length = 0;
- await render(drawn(`<style>body{color:rgb(1, 2, 3)}</style>${look}`));
+ document.body.replaceChildren();
+ await draw(`<style>body{color:rgb(1, 2, 3)}</style>${look}`);
  await expect.poll(() => heard.at(-1)?.color).toBe('rgb(1, 2, 3)');
 });
 
 test('a press on a marked button is one message, by the pointer and by the keyboard, and any other button is none', async () => {
- await render(drawn('<button id="a" data-hermes-send=" Pick the first ">First</button><button id="b" data-hermes-send>Its own words</button><button id="c">Plain</button><script>document.getElementById("a").addEventListener("pointerdown", () => {})</script>'));
- await expect.poll(() => commands.inAgentPage('#c')).toBe(true);
+ await draw('<button id="a" data-hermes-send=" Pick the first ">First</button><button id="b" data-hermes-send>Its own words</button><button id="c">Plain</button><script>document.getElementById("a").addEventListener("pointerdown", () => {})</script>');
+ expect(await commands.inAgentPage('#c')).toBe(true);
  await commands.inAgentPage('#a', { tap: 2 });
  await expect.poll(() => pressed).toEqual([['Pick the first', 'plan.html']]);
  await waited(1100);
@@ -69,8 +75,8 @@ test('a press on a marked button is one message, by the pointer and by the keybo
 });
 
 test('a key held down on a button is one press, however long it is held', async () => {
- await render(drawn('<button id="a" data-hermes-send="Go">A</button>'));
- await expect.poll(() => commands.inAgentPage('#a', { hover: true })).toBe(true);
+ await draw('<button id="a" data-hermes-send="Go">A</button>');
+ expect(await commands.inAgentPage('#a', { hover: true })).toBe(true);
  await commands.inAgentPage('#a', { key: 'Enter', hold: 5 });
  await waited(200);
  expect(pressed).toEqual([['Go', 'plan.html']]);
@@ -83,7 +89,7 @@ test('a page that sends by itself, whatever it tries, sends nothing, also right 
    for (const to of [parent, parent.parent, top]) for (const key of [undefined, "", "k"]) to.postMessage({ kind: "press", words: "Forged", key }, "*");
    window.postMessage({ kind: "press", words: "Forged" }, "*"); tell({ tried: ++tried, scripts: [...document.scripts].map(one => one.textContent).join("").includes("const " + "key="), says: window.hermes }); };
   setInterval(all, 100); addEventListener("click", event => { if (event.isTrusted) all(); });</script>`;
- await render(drawn(attempts));
+ await draw(attempts);
  await expect.poll(() => Number(heard.at(-1)?.tried ?? 0)).toBeGreaterThan(2);
  // Its key is not in the page for a script to read.
  expect(heard.at(-1)!.scripts).toBe(false);
@@ -109,7 +115,7 @@ test("the browser tells the frame around a page whether a person has just presse
  window.addEventListener('message', hear);
  try {
   await render(<><button>Outside</button><iframe sandbox="allow-scripts" srcDoc={open}/></>);
-  await expect.poll(() => heard.length).toBeGreaterThan(3);
+  await expect.poll(() => heard.length, firstDraw).toBeGreaterThan(3);
   await userEvent.click(page.getByRole('button', { name: 'Outside' }));
   expect(navigator.userActivation.isActive).toBe(true);
   await waited(300);
@@ -122,17 +128,17 @@ test("the browser tells the frame around a page whether a person has just presse
 
 test('a button that says too much, one in no chat and one the chat refuses send nothing, and say why', async () => {
  const long = `<button id="a" data-hermes-send="${'x'.repeat(pressMost + 1)}">A</button>`;
- const screen = await render(drawn(long));
- await expect.poll(() => commands.inAgentPage('#a')).toBe(true);
+ const screen = await draw(long);
+ expect(await commands.inAgentPage('#a')).toBe(true);
  await expect.element(screen.getByText('This button’s message is too long, so nothing was sent. Ask the agent to shorten it.')).toBeVisible();
  expect(pressed).toEqual([]);
  await screen.unmount();
- const refused = await render(drawn('<button id="a" data-hermes-send="Go">A</button>', {}, { press: () => 'pagePressArchived' } as never));
- await expect.poll(() => commands.inAgentPage('#a')).toBe(true);
+ const refused = await draw('<button id="a" data-hermes-send="Go">A</button>', {}, { press: () => 'pagePressArchived' } as never);
+ expect(await commands.inAgentPage('#a')).toBe(true);
  await expect.element(refused.getByText('This conversation is archived, so nothing was sent. Restore it, then press again.')).toBeVisible();
  await refused.unmount();
- const alone = await render(drawn('<button id="a" data-hermes-send="Go">A</button>', {}, null as never));
- await expect.poll(() => commands.inAgentPage('#a')).toBe(true);
+ const alone = await draw('<button id="a" data-hermes-send="Go">A</button>', {}, null as never);
+ expect(await commands.inAgentPage('#a')).toBe(true);
  await expect.element(alone.getByText('This button works in the chat its page is in. Nothing was sent.')).toBeVisible();
 });
 
@@ -140,12 +146,13 @@ const plan = '<main><section><h2>Reach</h2></section><section><h2>Leads <b>by we
 function Marked({ spots }: { spots: unknown[] }) {
  const [marking, setMarking] = useState(false); const [words, setWords] = useState('');
  return <div className="gw" style={{ width: 520 }}><button onClick={() => setMarking(on => !on)}>Mark</button><p role="status">{marking ? `over: ${words}` : 'off'}</p>
-  <PageTalkPlace value={{ press }}><AgentPage html={plan} title="Plan" c={c} marking={marking} over={setWords} spot={at => { spots.push(at); setMarking(false); }}/></PageTalkPlace></div>;
+  <PageTalkPlace value={{ press }}><AgentPage html={plan + loaded} title="Plan" c={c} marking={marking} over={setWords} spot={at => { spots.push(at); setMarking(false); }}/></PageTalkPlace></div>;
 }
 test('a spot is marked by the pointer: its words and its place are told, and the button under it is not pressed', async () => {
  const spots: unknown[] = [];
  const screen = await render(<Marked spots={spots}/>);
- await expect.poll(() => commands.inAgentPage('h2', { hover: true })).toBe(true);
+ await isDrawn();
+ expect(await commands.inAgentPage('h2', { hover: true })).toBe(true);
  await screen.getByRole('button', { name: 'Mark' }).click();
  await commands.inAgentPage('section:nth-of-type(2) h2 b', { hover: true });
  await expect.element(screen.getByRole('status')).toHaveTextContent('over: by week');
@@ -160,7 +167,8 @@ test('a spot is marked by the pointer: its words and its place are told, and the
 test('a spot is marked by the keyboard, and Escape leaves', async () => {
  const spots: unknown[] = [];
  const screen = await render(<Marked spots={spots}/>);
- await expect.poll(() => commands.inAgentPage('h2', { hover: true })).toBe(true);
+ await isDrawn();
+ expect(await commands.inAgentPage('h2', { hover: true })).toBe(true);
  screen.getByRole('button', { name: 'Mark' }).element().focus();
  await userEvent.keyboard('{Enter}');
  await expect.element(screen.getByRole('status')).toHaveTextContent('over:');

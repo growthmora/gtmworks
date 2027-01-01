@@ -191,12 +191,42 @@ test('its open pages are told of the new version once it cannot go back by itsel
  assert.equal(m.step('tick',{GTMWORKS_SWITCH_EMPTY:'120'}).status,0); assert.equal(m.phase(),null); assert.equal(m.one(old[0]),undefined);
 });
 
-test('after the pages went back nobody is told anything, and a version before of an older release that knows no such word changes nothing',t=>{
+test('after the pages went back those of the version taken back are told the one before, which alone serves, and a version of an older release that knows no such word changes nothing',t=>{
  const m=install(t); m.begin(); m.beside(); m.step('commit');
- m.change(world=>{ world.containers.find((/** @type {any} */ found)=>found.name===next[0]).open=2; });
- assert.equal(m.step('back').status,0); assert.equal(m.step('tick').status,0); assert.equal(m.phase(),'undone'); assert.ok(!m.read().log.some((/** @type {string} */ line)=>line.includes('"ask":"serves"')));
- const older=install(t); older.begin(); older.beside(); older.step('commit');
- assert.equal(older.step('tick',{FAIL:'"ask":"serves"'}).status,0); assert.equal(older.phase(),'kept');
+ const of=(/** @type {string} */ name,/** @type {(one:any)=>void} */ by)=>m.change(world=>by(world.containers.find((/** @type {any} */ found)=>found.name===name)));
+ of(next[0],one=>{ one.open=2; });
+ assert.equal(m.step('back').status,0); assert.equal(m.phase(),'undone'); assert.equal(m.one(next[0]).serves,undefined);
+ // One that does not answer just now is no version to send a page to.
+ of(old[0],one=>{ one.hung=true; }); m.step('tick'); assert.equal(m.one(next[0]).serves,undefined);
+ of(old[0],one=>{ one.hung=false; });
+ // Never told the build that was taken back: a page of the serving build is left alone by its own process (lib/page-open.mjs).
+ assert.equal(m.step('tick').status,0); assert.deepEqual([m.one(old[0]).serves,m.one(next[0]).serves,m.phase()],['gappone','gappone','undone']);
+ assert.ok(!m.read().log.some((/** @type {string} */ line)=>line.includes('"ask":"serves","build":"gapptwo"')));
+ // Its pages load themselves, and it goes.
+ of(next[0],one=>{ one.quiet=true; }); assert.equal(m.step('tick').status,0); settled(m,'its pages loaded themselves');
+ for(const word of ['"ask":"serves"','"ask":"routed"']) {
+  const older=install(t); older.begin(); assert.equal(older.beside({FAIL:word}).status,0,word); older.step('commit');
+  assert.equal(older.step('tick',{FAIL:word}).status,0,word); assert.equal(older.phase(),'kept',word);
+  assert.equal(older.step('back',{FAIL:word}).status,0,word); assert.equal(older.step('tick',{FAIL:word}).status,0,word);
+ }
+});
+
+test('the live reads opened again on the version that gave, before the route, hold it no longer than its pages: both ways it is told once the route is written, and at each look',t=>{
+ const m=install(t,{world:{rejoin:2}}); m.begin();
+ const at=(/** @type {string} */ what,/** @type {string} */ name='')=>m.read().log.findLastIndex((/** @type {string} */ line)=>line.includes(what)&&line.includes(name));
+ const change=(/** @type {string} */ name,/** @type {(one:any)=>void} */ by)=>m.change(world=>by(world.containers.find((/** @type {any} */ found)=>found.name===name)));
+ assert.equal(m.beside().status,0); m.step('commit');
+ assert.ok(at('"ask":"take"')<at('-s reload')&&at('-s reload')<at('"ask":"routed"',old[0]),'forward: after the route');
+ assert.deepEqual([m.one(old[0]).open,m.one(next[0]).open],[3,0],'its own three pages and nothing passed on');
+ // What an old worker of the gateway sent there since goes at the next look, in the first ten minutes too.
+ change(old[0],one=>{ one.passed=1; one.open+=1; }); m.step('tick',{GTMWORKS_SWITCH_KEEP:'600'}); assert.deepEqual([m.one(old[0]).open,m.phase()],[3,'kept']);
+ assert.ok(at('"ask":"routed"',next[0])<0,'never said to the one that serves');
+ m.change(world=>{ world.log=[]; });
+ assert.equal(m.step('back').status,0);
+ const routed=m.read().log.findIndex((/** @type {string} */ line)=>line.includes('-s reload'));
+ assert.ok(at('"ask":"take"')<routed&&routed<at('"ask":"routed"',next[0]),'back: after the route');
+ // Nobody has a page of it and nothing else keeps it, so it went.
+ settled(m,'gone back');
 });
 
 test('moments written while the server\'s clock was ahead keep the version before for no longer than any other',t=>{
