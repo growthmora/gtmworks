@@ -795,7 +795,7 @@ jobs:
   # Whether the app still works with the plugin of the main build before the change (#4491): an install's pages may be updated
   # while a Company's Engine still runs that plugin (scripts/plugin-before.mjs). The pinned Engine is started twice, with
   # that plugin and with one of its routes taken out, which must fail, and the app of the build before and this one do the
-  # same walk on it (scripts/plugin-walk.mjs).
+  # same walk on it (scripts/plugin-walk.mjs). A change to the plugin starts it once more, with its own plugin (#5950).
   plugin-before:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.plugin-before != 'false') }}
@@ -839,6 +839,11 @@ jobs:
         env:
           PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
         run: ./ci.sh plugin-before
+      # A new step only has to say `older` above, so it is taken here with the plugin that has its route (#5950).
+      - name: the app works with its own plugin
+        env:
+          PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
+        run: ./ci.sh plugin-own
       # Beside it, as this job has the pinned Engine's image (#4962).
       - name: the plugin's new store takes several first openings at once
         run: ./ci.sh plugin-store

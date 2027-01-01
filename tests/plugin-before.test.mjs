@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
+import { example, judge, lost, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
 import { partPaths, saysOlder, steps } from '../scripts/plugin-walk.mjs';
 import { readPath } from '../lib/engine/read-paths.mjs';
 
@@ -22,6 +22,26 @@ test('what worked and no longer does fails, and a new capability passes only whe
  assert.deepEqual(judge({edit:ok},{edit:ok,states:needsNewer}),{broken:[],newer:['states']});
  assert.deepEqual(judge({edit:ok},{edit:ok,states:failed}).broken.map(one=>one.step),['states'],'an error in place of the line');
  assert.deepEqual(judge({edit:failed},{edit:ok}),{broken:[],newer:[]},'a repair');
+});
+
+// #5950: a step came with its route and failed where the route was there; its own pull request saw only `older`.
+test('with the app\'s own plugin every step has to work, one that says it needs a newer plugin included',()=>{
+ assert.deepEqual(lost({edit:ok}),[]);
+ assert.deepEqual(lost({edit:ok,states:failed,figures:needsNewer}).map(one=>one.step),['states','figures']);
+});
+
+// The plugin's revision leaves its manifest out, so a change of that alone was taken for none.
+test('the app is walked with its own plugin when any file of it changed, its manifest included, and not when none did',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'plugin-own-')); t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const git=(/** @type {string[]} */ ...args)=>execFileSync('git',['-c','user.name=ci','-c','user.email=ci@example.invalid',...args],{cwd:dir,encoding:'utf8'}).trim();
+ const stack='docs/engine-probes/engine-stack/stack.sh', manifest='lib/engine/gtmworks-plugin/plugin.yaml';
+ for(const part of ['scripts/plugin-before.mjs','lib/engine/plugin-package.mjs','lib/engine/gtmworks-plugin','package.json']) { mkdirSync(join(dir,part,'..'),{recursive:true}); cpSync(part,join(dir,part),{recursive:true}); }
+ mkdirSync(join(dir,stack,'..'),{recursive:true}); writeFileSync(join(dir,stack),'echo "the stack was started"; exit 3\n');
+ git('init','-q','-b','main'); git('add','.'); git('commit','-q','-m','the build before');
+ const own=()=>spawnSync('node',['scripts/plugin-before.mjs','own','HEAD'],{cwd:dir,encoding:'utf8'});
+ const same=own(); assert.equal(same.status,0,same.stderr); assert.match(same.stdout,/The plugin is the one of/);
+ writeFileSync(join(dir,manifest),`${readFileSync(join(dir,manifest),'utf8')}# changed\n`);
+ const changed=own(); assert.equal(changed.status,1); assert.match(changed.stderr,/the stack was started/);
 });
 
 test('an answer says the plugin is behind in any of its parts',()=>{
@@ -75,6 +95,10 @@ test('the images the stack needs are read through the mirror before the walk, as
  const asked=readFileSync(join(dir,'asked'),'utf8').trim().split('\n');
  assert.deepEqual(asked.filter(line=>!line.startsWith('docker tag ')),[`docker pull -q mirror.gcr.io/${engine}`,`docker pull -q mirror.gcr.io/library/${node}`,`node scripts/plugin-before.mjs prove ${base}`]);
  assert.ok(asked.includes(`docker tag mirror.gcr.io/library/${node} ${node}`),'under the name the stack looks for');
+ // The app with its own plugin runs on its own commit's stack (#5950).
+ git('commit','-q','-am','this change'); rmSync(join(dir,'asked'));
+ execFileSync(join(dir,'ci.sh'),['plugin-own',base],{cwd:dir,stdio:'pipe',env:{...process.env,PATH:`${join(dir,'bin')}:${process.env.PATH}`}});
+ assert.deepEqual(readFileSync(join(dir,'asked'),'utf8').trim().split('\n').filter(line=>!line.startsWith('docker tag ')),['docker pull -q mirror.gcr.io/nousresearch/hermes-agent:later','docker pull -q mirror.gcr.io/library/node:later',`node scripts/plugin-before.mjs own ${base}`]);
 });
 
 test('each statement in plugin-breaks says its issue and why',()=>{
