@@ -104,11 +104,15 @@ jobs:
         run: |
           npm run installer --prefix desktop -- -c.extraMetadata.version=0.1.1 -c.directories.output=dist/next
           node scripts/desktop-release.mjs desktop/dist/next 0.1.1 "$(git rev-parse HEAD:desktop)" desktop/dist/release
-      - name: the program it installs, on Windows, and its update
+      - name: the program it installs, on Windows
         env:
           GTMWORKS_DESKTOP_PROGRAM: desktop/dist/win-unpacked/gtmworks.exe
-          GTMWORKS_DESKTOP_NEXT: desktop/dist/release
         run: npm run test:desktop -- --project stand-in
+      # By itself: it ends every gtmworks.exe of the machine, other tests' included.
+      - name: its update, with the two installers
+        env:
+          GTMWORKS_DESKTOP_NEXT: desktop/dist/release
+        run: npm run test:desktop -- updates.spec.ts --project stand-in --workers 1
       - name: upload the installer
         uses: actions/upload-artifact@v4
         with:

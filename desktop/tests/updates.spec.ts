@@ -23,7 +23,9 @@ function installed() {
   if (onWindows) {
     execFileSync(join(folder, `dist/gtmworks-setup-${now}.exe`), ['/S']);
     const at = join(process.env.LOCALAPPDATA!, 'Programs/gtmworks-desktop');
-    return { computer, program: join(at, 'gtmworks.exe'), args: programArgs(computer, null), ran: () => [] as string[], version: () => /"version":\s*"([\d.]+)"/.exec(readFileSync(join(at, 'resources/app.asar'), 'latin1'))?.[1] };
+    // An installer at work takes the old file away before it puts the new one there, and holds it as it does.
+    const packed = () => { try { return readFileSync(join(at, 'resources/app.asar'), 'latin1'); } catch { return ''; } };
+    return { computer, program: join(at, 'gtmworks.exe'), args: programArgs(computer, null), ran: () => [] as string[], version: () => /"version":\s*"([\d.]+)"/.exec(packed())?.[1] };
   }
   const root = join(computer, 'installed'), own = join(root, 'desktop');
   for (const path of ['desktop/src', 'desktop/package.json', 'app/tokens.css', 'lib/repository.json']) cpSync(join(folder, '..', path), join(root, path), { recursive: true });
