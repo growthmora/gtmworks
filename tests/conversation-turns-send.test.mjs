@@ -395,6 +395,23 @@ test('the same words sent twice before the first\'s Turn is heard to begin end l
  assert.equal(openTurn(conversation),first.turn); fake.settings.chat.release(liveOf(session).live); await ended(conversation,2);
 });
 
+test('a dropped message whose session is read only after the next Turn began leaves that Turn its own name',async()=>{
+ const text='DELAY 1\nREPLY once'; const {conversation,session,release}=await runningTurn(text);
+ let read=()=>{}; fake.settings.chat.beforeRows=()=>new Promise(resolve=>{ read=()=>resolve(undefined); });
+ const copy=await sendTurn({conversation,text}); await until(()=>!fake.settings.chat.beforeRows,'the read to be asked');
+ const after=await sendTurn({conversation,text:'REPLY after'}); release();
+ await until(()=>endOfTurn(conversation,after.turn),'the next message\'s own Turn to end'); read();
+ assert.equal(endOfTurn(conversation,after.turn).outcome,'done'); assert.equal(endOfTurn(conversation,copy.turn).cause,'lost');
+ assert.deepEqual(personRows(session),[text,'REPLY after']); assert.equal(openTurn(conversation),null);
+});
+
+test('messages the Engine dropped end together once no Turn has run for the limit, none waiting it out again after another',async t=>{
+ shortWait(t,200); const {conversation,release}=await runningTurn('DELAY 1\nREPLY once'); const chat=chatOf(conversation); const names=['t-one','t-two','t-three'];
+ for(const name of names) { chat.waiting.push(name); void watchQueued(chat,name); }
+ release(); await until(()=>names.some(name=>endOfTurn(conversation,name)),'the first to end');
+ assert.deepEqual(names.map(name=>endOfTurn(conversation,name)?.cause),['lost','lost','lost']);
+});
+
 test('other words wait past the limit while a Turn runs, and run after it; so does a message sent behind the gateway\'s own Turn',async t=>{
  shortWait(t,200); const {conversation,release}=await runningTurn('DELAY 1\nREPLY first');
  const other=await sendTurn({conversation,text:'REPLY second'});
