@@ -164,3 +164,6 @@ body:has(#content-feed) > :is(.status, .hint) { position: absolute; width: 1px; 
   .content-form :is(button, input), .card-back .card-content :is(button, input:not(.visually-hidden), select) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .content-button { justify-content: center; }
 }
+
+/* The board menu's Content reviewer: its Save, while the one picked is the one already named (#5887). */
+#save-content-reviewer:disabled { opacity: 0.45; cursor: default; }
