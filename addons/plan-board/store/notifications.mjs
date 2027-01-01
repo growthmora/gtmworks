@@ -245,7 +245,8 @@ export async function notifyOf(db,by,entry) {
   // An Agent acting for the reviewer is recorded as the reviewer, who did not see it submitted: they are told all the same.
   case 'card.content_submitted': {
    const reviewer=await reviewerOf(db,board);
-   if(reviewer&&(by.agent||reviewer.id!==by.person)) told.set(reviewer.id,{kind:'contentSubmitted',about:{submission:after.submission}});
+   // A rule submits as its maker, often the reviewer: what counts is who set it going (#5841).
+   if(reviewer&&(by.agent||reviewer.id!==(by.rule?by.acted:by.person))) told.set(reviewer.id,{kind:'contentSubmitted',about:{submission:after.submission}});
    break;
   }
   case 'card.content_answered': {

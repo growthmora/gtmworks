@@ -39,7 +39,7 @@ import { DensityChoice, DeviceAppSwitch, DeviceNotifications, PlanBoardChoices, 
 import { PersonFace } from './person-face';
 
 type T=import('@/lib/i18n.mjs').I18n['t'];
-type Place={slug:string,person:string,frame:SettingsFrameData,query:SettingsQuery};
+type Place={slug:string,person:string,frame:SettingsFrameData};
 
 // Settings (#26, #3812; design-reference-layout: app/settings.js, a page of the frame). It is route-backed:
 // /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the rail,
@@ -48,8 +48,8 @@ type Place={slug:string,person:string,frame:SettingsFrameData,query:SettingsQuer
 // existing server action or route that checks the role again.
 export default function SettingsPage({opened,...place}:Place&{opened:OpenedSection}) {
  const {t}=i18n();
- const {slug,person,frame:{role,installOwner},query}=place;
- const {section}=opened;
+ const {slug,person,frame:{role,installOwner}}=place;
+ const {section,query}=opened;
  // A section asked for that this person may not open (a Viewer sent to Apps from Numbers, #3402) is named above the one
  // opened, never swapped for it silently.
  const refusedNote=opened.refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(opened.refused))}</span></p>;
@@ -67,10 +67,10 @@ const skillAsked=(query:SettingsQuery):query is SettingsQuery&{agent:string,skil
 
 // The open section. Which one opens for whom is its read's (lib/settings-sections.mjs pickSection): a section some Roles do
 // not have never comes here for them.
-function Section({slug,person,frame:{company,role,installOwner},query,data}:Place&{data:OpenedSection}) {
+function Section({slug,person,frame:{company,role,installOwner},data}:Place&{data:OpenedSection}) {
  const {t,locale}=i18n();
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
- const {readAt}=data;
+ const {readAt,query}=data;
  // The note names who changes the section (#3404): Administrators and Managers, or Administrators alone.
  const ro=data.readOnly&&<ReadOnlyNote text={t(data.readOnly)}/>;
  switch(data.section) {

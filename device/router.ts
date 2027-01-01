@@ -1,7 +1,10 @@
 import { startTransition } from 'react';
+import { pageReadHeader } from '@/lib/page-read.mjs';
 import { setPageBeingOpened } from '@/lib/page-opening';
+import { deviceCookie } from '@/lib/device-screens.mjs';
 import { placeAt, type Place } from './address';
 import { readsOf, type Reads } from './reads';
+import { bring } from './apart';
 
 // The Device app's router (#5783). It keeps gtmworks's own addresses, and moves between the screens of the one list
 // (lib/device-screens.mjs) as Next does between the server's: the page stays until what the next one is drawn from has come,
@@ -24,9 +27,12 @@ let draw:(next:(state:State)=>State)=>void=()=>{};
 export const committed=(now:State)=>{ state=now; };
 
 function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:boolean}={}):Reads {
+ bring(place.screen);
  const held=kept.get(place.ask);
  if(held&&!afresh&&Date.now()-held.at<keptFor) return held.reads;
- const reads=readsOf(place,{frame:!afresh&&state?.place.frame===place.frame?state.reads.frame:undefined,ahead,first:!state});
+ // The Company's frame on the page stays from page to page of it; what is a page's own is asked with it.
+ const frame=!afresh&&state?.place.frame===place.frame?state.reads.frame:undefined;
+ const reads=readsOf(place,{frame,ahead,first:!state});
  kept.set(place.ask,{at:Date.now(),reads});
  // Only a page that can be drawn is kept: one that failed, or that sends the person elsewhere, is asked again.
  const forget=()=>{ if(kept.get(place.ask)?.reads===reads) kept.delete(place.ask); };
@@ -38,24 +44,37 @@ function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:
 // the one on the page, it is still being opened.
 let turn=0;
 let wanted:Place;
-function asked(place:Place,how:'assign'|'replace',afresh=false):Reads {
+// The fragment it was asked for with, and the turn of the last page of the server's gone to.
+let fragment='', left=0;
+function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false}:{hash?:string,afresh?:boolean}={}):Reads {
  const reads=readsAt(place,{afresh}), mine=++turn;
- wanted=place;
- reads.to.then(to=>{ if(to!==null&&mine===turn) location[how](to); },()=>undefined);
+ wanted=place; fragment=hash;
+ // A fragment goes on with the person, as a browser takes one through a redirect.
+ reads.to.then(to=>{ if(to!==null&&mine===turn) location[how](to.includes('#')?to:to+hash); },()=>undefined);
  return reads;
 }
 
 /** The app's first state, from the address the browser opened; null for one that is the server's. */
 export function opened():State|null {
  const url=new URL(location.href), place=placeAt(url);
- return place&&(state={place,reads:asked(place,'replace'),pathname:url.pathname,search:url.search,hash:url.hash,write:'replace',scroll:false,leaving:false});
+ return place&&(state={place,reads:asked(place,'replace',url),pathname:url.pathname,search:url.search,hash:url.hash,write:'replace',scroll:false,leaving:false});
 }
 
-const placeOf=(url:URL)=>url.origin===location.origin?placeAt(url):null;
+/** Goes to a page of the server's by `go`. With no connection the browser would put its own error page in the place of this one and of
+ * what is written on it, so the connection is waited for as a page's own request waits for it, and says so (lib/link.tsx). */
+function leave(pathname:string,go:()=>void) {
+ const mine=left=++turn;
+ startTransition(()=>draw(now=>({...now,leaving:true})));
+ if(navigator.onLine!==false) { go(); return; }
+ fetch('/manifest.webmanifest',{method:'HEAD',cache:'no-store',headers:{[pageReadHeader]:pathname}}).then(()=>{ if(mine===turn) go(); },()=>undefined);
+}
+
+// The switch in Settings may have turned the app off meanwhile: the next page is then the server's, whichever it is.
+const placeOf=(url:URL)=>url.origin===location.origin&&document.cookie.split('; ').includes(`${deviceCookie}=on`)?placeAt(url):null;
 function navigate(href:string,write:'push'|'replace',scroll:boolean) {
  const url=new URL(href,location.href), place=placeOf(url), how=write==='push'?'assign':'replace';
- if(!place) { turn+=1; startTransition(()=>draw(now=>({...now,leaving:true}))); location[how](url.href); return; }
- const reads=asked(place,how);
+ if(!place) { leave(url.pathname,()=>location[how](url.href)); return; }
+ const reads=asked(place,how,url);
  startTransition(()=>draw(()=>({place,reads,pathname:url.pathname,search:url.search,hash:url.hash,write:url.href===location.href?'replace':write,scroll,leaving:false})));
 }
 
@@ -68,9 +87,11 @@ export const router={
  /** Asks the frame's read and the screen's again, for the address as it is now, and draws them in place. While a page is being
   * opened, or refreshed, it is that one that is asked again, and it opens as it was asked for. */
  refresh() {
+  // On its way to a page of the server's, which is drawn afresh: what is kept is let go, and the way there goes on.
+  if(left===turn) { kept.clear(); return; }
   const still=wanted===state.place, place=still?placeAt(new URL(location.href))??state.place:wanted;
   kept.clear();
-  const reads=asked(place,'replace',true);
+  const reads=asked(place,'replace',{hash:still?location.hash:fragment,afresh:true});
   startTransition(()=>draw(now=>still?{...now,place,reads,write:'replace',scroll:false}:{...now,place,reads}));
  },
  /** Asks for a screen before it is pressed; a page of the server's is not prepared. */
@@ -86,8 +107,7 @@ export function written({place,pathname,search,hash,write}:State) {
  finally { writing=false; }
 }
 
-/** Follows the browser's history for the life of the page: a step of it, and a component's own change of the address, which
- * asks for no page. `drawing` sets the app's state. */
+/** Follows a component's own change of the address, which asks for no page, for the life of the page. `drawing` sets the app's state. */
 export function follow(drawing:(next:(state:State)=>State)=>void) {
  draw=drawing;
  const undo=(['pushState','replaceState'] as const).map(name=>{
@@ -101,15 +121,21 @@ export function follow(drawing:(next:(state:State)=>State)=>void) {
   };
   return ()=>{ history[name]=before; };
  });
+ return ()=>undo.forEach(each=>each());
+}
+
+/** Follows the browser's own steps of its history. React draws one before the next listener of that step hears of it, so this one is
+ * added after those of the page's parts, as Next's is: they know where the person is going before it is drawn. */
+export function followSteps() {
  const stepped=({state:entry}:PopStateEvent)=>{
-  const url=new URL(location.href), place=placeAt(url), at={pathname:url.pathname,search:url.search,hash:url.hash,write:null,scroll:false,leaving:false};
+  const url=new URL(location.href), place=placeOf(url), at={pathname:url.pathname,search:url.search,hash:url.hash,write:null,scroll:false,leaving:false};
   if((entry as Record<string,unknown>|null)?.[mark]===state.place.ask) { turn+=1; wanted=state.place; startTransition(()=>draw(()=>({...state,...at}))); return; }
-  if(!place) { location.reload(); return; }
-  const reads=asked(place,'replace');
+  if(!place) { leave(url.pathname,()=>location.reload()); return; }
+  const reads=asked(place,'replace',url);
   startTransition(()=>draw(()=>({place,reads,...at})));
  };
  // Back from the server's page, the browser may show this one again as it left it.
- const back=({persisted}:PageTransitionEvent)=>{ if(!persisted) return; setPageBeingOpened(null); startTransition(()=>draw(()=>({...state,write:null,scroll:false,leaving:false}))); };
+ const back=({persisted}:PageTransitionEvent)=>{ if(!persisted) return; turn+=1; wanted=state.place; setPageBeingOpened(null); startTransition(()=>draw(()=>({...state,write:null,scroll:false,leaving:false}))); };
  addEventListener('popstate',stepped); addEventListener('pageshow',back);
- return ()=>{ undo.forEach(each=>each()); removeEventListener('popstate',stepped); removeEventListener('pageshow',back); };
+ return ()=>{ removeEventListener('popstate',stepped); removeEventListener('pageshow',back); };
 }

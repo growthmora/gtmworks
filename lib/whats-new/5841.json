@@ -1,0 +1,5 @@
+{
+ "issue": 5841,
+ "date": "2027-01-01",
+ "en": { "title": "A card can go to review by being moved into a list", "body": "On a Plan board, a rule can now send a card's content to the board's reviewer when the card enters a list, and each list says under its name what happens to a card that enters it. A card that was not sent says why. Automation has ready-made sets of rules for content, team tasks and clients, and names the answers that no rule moves a card for." }
+}

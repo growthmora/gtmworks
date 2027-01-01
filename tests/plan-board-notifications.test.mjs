@@ -95,6 +95,9 @@ test('content submitted for review tells the board\'s reviewer alone: by a Membe
  assert.deepEqual(await toldBy({person:reviewer,agent:nour}),told);
  assert.deepEqual(await toldBy({person:reviewer}),[]);
  assert.deepEqual(await toldBy({person:member},null),[]);
+ // A rule submits as its maker (#5841): the reviewer who made it is told, unless they moved the card themself.
+ assert.deepEqual(await toldBy({person:reviewer,rule:'r',acted:member}),told);
+ assert.deepEqual(await toldBy({person:member,rule:'r',acted:reviewer}),[]);
 });
 
 /** RFC 8291's receiving side: the browser's private key and auth secret read a message the Add-on sent. */

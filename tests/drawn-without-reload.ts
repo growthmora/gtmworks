@@ -1,4 +1,7 @@
 import { expect, type Page, type Request } from '@playwright/test';
+import { movedScreen } from '../lib/device-screens.mjs';
+import { readAheadHeader } from '../lib/read-ahead.mjs';
+import { doorOf } from './doors';
 
 // #3063, #3035: a change made in Settings draws the page again from the server without loading the whole page, which
 // would lose an open form and cut off a click made meanwhile (app/settings-redraw.ts). `act` makes the change and waits
@@ -11,9 +14,15 @@ export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{s
  const before=kept.settings?await place():null;
  const settings=before?.open?await page.evaluateHandle(()=>document.querySelector('.sov')):null;
  const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
+ const device=await doorOf(page.context())==='device';
+ const drawn=(request:Request)=>request.response().then(answer=>{ if(!answer?.ok()) throw new Error(`a redraw had no answer: ${request.url()}`); return answer.finished(); });
  const watch=(request:Request)=>{
-  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
-  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']) redraws.push(request.response().then(answer=>{ if(!answer?.ok()) throw new Error(`a redraw had no answer: ${request.url()}`); return answer.finished(); }));
+  if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) {
+   // From the Device app, a page that has not moved is a load of the server's: the redraw itself, and no page loaded again.
+   if(device&&!movedScreen(new URL(request.url()).pathname)) redraws.push(drawn(request)); else reloads.push(request.url());
+  }
+  // The server's page is asked for again by Next, the Device app's by its read (device/reads.ts).
+  else if(/[?&]_rsc=/.test(request.url())&&!request.headers()['next-router-prefetch']||request.url().includes('/api/screens/')&&!request.headers()[readAheadHeader]) redraws.push(drawn(request));
  };
  page.on('request',watch);
  try {

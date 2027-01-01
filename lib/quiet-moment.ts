@@ -79,10 +79,23 @@ export function wordsKept(field:Element|null) { if(field&&!field.closest(windows
 // reload, or a link opened later, begins as it always did. Each name begins with the window's own: the page and the one in Lead's dock may show the same chat.
 const overKey='gtmworks:over-load', overFor=60_000, ownName=(view:Window)=>`${view.name}|`;
 type Over=Record<string,unknown>;
+const kept=(key:string):Over=>{ try { return (JSON.parse(sessionStorage.getItem(key)??'null')??{}) as Over; } catch { return {}; } };
+// A page of the Device app and one the server draws are each a load for the other (#5793, ADR 0115): where a list stood is left in the
+// tab's storage as a page goes, and only one that Back or Forward loads finds it. A link, or the person's own reload, begins at the top.
+const behindKey='gtmworks:left-behind';
+const steppedTo=()=>typeof performance!=='undefined'&&(performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward';
 const brought:Map<string,unknown>=(()=>{
- try { const {at,over}=JSON.parse(sessionStorage.getItem(overKey)??'null') as {at:number,over:Over}; const own=ownName(window);
-  return new Map(Object.entries(Date.now()-at<overFor?over:{}).flatMap(([key,value])=>key.startsWith(own)?[[key.slice(own.length),value]]:[]));  } catch { return new Map(); }
+ if(typeof window==='undefined') return new Map();
+ const {at,over:loaded}=kept(overKey) as {at?:number,over?:Over}, own=ownName(window);
+ const over=at&&loaded&&overFor>Date.now()-at?loaded:steppedTo()?kept(behindKey):{};
+ return new Map(Object.entries(over).flatMap(([key,value])=>key.startsWith(own)?[[key.slice(own.length),value]]:[]));
 })();
+/** Leaves what the parts of this page would take over a load, of the names given, for the page Back or Forward loads. */
+export function leaveBehind(names:readonly string[]) {
+ const own=ownName(window), given:Over={}; window.dispatchEvent(new CustomEvent(loads,{detail:given}));
+ const over=Object.fromEntries(Object.entries(given).filter(([key])=>names.some(name=>key.startsWith(name))).map(([key,value])=>[own+key,value]));
+ try { sessionStorage.setItem(behindKey,JSON.stringify({...kept(behindKey),...over})); } catch { /* the browser keeps nothing: the page opens at its top */ }
+}
 // Gone with the page that found it, so the person's own reload of that page begins as any other. The page in a frame reads it too.
 const forget=()=>{ try { sessionStorage.removeItem(overKey); } catch { /* none was kept */ } };
 if(brought.size&&window.top===window.self) window.addEventListener('pagehide',forget);

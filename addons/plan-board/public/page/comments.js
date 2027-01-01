@@ -5,6 +5,7 @@ import { cardOf, cardWindow, colourWords, day, drawCard, initials, myself, perso
 import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
+import { unsentWhy } from './content-parts.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 import { hold } from './settled.js';
@@ -214,6 +215,7 @@ function describe(entry) {
     case 'card.content_allowed': return t('historyContentAllowed');
     // On hold and off it, and a channel of another card's piece (#5556).
     case 'card.content_held': return t('historyContentHeld', String(after.version), `\u2068${after.reason}\u2069`);
+    case 'card.content_unsent': return t('historyContentUnsent', unsentWhy(after));
     case 'card.content_released': return t('historyContentReleased', String(after.version));
     // A channel of its Content section written (#5840).
     case 'card.content_written': return t({ added: 'historyContentChannelAdded', removed: 'historyContentChannelRemoved' }[after.was] ?? 'historyContentChannelChanged', `\u2068${after.channel}\u2069`);

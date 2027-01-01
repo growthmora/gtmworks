@@ -6,6 +6,7 @@ import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
 import { contentOnBoard } from './content.mjs';
+import { enteringOn } from './entering.mjs';
 import { featuresOf } from './features.mjs';
 import { viewOf } from './views.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
@@ -219,9 +220,10 @@ export const boardsStore=({inCompany,watchers})=>({
       union all select g.agent_id,g.name,false,true,g.colour,null from plan_board.members m join plan_board.agents g on g.agent_id=m.person_id and g.company_id=$1 where m.board_id=$2
       order by 1`,[by.company,board.id]).then(rows=>rows.sort((one,other)=>compareNames(one.name,other.name)).map(withUsername).map(({agent,colour,photo,...one})=>agent?{...one,agent:true,colour}:photo?{...one,photo:true}:one));
    const named=by.role===guest?await namedOn(db,by,board.id,[...cards,...archivedCards].flatMap(card=>card.voters)):null;
+   const entering=await enteringOn(db,by,board.id);
    return {...board,visibility,features,fields,background,template:access.template,templateCategory:access.templateCategory,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access),...mine.acts&&{acts:true}},members:by.role==='visitor'?[]:members,
-    content:await contentOnBoard(db,by,board.id),
+    content:await contentOnBoard(db,by,board.id),...entering&&{entering},
     lists:open,archivedLists:opensArchive(by)?lists.filter(list=>list.archivedAt):[],archivedCards,labels,people,...named&&{named},lastChange:last};
   },{snapshot:true}),
   /**

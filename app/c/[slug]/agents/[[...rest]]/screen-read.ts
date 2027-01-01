@@ -4,6 +4,7 @@ import { mustRead, ReadFailed } from '@/lib/read-failed';
 import type { ScreenRead } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { pageReadAt } from '@/lib/settings-sections.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf, type Made } from '@/lib/agent-made';
@@ -26,15 +27,20 @@ async function agentsSeen(company:string) {
  return {db,agents:orderAgents((rows||[]) as Row[]) as Row[],stateOf:(agent:string)=>faces.of(agent).state};
 }
 
-export type AgentsScreen={company:string,role:string,agents:(Agent&{state:AgentFaceState})[]};
+export type AgentsScreen={
+ company:string,role:string,agents:(Agent&{state:AgentFaceState})[],
+ /** When these reads started: each part the Engine backs is set against it. */
+ readAt:number,
+};
 
 /** All that the list of the Agents is drawn from. */
 export async function agentsScreen({slug}:{slug:string}):Promise<ScreenRead<AgentsScreen>> {
+ const readAt=pageReadAt();
  const {reader,ends}=await screenReader(slug,agentPageHref(slug));
  if(ends) return ends;
  const {user,company,role}=reader;
  const {agents,stateOf}=await agentsSeen(company.id);
- return {kind:'screen',person:user.id,data:{company:company.id,role,agents:agents.map(({id,name,is_default})=>({id,name,is_default,state:stateOf(id)}))}};
+ return {kind:'screen',person:user.id,data:{company:company.id,role,agents:agents.map(({id,name,is_default})=>({id,name,is_default,state:stateOf(id)})),readAt}};
 }
 
 export type AgentScreen={
@@ -51,10 +57,13 @@ export type AgentScreen={
  log:AgentDetailsRead['log']|null,
  /** The reader's own last chat with the Agent, for a writer on Learning; null when there is none to offer. */
  lastChat:string|null,
+ /** When these reads started, as the list's. */
+ readAt:number,
 };
 
 /** All that one Agent's page is drawn from: `parts` is its address after /agents, the Agent and its tab. */
 export async function agentScreen({slug,parts,view}:{slug:string,parts:string[],view?:string}):Promise<ScreenRead<AgentScreen>> {
+ const readAt=pageReadAt();
  const address=agentPageAddress(parts);
  if(!address?.agent) return {kind:'missing'};
  const {tab}=address;
@@ -77,6 +86,6 @@ export async function agentScreen({slug,parts,view}:{slug:string,parts:string[],
   company:{id:company.id,name:company.name},role,personName:person?.name||user.email||'',
   agent:{id,name,is_default},state:stateOf(id),made:madeOf(agent,user.id),isNew:isNewFor(agent,user.id),
   tab,advanced:tab==='settings'&&view==='advanced'&&roleAtLeast(role,'owner'),
-  activity:details&&tab==='activity'?{run:details.run,recent:details.recent}:null,log:details&&tab==='log'?details.log:null,lastChat,
+  activity:details&&tab==='activity'?{run:details.run,recent:details.recent}:null,log:details&&tab==='log'?details.log:null,lastChat,readAt,
  }};
 }

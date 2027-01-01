@@ -149,8 +149,8 @@ TRIGGER = {"type": "object", "description": (
     "cards it acts on), icon: one of bolt, check, flag, star, clock, calendar, person, "
     "tag, arrow, bell, chat, chart, zone, close:true to close the card once done}. A card's event: {kind:'card', event: "
     "added, created, moved, completed, incompleted, labelAdded, labelRemoved, memberJoined, memberLeft, attachmentAdded, "
-    "commentPosted, checklistAdded, itemAdded, itemChecked, itemUnchecked, fieldSet, fieldCleared, or the reviewer's answer to "
-    "its content: contentAccepted, contentChanges (changes requested) or contentRejected, list: a list's id or null for "
+    "commentPosted, checklistAdded, itemAdded, itemChecked, itemUnchecked, fieldSet, fieldCleared, contentSubmitted "
+    "(a person or Agent submits its content for review), or the reviewer's answer to its content: contentAccepted, contentChanges (changes requested) or contentRejected, list: a list's id or null for "
     "any, by: 'anyone', a member's id, or 'except:' and a member's id}. A due date coming: {kind:'due', amount, "
     "unit: minutes, hours, days, workdays, weeks or months, zone}. A calendar: {kind:'schedule', every: once (date: "
     "YYYY-MM-DD), day, workday, week (days: 0 Sunday to 6), month (day) or year (month, day), time: 'HH:MM', zone, list}. A "
@@ -161,7 +161,8 @@ ACTIONS = {"type": "array", "items": {"type": "object"}, "description": (
     "text}, which asks an Agent of this board to work on the card, in a Run of its own; {do:'comment', text}; {do:'complete', on:true or "
     "false}; {do:'label', label}; {do:'member', person}; {do:'dates', which:'start' or 'due', on:'later', amount, unit, "
     "zone}; {do:'createCard', name, list, at}; {do:'addChecklist', title}; {do:'item', op:'add', item, checklist}; "
-    "{do:'setField', field, value}; {do:'clearField', field}; {do:'sort', by:'due', 'name' or 'created', order:'asc' or "
+    "{do:'submitContent', checkedBy}, which sends the card's content to the board's reviewer as it stands, and without "
+    "checkedBy is checked by whoever moved the card or pressed; {do:'setField', field, value}; {do:'clearField', field}; {do:'sort', by:'due', 'name' or 'created', order:'asc' or "
     "'desc'}; {do:'remove', what:'labels', 'members', 'checklists', 'cover' or 'due'}. Lists, labels, members and fields "
     "are ids of this board; no action names another board.")}
 RULE_NAME = {"type": "string", "description": "Up to 100 characters; a button shows it."}

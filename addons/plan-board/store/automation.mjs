@@ -1,12 +1,13 @@
 import { agentRole, guest } from '../contract.mjs';
 import { nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
-import { actionsOf, byMember, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { actionsOf, byMember, fieldActions, fieldEvents, triggerWithActions, listOfTrigger, onlyReports, otherBoards, reviewBoards, ruleName, triggerOf } from '../rules.mjs';
 import { agentOn, boardFor, idOf, managedBoard, notFound, personReads, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { staleAnswers } from './content.mjs';
+import { reviewerNamed, staleAnswers } from './content.mjs';
 import { valueOf } from './custom-fields.mjs';
 import { refuseOff } from './features.mjs';
+import { reviewerOf } from './reviewer.mjs';
 import { iso } from './rows.mjs';
 import { nameOrder } from '../public/folded.mjs';
 
@@ -78,6 +79,8 @@ async function checked(db,by,board,trigger,actions,me=by.person,had) {
   const [field]=await db.query('select id,kind from plan_board.custom_fields where id=$1',[action.field]);
   await valueOf(db,field,action.value);
  }
+ // Content goes to a board's reviewer, so a rule that sends it is kept only while there is one to send it to (#5841).
+ for(const asked of reviewBoards(did,board)) if(!await reviewerOf(db,asked)) throw new Refused(409,'contentNoReviewer');
  const agents=did.flatMap(action=>action.agent?[action.agent]:[]);
  if(by.role===agentRole) {
   for(const agent of agents) if(!(await db.query(`select 1 where ${agentOn('$1::uuid','$2::uuid','$3::uuid')}`,[board,agent,by.company])).length) throw new Refused(400,'agentNotOnBoard');
@@ -87,6 +90,8 @@ async function checked(db,by,board,trigger,actions,me=by.person,had) {
  if(agents.some(agent=>!picked.has(agent))) throw new Refused(400,'agentInvalid');
  return {trigger:kept,actions:did};
 }
+/** The most rules made together. */
+const mostTogether=10;
 /** When a rule runs next, if it is a calendar rule: from now. @param {Trigger} trigger */
 const nextOf=trigger=>trigger.kind==='schedule'?nextRun(trigger,new Date()):null;
 /**
@@ -135,6 +140,19 @@ const lockedRule=async(db,by,id)=>{
  */
 const same=value=>JSON.stringify(value,(_key,one)=>one&&typeof one==='object'&&!Array.isArray(one)?Object.fromEntries(Object.entries(one).sort(([a],[b])=>a<b?-1:a>b?1:0)):one);
 
+/** A rule made on a locked board, checked against it, and its activity entry; answers its id. @param {Connection} db @param {Asker} by @param {string} board @param {{name?:unknown,trigger?:unknown,actions?:unknown,enabled?:unknown}} body @returns {Promise<string>} */
+async function ruleMade(db,by,board,body) {
+ const name=ruleName(body.name);
+ const {trigger,actions}=await checked(db,by,board,body.trigger,body.actions);
+ if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
+ const enabled=body.enabled!==false;
+ const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at,enabled,by_agent)
+  values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11) returning id`,
+ [by.company,board,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board),enabled?nextOf(trigger):null,enabled,by.role===agentRole]);
+ await recordActivity(db,by,{board:board,list:listOfTrigger(trigger),kind:'rule.made',after:{rule:made.id,name}});
+ return made.id;
+}
+
 /** @param {StoreFrame} frame */
 export const automationStore=({inCompany})=>({
 
@@ -166,14 +184,14 @@ export const automationStore=({inCompany})=>({
   ruleLog:(by,boardId,{rule=null,before,problems=false}={})=>inCompany(by,async db=>{
    const board=await rulesRead(db,by,boardId);
    const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
-     coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did,
+     coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.about,x.did,
      case when x.outcome='failed' and not coalesce(x.why,'')=any($5::text[]) then 'error' when x.outcome<>'done' or x.did ? 'removeNothing' then 'warning' else 'info' end as severity,
      case when x.pressed_by is null then null else coalesce((select p.name from plan_board.people p where p.person_id=x.pressed_by and p.company_id=x.company_id),'…') end as "pressedBy",
      case when x.maker is null then null else coalesce(${makerNamed('x.maker','x.company_id')},'…') end as maker
     from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3)
      and (not $4 or x.outcome<>'done' or x.did ? 'removeNothing') order by x.id desc limit 50`,
    [board.id,rule?idOf(rule):null,before??null,problems,staleAnswers]);
-   return runs.map(run=>({...run,at:new Date(run.at).toISOString()}));
+   return runs.map(({about,...run})=>({...run,...about?{about}:{},at:new Date(run.at).toISOString()}));
   },{snapshot:true}),
 
   /**
@@ -184,15 +202,26 @@ export const automationStore=({inCompany})=>({
    */
   makeRule:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await rulesBoard(db,by,boardId);
-   const name=ruleName(body.name);
-   const {trigger,actions}=await checked(db,by,board.id,body.trigger,body.actions);
-   if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
-   const enabled=body.enabled!==false;
-   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at,enabled,by_agent)
-    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11) returning id`,
-   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),enabled?nextOf(trigger):null,enabled,by.role===agentRole]);
-   await recordActivity(db,by,{board:board.id,list:listOfTrigger(trigger),kind:'rule.made',after:{rule:made.id,name}});
-   return ruleRead(db,made.id);
+   return ruleRead(db,await ruleMade(db,by,board.id,body));
+  }),
+
+  /**
+   * The rules of a ready-made set (#5841, ../public/rule-sets.mjs) made by one of the board's Admins together or not at
+   * all, and the board's one reviewer named with them (`reviewer`) when it has none: a board that has another by now is
+   * refused (409 contentReviewerNamed), so a set never takes a reviewer's place.
+   * @param {Asker} by @param {string} boardId @param {{rules?:unknown,reviewer?:unknown}} body
+   */
+  makeRules:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await boardFor(db,by,boardId,'admin');
+   if(!Array.isArray(body.rules)||!body.rules.length||body.rules.length>mostTogether||body.rules.some(rule=>!rule||typeof rule!=='object')) throw new Refused(400,'actionsInvalid');
+   if(body.reviewer!==undefined&&body.reviewer!==null) {
+    const named=await reviewerOf(db,board.id);
+    if(named&&named.id!==String(body.reviewer).toLowerCase()) throw new Refused(409,'contentReviewerNamed');
+    if(!named) await reviewerNamed(db,by,board.id,body.reviewer);
+   }
+   const made=[];
+   for(const rule of body.rules) made.push(await ruleRead(db,await ruleMade(db,by,board.id,rule)));
+   return {rules:made};
   }),
 
   /**

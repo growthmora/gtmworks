@@ -15,6 +15,7 @@
   "ruleEv_itemUnchecked": "has a checklist item unchecked",
   "ruleEv_fieldSet": "has a Custom Field set",
   "ruleEv_fieldCleared": "has a Custom Field cleared",
+  "ruleEv_contentSubmitted": "has its content submitted for review",
   "ruleEv_contentAccepted": "has its content accepted",
   "ruleEv_contentChanges": "has changes requested to its content",
   "ruleEv_contentRejected": "has its content rejected",

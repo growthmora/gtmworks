@@ -6,6 +6,7 @@ import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreTriggers, openAutomation, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
 import { cardWindow, closeCard, redraw as redrawCard } from './card.js';
 import { commentDrafted } from './comments.js';
+import { pressSaid } from './content-parts.js';
 import { iconPaths } from '../button-icons.mjs';
 
 /**
@@ -184,12 +185,14 @@ export async function press(button, card = null) {
   // The opening of the card the press is on: a card closed and opened again meanwhile is not the one to close (#2670).
   const opening = held.opening;
   drawBoardButtons();
-  let said, failed = false, closes = false;
+  let said, failed = false, closes = false, stays = false;
   try {
     const ran = await api('POST', `rules/${button.id}/press`, card ? { card: card.id } : {});
     failed = ran.outcome !== 'done';
     closes = ran.close === true;
-    said = t(failed ? 'buttonFailed' : 'buttonRan');
+    stays = Boolean(ran.unsent);
+    // What was missing from content it was to send to review, or how many cards of its list it did not send (#5841).
+    said = pressSaid(ran) ?? t(failed ? 'buttonFailed' : 'buttonRan');
   } catch (error) {
     failed = true;
     said = error.reason in refusals ? reasonSaid(error.reason) : t('buttonFailed');
@@ -197,10 +200,10 @@ export async function press(button, card = null) {
     if (error.reason === 'buttonCardMoved') { refresh(); readButtons(); }
   }
   held.pressing = null;
-  const shown = held.pressSaid = { said, failed, at: card?.id ?? null };
+  const shown = held.pressSaid = { said, failed, stays, at: card?.id ?? null };
   say(said);
   // "Success!" goes after a while; a press that could not run stays until the next, beside its way to the log.
-  if (!failed) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
+  if (!failed && !shown.stays) setTimeout(() => { if (held.pressSaid !== shown) return; held.pressSaid = null; drawBoardButtons(); if (held.opened) redrawCard(); }, 4000);
   // A button that closes its card does so once its actions are done, and one that could not run keeps it open; a card
   // opened since, even the same card closed and opened again, is not its card to close (#2594, #2670), and a change the
   // person began while it ran (a title typed, a comment written, a form open) puts the close off until they finish it.

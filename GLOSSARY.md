@@ -172,7 +172,7 @@ _Avoid_: auto-updater service, update daemon
 The place outside its server an install names for its full backups: an S3-compatible bucket, or a folder on another disk (`gtmworks backup-store`, ADR 0116). It belongs to one install, keeps every backup encrypted with a password of its own, and takes only what it does not hold. Without one, a full backup is an archive on the server.
 _Avoid_: repository, remote backup, backup target
 
-**Device app** (ADR 0115; All conversations and the frame around it so far, #5783):
+**Device app** (ADR 0115; so far All conversations and the frame around it, #5783, and the Agents, the Skills, the Library and Settings, #5793):
 gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
 _Avoid_: client, frontend, SPA, native app
 
@@ -245,7 +245,7 @@ What a Plan card holds now for each marketing channel of its content: its name, 
 _Avoid_: Content submission (what was sent), draft, description, post
 
 **Content submission**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted and opened whole from the card's Content section. Only a card's newest one waits, until it is answered or taken back, or its description, its Content section or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted and opened whole from the card's Content section. Only a card's newest one waits, until it is answered or taken back, or its description, its Content section or a submitted attachment changed, or the card was archived; then it is submitted again. A rule or a button of the board can submit it too (#5841): the section as it stands, once for the same content, and never an answer. A member of the board can put one that waits On hold.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer**:
