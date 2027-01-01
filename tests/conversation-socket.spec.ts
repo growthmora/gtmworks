@@ -981,7 +981,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/I made Pricer\./,{timeout:20000});
   expect(fake.settings.agentsMade.length).toBe(made+1);
   const stored=(await storedOf(mine));
-  expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make']});
+  expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make','pause']});
   await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Team chat with Pricer/})).toBeVisible({timeout:20000});
   await page.context().clearCookies();
 
@@ -991,7 +991,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await send(page,'CALL gtmworks_make_agent {"name":"Lister","speciality":"Lists the leads"}');
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Only an Administrator of this Company can make an Agent\. Ask an Administrator to make it\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing more was made').toBe(made+1);
-  expect(fake.settings.ownerSessions.get(profile)?.has(await storedOf(theirs)),'a Manager\'s session is never marked').toBe(false);
+  expect(fake.settings.ownerSessions.get(profile)?.get(await storedOf(theirs))?.tools,'a Manager\'s mark is for the Pause alone (#5938)').toEqual(['connections','pause']);
  } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 
@@ -1023,7 +1023,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
   await send(page,'CALL gtmworks_make_agent {"name":"Lister","speciality":"Lists the leads"}');
   await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Only an Administrator of this Company can make an Agent\./,{timeout:20000});
   expect(fake.settings.agentsMade.length,'nothing was made').toBe(made);
-  expect(fake.settings.ownerSessions.get(profile)?.has(stored),'no new mark').toBe(false);
+  expect(fake.settings.ownerSessions.get(profile)?.get(stored)?.tools,'the new mark is a Manager\'s, for the Pause alone (#5938)').toEqual(['connections','pause']);
  } finally { await laneRunAsync(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
 });
 

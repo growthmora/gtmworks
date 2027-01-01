@@ -183,9 +183,11 @@ test('a Manager\'s and a Contributor\'s ask makes no Agent and waits on nobody, 
  }
  expect(fake.settings.agentsMade,'nothing more was made').toHaveLength(1);
  expect(await waiting(),'no row in anyone\'s Waiting on you').toBe(before);
- const theirs=(await laneRowsAsync(`select hermes_session_id from public.conversations where company_id='${company}' and person_id in ('${manager}','${contributor}') and hermes_session_id is not null`)).map(row=>row.hermes_session_id);
+ const theirs=(await laneRowsAsync(`select person_id,hermes_session_id from public.conversations where company_id='${company}' and person_id in ('${manager}','${contributor}') and hermes_session_id is not null`));
  expect(theirs).toHaveLength(2);
- for(const session of theirs) expect([...(fake.settings.ownerSessions.get(profile)?.keys()??[])]).not.toContain(session);
+ // A Manager's message may pause the Agents (#5938), which is all its mark lets; a Contributor's has none.
+ for(const {person_id:person,hermes_session_id:session} of theirs)
+  expect(fake.settings.ownerSessions.get(profile)?.get(String(session))?.tools).toEqual(person===manager?['connections','pause']:undefined);
 });
 
 test('a name already taken and an Engine that cannot make the profile are refused with their reason, and no Agent appears',async({page})=>{
