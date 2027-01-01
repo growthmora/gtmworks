@@ -11,7 +11,8 @@ import { linkOpenedHere } from '@/lib/opens-here';
 // The step back is on its way for a moment after the window is gone, and the page answers meanwhile (#5278). A step added
 // then would be gone back over with the rest, so the Task pressed is opened once the page has none. So is a page a link asks for:
 // the router drops one that is being opened as a step of the history lands (#5885), so the link's press itself waits.
-const arrives=500;
+// How long the browser is given to say it came: long enough for a slow phone, as a press let go before then is lost with the page it asks for.
+const arrives=2000;
 const names=()=>new URLSearchParams(location.search).has('card');
 
 /** `open` is the Task the address names, `base` the page's own address; `place` is what a step belongs to (the board). */
@@ -25,17 +26,18 @@ export function useTaskSteps(open:string|null,base:string,place='') {
  },[]);
  // Listened for on the document: the leaving window hears a press first, on the browser's window, and closes for it (app/card-window.tsx).
  const hold=useCallback((event:MouseEvent)=>{
-  const link=linkOpenedHere(event), on=event.target; if(!link||!on) return;
+  const link=linkOpenedHere(event), on=event.target as Element; if(!link) return;
   event.preventDefault(); event.stopPropagation();
   // Pressed again as it was; a link that went with the window is opened by its address.
-  pressed.current=()=>{ if(link.isConnected) on.dispatchEvent(new MouseEvent('click',event)); else location.assign(link.href); };
+  pressed.current=()=>{ if(link.isConnected) (on.isConnected?on:link).dispatchEvent(new MouseEvent('click',event)); else location.assign(link.href); };
  },[]);
- const ended=useCallback(()=>{
+ // Ends the wait and answers the press it held.
+ const endWait=useCallback(()=>{
   if(going.current) clearTimeout(going.current.timer);
   document.removeEventListener('click',hold,true); going.current=null;
   const next=pressed.current; pressed.current=null; return next;
  },[hold]);
- const arrived=useCallback(()=>{ if(going.current) ended()?.(); },[ended]);
+ const arrived=useCallback(()=>{ if(going.current) endWait()?.(); },[endWait]);
  useEffect(()=>{
   const moved=()=>{
    // Under the steps there may still be the Task a link opened on load.
@@ -43,8 +45,8 @@ export function useTaskSteps(open:string|null,base:string,place='') {
    steps.current=names()?Math.max(0,steps.current-1):0;
   };
   window.addEventListener('popstate',moved);
-  return ()=>{ window.removeEventListener('popstate',moved); ended(); };
- },[ended]);
+  return ()=>{ window.removeEventListener('popstate',moved); endWait(); };
+ },[endWait]);
  // With no Task open, or on another board, there is no step to go back over.
  useEffect(()=>{ if(open) return; steps.current=0; arrived(); },[open,arrived]);
  useEffect(()=>{ steps.current=0; },[place]);
