@@ -4,6 +4,7 @@ import { isTab, tabKey } from '@/lib/chat-tabs.mjs';
 import { askComposerFocus, composerAsked, takeComposerAsked, writtenIn, type ComposerAsked } from '@/lib/composer-focus';
 import { readStore } from '@/lib/hydrated';
 import { handsOn } from '@/lib/quiet-moment';
+import { askPage } from '@/lib/page-asked';
 import { sideHost, type SideGuest } from '@/lib/side-frame';
 
 // The page beside the one that is open (#5172, ADR 0094), as the open window holds it: one store, for everything that opens a page asks
@@ -254,7 +255,7 @@ export function openPair({left,right}:{left:string,right:string}):boolean {
  pending={host:left,page:right,side:'right'}; push(addressOf(left)); return true;
 }
 /** Opens an address where the rule says, from a control that is no link of gtmworks's own. */
-export const openPage=(address:string,go=push)=>{ if(!takenBeside(address)) go(address); };
+export const openPage=(address:string,go=push)=>askPage(()=>{ if(!takenBeside(address)) go(address); });
 /** A page asked for in the guest: whether the window took it. What waits for a message box goes with it. */
 export function pressFromGuest(address:string,given:ComposerAsked|null):boolean {
  const {guest}=store.get(); if(!guest) return false;

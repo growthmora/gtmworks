@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef } from 'react';
 import { linkOpenedHere } from '@/lib/opens-here';
+import { onPageAsked } from '@/lib/page-asked';
 
 // A Task opened over a page (#835), the Kanban board or Inbox, and the browser's history. Each Task opened from the page is
 // one step of it, so Back closes it; closing goes back over every step the window took (a Task it waits for, opened from
@@ -10,7 +11,8 @@ import { linkOpenedHere } from '@/lib/opens-here';
 //
 // The step back is on its way for a moment after the window is gone, and the page answers meanwhile (#5278). A step added
 // then would be gone back over with the rest, so the Task pressed is opened once the page has none. So is a page a link asks for:
-// the router drops one that is being opened as a step of the history lands (#5885), so the link's press itself waits.
+// the router drops one that is being opened as a step of the history lands (#5885), so the link's press itself waits,
+// and what is asked for with no link (lib/page-asked.ts, #5918).
 // How long the browser is given to say it came: long enough for a slow phone, as a press let go before then is lost with the page it asks for.
 const arrives=2000;
 const names=()=>new URLSearchParams(location.search).has('card');
@@ -19,7 +21,7 @@ const names=()=>new URLSearchParams(location.search).has('card');
 export function useTaskSteps(open:string|null,base:string,place='') {
  const steps=useRef(0); const pressed=useRef<(()=>void)|null>(null);
  // Set while a closing is on its way: the address it goes to, and what ends the wait if the browser never says it came.
- const going=useRef<{to:string,timer:number}|null>(null);
+ const going=useRef<{to:string,timer:number,deaf:()=>void}|null>(null);
  const show=useCallback((href:string)=>{
   const open=()=>{ history.pushState(null,'',href); steps.current+=1; };
   if(going.current) pressed.current=open; else open();
@@ -33,7 +35,7 @@ export function useTaskSteps(open:string|null,base:string,place='') {
  },[]);
  // Ends the wait and answers the press it held.
  const endWait=useCallback(()=>{
-  if(going.current) clearTimeout(going.current.timer);
+  if(going.current) { clearTimeout(going.current.timer); going.current.deaf(); }
   document.removeEventListener('click',hold,true); going.current=null;
   const next=pressed.current; pressed.current=null; return next;
  },[hold]);
@@ -51,8 +53,8 @@ export function useTaskSteps(open:string|null,base:string,place='') {
  useEffect(()=>{ if(open) return; steps.current=0; arrived(); },[open,arrived]);
  useEffect(()=>{ steps.current=0; },[place]);
  const back=()=>{
-  if(going.current) clearTimeout(going.current.timer);
-  going.current={to:base,timer:window.setTimeout(arrived,arrives)};
+  if(going.current) { clearTimeout(going.current.timer); going.current.deaf(); }
+  going.current={to:base,timer:window.setTimeout(arrived,arrives),deaf:onPageAsked(document,open=>{ pressed.current=open; return true; })};
   document.addEventListener('click',hold,true);
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',base);
  };

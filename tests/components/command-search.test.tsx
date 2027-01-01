@@ -5,6 +5,7 @@ import { CommandSearch, SearchBoxButton } from '@/app/command-search';
 import { CompanyHere } from '@/app/company-here';
 import { planOpenEvent } from '@/lib/plan-board-open';
 import { takeComposerFocus } from '@/lib/composer-focus';
+import { useTaskSteps } from '@/app/task-steps';
 import { soughtWords } from '@/lib/team-chat-sought';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import { AppsContext } from '@/app/apps-sheet-open';
@@ -707,4 +708,22 @@ test('a search that finds nothing names the Company it looked in, for a person i
  await expect.element(screen.getByRole('status').filter({ hasText: 'Nothing matches' })).toHaveTextContent('Nothing matches “backup” in P&Q الأمل');
  await expect.element(screen.getByRole('strong')).toHaveTextContent('Nothing matches “backup” in P&Q الأمل');
  expect([...screen.getByRole('strong').element().querySelectorAll('bdi')].map(one => one.textContent)).toEqual(['backup', 'P&Q الأمل']);
+});
+
+// #5918: the router drops a page that is being opened as the step back of a closing Task lands.
+test('what is chosen while a closed Task\'s step back is on its way opens once it has landed', async () => {
+ const started = location.href; onTestFinished(() => { history.replaceState(null, '', started); });
+ function Closing() { const steps = useTaskSteps(null, '/c/pq/work/kanban'); return <><button type="button" onClick={() => steps.show('/c/pq/work/kanban?card=one')}>Open</button><button type="button" onClick={() => steps.back()}>Close</button></>; }
+ const beside = await render(<Closing/>); const screen = await drawn('contributor', true);
+ await beside.getByRole('button', { name: 'Open', exact: true }).click();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'Launch-week');
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier']);
+ // The browser says nothing of the step here, so the wait ends by itself.
+ vi.spyOn(history, 'go').mockImplementation(() => {}); onTestFinished(() => { vi.restoreAllMocks(); });
+ (beside.getByRole('button', { name: 'Close', exact: true }).element() as HTMLElement).click();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
+ await expect.poll(() => push.mock.calls, { timeout: 4000 }).toEqual([['/c/pq/conversations/cv-1']]);
 });
