@@ -189,6 +189,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/generated.py',
   'lib/engine/gtmworks-plugin/given_up.py',
   'lib/engine/gtmworks-plugin/handed.py',
+  'lib/engine/gtmworks-plugin/helper_images.py',
   'lib/engine/gtmworks-plugin/hub.py',
   'lib/engine/gtmworks-plugin/image_fallback.py',
   'lib/engine/gtmworks-plugin/kept_commands.py',

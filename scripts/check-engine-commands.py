@@ -191,6 +191,29 @@ def a_patch_of_files_by_name() -> None:
     told("a patch finds a file by its name", len(said) == 3 and all(answer.get("success") for answer in said), said or ran.stderr[-300:])
 
 
+def a_picture_for_a_sub_agent() -> None:
+    """The first Agent there is attaches a picture of the work folder for its sub-agent (gtmworks-plugin/helper_images.py):
+    Hermes's own hook dispatch gives the call, and its own builder of the sub-agent's first message reads every picture of it."""
+    agent = next(iter(sorted(Path("/opt/data/profiles").glob("[ac][go]-*"))), None)
+    if agent is None:
+        return told("a picture reaches a sub-agent", False, "this Engine has no Agent")
+    env, folder = terminal("picture"), "/work/check-picture"
+    env.execute(f"mkdir -p {folder} && printf '\\211PNG\\r\\n\\032\\nwhole' > {folder}/shot.png")
+    code = ("import json, os; from hermes_cli.plugins import discover_plugins, _dispatch_pre_tool_call_hooks as ask; discover_plugins()\n"
+            "from agent.image_routing import build_native_content_parts\n"
+            f"said, call = ask('delegate_task', {{'tasks': [{{'goal': 'Look', 'images': ['{folder}/shot.png']}}]}}, task_id='picture')\n"
+            "paths = call['tasks'][0]['images']; parts, skipped = build_native_content_parts('Look', paths)\n"
+            "[os.unlink(path) for path in paths]\n"
+            f"refused, _ = ask('delegate_task', {{'goal': 'Look', 'images': ['{folder}/gone.png']}}, task_id='picture')\n"
+            "print('SAID', json.dumps([said, skipped, [part['type'] for part in parts], refused]))")
+    ran = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                         env={**os.environ, "HERMES_HOME": str(agent)}, check=False)
+    env.execute(f"rm -r {folder}")
+    said = next((json.loads(line[5:]) for line in ran.stdout.splitlines() if line.startswith("SAID ")), None)
+    told("a picture reaches a sub-agent", bool(said) and said[:3] == [None, [], ["text", "image_url"]], said or ran.stderr[-300:])
+    told("and one that is not there is named to its Agent", bool(said) and f"{folder}/gone.png" in (said[3] or ""), said and said[3])
+
+
 def a_sub_agent_in_a_folder_of_its_own() -> None:
     """A sub-agent shares its parent's terminal. After its ``cd`` there, its parent still reads a file by its name
     (gtmworks-plugin/patch_paths.py), and code makes its files where the one who runs it is (code_shell.py),
@@ -414,6 +437,7 @@ an_arabic_invoice()
 a_background_command_stopped()
 typing_into_a_program()
 a_patch_of_files_by_name()
+a_picture_for_a_sub_agent()
 a_sub_agent_in_a_folder_of_its_own()
 all_that_code_prints()
 what_a_command_leaves_running()
