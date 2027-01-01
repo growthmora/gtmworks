@@ -139,6 +139,9 @@ test('a message with a file still being sent when the page closes is back in the
  expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
  await box(page).press('Enter');
  await expect.poll(()=>fake.settings.chat.prompts.slice(starts).filter((said:string)=>said.includes('Read the report')).length,{timeout:20000}).toBe(1);
+ // The Engine has the message before the page has its answer, and a reload in between rightly brings it back as maybe
+ // sent: the box is free once the answer is in (#5920).
+ await expect(box(page)).toHaveAttribute('aria-busy','false',{timeout:20000});
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('');
 });
