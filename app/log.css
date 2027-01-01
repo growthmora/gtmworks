@@ -77,6 +77,22 @@
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-knowledge__h { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-3); }
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-knowledge__t { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-knowledge--older { margin: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+/* What Agents changed outside (#5939): a sentence that opens its details, each fact a name over or beside its value. */
+.gw .log-page .lg-unseen { margin: 0; padding-inline: var(--s1); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .log-page .lg-out { display: block; }
+.gw .log-page .lg-out > summary { display: grid; gap: 6px; list-style: none; cursor: pointer; border-radius: var(--gw-r-xs); }
+.gw .log-page .lg-out > summary::-webkit-details-marker { display: none; }
+.gw .log-page .lg-out__more { display: inline-flex; align-items: center; gap: 2px; color: var(--gw-text-2); }
+.gw .log-page .lg-out { --od-icon-size: 13px; }
+/* A link in running text, as DESIGN.md writes it: underlined at rest. */
+.gw .log-page .lg-out__facts a { color: var(--gw-text-1); text-decoration: underline 1px var(--gw-text-3); text-underline-offset: 3px; }
+.gw .log-page .lg-out__facts a:hover { text-decoration-color: var(--gw-text-1); }
+.gw .log-page .lg-out__facts a .pg-icon { vertical-align: -2px; }
+.gw .log-page .lg-out[open] .lg-out__more .pg-icon { transform: scaleY(-1); }
+.gw .log-page .lg-out__facts { display: grid; gap: var(--s2); margin: var(--s3) 0 0; padding: var(--s3); border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-sm); line-height: 1.6; }
+.gw .log-page .lg-out__facts > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--s1) var(--s3); align-items: baseline; }
+.gw .log-page .lg-out__facts dt { color: var(--gw-text-3); overflow-wrap: anywhere; }
+.gw .log-page .lg-out__facts dd { margin: 0; min-width: 0; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .log-page .log-loading { display: grid; gap: 0; }
 .gw .log-page .lgp-sk-hold { pointer-events: none; }
 .gw .log-page .lgp-sk-field { display: grid; gap: 6px; }
@@ -87,6 +103,7 @@
 @media (max-width: 599px) {
   .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-knowledge { grid-template-columns: minmax(0, 1fr); }
   .gw .log-page .lgp-sk-hold.lgp-tools { padding-inline: var(--s4); }
+  .gw .log-page .lg-out__facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 /* The Outside assistant an act came through (#2139): "from Claude" beside the time, as the Conversation's mark names it (#2135). */
 .gw :is(.log-page, .details, .ag-panel, .sheet, .cw) .lg-via::before { content: "·"; margin-inline-end: 6px; }

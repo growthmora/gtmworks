@@ -8,6 +8,7 @@ const paths = {
  arrow: <><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></>,
  plug: <><path d="M9 3.5v4.5M15 3.5v4.5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v3.5"/></>,
  up: <path d="M7 14l5-5 5 5"/>,
+ external: <><path d="M14 4.5h5.5V10"/><path d="M19.5 4.5L11 13"/><path d="M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/></>,
  down: <path d="M7 10l5 5 5-5"/>,
 };
 export type PageIconName = keyof typeof paths;

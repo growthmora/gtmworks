@@ -1,0 +1,8 @@
+{
+ "issue": 5939,
+ "date": "2027-01-01",
+ "en": {
+  "title": "See what your agents changed outside, and what was refused",
+  "body": "The Activity log has a new filter, Changed outside, that lists each change an agent made or tried to make in an app, with the value before and after where the app shows it, whose yes it had and where it was done."
+ }
+}

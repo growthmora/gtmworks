@@ -12,7 +12,7 @@ a person is told and what is left out, and what rings a phone (Omar, 2026-12-31,
 **Decided, not built yet**, but for the question an Agent or an Outside assistant leaves
 ([ADR 0103](0103-a-question-an-agent-leaves-for-a-person-is-kept-by-gtmworks-until-it-ends.md),
 [ADR 0107](0107-an-outside-assistant-leaves-its-person-a-question-that-only-the-person-answers.md)) and the closed line of chats that
-ended on one (#5560).
+ended on one (#5560), and what Agents changed outside (item 10, #5939).
 
 ## Context
 
@@ -91,7 +91,10 @@ ended on one (#5560).
 10. **An act outside is written down.** An Agent's call of an App's tool that is not marked as only reading gets a kind of its own in
     the Activity log: the Agent, the App, what was done in words, where to see it, and the yes or the Standing permission behind it.
     gtmworks's plugin keeps it in the Engine the way it keeps an Agent's own saves
-    ([ADR 0062](0062-every-agent-learns-by-itself.md)), and item 6 reads it from there.
+    ([ADR 0062](0062-every-agent-learns-by-itself.md)), and item 6 reads it from there. Amended 2027-01-01 (#5939): a call that was
+    refused is written down too, with the rule that refused it, and so is one that failed or whose answer never came; the line holds
+    what was changed with the values before and after where the App shows them, and the amount where the call names one. It never
+    holds a secret, nor the text of a message to a person, only its length and where to see it. It is kept for 13 months.
 
 ## Considered options
 

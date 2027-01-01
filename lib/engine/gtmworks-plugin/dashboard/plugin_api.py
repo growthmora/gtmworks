@@ -1,7 +1,8 @@
 """The plugin's own route on the Engine's management listener (#884), mounted at /api/plugins/gtmworks/ behind the
 Engine's key: gtmworks says, for the main Agent's profile (?profile=), which session is an Owner's, with the Company's
 Members and the Agents each may talk to that the read tool answers who reads an Agent from (#3371), and takes a person's
-marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134); for any Agent's
+marks off again when they stop being an Owner (#886); it reads what the team tools carried out (#1134), and what the
+Company's Agents changed outside through Apps and what was refused (#5939, outward.py); for any Agent's
 profile, that its MCP servers reload from their saved entries, a server added, removed or changed included, once no Run
 of it is in progress (#2253, #1108, servers.py); a Card's Business line changed by a person, with the comment that counts
 it (#1156, lines.py), a Card's title or description edited by a person with an event naming them
@@ -74,6 +75,7 @@ apps = _beside("apps")
 marks = _beside("marks")
 servers = _beside("servers")
 acts = _beside("acts")
+outward = _beside("outward")
 lines = _beside("lines")
 edits = _beside("edits")
 hub = _beside("hub")
@@ -247,6 +249,21 @@ def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_le
                limit: int = Query(default=acts.NEWEST, ge=1, le=500),
                after: Optional[int] = Query(default=None, ge=0)):
     return {"acts": acts.listed(session, limit, after)}
+
+
+# What the Company's Agents changed outside through Apps, and what was refused, newest first (#5939, outward.py), asked of the main
+# profile: the Agents the reader sees alone when ``agents`` names them, in a period by its two moments, and below ``before``.
+@router.get("/outward-acts")
+def outward_acts(agents: Optional[str] = Query(default=None, max_length=20000),
+                 limit: int = Query(default=outward.NEWEST, ge=1, le=outward.MOST),
+                 before: Optional[int] = Query(default=None, ge=0),
+                 since: Optional[float] = Query(default=None), until: Optional[float] = Query(default=None)):
+    from hermes_constants import get_hermes_home
+    home = str(get_hermes_home())
+    if not outward.MAIN.match(pathlib.Path(home).name):
+        raise HTTPException(status_code=422, detail="the Company's main profile is named")
+    whose = None if agents is None else [one for one in agents.split(",") if one]
+    return outward.listed(home, limit, before, whose, since, until)
 
 
 class CardLine(BaseModel):
