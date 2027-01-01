@@ -41,6 +41,11 @@ sw_state=$sw_dir/state
 sw_helper=/app/scripts/pages-switch.mjs
 sw_web_place=/place/web
 sw_board_place=/place/plan-board
+# How long the session of a check lasts, in seconds, in its row and in its cookie (lib/pages-check.mjs sessionSeconds), and the
+# age up to which the next try uses it again: the app's auth client takes it for spent 90 seconds before its end, and a try that
+# begins with it is left what twenty take that each wait one page's whole limit, 15 seconds, and the second after it (#5896).
+sw_lasts=600
+sw_fresh=$((sw_lasts - 90 - 20 * 16))
 sw_say() { printf '%s\n' "$*"; }
 sw_get() { sed -n "s/^$1=//p" "$sw_state" 2> /dev/null | tail -n 1; }
 sw_set() {
@@ -165,13 +170,13 @@ sw_healthy() {
 # The database's own hand, for the check's session alone: its row is Auth's, which no other role of ours writes.
 sw_sql() { compose exec -T db psql -X -q -U supabase_admin -d postgres -At -v ON_ERROR_STOP=1; }
 # The session the checks are signed in with: one Administrator of the install's, of a Company that has the Plan board on when
-# any has. It is made for the checks, ends after two minutes whatever happens, and is deleted as the switch ends. $1 is the
+# any has. It is made for the checks, ends after ten minutes whatever happens, and is deleted as the switch ends. $1 is the
 # release whose image signs its cookie when no switch is under way (scripts/get.sh warm_probed, #4544).
 sw_sign() {
   sp_session=$(cat /proc/sys/kernel/random/uuid) sp_at=$(date +%s)
   sp_who=$(sw_sql <<SQL
 insert into auth.sessions(id,user_id,created_at,updated_at,aal,not_after)
- select '$sp_session',m.person_id,now(),now(),'aal2',now()+interval '2 minutes' from public.members m join auth.users u on u.id=m.person_id
+ select '$sp_session',m.person_id,now(),now(),'aal2',now()+interval '$sw_lasts seconds' from public.members m join auth.users u on u.id=m.person_id
  where m.role='owner' and m.removed_at is null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
  order by exists(select 1 from public.company_addons a where a.company_id=m.company_id and a.addon='plan-board' and a.turned_on) desc,m.person_id limit 1;
 select s.user_id||' '||c.slug||' '||coalesce((select a.turned_on from public.company_addons a where a.company_id=c.id and a.addon='plan-board'),false)||' '||c.id
@@ -195,21 +200,24 @@ sw_unsign() {
 }
 # A session to check with: the one there is while it is fresh, or a new one. $1 as sw_sign takes it.
 sw_signed() {
-  [ -z "${sp_signed:-}" ] || [ $(( $(date +%s) - sp_at )) -gt 60 ] || return 0
+  [ -z "${sp_signed:-}" ] || [ $(( $(date +%s) - sp_at )) -gt "$sw_fresh" ] || return 0
   sw_unsign
   sw_sign "${1:-}" || return 1
   sp_signed=yes
 }
 # One address checked as a signed-in person finds it: their Company's page, drawn by the build named, and the Plan board
 # behind its gate (lib/pages-check.mjs), $3 times over. The session of the check before does while it is fresh: people are
-# already being let in at the second, and each thing started on this machine then is time they wait.
+# already being let in at the second, and each thing started on this machine then is time they wait. One that is no longer
+# fresh is replaced between two tries, so a slow machine is no fault of the version's.
 sw_probe() {
   sw_signed || return 1
-  # Only the version that does not hold yet is asked how it takes a message.
-  [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
   while [ "$sp_tries" -gt 0 ]; do
-    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3,\"company\":\"$sp_ask\"}" 2> /dev/null); then sp_passed=0; break; fi
+    # A sign-in that fails here is a try that failed. Only the version that does not hold yet is asked how it takes a message.
+    if sw_signed; then
+      [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
+      if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3,\"company\":\"$sp_ask\"}" 2> /dev/null); then sp_passed=0; break; fi
+    fi
     sp_tries=$((sp_tries - 1))
     [ "$sp_tries" -eq 0 ] || sleep 1
   done

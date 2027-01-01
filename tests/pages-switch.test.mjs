@@ -35,7 +35,7 @@ function install(t,{board='two',world={}}={}) {
  /** What the installer runs once the release's files are placed: the switch beside the pages that serve. */
  const beside=(extra={})=>sh(['-c',`echo $$ > "$CUT_PID"; set -eu; compose() { docker compose -f docker-compose.install.yml "$@"; }; . ./.gtmworks-switch/pages-switch.sh; sw_side_by_side || exit $?; echo 'app@two' > .install-release`,'install.sh','update'],extra);
  const phase=()=>/^phase=(.*)$/m.exec(existsSync(at('.gtmworks-switch/state'))?readFileSync(at('.gtmworks-switch/state'),'utf8').split('\n').findLast(line=>line.startsWith('phase='))??'':'')?.[1]??null;
- return {at,read,change,step,beside,phase,
+ return {at,read,change,step,beside,phase,command:(/** @type {string} */ name,/** @type {string} */ body)=>writeFileSync(join(bin,name),`#!/bin/sh\n${body}\n`,{mode:0o755}),
   begin:()=>{ const begun=step('begin',{},'app@two','100'); assert.equal(begun.status,0,begun.stderr); put('two',board); rmSync(at('supabase/migrations/one.sql')); writeFileSync(at('supabase/migrations/one.sql'),''); rmSync(at('.install-release')); },
   running:()=>read().containers.filter((/** @type {any} */ one)=>one.state==='running').map((/** @type {any} */ one)=>one.name).sort(),
   one:(/** @type {string} */ name)=>read().containers.find((/** @type {any} */ found)=>found.name===name),
@@ -67,6 +67,17 @@ test('the new version starts with no visitor, takes over, and only then gets the
  const reloads=log.flatMap((/** @type {string} */ line,/** @type {number} */ at)=>line.includes('-s reload')?[at]:[]);
  const order=[reloads[0],when('up --no-start'),when('check {"origin":"http://127.0.0.1:3000'),when('"ask":"take"'),reloads[1],when('check {"origin":"http://gateway:8080'),when('the old worker ended'),when(`kill -s USR2 ${old[1]}`),when(`kill -s USR2 ${next[1]}`)];
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
+});
+
+test('a check whose session is spent while it is tried again signs in anew and passes, and every session it opened is gone',t=>{
+ const m=install(t,{world:{spent:{at:'http://gateway:8080',cookie:'cookie-1'},refused:2}}); m.begin();
+ // A slow machine: each second waited between two tries is a hundred by its clock.
+ const clock=m.at('clock'); writeFileSync(clock,String(Math.floor(Date.now()/1000)));
+ m.command('sleep',`echo $(( $(cat "${clock}") + 100 )) > "${clock}"`); m.command('date',`cat "${clock}"`);
+ const done=m.beside({GTMWORKS_SWITCH_PROBE_TRIES:'5'}); assert.equal(done.status,0,done.stderr);
+ assert.equal(m.phase(),'switched'); assert.deepEqual([m.read().opened,m.read().sessions],[3,0],'a sign-in that fails once is a try that failed, not the check');
+ const asked=m.read().log.filter((/** @type {string} */ line)=>line.includes('check {"origin":"http://gateway:8080'));
+ assert.equal(asked.length,3,'a session still fresh is used again, one that is not is replaced before the next try');
 });
 
 test('a version that fails before it serves is gone, and nothing has changed for anyone, whatever failed',t=>{

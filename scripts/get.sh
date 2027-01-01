@@ -3045,7 +3045,7 @@ warm_recover_route() {
   return 0
 }
 # The candidate probed at an address until it passes, $2 more tries a second apart, as a signed-in Administrator who is there
-# already: the new release's own pages switch opens their two-minute session and deletes it (scripts/pages-switch.sh sw_signed,
+# already: the new release's own pages switch opens their ten-minute session and deletes it (scripts/pages-switch.sh sw_signed,
 # sw_unsign), so an update makes no person or Member (#4544). In a subshell, which keeps what that script names.
 warm_probed() (
   . "$dir/$warm_dir_name/pages-switch.sh"

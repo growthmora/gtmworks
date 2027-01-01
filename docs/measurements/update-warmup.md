@@ -32,7 +32,7 @@ are the recorded #3502 GO run named in the evidence and in [`pair-handoff-go-rer
   `warm_switch_to` rechecks headroom (memory, disk, no existing candidate, max two app versions), starts one exact
   target image as `GTMWORKS_WEB_ROLE=page` on the install network with the owner's environment and no published port,
   checks owner fingerprints (worker, gateway, Add-on unchanged), probes the Company page and the Plan board Add-on's
-  gate (`lib/update-warmup-probe.mjs`) with a two-minute session of an Administrator who is there already, which the
+  gate (`lib/update-warmup-probe.mjs`) with a ten-minute session of an Administrator who is there already, which the
   host opens and deletes as the pages' switch does (`scripts/pages-switch.sh` `sw_sign`). It makes no person or Member:
   the database lets nobody delete one (#4544).
 - **Validated paired routing.** `pairRouting`/`validateRouting` (`lib/update-warmup.mjs`, CLI

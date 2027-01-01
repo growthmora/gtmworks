@@ -1,0 +1,5 @@
+{
+ "issue": 5896,
+ "date": "2027-01-01",
+ "en": { "title": "A busy server no longer refuses a good update", "body": "The check of a new version keeps its sign-in for as long as a slow server needs, so an update that works is not put back." }
+}
