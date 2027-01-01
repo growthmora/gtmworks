@@ -84,6 +84,6 @@ test('the app reads the session as good, and asks for no refresh, to the end of 
   const client=createServerClient('https://gtm.example','anon',{cookieOptions:{name:cookie.slice(0,at)},cookies:{getAll:()=>[{name:cookie.slice(0,at),value}],setAll:()=>{}},global:{fetch:async()=>{ asked++; return Response.json({},{status:500}); }}});
   const {data,error}=await client.auth.getSession(); return {session:data.session?.access_token!==undefined,error:error?.name??null,asked};
  };
- // Twenty tries, each a page's whole limit of 15 seconds and the second before the next.
+ // Twenty tries that each wait one page's whole limit, 15 seconds, and the second before the next.
  for(const age of [0,31,fresh,fresh+20*16-1]) assert.deepEqual(await read(age),{session:true,error:null,asked:0},`${age} seconds old`);
 });

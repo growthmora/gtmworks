@@ -42,8 +42,8 @@ sw_helper=/app/scripts/pages-switch.mjs
 sw_web_place=/place/web
 sw_board_place=/place/plan-board
 # How long the session of a check lasts, in seconds, in its row and in its cookie (lib/pages-check.mjs sessionSeconds), and the
-# age up to which the next check uses it again: the app's auth client takes it for spent 90 seconds before its end, and the
-# twenty tries of one check may take 16 seconds each, a page's whole limit and the wait after it (#5896).
+# age up to which the next try uses it again: the app's auth client takes it for spent 90 seconds before its end, and a try that
+# begins with it is left what twenty take that each wait one page's whole limit, 15 seconds, and the second after it (#5896).
 sw_lasts=600
 sw_fresh=$((sw_lasts - 90 - 20 * 16))
 sw_say() { printf '%s\n' "$*"; }
@@ -210,12 +210,14 @@ sw_signed() {
 # already being let in at the second, and each thing started on this machine then is time they wait. One that is no longer
 # fresh is replaced between two tries, so a slow machine is no fault of the version's.
 sw_probe() {
+  sw_signed || return 1
   sp_tries=${GTMWORKS_SWITCH_PROBE_TRIES:-20} sp_passed=1
   while [ "$sp_tries" -gt 0 ]; do
-    sw_signed || return 1
-    # Only the version that does not hold yet is asked how it takes a message.
-    [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
-    if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3,\"company\":\"$sp_ask\"}" 2> /dev/null); then sp_passed=0; break; fi
+    # A sign-in that fails here is a try that failed. Only the version that does not hold yet is asked how it takes a message.
+    if sw_signed; then
+      [ "${4:-}" = private ] && sp_ask=$sp_company || sp_ask=
+      if sp_found=$(printf '%s' "$sp_cookie" | docker exec -i "$(sw_get new_web)" node "$sw_helper" check "{\"origin\":\"$1\",\"build\":\"$2\",\"slug\":\"$sp_slug\",\"board\":${sp_board:-false},\"rounds\":$3,\"company\":\"$sp_ask\"}" 2> /dev/null); then sp_passed=0; break; fi
+    fi
     sp_tries=$((sp_tries - 1))
     [ "$sp_tries" -eq 0 ] || sleep 1
   done

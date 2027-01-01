@@ -73,7 +73,8 @@ if(['start','restart'].includes(args[0])) { const one=named(last); if(!one) end(
 if(args[0]==='stop') { const one=named(last); if(one&&runs(one)) stop(one); end(); }
 if(args[0]==='rm') { const one=named(last); if(one) goes(one); end(); }
 if(args[0]==='kill') { const one=named(last); if(!one||!runs(one)) end(1); if(args[1]==='-s') look(one); else stop(one); end(); }
-if(args[0]==='run'&&line.includes(' session ')) end(0,`cookie-${world.opened}`);
+// `refused` is the number of the one session whose cookie could not be made.
+if(args[0]==='run'&&line.includes(' session ')) end(world.refused===world.opened?1:0,`cookie-${world.opened}`);
 if(args[0]==='run') { const made=spawnSync(process.execPath,[`${process.env.ROOT}/scripts/pages-switch.mjs`,'route',last],{input:readFileSync(0),encoding:'utf8'}); process.stdout.write(made.stdout); process.exitCode=made.status??1; save(); process.exit(); }
 if(args[0]==='exec') {
  const web=all.find(one=>args.includes(one.name)); if(!runs(web)) end(1);

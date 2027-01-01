@@ -70,12 +70,12 @@ test('the new version starts with no visitor, takes over, and only then gets the
 });
 
 test('a check whose session is spent while it is tried again signs in anew and passes, and every session it opened is gone',t=>{
- const m=install(t,{world:{spent:{at:'http://gateway:8080',cookie:'cookie-1'}}}); m.begin();
+ const m=install(t,{world:{spent:{at:'http://gateway:8080',cookie:'cookie-1'},refused:2}}); m.begin();
  // A slow machine: each second waited between two tries is a hundred by its clock.
  const clock=m.at('clock'); writeFileSync(clock,String(Math.floor(Date.now()/1000)));
  m.command('sleep',`echo $(( $(cat "${clock}") + 100 )) > "${clock}"`); m.command('date',`cat "${clock}"`);
  const done=m.beside({GTMWORKS_SWITCH_PROBE_TRIES:'5'}); assert.equal(done.status,0,done.stderr);
- assert.equal(m.phase(),'switched'); assert.deepEqual([m.read().opened,m.read().sessions],[2,0]);
+ assert.equal(m.phase(),'switched'); assert.deepEqual([m.read().opened,m.read().sessions],[3,0],'a sign-in that fails once is a try that failed, not the check');
  const asked=m.read().log.filter((/** @type {string} */ line)=>line.includes('check {"origin":"http://gateway:8080'));
  assert.equal(asked.length,3,'a session still fresh is used again, one that is not is replaced before the next try');
 });
