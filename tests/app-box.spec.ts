@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { unnamedRefusal } from './fake-hermes-app-sign-ins.mjs';
 import { signIn } from './sign-in';
 import type { Request } from '@playwright/test';
 
@@ -185,7 +186,7 @@ test('of two boxes of one App, the one that waits is pressed and the one whose t
 // #4621: a sign-in whose last page does not open is finished on the App's own page, which opens over the chat.
 test('an App whose sign-in ends on a page that does not open is finished on its own page over the chat, and the same reply carries on',async({page})=>{
  test.setTimeout(120000);
- fake.settings.wayBackTaken.canva='loopback'; fake.settings.reply=()=>'Here is what I found in it.';
+ fake.settings.wayBackTaken.canva='loopback'; fake.settings.wayBackWords.canva={public:unnamedRefusal}; fake.settings.reply=()=>'Here is what I found in it.';
  try {
   await approving(page);
   await page.context().route(/^http:\/\/127\.0\.0\.1:47613\//,route=>route.abort('connectionrefused'));
@@ -202,7 +203,7 @@ test('an App whose sign-in ends on a page that does not open is finished on its 
   await sheet.getByRole('button',{name:'Finish sign-in'}).click();
   await expect(reply(page,'Here is what I found in it.')).toHaveCount(1,{timeout:30000});
   await expect(box(page,'canva')).toContainText('Connected',{timeout:20000});
- } finally { delete fake.settings.wayBackTaken.canva; }
+ } finally { delete fake.settings.wayBackTaken.canva; delete fake.settings.wayBackWords.canva; }
 });
 
 // #4832: each App of a card reads connected as soon as the Engine says so, however it was connected.
