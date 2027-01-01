@@ -969,6 +969,7 @@ test('a vendor that refuses only the way back is told from one that registers no
   }
   // #5888: a refused field that may be the address is worth the other way back; registration said to be not offered is not.
   for(const [words,otherBack] of [[unnamedRefusal,true],[notOffered,false],
+   ...['This server only allows pre-approved OAuth clients','Dynamic client registration is disabled'].map(said=>[`Registration failed: 400 {"error":"invalid_client_metadata","error_description":"${said}"}`,false]),
    ['Registration failed: 400 {"error":"invalid_client_metadata","error_description":"This server does not support automatic client registration"}',false]]) {
    fake.settings.appAuthError.klaviyo=words;
    const said=await startAppSignIn(target,'klaviyo',back('klaviyo'));

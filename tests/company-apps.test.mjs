@@ -1882,5 +1882,9 @@ test('a vendor that refuses both ways back is told by the refusal that names the
    assert.deepEqual(waysBack(fake,'klaviyo'),[callbackOf('klaviyo'),callbackOf('klaviyo')]);
    assert.deepEqual(lines.map(line=>[line.event,line.app,line.reason]),[['app_sign_in_failed','klaviyo',reason]],'one line for one press');
   }
+  // An Agent whose settings cannot be written as gtmworks's way back is put back keeps no other from getting its own.
+  fake.settings.wayBackWords.klaviyo={public:unnamedRefusal,get loopback() { fake.settings.configWriteFail.add(leadRow.profile); return unnamedRefusal; }};
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:502,body:{error:'appsRegistrationUnsupported'}});
+  assert.deepEqual(waysBack(fake,'klaviyo'),[loopbackBack,callbackOf('klaviyo')]);
  } finally { console.error=error; await fake.close(); }
 });
