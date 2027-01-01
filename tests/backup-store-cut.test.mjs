@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byHand, bucketFor, machineFor, skip } from './backup-store-machine.mjs';
+import { byHand, bucketFor, machineFor, removing, skip } from './backup-store-machine.mjs';
 
 // What a run that was cut off leaves in the backup store, and what a restore refuses of a backup there (#5818, ADR 0116).
 
@@ -39,6 +39,18 @@ test('a run ended by force in any stage holds nothing, is not listed, and what i
  assert.equal(next.status,0,next.said);
  assert.deepEqual(await listed(machine),[/^Backup: (\S+)$/m.exec(next.stdout)[1]]);
  assert.ok(bucket.sent()<48e6*1.05,`the data was sent once: ${bucket.sent()} bytes`);
+});
+
+test('a helper Docker is still removing is waited for, and the next run takes its name and its volume', {skip}, async t=>{
+ const machine=await machineFor(t);
+ assert.equal((await machine.name()).status,0);
+ await removing(machine,2);
+ const list=await machine.run(['store','list']);
+ assert.equal(list.status,0,list.said);
+ assert.equal(machine.file('removing'),'','it was asked again until the removal was done');
+ await removing(machine,2);
+ const made=await machine.run(['backup']);
+ assert.equal(made.status,0,made.said);
 });
 
 test('a backup in the store that cannot be restored is refused as an archive is, before anything changes', {skip}, async t=>{
