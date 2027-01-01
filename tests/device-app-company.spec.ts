@@ -11,6 +11,8 @@ const company='10000000-0000-0000-0000-000000000001', owner='20000000-0000-0000-
 const lead='a5793000-0000-0000-0000-000000000001', hidden='a5793000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`, other=`ag-${hidden.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+// Its own answers to the app's requests need them seen by Playwright, which a service worker can hide (playwright.config.ts, `device`).
+test.use({serviceWorkers:'block'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();

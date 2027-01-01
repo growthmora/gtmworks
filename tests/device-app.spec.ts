@@ -43,6 +43,8 @@ const rows=(page:Page)=>page.locator('.cv-list .cv-row');
 /** Whether the page drawn is the Device app's: its files start it, and Next's do not. */
 const drawnBy=(page:Page)=>page.evaluate(()=>[...document.scripts].some(script=>script.src.includes('/_next/static/chunks/'))||performance.getEntriesByType('resource').some(entry=>entry.name.includes('/_next/static/chunks/'))?'server':'device');
 
+// Its own answers to the app's requests need them seen by Playwright, which a service worker can hide (playwright.config.ts, `device`).
+test.use({serviceWorkers:'block'});
 test('with the switch on, All conversations opens in the frame and works, with no page asked of the server but the one that starts it',async({page,context})=>{
  await conversations();
  await signIn(page,'omar@example.com',home);

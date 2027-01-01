@@ -12,6 +12,8 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { pushKeys } from '../addons/plan-board/push.mjs';
 
+// The Plan board's service worker shows a push, and the Device app's stands beside it, through that door too (playwright.config.ts).
+test.use({serviceWorkers:'allow'});
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1377 (spec #1365 story 89): the Plan board's notifications. What someone does on a board reaches the people it is
