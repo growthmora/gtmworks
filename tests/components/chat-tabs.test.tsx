@@ -12,6 +12,7 @@ import type { SidebarChat } from '@/lib/sidebar-chats';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { personAction } from '@/lib/person-use.mjs';
 
 // #5035: every chat a person opens is a tab above the chat (app/chat-tabs.tsx). The address is the test's: a link or the router
 // moves it, and what is drawn from it is drawn again, as Next's own does.
@@ -35,12 +36,13 @@ const conversation = (n: number) => `/c/acme/conversations/${id(n)}`;
 // What the server says when the side panel's poll asks: the list, and of each tab asked for.
 let server: { chats: SidebarChat[], tabs: Record<string, SidebarChat | null>, asked: string[], shown?: Record<string, string>, team?: Record<string, string>, boards: Record<string, string | null> };
 // The install's list of the person's tabs (#5795), as public.keep_open_tabs keeps it, whose answer `lose` lets be lost; `down`: no connection.
-let install: { revision: string | null, tabs: string[], past: string[], writes: number, down: boolean, lose: boolean };
+let install: { revision: string | null, tabs: string[], past: string[], writes: number, down: boolean, lose: boolean, used: boolean[] };
 beforeEach(async () => {
  localStorage.clear(); await page.viewport(1440, 900); at.go('/c/acme/chat');
  server = { chats: [chat(1), chat(2), chat(3)], tabs: {}, asked: [], boards: {} };
- install = { revision: null, tabs: [], past: [], writes: 0, down: false, lose: false };
+ install = { revision: null, tabs: [], past: [], writes: 0, down: false, lose: false, used: [] };
  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+  if (url === '/api/open-tabs') install.used.push(personAction({ method: 'POST', headers: new Headers(init!.headers) }));
   if (install.down) throw new TypeError('Failed to fetch');
   if (url === '/api/open-tabs') {
    const write = JSON.parse(String(init!.body)); if (write.was === install.revision) { if (install.revision) install.past.push(install.revision); install.revision = write.revision; install.tabs = write.tabs; install.writes++; }
@@ -363,6 +365,16 @@ test('what the browser holds becomes the install\'s list the first time, as addr
  await expect.poll(() => install.tabs).toEqual(['chat', chatKey(1), chatKey(2), chatKey(3)]);
  await userEvent.click(getByRole('button', { name: 'Close Chat 1' })); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(2), chatKey(3)]);
  getByRole('link', { name: 'Chat 3' }).element().focus(); await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}'); await expect.poll(() => install.tabs).toEqual(['chat', chatKey(3), chatKey(2)]);
+});
+
+test('the page\'s own writes of the list, sent again while they fail, are no person\'s use of the install; a tab the person closes is', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ install.down = true; at.go(conversation(1)); const { tabs, getByRole } = await show(); await expect.poll(tabs).toEqual(['*Chat 1']);
+ for (let sent = 0; sent < 3; sent++) await poll();
+ expect(install.used.length).toBeGreaterThan(2); expect(install.used).not.toContain(true);
+ install.down = false; await poll(); await expect.poll(() => install.tabs).toEqual([chatKey(1)]);
+ at.go(conversation(2)); await expect.poll(() => install.tabs).toEqual([chatKey(1), chatKey(2)]); expect(install.used).not.toContain(true);
+ await userEvent.click(getByRole('button', { name: 'Close Chat 1' })); await expect.poll(() => install.tabs).toEqual([chatKey(2)]); expect(install.used.at(-1)).toBe(true);
 });
 
 test('a new device takes the install\'s tabs, and what another opens, moves and closes comes with the poll, but for the tab on screen, which stays until it is left (#5795)', async () => {

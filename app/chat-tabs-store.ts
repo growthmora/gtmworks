@@ -3,6 +3,7 @@ import { tabsCookie } from '@/lib/panel-cookies';
 import { sideHost, type NewChat } from '@/lib/side-frame';
 import { becomeTab, joinTabs, loseTabs, noTabs, openTab, readTabs, sameTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
 import { newId } from '@/lib/new-id';
+import { pollHeader } from '@/lib/person-use.mjs';
 import type { InstallTabs } from '@/lib/open-tabs';
 
 // A person's tabs, of chats and of boards (#5171), in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
@@ -66,7 +67,9 @@ function made(person:string,company:string,name:string):Store {
  const draw=()=>{ shown={...holds(kept),here:at(),waiting,read:true}; };
  const tell=()=>{ draw(); listeners.forEach(listener=>listener()); };
  // ---- the install's list ----
- let sending=false; let timer:ReturnType<typeof setTimeout>|undefined;
+ // `acted`: the person moved, closed or reopened a tab since the last write. Every other write is the page's own (its first, one sent
+ // again, a chat gone) and says it is no use of the app: one that keeps failing in a tab left open would hold off an automatic update.
+ let sending=false; let acted=false; let timer:ReturnType<typeof setTimeout>|undefined;
  const later=()=>{ clearTimeout(timer); if(listeners.size) timer=setTimeout(()=>void send(),againAfter); };
  const keys=()=>kept.tabs.map(tab=>tab.key);
  const unsent=()=>agreed.revision===null||!sameTabs(keys(),agreed.tabs);
@@ -86,12 +89,12 @@ function made(person:string,company:string,name:string):Store {
   if(sending||!listeners.size) return;
   clearTimeout(timer); read(); if(!unsent()) return;
   if(!navigator.onLine) { later(); return; }
-  sending=true; const was=agreed.revision, tabs=keys(); let failed=false;
+  sending=true; const was=agreed.revision, tabs=keys(); let failed=false; const own=!acted; acted=false;
   // The same list sent again has the revision it had, so a write whose answer was lost is known for this browser's own.
   let write=agreed.sent.find(one=>sameTabs(one.tabs,tabs));
   if(!write) { write={revision:newId(),tabs}; agreed={...agreed,sent:[...agreed.sent,write].slice(-20)}; store(); }
   try {
-   const answer=await fetch('/api/open-tabs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,person,was,...write}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(20000)});
+   const answer=await fetch('/api/open-tabs',{method:'POST',headers:{'content-type':'application/json',...own&&{[pollHeader]:'1'}},body:JSON.stringify({company,person,was,...write}),cache:'no-store',keepalive:true,signal:AbortSignal.timeout(20000)});
    if(answer.ok) join({was,...await answer.json() as InstallTabs});
    // Refused, for one signed out or no Member any more: the next change or page asks again.
    else if(answer.status<500) { sending=false; return; }
@@ -100,6 +103,12 @@ function made(person:string,company:string,name:string):Store {
   sending=false;
   if(!unsent()) return;
   if(failed||agreed.revision===was) later(); else void send();
+ };
+ const put=(make:(state:ChatTabs)=>ChatTabs,person=false)=>{
+  read(); const was=holds(kept); const next=make(was); if(next===was) return;
+  if(held&&!next.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
+  kept=held?{...next,tabs:next.tabs.filter(tab=>tab.key!==held!.tab.key)}:next;
+  acted||=person; store(); tell(); void send();
  };
  const self:Store={get:()=>shown,revision:()=>{ read(); return agreed.revision; },
   take(news) { join(news); if(unsent()) void send(); },
@@ -110,12 +119,7 @@ function made(person:string,company:string,name:string):Store {
    if(listeners.size===1) timer=setTimeout(()=>void send());
    return ()=>{ listeners.delete(listener); if(!listeners.size) { window.removeEventListener('storage',heard); clearTimeout(timer); } };
   },
-  change(make) {
-   read(); const was=holds(kept); const next=make(was); if(next===was) return;
-   if(held&&!next.tabs.some(tab=>tab.key===held!.tab.key)) held=null;
-   kept=held?{...next,tabs:next.tabs.filter(tab=>tab.key!==held!.tab.key)}:next;
-   store(); tell(); void send();
-  },
+  change(make) { put(make,true); },
   show(tab) {
    onScreen=tab?self:onScreen===self?null:onScreen;
    if((tab?.key??null)===here) return;
@@ -128,16 +132,16 @@ function made(person:string,company:string,name:string):Store {
   settle(open,drop) {
    if(!open.length&&!drop.length) return;
    wait(waiting.filter(one=>!drop.includes(one.key)&&!open.some(tab=>tab.key===one.key)));
-   self.change(state=>open.reduce(openTab,state)); tell();
+   put(state=>open.reduce(openTab,state)); tell();
   },
   lose(keys) {
    const open=holds(kept).tabs.find(tab=>tab.key===at()&&keys.includes(tab.key));
    if(open) wait([...waiting,open]);
-   self.change(state=>loseTabs(state,keys)); tell();
+   put(state=>loseTabs(state,keys)); tell();
   },
   beside(key) { if(kept.tabs.some(one=>one.key===key)||waiting.some(one=>one.key===key)) return; wait([...waiting,{key,...(at()?{from:at()!}:{})}]); tell(); },
-  became(key,into) { self.change(state=>becomeTab(state,key,into)); tell(); },
-  becomes(key,into,left) { if(!left) became={from:key,to:into.key}; self.change(state=>becomeTab(state,key,into,left&&here===key)); tell(); },
+  became(key,into) { put(state=>becomeTab(state,key,into)); tell(); },
+  becomes(key,into,left) { if(!left) became={from:key,to:into.key}; put(state=>becomeTab(state,key,into,left&&here===key)); tell(); },
  };
  const heard=(event:StorageEvent)=>{
   if(event.key!==name) return;
