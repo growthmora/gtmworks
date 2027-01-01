@@ -7,6 +7,12 @@ export function LogEmpty({t,slug,note}:{t:I18n['t'],slug:string,note:'noMatch'|'
  return <div className="panel-card lgp-empty"><p className="panel-empty">{note==='noMatch'?t('logNoMatch'):t('logEmpty')}</p>{note==='noMatch'?<a className="btn btn--secondary btn--sm" href={`/c/${slug}/log`}>{t('logShowAll')}</a>:null}</div>;
 }
 
+// What stands in place of the lines of what Agents changed outside (#5939): none yet, none that match, or that the Engine
+// did not answer, with the same address asked again.
+export function LogOutsideEmpty({t,slug,note,again}:{t:I18n['t'],slug:string,note:'noMatch'|'empty'|'unread',again:string}) {
+ if(note==='noMatch') return <LogEmpty t={t} slug={slug} note={note}/>;
+ return <div className="panel-card lgp-empty"><p className="panel-empty" role={note==='unread'?'alert':undefined}>{t(note==='unread'?'logOutsideUnread':'logOutsideEmpty')}</p>{note==='unread'&&<a className="btn btn--secondary btn--sm" href={again}>{t('logOutsideTryAgain')}</a>}</div>;
+}
 
 // The Activity log's loading frame (#3385): the page's head is drawn by the page, and this stands in for its filters and
 // rows while the database is read, as Numbers' placeholder does (#172). The grey blocks are decorative and a screen

@@ -54,6 +54,7 @@ const acts=[
  ['a file deleted','DELETE /library-files',on=>on(profile).files.remove({name:'a.txt',root:'work'})],
  ['an Agent renamed','POST /agent-names',on=>on().plugin.renameAgent({profile,name:'Sara'})],
  ['an unnamed Agent named','POST /agent-names/if-empty',on=>on().plugin.nameUnnamedAgent({profile,name:'Sara'})],
+ ['what Agents changed outside read','GET /outward-acts',on=>on().plugin.outwardActs({})],
  ['team acts read','GET /agent-acts',on=>on().plugin.agentActs({})],
  ['a session marked','POST /owner-sessions',on=>on().plugin.markOwner({session:'s1',person:'p1'})],
  ['a mark given the models offered','POST /owner-sessions/offered',on=>on().plugin.settleOwner({session:'s1',marked:1,access:[]})],

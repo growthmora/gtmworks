@@ -8,10 +8,14 @@ export type LogLink = { inAct?: string } & (
  | { kind: 'routine', agent: string, id: string }
  | { kind: 'agent', id: string, tab?: 'advanced' }
  | { kind: 'member', id: string }
- | { kind: 'task', id: string, board: string });
+ | { kind: 'task', id: string, board: string }
+ // Where an Agent changed something outside (#5939): a private Conversation the reader may open, or an Agent's Team chat.
+ | { kind: 'chat', id: string }
+ | { kind: 'team', agent: string });
 export type LogLine = { act: [string, ...LogValue[]], obj?: string, from?: LogValue, to?: LogValue, note?: string, skill?: { agent: string, name: string }, link?: LogLink };
 export function describeEntry(row: Pick<LogRow, 'action' | 'subject' | 'details' | 'body' | 'person_id' | 'agent_id'>, names?: { name?: (id: string) => string | undefined, agentName?: (id: string) => string | undefined, withheld?: string }): LogLine;
 export const logKinds: string[];
+export const outsideKind: 'outside';
 export const logKindLabels: Record<string, string>;
 export function actionsOfKind(kind: string): string[] | undefined;
 export function parseKind(value: unknown): string;
