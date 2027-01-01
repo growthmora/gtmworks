@@ -21,7 +21,7 @@ async function recording(t) {
   browser.emit('context', context);
   context.emit('page', page);
   // Each line without its time, which is the moment it was written.
-  return { output, shown, context, page, lines: () => readFileSync(file, 'utf8').trimEnd().split('\n').map(line => line.replace(/^[\dT:.-]+Z /, '')) };
+  return { output, shown, context, page, lines: () => readFileSync(file, 'utf8').trimEnd().split('\n').map(line => line.replace(/^[\dT:.-]+Z /, '')).filter(line => !line.startsWith('machine: load ')) };
 }
 const request = (url, errorText) => ({ url: () => url, failure: () => (errorText ? { errorText } : null) });
 
@@ -62,6 +62,25 @@ test('the page\'s requests, WebSockets, console and errors are in it, so a reque
     'page 1: console error: no runner', 'page 1: error: Error: boom',
     'page 1: opened the WebSocket ws://localhost/api', 'page 1: WebSocket error: refused', 'page 1: WebSocket closed: ws://localhost/api',
   ]);
+});
+
+test('a session that runs tests is left out while another is still to connect', async t => {
+  const { output, context, lines } = await recording(t);
+  context.emit('request', request('http://localhost/__vitest_test__/?sessionId=one'));
+  output.write(`${at} vitest:browser:pool [one] run test {\n  filepath: 'a.test.tsx'\n}\n`);
+  context.emit('request', request('http://localhost/a.test.tsx'));
+  context.emit('console', { type: () => 'log', text: () => 'from a test' });
+  output.write(`${at} vitest:browser:api [one] Triggering command "parkPointer"\n`);
+  output.write(`${at} vitest:browser:api [two] Browser API connected to orchestrator\n`);
+  assert.deepEqual(lines(), ['page 1: asked for http://localhost/__vitest_test__/?sessionId=one', "vitest:browser:pool [one] run test {", "  filepath: 'a.test.tsx'", '}', 'vitest:browser:api [two] Browser API connected to orchestrator']);
+});
+
+test('a file that cannot be written loses the record, not the run', () => {
+  const shown = [], output = { write: text => { shown.push(text); return true; } };
+  recordStart(join(tmpdir(), `vitest-start-missing-${process.pid}`, 'start.log'), { launch: async () => new EventEmitter() }, output);
+  assert.equal(output.write(`${at} vite:deps scanning\n`), true);
+  output.write('a line of the run\n');
+  assert.deepEqual(shown, ['a line of the run\n']);
 });
 
 test('once every session is connected nothing more is kept, and the loggers\' lines still stay off the output', async t => {

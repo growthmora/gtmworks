@@ -106,7 +106,7 @@ const namedFailures = (folder, name, github) => {
 };
 // The file a red step kept of what its output only names, when the output names it (`evidence`). It is shown before that
 // output, so the job's last lines are still the failure.
-const kept = (folder, evidence, output, github) => {
+const evidenceText = (folder, evidence, output, github) => {
   if (!folder || !evidence?.when.test(output)) return '';
   let text;
   try { text = readFileSync(`${folder}/${evidence.file}`, 'utf8'); } catch (error) { text = `(not kept: ${error.message})\n`; }
@@ -127,7 +127,7 @@ export async function run(list, { skip = [], env = process.env, write = text => 
     const text = output.endsWith('\n') || !output ? output : `${output}\n`;
     if (result === 'success') write(github ? `::group::${header}\n${text}::endgroup::\n` : `${header}\n${text}`);
     // A red step's output waits for the end, so the job's last lines are the failure (scripts/ci-classify.mjs reads them).
-    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${kept(env.LEDGER, evidence, output, github)}${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
+    else failed.push((infrastructure(output) ? '0' : '1') + (github ? `::error title=fast ${name}::${name} failed (exit ${code}); its output is in the log below\n` : '') + `${header}\n${evidenceText(env.LEDGER, evidence, output, github)}${text}${env.LEDGER ? namedFailures(env.LEDGER, name, github) : ''}`);
   };
   let stopped = false;
   const stop = () => { stopped = true; for (const child of running) try { process.kill(-child.pid, 'SIGTERM'); } catch {} };
