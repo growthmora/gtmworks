@@ -146,7 +146,7 @@ test('a Card opened by an address that names its board previews that board\'s Ca
 });
 
 // #5944: a link may name no board, and the window then opens on the board this browser chose until the read of every board
-// says where the Card lives. That answer redraws the window only when it is another board's.
+// says where the Task lives. That answer redraws the window only when it is another board's.
 const openedBeforeEveryBoard = async (lives: BoardCard) => {
  address.search = `card=${lives.id}`;
  let land = () => {};
@@ -179,13 +179,13 @@ test('a title field opened before every board is read stays open once they are',
  await expect.element(field).toHaveFocus();
 });
 
-test('a Card that turns out to live on another board than the chosen one is drawn again from its own', async () => {
+test('a Task that turns out to live on another board than the chosen one is drawn again from its own', async () => {
  const { screen, land } = await openedBeforeEveryBoard(there);
  await screen.getByRole('button', { name: 'The client asked which month (default)' }).click();
  await expect.element(screen.getByRole('textbox', { name: 'Task title' })).toBeVisible();
  land();
  await expect.element(screen.getByRole('button', { name: 'The client asked which month (nile)' })).toBeVisible();
- expect(document.querySelector('#cw-title-in'), 'no field of the other board\'s Card is left open').toBeNull();
+ expect(document.querySelector('#cw-title-in'), 'no field of the other board\'s Task is left open').toBeNull();
 });
 
 // #3338 review: a read that failed with nothing kept is not "nothing waits". The menu holds its place, Waiting on you says

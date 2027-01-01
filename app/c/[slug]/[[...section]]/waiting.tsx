@@ -48,7 +48,7 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
  const namedBoard=boardSlugOf(params.get('board')??'');
  const openCard=open?every.cards?.find(card=>card.id===open&&(!namedBoard||card.board?.slug===namedBoard))??null:null;
  const openBoard=namedBoard??openCard?.board?.slug;
- // Until either names it, the window reads the board this browser chose, so it is drawn again only when the Card's board
+ // Until either names it, the window reads the board this browser chose, so it is drawn again only when the Task's board
  // turns out to be another one: a field opened meanwhile stays open when the read says the same board (#5944).
  const chosenBoard=useBoardChoice(company); const windowBoard=openBoard??chosenBoard;
  const onBoard=openBoard?every.cards?.filter(card=>card.board?.slug===openBoard)??[]:[];
@@ -86,8 +86,8 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
   {archiving.left}
   {open&&<CardWindow key={`${company}:${windowBoard}`} company={company} cardBoard={windowBoard} id={open} me={me} seen={openCard} writer={writer}
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
-   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,openBoard)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done,board:openBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:openBoard}):undefined} onClose={closeCard}/>}
+   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,windowBoard)}`} showCard={showCard} onBoard={accept}
+   archive={writer?(id,done)=>void archiving.archive([id],{done,board:windowBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:windowBoard}):undefined} onClose={closeCard}/>}
   {writer&&archiving.confirm}
  </div></div>;
 }
