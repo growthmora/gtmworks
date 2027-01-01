@@ -71,6 +71,8 @@ AMOUNT = re.compile(r"(?:^|_)(?:budget|amount|price|bid|spend|spending|cost|tota
 CURRENCY = ("currency", "currency_code")
 OLD = re.compile(r"^(?:old|previous|prev|before|current|original)_(.+)$|^(.+)_(?:before|was|old|previous)$")
 OLD_SIDE = ("before", "previous", "old", "from", "old_value", "previous_value", "old_values")
+# The names an answer puts around what it says of the call, which name no thing of their own.
+WRAPS = {"", "result", "results", "data", "response", "structured_content", "change", "changes", "changed", "updated", "updates", "diff"}
 LINKS = ("permalink", "permalink_url", "html_url", "web_url", "webViewLink", "webLink", "htmlLink", "share_url", "url", "link", "href")
 
 # The Engine's words of a refusal, before a tool runs and inside its answer; then an App's own.
@@ -443,42 +445,58 @@ def _link(answer, sends: bool) -> str:
     return ""
 
 
-def _befores(answer) -> dict[str, list]:
-    """Every value an answer says was there before, by its field's name."""
+def _one_thing(args) -> bool:
+    """Whether a call is about one thing: nowhere in it do two stand side by side, in a list or each by its name."""
+    if not isinstance(args, (dict, list)):
+        return True
+    within = [one for one in (args.values() if isinstance(args, dict) else args) if isinstance(one, dict) or isinstance(one, list) and any(isinstance(held, (dict, list)) for held in one)]
+    return len(within) < 2 and all(_one_thing(one) for one in within)
+
+
+def _befores(answer, args) -> dict[str, list]:
+    """Every value an answer says was there before, by its field's name, where the answer says it of the call's own thing: what it
+    is inside of is named in the call, or only wraps an answer, and every id on the way is one the call gave."""
     found: dict[str, list] = {}
+    called = list(_leaves(args))
+    names = {_leaf(part) for path, _value in called for part in path.split(".")}
+    values = {_said(one) for _path, value in called for one in (value if isinstance(value, list) else [value])}
 
     def side(held: dict, names):
         return next((held[name] for name in names if name in held), None)
 
-    def walk(value, name=""):
+    def walk(value, name="", ours=True):
         if isinstance(value, list):
             for one in value:
-                walk(one, name)
+                walk(one, name, ours)
         elif isinstance(value, dict):
+            known = "id" in value and _said(value["id"]) in values
+            ours = known or (ours and "id" not in value and (_leaf(name) in WRAPS or _leaf(name) in names or name in values))
             old = side(value, OLD_SIDE)
             field = value.get("field") or value.get("name") or name
-            if isinstance(old, dict):
+            if ours and isinstance(old, dict):
                 for key, held in old.items():
                     if not isinstance(held, (dict, list)):
                         found.setdefault(_leaf(str(key)), []).append(held)
-            elif old is not None and isinstance(field, str) and field:
+            elif ours and old is not None and isinstance(field, str) and field:
                 found.setdefault(_leaf(field), []).append(old)
             for key, held in value.items():
                 was = OLD.match(_leaf(str(key)))
-                if was and not isinstance(held, (dict, list)):
+                if ours and was and not isinstance(held, (dict, list)):
                     found.setdefault(was.group(1) or was.group(2), []).append(held)
-                walk(held, str(key))
+                walk(held, str(key), ours)
     walk(answer)
     return found
 
 
-def _filled(fields: list[dict], answer, hidden: list[str]) -> list[dict]:
-    """The fields of a call with the value before each, where the answer says it, never of a message's words. A call that changes
-    a field of several things at once, or an answer with several values for it, does not say whose each is: none is written."""
-    befores, names = _befores(answer), [_leaf(one["name"]) for one in fields]
+def _filled(fields: list[dict], answer, hidden: list[str], args) -> list[dict]:
+    """The fields of a call with the value before each, where the answer says it, never of a message's words. Where whose value it
+    is stays in doubt, as in a call about several things, none is written."""
+    whole = _inner(args) if isinstance(args, dict) else {}
+    if not _one_thing(whole):
+        return fields
+    befores, names = _befores(answer, whole), [_leaf(one["name"]) for one in fields]
     for one, name in zip(fields, names):
-        # A call about several things is answered about several: a lone value can be any one's.
-        old = _only(befores, name) if names.count(name) == 1 and "[" not in one["name"] else None
+        old = _only(befores, name) if names.count(name) == 1 else None
         if old is not None and "after" in one and "before" not in one:
             # Its name says that it is a secret where nothing in the value does.
             clean = _named(name, _without(_said(old), hidden))
@@ -607,7 +625,7 @@ def after(tool: str, args, result, session: str, homed, tool_call_id="", turn_id
         sends, answer = told["words"], _answer(result)
         state, why, gate = _ended(kwargs, answer, sends)
         done = {"ended": now, "state": state, "why": _safe(why, told["hidden"], WHY),
-                "link": _safe(_link(answer, sends), told["hidden"], LINK), "fields": _filled(told["fields"], answer, told["hidden"])}
+                "link": _safe(_link(answer, sends), told["hidden"], LINK), "fields": _filled(told["fields"], answer, told["hidden"], args)}
         if wrote:
             with _opened(home) as db, db:
                 db.execute("UPDATE outward_acts SET ended = ?, state = ?, why = ?, link = ?, fields = ? WHERE id = ?",
