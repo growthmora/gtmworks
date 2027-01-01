@@ -10,8 +10,12 @@ takes names out before an Agent reads, a help desk its Agents send requests to. 
 Company does it itself, and what is counted to say that its ordinary day runs with nobody outside in the path (Omar, 2026-12-30,
 #5533; the inventory is #5526).
 
-**Decided, not built yet.** No tool hands the Numbers page's figures to an Agent, the Inbox does not say a request's kind, and no
-proof has run.
+**Built with #5940:** the tool of item 1, `gtmworks_figures`, which hands the Agents the page's own figures and the Company's Saved
+figures. **Decided, not built yet:** the Inbox does not say a request's kind, and no proof has run.
+
+> Amended by #5940 (2027-01-01): item 1 also covers a **Saved figure**, a question to one of a Company's own Apps that an Agent
+> proposed, another checked and an Administrator switched on. gtmworks asks it again by itself, so from then on it is a figure of
+> the page and no Agent's own reading (item 2).
 
 ## Context
 

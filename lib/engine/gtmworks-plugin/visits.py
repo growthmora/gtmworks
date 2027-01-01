@@ -185,12 +185,20 @@ class Company(app_read.Company):
     def campaigns(self, days: int) -> dict:
         """The visits and started checkouts of each campaign's id. ``zones`` is the property's time zone when it cuts its days
         elsewhere than the Company's midnight, None when it is not one known here."""
+        return self._visited(lambda today: periods(today, days)["current"])
+
+    def over(self, span: dict) -> dict:
+        """The visits of any days, as ``campaigns`` gives a period's: a figure's window (#5940)."""
+        said = self._visited(lambda _today: span)
+        return {**said, "count": sum(row["visits"] for row in said["rows"])} if said["state"] == "read" else said
+
+    def _visited(self, span_of) -> dict:
         asked = self.clock()
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
             now = self.now()
-        span = periods(now.date(), days)["current"]
+        span = span_of(now.date())
         try:
             with self._alone():
                 one = self._in_use()

@@ -337,6 +337,15 @@ class Company(app_read.Company):
         return {"state": "saved"}
 
     def spend(self, days: int, fresh: bool) -> dict:
+        return self._spent(lambda today: periods(today, days), fresh)
+
+    def over(self, span: dict) -> dict:
+        """The spend of any days, as ``spend`` gives a period's: a figure's window (#5940)."""
+        said = self._spent(lambda _today: {"span": span}, False)
+        return said["span"] if said["state"] == "read" else said
+
+    def _spent(self, spans, fresh: bool) -> dict:
+        """The spend of each of ``spans(today)``, by its name."""
         asked = self.clock()
         if not self.holders:
             return {"state": "no_app"}
@@ -348,7 +357,7 @@ class Company(app_read.Company):
         try:
             with self._alone():
                 return {"state": "read", "app": APP, **{name: {**span, **self._period(accounts, span, asked, fresh)}
-                                                        for name, span in periods(today, days).items()}}
+                                                        for name, span in spans(today).items()}}
         except Unread:
             return {"state": "unread"}
 

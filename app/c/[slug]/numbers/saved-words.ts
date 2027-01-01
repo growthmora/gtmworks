@@ -1,0 +1,32 @@
+import type { Doubt, FigureValue, Targeted, Verdict } from '@/lib/engine/figures.mjs';
+import type { CompanyFigures } from '@/lib/numbers-figures.mjs';
+import type { I18n } from '@/lib/i18n.mjs';
+import { dateRange } from './tile';
+
+// What a Saved figure and a Target say on Numbers (#5940). Each number comes as its own digits and is written from them: one of
+// JavaScript's would be rounded before it is shown.
+
+export type Figures=Extract<CompanyFigures,{state:'read'}>;
+type T=I18n['t'];
+const currency=/^[A-Z]{3}$/;
+/** A number as it is read, four decimals at most, a currency's own two at least once it has any. */
+const digits=(value:string,unit:string|null,locale:string)=>new Intl.NumberFormat(locale,{maximumFractionDigits:4,minimumFractionDigits:unit&&currency.test(unit)&&value.includes('.')?2:0}).format(value as `${number}`);
+/** With its unit: "EGP 2,525.50", "42 visits"; what the page's own figures count is their name already. */
+export const amount=(value:string,unit:string|null,locale:string)=>!unit||unit==='leads'||unit==='sales'?digits(value,null,locale):currency.test(unit)?`${unit} ${digits(value,unit,locale)}`:`${digits(value,unit,locale)} ${unit}`;
+export const agentName=({agents}:Figures,profile:string,t:T)=>agents.find(one=>one.profile===profile)?.name??t('numbersSavedAgentGone');
+/** Who pressed, or null for a press gtmworks could not read. */
+export const pressedBy=({presses}:Figures,press:string|null|undefined,t:T)=>press&&presses[press]?presses[press].person??t('numbersSavedSomeone'):null;
+export const dayOf=(day:string,locale:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(`${day}T00:00:00Z`));
+export const daysLeft=(days:number,t:T)=>days===0?t('numbersSavedLastDay'):days===1?t('numbersSavedDayLeft'):t('numbersSavedDaysLeft',days);
+/** Why a figure has no value, in the reader's words. */
+export function whyUnread(value:Extract<FigureValue,{state:'unread'}>,app:string,reader:string,t:T) {
+ const plain={signed_out:'numbersSavedWhySignedOut',no_tool:'numbersSavedWhyNoTool',not_reading:'numbersSavedWhyNotReading',cut:'numbersSavedWhyCut',several:'numbersSavedWhySeveral',none:'numbersSavedWhyNone',text:'numbersSavedWhyText',currency:'numbersSavedWhyCurrency',time:'numbersSavedWhyTime'} as const;
+ if(value.why==='no_app') return t('numbersSavedWhyNoApp',reader,app);
+ if(value.why==='app'&&value.said) return t('numbersSavedWhyApp',value.said);
+ return t(Object.hasOwn(plain,value.why)?plain[value.why as keyof typeof plain]:'numbersSavedWhyOther');
+}
+export const doubtLine=(doubt:Doubt,figures:Figures,unit:string,t:T,locale:string)=>t(doubt.holds?'numbersSavedDoubt':'numbersSavedDoubtOwn',agentName(figures,doubt.by,t),amount(doubt.value,unit,locale),dateRange(doubt,locale));
+export const verdictLine=({since,until,reached,value,missed,unit}:Verdict,t:T,locale:string)=>reached?t('numbersTargetReached',dateRange({since,until},locale),amount(value,unit,locale))
+ :t('numbersTargetMissed',dateRange({since,until},locale),amount(missed,unit,locale),amount(value,unit,locale));
+export const targetLine=({target,way,until,window}:Targeted,t:T,locale:string)=>target?t(way==='least'?'numbersTargetLeast':'numbersTargetMost',amount(target.number,target.unit,locale),dayOf(until,locale))
+ :t('numbersTargetEnded',t(window==='week'?'numbersTargetWeek':'numbersTargetMonth'));

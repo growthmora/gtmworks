@@ -141,7 +141,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, helper_images, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, figure_routes, figure_tool, file_versions, generated, given_up, granted, handed, helper_images, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1864,6 +1864,9 @@ def register(ctx) -> None:
     sales.register(ctx)
     # Its campaigns' visits and started checkouts, read the same way from its Google Analytics app (#5160).
     visits.register(ctx)
+    # Its Saved figures and Targets, and the one tool that gives an Agent every figure (#5940).
+    figure_routes.register(ctx)
+    figure_tool.register(ctx)
     # A Routine that runs only when something is new in an App (#4204): the look made with no model, before Hermes's gate.
     routine_looks.register(ctx)
     # A Routine that starts when other Agents' Routines finish, with their results in hand (#5424): the watch and the gate.

@@ -2260,11 +2260,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(body.check!==true) { job.script=file; settings.starts.set(job.id,{slept:false,ran_at:null,ran_as:null,...settings.starts.get(job.id),job:job.id,sources}); }
     return send(response,200,{state:'on'});
    }
-   // #4198, #4199, #5160: gtmworks's plugin's routes on the gateway's own listener. An install with none of the Apps has no figure; a test
+   // #4198, #4199, #5160, #5940: gtmworks's plugin's routes on the gateway's own listener. An install with none of the Apps has no figure, and no Saved one; a test
    // gives `adAnswers` a function of the body for the route it needs answered, or a promise of the answer.
-   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales|analytics\/)/.test(request.url)) {
+   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales|analytics\/|figures)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
-    return void Promise.resolve(settings.adAnswers[request.url]?.(body)).then(answer=>send(response,200,answer??{state:'no_app'}));
+    return void Promise.resolve(settings.adAnswers[request.url]?.(body)).then(answer=>send(response,200,answer??(request.url==='/gtmworks/figures'?{state:'read',today:new Date().toISOString().slice(0,10),figures:[],own:[]}:{state:'no_app'})));
    }
    if(request.method==='POST'&&request.url==='/gtmworks/work-faults'&&!settings.workFaultsGone) {
     const asked=JSON.parse(raw||'{}').profiles; settings.workAsked.push(asked);

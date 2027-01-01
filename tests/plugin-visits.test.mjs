@@ -89,6 +89,8 @@ out['asked'] = [[tool, asked.get('offset'), bool(asked.get('dimension_filter'))]
 out['filter'] = next(asked['dimension_filter'] for _, asked in ga.calls if 'dimension_filter' in asked)
 count = len(ga.calls); now['at'] += 60
 out['again'] = [company(ga).campaigns(7) == read, len(ga.calls) - count]
+# The Agents' tool's visits (#5940, figure_five.py) are the page's own, all its rows together.
+out['tool'] = importlib.import_module('gtmworks_plugin.figure_five').Five(lambda kind: company(ga)).read('visits', {name: read[name] for name in ('since', 'until')})
 out['one_in_use'] = company(ga).properties()
 # No such event in the period, and a property nobody visited.
 out['no_event'] = company(Analytics(site, [*visit('s1', '1202'), *visit('s2', '(not set)')]), 'co-none').campaigns(7)
@@ -170,6 +172,12 @@ test('visits are sessions, and a session with two begin_checkout events is one s
  assert.deepEqual(rest,{state:'read',app:'google-analytics',since:'2026-12-16',until:'2026-12-22',at:1000000,recorded:true,zones:[]});
  assert.deepEqual(rowsOf(read)['1202'],[3,2],'s1 began checkout twice, and s3 once');
  assert.deepEqual(rowsOf(read)['1303'],[1,0]);
+});
+
+test('the Agents\' tool gives every visit the page shows (#5940)',()=>{
+ const {read,tool}=said();
+ assert.deepEqual([tool.state,tool.at,tool.values],['read',read.at,[{value:String(read.rows.reduce((sum,row)=>sum+row.visits,0)),unit:'visits'}]]);
+ assert.equal(tool.values[0].value,'8');
 });
 
 test('visits with no campaign id, and those a link names in words, are together under no id, and nothing is left out',()=>{

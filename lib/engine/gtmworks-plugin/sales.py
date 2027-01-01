@@ -424,11 +424,20 @@ class Company(app_read.Company):
             return {"state": "unread"}
 
     def sales(self, days: int, fresh: bool) -> dict:
+        return self._counted(lambda today: periods(today, days), fresh)
+
+    def over(self, span: dict) -> dict:
+        """The sales and the leads of any days, as ``sales`` gives a period's: a figure's window (#5940)."""
+        said = self._counted(lambda _today: {"span": span}, False)
+        return {**said["span"], "state": "read", "rule": said["rule"]} if said["state"] == "read" else said
+
+    def _counted(self, spans, fresh: bool) -> dict:
+        """The sales and the leads of each of ``spans(today)``, by its name, with the rule they were counted by."""
         asked = self.clock()
         return self._read(lambda rule, here, part: {"rule": shown(rule), **{
             name: {**span, "sales": part(self._sales, rule["sales"], span, here.tzinfo, asked, fresh),
                    "leads": part(self._leads, rule["leads"], span, here.tzinfo, asked, fresh)}
-            for name, span in periods(here.date(), days).items()}})
+            for name, span in spans(here.date()).items()}})
 
     def charts(self, days: int) -> dict:
         """The sales and the leads of the last `days` whole days by day and by channel, each the whole of the figure `sales`

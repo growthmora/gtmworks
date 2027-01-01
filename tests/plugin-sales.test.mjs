@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { costEach, formatNumber, moneyDigits } from '../lib/numbers.mjs';
 
 // #4199: a Company's leads, sales and revenue, totalled by its Odoo app inside the Engine with no model. The plugin's own
 // Python over a stand-in of mcp-server-odoo 0.9.0 that keeps orders, invoices, payments and leads, answers a filter over them
@@ -162,6 +163,20 @@ out['fresh'] = [company(A, {A: odoo}).sales(7, True)['current']['sales']['at'] -
 odoo.group_page = 1
 out['paged'] = brief(company(A, {A: odoo}).sales(7, True)['current'])
 odoo.group_page = 100
+
+# The figures the Agents' tool gives (#5940, figure_five.py) are the page's own readings of the same days, a cent of 2525.50 kept.
+figure_five = importlib.import_module('gtmworks_plugin.figure_five')
+halves = Odoo([order('2026-12-18 10:00:00', 2525.5)], [lead('2026-12-17 08:00:00')] * 2)
+D = 'co-' + 'd' * 32
+class Spent:
+    def over(self, span): return {**span, 'state': 'read', 'at': 1.0, 'spend': [{'currency': 'EGP', 'value': '101.01'}]}
+out['tool'] = []
+for main, app in ((A, odoo), (D, halves)):
+    shown = company(main, {main: app}).sales(7, False)['current']
+    asked_before = len(app.calls)
+    made = figure_five.Five(lambda kind, main=main, app=app: company(main, {main: app}) if kind is sales.Company else Spent())
+    span = {'since': shown['since'], 'until': shown['until']}
+    out['tool'].append([shown, {key: made.read(key, span) for key in ('leads', 'sales', 'revenue', 'costPerLead', 'costPerSale')}, len(app.calls) - asked_before])
 
 # The Company's midnight, two hours before Odoo's: the first and the last moment of the period, and one either side.
 edges = Odoo([order(when, 1) for when in ('2026-12-15 21:59:59', '2026-12-15 22:00:00', '2026-12-22 21:59:59', '2026-12-22 22:00:00')])
@@ -385,6 +400,23 @@ test('more than 100 orders are counted and added whole by Odoo\'s own grouping, 
   domain:[['state','in',['sale','done']],['date_order','>=','2026-12-15 22:00:00'],['date_order','<','2026-12-22 22:00:00']],limit:100}]);
  assert.deepEqual(out.paged,[253,[egp('2525.0'),{currency:'USD',value:'15'}],130],'every page of the groups');
  assert.deepEqual(out.nothing,[0,[],0],'nothing sold is a zero Odoo said');
+});
+
+test('the Agents\' tool gives the page\'s own leads, sales, revenue and costs, from the same readings (#5940)',()=>{
+ for(const [page,tool,asked] of said().tool) {
+  assert.equal(asked,0);
+  assert.deepEqual([tool.leads.values,tool.sales.values],[[{value:String(page.leads.count),unit:'leads'}],[{value:String(page.sales.count),unit:'sales'}]]);
+  assert.deepEqual(tool.revenue.values,page.sales.revenue.map(({currency,value})=>({value,unit:currency})));
+  // What the page works out itself of the same readings, as it writes it.
+  const spend={since:page.since,until:page.until,state:'read',at:1,spend:[{currency:'EGP',value:'101.01'}]};
+  for(const [key,part] of [['costPerLead',page.leads],['costPerSale',page.sales]]) {
+   const each=costEach(spend,{since:page.since,until:page.until,...part});
+   if('why' in each) assert.deepEqual([tool[key].state,tool[key].why],['unread',each.why]);
+   else assert.deepEqual([formatNumber(Number(tool[key].values[0].value),moneyDigits(each.value,'EGP'),'en'),tool[key].values[0].unit],[formatNumber(each.value,moneyDigits(each.value,'EGP'),'en'),each.currency]);
+  }
+ }
+ assert.deepEqual(said().tool[1][1].revenue.values,[{value:'2525.5',unit:'EGP'}]);
+ assert.equal(said().tool[0][1].costPerSale.why,'currencies');
 });
 
 test('opening the page again shortly after does not ask Odoo again; a fresh reading does',()=>{

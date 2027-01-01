@@ -10,8 +10,14 @@ A target is words today, in three places that nothing ties to a figure: a Busine
 instructions. This records what a target is as data, who sets it, where it is kept, what reads it, and what a figure that falls
 behind starts (Omar, 2026-12-30, #5532).
 
-**Decided, not built yet.** The Numbers page shows no target, reads no calendar month and no Business line, and nothing compares a
-figure with a number.
+> Amended by #5940 (2027-01-01): a Target may stand on a **Saved figure**, which an Agent proposed, another checked and an
+> Administrator switched on (item 1), and its window may be a week (item 3). Why: a Company is held to numbers that are in none of
+> the page's own figures, and whoever works to a weekly number cannot wait for the month. What item 1 guards against stays kept:
+> gtmworks reads a Saved figure itself, with no model, and the Agent held to it is never the only one who checked it.
+
+**Built with #5940:** items 1, 3 to 6 and 9 to 11 for the whole Company, on the Numbers page and in the Agents' tool. **Decided, not
+built yet:** a Business line's own Target (item 2), waking an Agent whose figure falls behind (item 8), and a Target's words in the
+Inbox and in a Goal (items 5 to 7 and 9), an Agent's proposal to change one among them.
 
 ## Context
 
@@ -36,13 +42,14 @@ figure with a number.
 
 1. **A Target is the number one figure is to reach in one calendar month, and only a figure gtmworks reads itself takes one**: a
    figure of the Numbers page, read with no model (ADR 0102, item 1), such as revenue, sales, leads, what a lead costs and what a
-   sale costs. A figure typed in, or brought by an Agent's own read, takes none until gtmworks reads it. Spend takes none: what may
+   sale costs; or a Saved figure, a question to a source that gtmworks asks again by itself, once an Agent other than the one that
+   looks after it checked it and an Administrator switched it on. A figure typed in, or brought by an Agent's own read, takes none. Spend takes none: what may
    be spent is a limit and belongs to the mandate.
 2. **It is for the whole Company or for one Business line.** A line's figure needs the line's own counting, so which products and
    which campaigns are a line's is picked and kept beside the Company's counting rule. It stops being words in the line's Skill,
    which ends the provisional split of ADR 0038, item 6.
-3. **The period is a month.** A Target holds for every month from one on, and a month may have its own. There is none for a week,
-   a quarter or a year.
+3. **The period is a calendar month or a week, from Monday.** A Target holds for every window from one on, and a window may have its
+   own. A Saved figure has one window, its own, and its Target the same. There is none for a quarter or a year.
 4. **It says which way**: at least, for revenue, sales and leads; at most, for a cost.
 5. **An Administrator sets it and changes it, on the Numbers page, beside its figure.** No Agent changes one, and none is handed
    over as a Goal or a Strategy is (ADR 0101, item 2). An Agent proposes a change with its evidence; the proposal waits in the
@@ -72,7 +79,8 @@ figure with a number.
 
 - **A Target on any number, one typed in or one an Agent reads included.** Rejected: the Agent held to the number would then say
   whether it was reached.
-- **Weeks and quarters as well.** Rejected: more to set, and a question of which one the team is held to.
+- **Weeks and quarters as well.** Rejected at first: more to set, and a question of which one the team is held to. The week was
+  taken in with #5940; the quarter stays out.
 - **An Agent sets a Target, or one is handed over like a Strategy.** Rejected: whoever is measured does not hold the measure. An
   Agent that finds one wrong proposes another.
 - **Set on the Goal of a Whiteboard.** Rejected: a Whiteboard is optional and private until shared, so a Company with none would
