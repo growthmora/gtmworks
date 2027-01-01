@@ -127,6 +127,10 @@ out['inside a body'] = act(update, {'campaign_id': '1', 'body': {'blocks': [{'pa
 two = {'entities': [{'id': 'A', 'status': 'PAUSED'}, {'id': 'B', 'status': 'PAUSED'}]}
 out['two things'] = act(update, two, {'result': json.dumps({'entities': [{'id': 'A', 'previous': {'status': 'ACTIVE'}}, {'id': 'B', 'previous': {'status': 'DELETED'}}]})})
 out['two with their own'] = act(update, {'entities': [{'status': 'PAUSED', 'old_status': 'ACTIVE'}, {'status': 'PAUSED', 'old_status': 'DELETED'}]}, {'result': '1'})
+out['one without'] = act(update, {'entities': [{'id': 'B', 'old_status': 'DELETED'}, {'id': 'A', 'old_status': 'ACTIVE', 'status': 'PAUSED'}]}, {'result': '1'})
+out['only another'] = act(update, {'entities': [{'id': 'B', 'old_status': 'DELETED'}, {'id': 'A', 'status': 'PAUSED'}]}, {'result': json.dumps({'previous': {'status': 'DELETED'}})})
+out['by name'] = act(update, {'B': {'old_status': 'DELETED'}, 'A': {'status': 'PAUSED'}}, {'result': '1'})
+out['above it'] = act(update, {'old_status': 'ACTIVE', 'fields': {'status': 'PAUSED'}}, {'result': '1'})
 out['long'] = act(update, {'campaign_id': '77', 'status': 'PAUSED', 'password': 'hunter2-long', 'rows': [{'cell': 'x' * 900}] * 300}, {'result': '1'})
 act(update, change, {'result': '1'}); out['direct'] = last()
 
@@ -244,6 +248,9 @@ test('a message keeps its length and its link, and neither its words nor a secre
 test('a call that changes several things gives none of them another\'s value before',()=>{
  assert.deepEqual(said['two things'].fields.map((/** @type {any} */ one)=>one.before),[undefined,undefined]);
  assert.deepEqual(said['two with their own'].fields.map((/** @type {any} */ one)=>one.before),['ACTIVE','DELETED']);
+ const status=(/** @type {string} */ name)=>said[name].fields.filter((/** @type {any} */ one)=>one.after==='PAUSED').map((/** @type {any} */ one)=>one.before);
+ assert.deepEqual([status('one without'),status('only another'),status('by name')],[['ACTIVE'],[undefined],[undefined]]);
+ assert.deepEqual(status('above it'),['ACTIVE'],'one thing, its value before written above its fields');
 });
 
 test('a very long call still says what it was done to and what it changed, without its secrets',()=>{

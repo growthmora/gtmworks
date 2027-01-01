@@ -237,6 +237,12 @@ def _in(names, path: str) -> bool:
     return any(names.search(_leaf(part)) for part in path.split("."))
 
 
+def _same(one: str, other: str) -> bool:
+    """Whether two places of a call are the same thing's: one inside the other, with no list of several things between them."""
+    short, long = sorted((one, other), key=len)
+    return (not short or long == short or long.startswith(f"{short}.")) and "[" not in long[len(short):]
+
+
 def _only(found: dict[str, list], name: str):
     """The one value found for a field's name; None when two things of the same call each had another."""
     values = found.get(name) or []
@@ -323,10 +329,11 @@ def _read(tool: str, args) -> dict:
         if amount is None and AMOUNT.search(leaf) and re.fullmatch(r"\s*[^\w\s]?\s*-?\d[\d,.]*\s*\w{0,3}\s*", safe):
             amount = {"name": path, "value": _cut(safe.strip(), 40)}
         fields.append({"name": path, "after": _cut(safe, VALUE)})
-    # The value before stands beside its field, or anywhere in a call that has one field of that name.
+    # The value before stands beside its field, or above or below it in the same thing: never in another thing of the call.
     for (beside, name), old in olds.items():
         alike = [one for one in fields if _leaf(one["name"]) == name]
-        mine = [one for one in alike if one["name"].rpartition(".")[0] == beside] or (alike if len(alike) == 1 else [])
+        mine = [one for one in alike if one["name"].rpartition(".")[0] == beside] or (
+            alike if len(alike) == 1 and [held for _place, held in olds].count(name) == 1 and _same(beside, alike[0]["name"].rpartition(".")[0]) else [])
         if len(mine) == 1 and "after" in mine[0] and "before" not in mine[0]:
             mine[0]["before"] = old
         elif not alike:
@@ -470,7 +477,8 @@ def _filled(fields: list[dict], answer, hidden: list[str]) -> list[dict]:
     a field of several things at once, or an answer with several values for it, does not say whose each is: none is written."""
     befores, names = _befores(answer), [_leaf(one["name"]) for one in fields]
     for one, name in zip(fields, names):
-        old = _only(befores, name) if names.count(name) == 1 else None
+        # A call about several things is answered about several: a lone value can be any one's.
+        old = _only(befores, name) if names.count(name) == 1 and "[" not in one["name"] else None
         if old is not None and "after" in one and "before" not in one:
             # Its name says that it is a secret where nothing in the value does.
             clean = _named(name, _without(_said(old), hidden))
