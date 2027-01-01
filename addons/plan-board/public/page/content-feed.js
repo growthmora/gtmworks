@@ -30,11 +30,11 @@ openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('hr
 let waiting = [];
 /** The board's reasons for an answer, as last read (#5838). @type {{id:string,words:string}[]} */
 let reasons = [];
-/** The cards of the board that stand in a list whose rule sends to review and were not sent, each with why (#5841). @type {{card:string,name:string,why:string,about?:any}[]} */
+/** The cards of the board that stand in a list whose rule sends to review and were not sent, each with why (#5841). @type {{card:string,name:string|null,why:string,about?:any}[]} */
 let notSent = [];
 /** How many they are, which opens to each card and why; null with none. */
 const notSentBox = () => notSent.length ? el('details', { class: 'content-not-sent', id: 'content-not-sent' }, el('summary', {}, el('span', { text: unsentCount(notSent.length) })), el('p', { text: t('contentUnsentSaid') }),
-  el('ul', {}, notSent.map(one => el('li', { 'data-card': one.card }, el('a', { href: `c/${one.card}`, dir: 'auto', text: one.name }), el('span', { text: unsentWhy(one) }))))) : null;
+  el('ul', {}, notSent.map(one => el('li', { 'data-card': one.card }, el('a', { href: `c/${one.card}`, text: one.name === null ? t('mirrorHidden') : isolated(one.name) }), el('span', { text: unsentWhy(one) }))))) : null;
 const asked = new URLSearchParams(location.search).get('piece');
 /** What waits, as read: the oldest first, the piece the address names before them all. @param {Piece[]} pieces */
 const askedFirst = pieces => [...pieces.filter(piece => piece.id === asked), ...pieces.filter(piece => piece.id !== asked)];

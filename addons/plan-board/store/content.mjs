@@ -228,7 +228,7 @@ export const contentStore=({inCompany})=>({
   contentToAnswer:(by,boardId)=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    await reviewerAlone(db,by,board.id);
-   return {waiting:await waitingContent(db,by,{board:board.id}),unsent:await notSentOn(db,board.id),reasons:await reasonsOf(db,board.id)};
+   return {waiting:await waitingContent(db,by,{board:board.id}),unsent:await notSentOn(db,by,board.id),reasons:await reasonsOf(db,board.id)};
   },{snapshot:true}),
 
   /** A card's submissions and their answers, for whoever signed in reads the card. @param {Asker} by @param {string} cardId */

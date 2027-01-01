@@ -124,6 +124,9 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await expect(left.locator('li')).toContainText([fill(en.contentNoText,'نشرة الحي')]);
   await expect(left.getByRole('link',{name:'جدول المد والجزر'})).toHaveAttribute('href',`c/${empty}`);
   await fits(left,reviewer.inner.locator('#content-feed'));
+  // Under the title, never squeezed beside it.
+  const [title,listed]=[await reviewer.inner.locator('.content-head h1').boundingBox(),await left.boundingBox()];
+  expect(listed!.y).toBeGreaterThanOrEqual(title!.y+title!.height);
   await shot('feed',reviewer.page);
 
   // Accepted, it moves on by itself, and the page says so without being opened again.
@@ -165,6 +168,11 @@ for(const [width,viewport] of [[1440,wide],[390,phone]] as const) test(`at ${wid
   await page.goto(`${frame}/b/${board}?automation=rules`);
   await tabTo(page,panel.locator('#rule-new')); await page.keyboard.press('Enter');
   await expect(panel.locator('#pick-trigger-event option[value="contentSubmitted"]')).toHaveText(en.ruleEv_contentSubmitted);
+  await pick(page,panel.locator('#pick-trigger-event'),'contentSubmitted');
+  await expect(panel.locator('.au-trigger')).toContainText(en.ruleSubmittedNote);
+  await shot('editor-submitted');
+  await pick(page,panel.locator('#pick-trigger-event'),'added');
+  await expect(panel.locator('.au-trigger')).not.toContainText(en.ruleSubmittedNote);
   await pick(page,panel.locator('#pick-trigger-list'),lists.review);
   await tabTo(page,panel.locator('.au-trigger .go')); await page.keyboard.press('Enter');
   await tabTo(page,panel.locator('#rule-add-action')); await page.keyboard.press('Enter');

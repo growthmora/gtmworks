@@ -2,6 +2,7 @@ import { agentRole } from '../contract.mjs';
 import { roleOf } from '../public/card-role.mjs';
 import { sendsToReview } from '../public/rule-sets.mjs';
 import { heard } from '../rules.mjs';
+import { mirrored } from './rows.mjs';
 import { readBoard } from './access.mjs';
 
 // What happens to a card that enters a list (#5841): the rules of a board that act on a card made in a list or moved into
@@ -44,22 +45,22 @@ function standingOf({sent,entry,unsent},sending) {
 }
 /**
  * The cards of a board's lists that send to review, each with where it stands. @param {Connection} db @param {string} board @param {any[]} rules
- * @returns {Promise<(Standing&{id:string,name:string,list:string})[]>}
+ * @returns {Promise<(Standing&{id:string,name:string|null,list:string,mirrorOf:string|null})[]>}
  */
 async function standings(db,board,rules) {
  const sending=rules.filter(rule=>sendsToReview(rule.actions));
  if(!sending.length) return [];
  const lists=sending.some(rule=>!rule.trigger.list)?null:sending.map(rule=>rule.trigger.list);
- const cards=await db.query(`select c.id,c.name,c.list_id as list,c.template,c.mirror_of is not null as mirror,
+ const cards=await db.query(`select c.id,c.name,c.list_id as list,c.template,c.mirror_of as "mirrorOf",
    (select row_to_json(s) from (select submitted_at,changed_at,withdrawn_at,held_at,allowed_at,answer,answered_at from plan_board.content_submissions where card_id=c.id order by version desc limit 1) s) as sent,
    (select row_to_json(e) from (select a.id,a.at,a.kind,a.list_id as list,a.card_id as card,a.person_id as person,a.before,a.after,a.rule_id as rule from plan_board.activity a where a.card_id=c.id and a.board_id=c.board_id and a.list_id=c.list_id
      and (a.kind='card.created' or (a.kind='card.moved' and a.after->>'list'=a.list_id::text and a.before->>'list' is distinct from a.after->>'list')) order by a.id desc limit 1) e) as entry,
    (select row_to_json(u) from (select a.id,a.at,a.after from plan_board.activity a where a.card_id=c.id and a.board_id=c.board_id and a.kind='card.content_unsent' order by a.id desc limit 1) u) as unsent
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null and ($2::uuid[] is null or c.list_id=any($2)) order by l.position,c.position,c.id`,[board,lists]);
  // A separator divides its list and is no piece; a template is one only once it was sent; a mirror is sent from the card it shows.
- return cards.filter(card=>roleOf(card.name)?.role!=='separator').flatMap(({sent,entry,unsent,template,mirror,...card})=>{
+ return cards.filter(card=>roleOf(card.name??'')?.role!=='separator').flatMap(({sent,entry,unsent,template,...card})=>{
   const standing=standingOf({sent,entry,unsent},sending.filter(rule=>!rule.trigger.list||rule.trigger.list===card.list));
-  return template&&standing.why?[]:[{...card,...mirror?{why:'contentMirror'}:standing}];
+  return template&&standing.why?[]:[{...card,...card.mirrorOf?{why:'contentMirror'}:standing}];
  });
 }
 
@@ -73,10 +74,15 @@ export async function enteringOn(db,by,board) {
  if(by.role==='visitor'||by.role===agentRole) return null;
  const rules=await rulesEntering(db,board);
  if(!rules.length) return null;
- return {rules:rules.map(({id,name,trigger,actions})=>({id,name,trigger,actions})),cards:Object.fromEntries((await standings(db,board,rules)).map(({id,name:_name,list:_list,...standing})=>[id,standing]))};
+ return {rules:rules.map(({id,name,trigger,actions})=>({id,name,trigger,actions})),cards:Object.fromEntries((await standings(db,board,rules)).map(({id,name:_name,list:_list,mirrorOf:_mirrorOf,...standing})=>[id,standing]))};
 }
-/** The cards of a board that stand in a list that sends to review and were not sent, for its reviewer's page. @param {Connection} db @param {string} board */
-export const notSentOn=async(db,board)=>(await standings(db,board,await rulesEntering(db,board))).flatMap(({id,name,why,about})=>why&&why!=='sending'?[{card:id,name,why,...about?{about}:{}}]:[]);
+/**
+ * The cards of a board that stand in a list that sends to review and were not sent, for its reviewer's page: a mirror
+ * by the name of the card it shows, or by none when the reviewer does not read that card.
+ * @param {Connection} db @param {Asker} by @param {string} board
+ */
+export const notSentOn=async(db,by,board)=>(await mirrored(db,by,(await standings(db,board,await rulesEntering(db,board))).filter(({why})=>why&&why!=='sending')))
+ .map(({id,name,why,about,mirror})=>({card:id,name:name??mirror?.name??null,why,...about?{about}:{}}));
 
 /** @param {StoreFrame} frame */
 export const enteringStore=({inCompany})=>({

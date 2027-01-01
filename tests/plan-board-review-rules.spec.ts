@@ -91,7 +91,7 @@ test('through the gate, a card moved into a list is sent once for the same conte
   await laneHeld(`select pg_advisory_xact_lock(hashtext('plan_board.rule_run'),hashtext('${rule}:${gone}'))`,async({pid})=>{
    await moved(admin.request,gone,lantern);
    await expect.poll(async()=>Number((await rows<{n:number}>(`select count(*)::int as n from pg_locks w join pg_locks h on h.locktype='advisory' and w.locktype='advisory' and h.classid=w.classid and h.objid=w.objid and h.objsubid=w.objsubid where h.pid=${pid} and h.granted and not w.granted`))[0].n),{timeout:20000}).toBe(1);
-   await moved(admin.request,gone,away.list);
+   expect((await call(admin.request,'PATCH',`cards/${gone}`,{board:away.board,list:away.list,position:1})).status).toBe(200);
   });
   expect((await ran(admin.request,board,rule,7)).outcome).toBe('failed');
   expect((await rows<{n:number}>(`select count(*)::int as n from plan_board.activity where card_id='${gone}' and kind='card.content_unsent'`))[0].n).toBe(0);
@@ -109,8 +109,9 @@ test('through the gate, a card moved into a list is sent once for the same conte
   expect(await standing(admin.request,board,bare)).toEqual({why:'contentNoChannels'});
   // A template is no piece until it is sent, and a mirror is sent from the card it shows.
   expect((await call(admin.request,'PATCH',`cards/${bare}`,{template:true})).status).toBe(200);
-  const mirror=(await call(admin.request,'POST',`cards/${named}/mirror`,{list:lantern})).body.id as string;
+  const mirror=(await call(admin.request,'POST',`cards/${named}/mirror`,{board,list:lantern,position:1})).body.id as string;
   expect([await standing(admin.request,board,bare),await standing(admin.request,board,mirror)]).toEqual([undefined,{why:'contentMirror'}]);
+  expect((await call(member.request,'GET',`boards/${board}/content`)).body.unsent).toContainEqual({card:mirror,name:'Tide table',why:'contentMirror'});
  } finally { for(const one of [admin,member]) await one.context.close(); }
 });
 

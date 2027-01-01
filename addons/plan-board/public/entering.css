@@ -31,11 +31,11 @@
 .rule-send-note { flex: 1 1 100%; }
 
 /* ───────── the reviewer's page ───────── */
-.content-not-sent { flex: 1 1 100%; max-width: 640px; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: start; }
+.content-not-sent { flex: 0 0 100%; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: start; }
 .content-not-sent summary { display: flex; align-items: center; min-height: var(--pb-row-lg); color: var(--pb-wait); cursor: pointer; text-decoration: underline; }
 .content-not-sent p { margin: 0 0 var(--pb-space-sm); }
 .content-not-sent ul { display: grid; gap: var(--pb-space-sm); margin: 0; padding: 0; list-style: none; }
-.content-not-sent li { display: grid; overflow-wrap: anywhere; }
+.content-not-sent li { display: grid; justify-items: start; overflow-wrap: anywhere; }
 .content-not-sent a { color: var(--pb-text-1); }
 
 @media (max-width: 860px) {
