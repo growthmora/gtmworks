@@ -10,7 +10,8 @@ activity and in Automation › Activity.
 
 A rule acts when something happens on the board: a card is added to a list, moved into one, marked complete, given a
 label or a member, or has a checklist finished; or when the board's content reviewer answers it: its content is
-accepted, changes are requested, or it is rejected. Each answer is a trigger of its own, in one list or any.
+accepted, changes are requested, or it is rejected. Each answer is a trigger of its own, in one list or any. So is its
+content being submitted for review by a person or an Agent.
 
 > **Example.** *When a card is moved into "Published", mark the due date complete and move the card to the top of the
 > list.* In Automation › Rules press **Create automation**, choose the trigger *when a card is moved into a list* with the list
@@ -22,7 +23,32 @@ accepted, changes are requested, or it is rejected. Each answer is a trigger of 
 A rule acts on an answer once, and only while what was answered still stands: when a newer version was submitted, or the
 card's description or a submitted attachment changed, before the rule ran, it changes nothing and its line in Activity
 says why. No rule or button gives, changes or replaces an answer, and moving a card publishes nothing. With no such rule,
-an answer leaves the card where it is.
+an answer leaves the card where it is, and Rules names the answers that no rule moves a card for and offers one.
+
+### Send to review
+
+**Send to review** submits a card's content to the board's reviewer as its Content section holds it, from a rule or a
+button. *Checked by* is a field of the action; left empty, it is whoever moved the card or pressed. The same content is
+one submission however often the card comes in. When something is missing nothing is submitted, and the card and the
+rule's log say what. A board without a reviewer asks for one before the rule is saved.
+
+A card that another rule or a button moves into the list is not sent, as no rule sets off another: the card says so, and
+a person submits it from the card or moves it in. To send a card in the same run, put both actions in one rule.
+
+Each list whose rules act on a card that enters it says so under its name, in one line that opens those rules.
+
+### Ready-made sets
+
+Automation › Ready-made sets makes a few rules together on lists you choose, whatever they are called; a board has none
+until one is added.
+
+| Set | A card that | then |
+| --- | --- | --- |
+| Content | enters the review list | is sent to review; accepted or sent back for changes, it moves to the list chosen for each |
+| Team tasks | enters the done list | is marked complete |
+| Client | enters the client's list | is sent to review; accepted, it moves to the list chosen |
+
+A set says which answers it moves no card for and takes a list for each.
 
 ## Buttons
 

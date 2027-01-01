@@ -13,6 +13,7 @@ import { drawApps } from './app-automations.js';
 import { copyRule } from './rule-copy.js';
 import { closeRuleLog, keepRuleLog, refreshRuleLog, toggleRuleLog } from './rule-log.js';
 import { drawVideo } from './rule-video.js';
+import { contentWhy, pressSaid } from './content-parts.js';
 import { drawSuggestions } from './suggestions.js';
 export { choose, redraw } from './rule-editor.js';
 export { editorHeads, listOptions, sortKeyFields } from './rule-editor.js';
@@ -38,9 +39,13 @@ export const starts = { when: 'menu-panels', after: ['custom-fields'] };
  * `ruleListeners` are told when the board's rules change.
  */
 export const moreTriggers = [], moreActions = [], directoryParts = [], ruleListeners = [];
+/** What other areas draw at the head of the Rules view, { draw(), only(rules) }: which of its rules it lists, when it is asked for some alone (entering.js, rule-sets.js, #5841). */
+export const ruleHeads = [];
+/** The views of the side menu another area draws, by their name (rule-sets.js). @type {Record<string,(main:HTMLElement)=>void>} */
+export const moreViews = {};
 /** What other areas draw in the reports view, { group, draw() }, after its lede (reports.js, #1393). */
 Object.assign(held, { rules: null, ruleLogOf: null, ruleLogProblems: false, ruleLogMore: false, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [],
-  ruleBoardLists: {}, ruleSaving: false, runningNow: null, autoOpen: false, autoView: 'rules', autoSaid: '', autoPicking: null });
+  ruleBoardLists: {}, ruleSaving: false, runningNow: null, autoOpen: false, autoView: 'rules', autoList: null, autoSaid: '', autoPicking: null });
 export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes', inList: 'ruleSortInList',
   label: 'ruleSortLabel', field: 'ruleSortField', titleDate: 'ruleSortTitleDate' };
 export const removeWords = { labels: 'ruleRemoveLabels', label: 'ruleRemoveALabel', members: 'ruleRemoveMembers', checklists: 'ruleRemoveChecklists', checklist: 'ruleRemoveAChecklist',
@@ -57,7 +62,7 @@ export const cardEventWords = { added: 'automationEventAdded', created: 'automat
   incompleted: 'ruleEv_incompleted', labelAdded: 'ruleEv_labelAdded', labelRemoved: 'ruleEv_labelRemoved', memberJoined: 'ruleEv_memberJoined', memberLeft: 'ruleEv_memberLeft',
   attachmentAdded: 'ruleEv_attachmentAdded', commentPosted: 'ruleEv_commentPosted', checklistAdded: 'ruleEv_checklistAdded', itemAdded: 'ruleEv_itemAdded',
   itemChecked: 'ruleEv_itemChecked', itemUnchecked: 'ruleEv_itemUnchecked', fieldSet: 'ruleEv_fieldSet', fieldCleared: 'ruleEv_fieldCleared',
-  contentAccepted: 'ruleEv_contentAccepted', contentChanges: 'ruleEv_contentChanges', contentRejected: 'ruleEv_contentRejected' };
+  contentSubmitted: 'ruleEv_contentSubmitted', contentAccepted: 'ruleEv_contentAccepted', contentChanges: 'ruleEv_contentChanges', contentRejected: 'ruleEv_contentRejected' };
 /** The events about a Custom Field: offered only while the board has them on. */
 export const fieldEvents = ['fieldSet', 'fieldCleared'];
 /** What each of those that name one thing names: a label, a person or a Custom Field. */
@@ -262,10 +267,11 @@ held.rulesChanged = () => {
 const viewOfTrigger = trigger => trigger?.kind === 'button' ? (trigger.on === 'board' ? 'boardBtns' : 'cardBtns')
   : trigger?.kind === 'schedule' ? 'scheduled' : trigger?.kind === 'due' ? 'due' : 'rules';
 
-/** The Automation panel opened on a view, or on the editor's view. */
-export function openAutomation(view = 'rules') {
+/** The Automation panel opened on a view, or on the editor's view; `list` to read only what its rules do to a card that enters it (#5841). */
+export function openAutomation(view = 'rules', list = null) {
   held.autoOpen = true;
   held.autoView = view;
+  held.autoList = list;
   held.ruleDraft = null;
   held.ruleConfirm = null;
   held.autoPicking = null;
@@ -289,6 +295,7 @@ export function closeAutomation() {
 }
 /** The editor opened on a new rule (or a list's own, `draft`), or on one of the board's to change it. */
 export function editRule(draft, view) {
+  if (!held.autoOpen) held.autoList = null;
   held.autoOpen = true;
   held.ruleConfirm = null;
   const fresh = view === 'cardBtns' || view === 'boardBtns' ? freshTrigger(view === 'boardBtns' ? 'boardButton' : 'cardButton') : null;
@@ -334,7 +341,10 @@ async function runNow(rule) {
   // page; the server refuses a second while the first runs (buttonRunning).
   if (held.runningNow) return;
   held.runningNow = rule.id;
-  try { held.autoSaid = t((await api('POST', `rules/${rule.id}/press`, {})).outcome === 'done' ? 'ruleRunQueued' : 'ruleRunFailed'); }
+  try {
+    const ran = await api('POST', `rules/${rule.id}/press`, {});
+    held.autoSaid = pressSaid(ran) ?? t(ran.outcome === 'done' ? 'ruleRunQueued' : 'ruleRunFailed');
+  }
   catch (error) { held.autoSaid = reasonSaid(error.reason); }
   finally { held.runningNow = null; }
   await readRules();
@@ -357,11 +367,11 @@ export function runSaid(run) {
   return run.pressedBy ? t('rulePressedBy', ranSaid(run), run.pressedBy) : ranSaid(run);
 }
 /** Why a run failed: a list refused at the run is one no longer open on its board, not a rule left unfinished. */
-const runWhy = why => why === 'listInvalid' ? t('ruleListGone') : reasonSaid(why);
+const runWhy = (why, about) => why === 'listInvalid' ? t('ruleListGone') : contentWhy(why, about) ?? reasonSaid(why);
 function ranSaid(run) {
   const card = run.cardName ?? (run.card ? '…' : null);
   if (run.outcome === 'stopped') return t('ruleRanStopped', run.ruleName ?? '…', runWhy(run.why));
-  if (run.outcome === 'failed') return card ? t('ruleRanFailed', run.ruleName ?? '…', card, runWhy(run.why)) : t('ruleRanFailedList', run.ruleName ?? '…', runWhy(run.why));
+  if (run.outcome === 'failed') return card ? t('ruleRanFailed', run.ruleName ?? '…', card, runWhy(run.why, run.about)) : t('ruleRanFailedList', run.ruleName ?? '…', runWhy(run.why, run.about));
   // What it did, each kind of action once: a calendar run acts on each card of its list.
   const did = [...new Set(run.did ?? [])].map(kind => t(`ruleDo${kind[0].toUpperCase()}${kind.slice(1)}`)).join(t('ruleJoiner')) || t('ruleDidNothing');
   return card ? t('ruleRanOn', run.ruleName ?? '…', card, did) : t('ruleRanList', run.ruleName ?? '…', did);
@@ -403,7 +413,7 @@ const severities = { error: 'ruleSeverityError', warning: 'ruleSeverityWarning' 
 /** The views of the panel, in the side menu's order. */
 const views = [['rules', 'rule', 'rulesTitle', 'automations'], ['scheduled', 'calendar', 'rulesScheduled', 'automations'], ['due', 'clock', 'rulesDue', 'automations'],
   ['cardBtns', 'card', 'rulesCardButtons', 'buttons'], ['boardBtns', 'board', 'rulesBoardButtons', 'buttons'], ['apps', 'plug', 'rulesViewApps', 'apps'],
-  ['suggestions', 'bulb', 'rulesSuggestions', 'more'], ['reports', 'chart', 'rulesReports', 'more'], ['activity', 'activity', 'ruleActivity', 'more']];
+  ['sets', 'star', 'ruleSets', 'more'], ['suggestions', 'bulb', 'rulesSuggestions', 'more'], ['reports', 'chart', 'rulesReports', 'more'], ['activity', 'activity', 'ruleActivity', 'more']];
 /** The side menu: its groups, and the view the person is on marked. */
 function drawSide() {
   const side = el('nav', { class: 'au-side', 'aria-label': t('automation') }, el('h2', {}, icon('bolt'), el('span', { text: t('automation') })));
@@ -411,7 +421,7 @@ function drawSide() {
     side.append(el('h3', { text: t(title) }));
     for (const [view, ic, said] of views.filter(([, , , at]) => at === group)) side.append(el('button', { type: 'button', 'data-auv': view,
       'aria-current': !held.ruleDraft && held.autoView === view ? 'page' : undefined, onclick: () => {
-        held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
+        held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; held.autoList = null; redraw(); document.getElementById('automation-title')?.focus(); } },
     icon(ic), el('span', { class: 'fill', text: t(said) })));
   }
   queueMicrotask(() => showHere(side));
@@ -424,13 +434,16 @@ function drawList(main) {
   const kind = view === 'scheduled' ? 'schedule' : view === 'due' ? 'due' : view === 'rules' ? 'card' : 'button';
   const title = view === 'rules' ? t('rulesTitle') : view === 'scheduled' ? t('rulesScheduled') : view === 'due' ? t('rulesDue')
     : view === 'cardBtns' ? t('rulesCardButtons') : t('rulesBoardButtons');
-  const items = (held.rules ?? []).filter(rule => kind === 'button' ? rule.trigger.kind === 'button' && rule.trigger.on === (view === 'boardBtns' ? 'board' : 'card') : rule.trigger.kind === kind || (view === 'rules' && rule.trigger.kind === 'list'));
+  let items = (held.rules ?? []).filter(rule => kind === 'button' ? rule.trigger.kind === 'button' && rule.trigger.on === (view === 'boardBtns' ? 'board' : 'card') : rule.trigger.kind === kind || (view === 'rules' && rule.trigger.kind === 'list'));
   main.append(el('div', { class: 'au-head' }, el('h1', { id: 'automation-title', tabindex: '-1', text: title }), el('div', { class: 'acts' },
     mayChange() && el('button', { type: 'button', class: 'btn btn-primary', id: 'rule-new', text: buttonView ? t('automationCreateButton') : t('automationCreate'),
       onclick: () => editRule(null, view) }))));
   if (!mayChange()) main.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
   if (!held.rules) { main.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
-  if (!buttonView && !items.length) main.append(el('div', { class: 'au-explain' }, el('div', {},
+  const heads = view === 'rules' ? ruleHeads.map(one => one.draw()).filter(Boolean) : [], some = ruleHeads.find(one => view === 'rules' && one.only?.());
+  main.append(...heads);
+  if (some) items = some.only()(items);
+  else if (!buttonView && !items.length) main.append(el('div', { class: 'au-explain' }, el('div', {},
     el('h2', { text: t('automationExamples') }),
     el('ol', {}, (view === 'rules' ? ['automationExample1', 'automationExample2', 'automationExample3'] : view === 'scheduled' ? ['automationScheduledExample1', 'automationScheduledExample2'] : ['automationDueExample1', 'automationDueExample2']).map(said => el('li', { text: t(said) })))),
     drawVideo()));
@@ -502,6 +515,7 @@ export function drawAutomation() {
   if (held.ruleDraft) drawEditor(main);
   else if (held.autoView === 'reports') drawReports(main);
   else if (held.autoView === 'apps') drawApps(main);
+  else if (moreViews[held.autoView]) moreViews[held.autoView](main);
   else if (held.autoView === 'suggestions') drawSuggestions(main);
   else if (held.autoView === 'activity') drawActivity(main);
   else drawList(main);

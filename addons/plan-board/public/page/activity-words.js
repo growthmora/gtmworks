@@ -1,4 +1,5 @@
 import { colourWords, locale, t } from './shared.js';
+import { unsentWhy } from './content-parts.js';
 
 // An entry of a board's activity told as a sentence (#1381, #1395), in the person's words: the board's Activity panel
 // (activity.js) and a person's My activity (me.js) read it. It reads nothing of a board's page, so a page without a board
@@ -82,7 +83,7 @@ const sentenceKeys = {
   'board.template': 'didBoardTemplate',
   'board.content_reviewer': 'didContentReviewer', 'card.content_submitted': 'didContentSubmitted', 'card.content_withdrawn': 'didContentWithdrawn', 'card.content_answered': 'didContentAccepted', 'card.content_allowed': 'didContentAllowed',
   // Focus's (#5556): the schedule list, a submission on hold, and a channel of a piece.
-  'board.schedule_list': 'didScheduleList', 'card.content_held': 'didContentHeld', 'card.content_released': 'didContentReleased', 'card.content_written': 'didContentWritten', 'card.piece_joined': 'didPieceJoined', 'card.piece_left': 'didPieceLeft',
+  'board.schedule_list': 'didScheduleList', 'card.content_held': 'didContentHeld', 'card.content_released': 'didContentReleased', 'card.content_written': 'didContentWritten', 'card.content_unsent': 'didContentUnsent', 'card.piece_joined': 'didPieceJoined', 'card.piece_left': 'didPieceLeft',
   // Board features and Custom Fields (#1386).
   'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
@@ -129,6 +130,7 @@ export function sentenceOf(entry) {
   else if ((entry.kind === 'card.voted' || entry.kind === 'card.unvoted') && !entry.person) key = entry.kind === 'card.voted' ? 'didCardVotedHidden' : 'didCardUnvotedHidden';
   // A board's content reviewer named or removed, and an answer by what it is (#5555).
   else if (entry.kind === 'board.content_reviewer') { detail = subject; if (!after.person) key = 'didContentReviewerNone'; }
+  else if (entry.kind === 'card.content_unsent') detail = unsentWhy(after);
   else if (entry.kind === 'card.content_answered') key = { changes: 'didContentChanges', rejected: 'didContentRejected' }[after.answer] ?? key;
   else if (entry.kind === 'board.schedule_list' && !after.list) key = 'didScheduleNone';
   else if (entry.kind === 'card.piece_joined') detail = after.ofName ?? '…';

@@ -58,6 +58,7 @@ export function drain() {
     // A rule made, changed or stopped, or a change a rule made, reaches an open Automation panel (#1392).
     if (ofRules(message)) held.rulesChanged?.();
     if (ofContent.test(message.entry?.kind ?? '')) content.push(message.entry);
+    if (message.entry?.card) held.enteringChanged?.();
     // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
     const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
@@ -390,7 +391,7 @@ function apply({ entry, spreadOut }) {
     // A card's content submitted, taken back, answered or allowed again (#5555) is its own section's (contentChanged, above).
     // One submitted is on the card's front by its platforms (#5837); on a card of a piece it may name other channels, which the Calendar says (#5556): the board is read again for them.
     case 'card.content_submitted': { const card = cardOf(entry.card)?.card; if (card?.piece) return 'read'; if (card) card.platforms = after.platforms ?? []; break; }
-    case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': case 'card.content_held': case 'card.content_released': case 'card.content_written': break;
+    case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': case 'card.content_held': case 'card.content_released': case 'card.content_written': case 'card.content_unsent': break;
     // The board's schedule list, and a card made a channel of another's piece or no more (#5556); its channels' names come with the board.
     case 'board.schedule_list': if (held.board.content) held.board.content.schedule = after.list ?? null; break;
     case 'card.piece_joined': for (const id of [entry.card, after.of]) { const card = anyCard(id); if (!card) return false; card.piece = after.piece; } return 'read';

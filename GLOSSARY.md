@@ -245,7 +245,7 @@ What a Plan card holds now for each marketing channel of its content: its name, 
 _Avoid_: Content submission (what was sent), draft, description, post
 
 **Content submission**:
-A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted and opened whole from the card's Content section. Only a card's newest one waits, until it is answered or taken back, or its description, its Content section or a submitted attachment changed, or the card was archived; then it is submitted again. A member of the board can put one that waits On hold.
+A Plan card's finished content as a member of its Plan board (a person or a member Agent) submitted it to be answered: for each marketing channel its name, its platform when it names one (#5837), its exact text and its pictures and videos in order, and who checked it (#5555). Each time is a version of its own, kept as submitted and opened whole from the card's Content section. Only a card's newest one waits, until it is answered or taken back, or its description, its Content section or a submitted attachment changed, or the card was archived; then it is submitted again. A rule or a button of the board can submit it too (#5841): the section as it stands, once for the same content, and never an answer. A member of the board can put one that waits On hold.
 _Avoid_: Review (a Task's), draft, request, post, version on its own
 
 **Content answer**:

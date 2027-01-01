@@ -62,18 +62,20 @@ In this order:
 
 ## Opening it in the Device app
 
-A screen whose read is there opens from the device with four additions (#5783), and no component of it changes:
+A screen whose read is there opens from the device with four additions (#5783), and no component of it changes. The first, second
+and fourth go in the file of the screen's area, named as in `lib/route-permissions/`, so two tickets on different areas never edit one file
+(#5865). An area's first screen starts that file, with its line under the area's name in `areas` beside it:
 
-1. **Its address**, in `lib/device-screens.mjs`: the path under `/c/<slug>/` and the values of the address its read asks for. A part of
+1. **Its address**, in `lib/device-screens/` (`lib/device-screens.mjs` joins them): the path under `/c/<slug>/` and the values of the address its read asks for. A part of
    the path that names something is `:name`, with a `?` when it may be left out, and is asked for by that name (`agents/:agent/:tab?`,
    #5793). A screen of sections names the read of its frame as `around`, which is asked for beside the section's. This one
    list decides, in `proxy.ts` and in the app's own router, which door an address goes through.
-2. **What draws it**, in `device/screens.tsx`: the component the page draws, given the same read. A screen's code comes
+2. **What draws it**, in `device/screens/` (`device/screens.tsx` joins them): the component the page draws, given the same read. A screen's code comes
    apart (`device/apart.ts`, #5793): it is asked for as the screen's read is, so the app's first load keeps to its budget
    (`scripts/device-size.mjs`) and the screen waits for no second round. What it shares with the first load stays there
    (`startTogether` in `device/vite.config.mts`).
 3. **Its server actions**, in their area's file in `lib/device-actions/`, if one is among the `actions` of `tests/server-drawn.json`: its line there is removed.
-4. **Its specs**, in `throughBothDoors` of `tests/doors.ts`: they run unchanged through both doors. What only the
+4. **Its specs**, in `tests/fixtures/doors/` (`throughBothDoors` of `tests/doors.ts` joins them): they run unchanged through both doors. What only the
    server's page has (its status, its HTML before any script) is checked through that door alone (`doorOf`, `opensNotFound`).
 
 A component that hands something to the page it opens through a module's own memory (words for a message box, the page that stands beside, a notice)

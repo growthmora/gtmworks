@@ -6,7 +6,7 @@
 //   node scripts/device-size.mjs                 builds the Device app and measures it
 //   node scripts/device-size.mjs .next/static/device
 //
-// A change that passes the budget either loads the new part when it is asked for (`lazy`, device/screens.tsx) or raises the
+// A change that passes the budget either loads the new part when it is asked for (`apart`, device/apart.ts) or raises the
 // budget here and says why in its pull request.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

@@ -15,7 +15,21 @@ const refusals = new Set(['contentReviewerInvalid', 'contentReviewerOnly', 'cont
   'contentNotChecked', 'contentUnsent', 'contentChannelChanged', 'contentChannelGone', 'contentChannelInvalid', 'contentNotWaiting', 'contentNotRejected', 'contentNoteTooLong', 'contentAnswerInvalid', 'contentChanged', 'contentOnHold', 'contentHoldReason',
   'contentReasonWords', 'contentReasonTwice', 'contentReasonsMany', 'contentReasonsWho', 'contentReasonsChanged', 'contentCommentsTooMany', 'contentCommentTooLong', 'contentCommentInvalid', 'contentCommentGone']);
 /** What a refused write of a card's content says. @param {any} error */
-export const contentRefused = error => refusals.has(error?.reason) ? t(error.reason, String(error.answered?.channel ?? error.answered?.number ?? ''), error.answered?.attachment ?? '') : failedWith(error);
+export const contentRefused = error => contentWhy(error?.reason, error?.answered) ?? failedWith(error);
+/** A refusal of content in its own words, for a rule's log and a card too (#5841), or null for one of another kind. @param {string|undefined} reason @param {any} [about] */
+export const contentWhy = (reason, about) => refusals.has(reason) ? t(reason, String(about?.channel ?? about?.number ?? ''), about?.attachment ?? '') : null;
+/** Why a card in a list that sends to review was not sent (#5841, ../../store/entering.mjs): a refusal's words, or how it came to stand there. @param {{why:string,about?:any}} one */
+export const unsentWhy = ({ why, about }) => contentWhy(why, about) ?? t(['changed', 'withdrawn', 'allowed', 'same', 'byRule', 'other', 'before'].includes(why) ? `notSent_${why}` : 'notSent_failed');
+/** Who of a board's members may review its content, as its API names them: its Admins and Members who are people of the Company. @param {any[]} members */
+export const reviewersOf = members => members.filter(one => !one.agent && one.role !== 'observer' && one.companyRole !== 'guest');
+/** What a press that sends to review says of what it did not send (#5841), or null when there is nothing of it to say. @param {{outcome:string,why?:string|null,about?:any,unsent?:number}} ran */
+export function pressSaid(ran) {
+  const why = contentWhy(ran.why, ran.about);
+  if (why) return t('buttonNotSent', why);
+  return ran.outcome === 'done' && ran.unsent ? t(ran.unsent === 1 ? 'buttonUnsentOne' : 'buttonUnsentMany', String(ran.unsent)) : null;
+}
+/** How many cards of such lists were not sent, in words. @param {number} count */
+export const unsentCount = count => t(count === 1 ? 'contentUnsentOne' : 'contentUnsentMany', String(count));
 
 /** A name inside a sentence, in its own direction. @param {string} name */
 export const isolated = name => `\u2068${name}\u2069`;
