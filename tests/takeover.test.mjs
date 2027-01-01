@@ -43,7 +43,7 @@ async function web(role,limits={},env={}) {
  return {at:`http://127.0.0.1:${port}`,said,stop:async(signal='SIGTERM')=>{ child.kill(signal); await gone; }};
 }
 const ask=async(/** @type {Web} */ to,/** @type {object} */ body,/** @type {string} */ using=key)=>{
- const answer=await fetch(`${to.at}/api/holding`,{method:'POST',headers:{[ownerKeyHeader]:using,'content-type':'application/json'},body:JSON.stringify(body)});
+ const answer=await fetch(`${to.at}/api/holding`,{method:'POST',headers:{[ownerKeyHeader]:using,'content-type':'application/json',connection:'close'},body:JSON.stringify(body)});
  return {status:answer.status,body:unpackRecord(await answer.text())};
 };
 const takeOver=async(/** @type {Web} */ to,/** @type {Web} */ from)=>(await ask(to,{ask:'take',from:from.at,me:to.at})).body.outcome;
@@ -568,6 +568,40 @@ test('a Screen, a board and a Team chat go on in the new process, each with one 
  assert.ok(team.drawn.reply.endsWith('listed by the team')&&team.drawn.reply.split('listed').length===2,team.drawn.reply); assert.equal(new Set(team.drawn.runs).size,1); assert.equal(team.drawn.ends[0].outcome,undefined,'it ended well');
  const waits={'watching a Screen':mona.longest(),'following a board':board.longest(),'reading a Team chat':team.drawn.longest};
  for(const [journey,ms] of Object.entries(waits)) { t.diagnostic(`${journey}: back after ${Math.round(ms)} ms`); assert.ok(ms>0&&ms<2000,`${journey} waited ${ms} ms`); }
+});
+
+test('what a process that gave passes on is opened again at the one that serves once the route is written, whichever way the pages went (#5906)',async()=>{
+ const {request}=await import('node:http');
+ // One connection for each request, as the gateway opens them: what stays open is what is counted.
+ const asked=(/** @type {Web} */ of,/** @type {string} */ path,method='GET')=>{
+  const got={text:'',over:false,cut:false}; const out=request(`${of.at}${path}`,{method,agent:false});
+  const answered=new Promise(resolve=>out.once('response',answer=>{ answer.setEncoding('utf8'); answer.on('data',part=>{ got.text+=part; }); answer.once('end',()=>{ got.over=true; }); answer.once('aborted',()=>{ got.cut=true; }); resolve(answer.statusCode); }));
+  out.on('error',()=>{ got.cut=true; }); open.add(()=>out.destroy());
+  return {got,out,answered};
+ };
+ const held=async(/** @type {Web} */ of)=>{ const one=asked(of,'/open'); one.out.end(); await until(()=>one.got.over,'the count'); return JSON.parse(one.got.text).open; };
+ const a=await web('owner'), b=await web('page');
+ const on=await sends(a,'PARTIAL Begun, \nHOLD\nREPLY ended.');
+ const live=`/api/conversation-live?${new URLSearchParams({company,agent,profile,...on})}`;
+ // Forward, the version before gave; then back, the new one did.
+ for(const [gave,serves] of [[a,b],[b,a]]) {
+  assert.equal(await takeOver(serves,gave),'took');
+  // Between the takeover and the route the gateway still sends people to the one that gave.
+  const read=asked(gave,live); read.out.end(); assert.equal(await read.answered,200);
+  let front=gave.at; const board=socketOf(()=>front,()=>`/api/board/events?company=${company}`); await until(()=>board.said.some(line=>line.stream==='open'),'the board');
+  const page=new WebSocket(`${gave.at.replace('http','ws')}/api/page-open?dpl=g1`); open.add(()=>page.terminate()); await new Promise(resolve=>page.once('open',resolve));
+  const write=asked(gave,'/api/conversation-looking','POST'); write.out.write('{"person":"p",');
+  await until(async()=>await held(gave)===4,'all four to be held');
+  front=serves.at; assert.deepEqual(await ask(gave,{ask:'routed'}),{status:200,body:{ended:2}});
+  await until(()=>read.got.over,'the live read to end'); assert.ok(read.got.text.endsWith('\n{"moved":true}\n')||read.got.text==='{"moved":true}\n',read.got.text);
+  await until(()=>board.said.filter(line=>line.stream==='open').length===2,'the board at the serving one'); assert.deepEqual(board.closes,[1012]);
+  write.out.end('"at":"x"}'); assert.equal(await write.answered,200); await until(()=>write.got.over,'the write to be answered'); assert.deepEqual([write.got.text,write.got.cut],['{}',false]);
+  await until(async()=>await held(gave)===1,'the page\'s own socket alone',3000); assert.equal(page.readyState,WebSocket.OPEN);
+  // Said again each minute, it finds nothing; a caller without the key ends nothing.
+  assert.deepEqual((await ask(gave,{ask:'routed'})).body,{ended:0}); assert.equal((await ask(gave,{ask:'routed'},'x')).status,403);
+  page.close(); board.close();
+ }
+ await release(on.session);
 });
 
 // Two versions of gtmworks beside each other (#4495, ADR 0088): each process in a container of its own, which Docker starts

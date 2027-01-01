@@ -471,7 +471,8 @@ says so. Going back moves the people and leaves the data: whatever was written s
   its pages are not proven with the version the Agents run; when the server has less than 1.5 GB of free memory or 4 GB of free disk; or
   when any of this cannot be told. The Updates window and `gtmworks status` say which.
 - **A version that fails its checks, or stops answering, is taken back by itself.** Automatic updates do not try that build
-  again for a day. A newer one is tried after an hour.
+  again for a day. A newer one is tried after an hour. Pages opened on
+  the version taken back load themselves again in the same way, and then it is removed.
 - **A switch that was cut off** (the server restarted) is undone within a minute of the next start.
 
 `gtmworks status` says how long after its publication the last version was live; `.gtmworks-switches` in the install folder has a line for each.

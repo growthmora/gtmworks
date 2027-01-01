@@ -12,8 +12,8 @@
 #                                       commit    the installer finished: the version before is kept beside the new one
 #                                       watch <seconds>   goes back when the new version stops answering meanwhile
 #                                       tick      the updater's look each minute: an interrupted switch is undone, a fault goes
-#                                                 back, open pages are told of a version that is there to stay, and the one kept
-#                                                 beside is removed once nobody is connected to it
+#                                                 back, open pages are told of the version that is there to stay, and the one
+#                                                 beside it is removed once nobody is connected to it
 #                                       settle    the version kept beside goes now (an update of everything, Update now)
 #
 # Both versions are containers of the install's own Compose services: a service scaled to two holds the old container, left
@@ -33,7 +33,7 @@
 #   kept         the switch is done; the version before is kept beside it
 #   retiring     nobody was connected to the version before for two minutes: it is being removed
 #   undoing      going back; the database keeps what was written since, as its changes are staged (ADR 0023)
-#   undone       the version before serves again; pages opened on the new one still use it
+#   undone       the version before serves again; pages opened on the new one use it until they load themselves
 # A run that finds any phase before `kept` undoes the switch; `retiring` and `undoing` are done again from their start.
 
 sw_dir=.gtmworks-switch
@@ -106,6 +106,11 @@ sw_route() {
 sw_route_one() { sw_route "{\"serving\":\"$1\"}"; }
 # <serving> <kept beside it> <the kept one's build>
 sw_two() { printf '{"serving":"%s","kept":"%s","keptBuild":"%s"}' "$1" "$2" "$3"; }
+# The web process $1 is not served any more, as the gateway's route says since: the live reads and sockets that reached it
+# after the takeover, which it passes on to the one that holds, are ended, and their pages open them again there
+# (lib/passed-on.mjs, #5906). They would keep it running for as long as their pages are open. Said again at each look while it
+# is kept, for what an old worker of the gateway still sends there. One of a release from before #5906 knows no such word.
+sw_routed() { ! sw_runs "$1" || sw_ask "$1" '{"ask":"routed"}' > /dev/null || true; }
 sw_route_two() { sw_route "$(sw_two "$1" "$2" "$3")"; }
 
 # The files a switch replaces, as they are now, and as they were.
@@ -300,6 +305,7 @@ ${sn_board:+plan-board=http://$sn_board:8080
   sw_phase routing
   sw_route drawn || return 1
   sw_probe http://gateway:8080 "$sn_build" 1 || return 1
+  sw_routed "$so_web"
   sw_phase worker
   sw_worker || return 1
   sw_phase timers
@@ -345,6 +351,7 @@ sw_undo() {
   sw_hold_again "$su_old" "$su_new" || { sw_say "The version before does not hold what the pages need: run gtmworks install." >&2; return 1; }
   if [ "$(sw_get routed)" = yes ] && sw_runs "$su_new"; then sw_route_two "$su_old" "$su_new" "$(sw_get new_build)" || return 1
   else sw_route_one "$su_old" || return 1; fi
+  sw_routed "$su_new"
   if [ -n "$su_new_board" ]; then
     # One that does not let go of the timers is stopped, and the database takes them back from it. The old one asks for them
     # from then on by itself, however long it takes to be well.
@@ -355,7 +362,7 @@ sw_undo() {
   sw_files_back || { sw_say "The files of the version before could not be put back: run gtmworks install." >&2; return 1; }
   sw_worker || return 1
   sw_phase undone
-  # Pages opened on the new version keep it until they are closed: a later run removes it then.
+  # Pages opened on the new version keep it until they are closed or load themselves: a later run tells them, and removes it.
   sw_gone || true
 }
 # The version that is not served any more goes once nobody is connected to it: 0 when it went.
@@ -390,14 +397,14 @@ sw_commit() {
   sw_phase kept
   printf '%s built=%s seen=%s began=%s live=%s\n' "$(sw_get new_release)" "${1:-}" "$(sw_get seen)" "$(sw_get began)" "$(sw_get live)" >> .gtmworks-switches
 }
-# The new version answers: its app runs, holds, and draws a page through the gateway. The database's own state is no reason to
-# go back to a version that asks the same database.
+# The version $1, `new` or `old`, answers: its app runs, holds, and draws a page through the gateway. The database's own state
+# is no reason to go back to a version that asks the same database.
 sw_answers() {
-  sw_runs "$(sw_get new_web)" && [ "$(sw_holding "$(sw_get new_web)")" = holder ] \
+  sw_runs "$(sw_get "${1}_web")" && [ "$(sw_holding "$(sw_get "${1}_web")")" = holder ] \
     && compose exec -T gateway wget -q -T 5 -O /dev/null http://127.0.0.1:8080/sign-in > /dev/null 2>&1 < /dev/null
 }
 sw_fault() {
-  for sa_try in 1 2 3; do ! sw_answers || return 1; [ "$sa_try" = 3 ] || sleep 2; done
+  for sa_try in 1 2 3; do ! sw_answers new || return 1; [ "$sa_try" = 3 ] || sleep 2; done
   return 0
 }
 # 3: the new version was at fault, and the version before serves again. `sb_answers` says it was seen to answer.
@@ -419,10 +426,10 @@ sw_back_on_fault() {
   sw_undo || return 1
   return 3
 }
-# The new version cannot go back by itself any more: each web process tells its open pages of another build, which load
+# The version $1, `new` or `old`, serves for good: each web process tells its open pages of another build, which load
 # themselves at a quiet moment (lib/page-open.mjs, #5814). One of a release from before #5814 knows no such word, and its pages stay.
 sw_tell() {
-  for st_web in "$(sw_get old_web)" "$(sw_get new_web)"; do sw_ask "$st_web" "{\"ask\":\"serves\",\"build\":\"$(sw_get new_build)\"}" > /dev/null || true; done
+  for st_web in "$(sw_get old_web)" "$(sw_get new_web)"; do sw_ask "$st_web" "{\"ask\":\"serves\",\"build\":\"$(sw_get "${1}_build")\"}" > /dev/null || true; done
 }
 sw_watch() {
   sw_until=$(( $(date +%s) + $1 ))
@@ -441,12 +448,16 @@ sw_tick() {
   [ -f "$sw_state" ] || return 0
   case "$(sw_get phase)" in
     kept)
-      if sw_is_new; then sw_back_on_fault back || return $?; return 0; fi
+      if sw_is_new; then sw_back_on_fault back || return $?; sw_routed "$(sw_get old_web)"; return 0; fi
       sw_back_on_fault
-      [ -z "$sb_answers" ] || sw_tell
+      sw_routed "$(sw_get old_web)"
+      [ -z "$sb_answers" ] || sw_tell new
       ! sw_gone || sw_say 'Nobody is connected to the version before: it is removed.';;
     retiring) sw_gone;;
-    undone) ! sw_gone || sw_say 'Nobody is connected to the version that was taken back: it is removed.';;
+    undone)
+      sw_routed "$(sw_get new_web)"
+      ! sw_answers old || sw_tell old
+      ! sw_gone || sw_say 'Nobody is connected to the version that was taken back: it is removed.';;
     *) sw_say 'A switch of the pages was cut off: it is undone.' >&2; sw_undo || return 1; return 3;;
   esac
 }

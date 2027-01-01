@@ -90,12 +90,15 @@ if(args[0]==='exec') {
  if(asked.ask==='place') { web.board=asked.planBoard; end(0,'{}'); }
  // Told what serves, a web process has its open pages load themselves (lib/page-open.mjs): `quiet` says they are at a quiet moment.
  if(asked.ask==='serves') { web.serves=asked.build; if(web.quiet&&web.phase!=='holder') web.open=0; end(0,'{}'); }
+ // Told that the route is written, one that passes live reads on ends them, and their pages open them elsewhere (lib/passed-on.mjs).
+ if(asked.ask==='routed') { web.open-=web.passed??0; web.passed=0; end(0,'{}'); }
  if(asked.ask==='settled') { delete web.board; end(web.phase==='holder'?0:1,'{}'); }
  if(asked.ask==='take') {
   if(web.phase==='holder') end(0,'{"outcome":"holds"}');
   if(world.busy) end(0,'{"outcome":"busy"}');
   if(!runs(other)||other.hung||other.phase!=='holder') end(0,'{"outcome":"refused"}');
-  other.phase='follower'; web.phase='holder'; end(0,'{"outcome":"took"}');
+  // `rejoin`: how many live reads the takeover ended that are opened again on the same process, before the gateway's route.
+  other.phase='follower'; web.phase='holder'; if(world.rejoin) { other.passed=world.rejoin; other.open+=world.rejoin; } end(0,'{"outcome":"took"}');
  }
 }
 if(args[0]==='logs') end();

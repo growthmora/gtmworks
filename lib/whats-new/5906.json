@@ -1,0 +1,8 @@
+{
+ "issue": 5906,
+ "date": "2027-01-01",
+ "en": {
+  "title": "An update that was taken back no longer holds up the next one",
+  "body": "When an update is undone, open pages go back to the version that serves by themselves, so the next update can come within minutes."
+ }
+}
