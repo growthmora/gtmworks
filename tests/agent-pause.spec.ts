@@ -69,8 +69,8 @@ test('a Manager pauses every Agent with why, every screen says so until they lif
  const [paused,resumed]=await logged();
  expect([paused.action,paused.reason,resumed.action,resumed.who]).toEqual(['agents_paused','The prices are wrong','agents_resumed',paused.who]);
  await page.goto('/c/pq-learning/log');
- await expect(page.locator('.lg-list')).toContainText('paused every Agent');
- await expect(page.locator('.lg-list')).toContainText('The prices are wrong');
+ // Its own line, not the list: the log draws a list a day, and the seed's lines are yesterday's just after midnight (#5952).
+ await expect(page.locator('.lg-row').filter({hasText:'paused every Agent'})).toContainText('The prices are wrong');
 });
 
 test('an Administrator pauses one Agent on its page, the others keep their own button, and its Settings lift it',async({page})=>{
