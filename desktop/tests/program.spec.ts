@@ -12,6 +12,9 @@ let program: Program, computer: string;
 const installs: StandIn[] = [];
 const install = async (...given: Parameters<typeof standIn>) => { const made = await standIn(...given); installs.push(made); return made; };
 const added = async (at: StandIn) => { if (installs.indexOf(at) > 0 && !await program.frame.getByLabel('Address').isVisible()) await choose(program.app, 'Installs', 'Add an install…'); await addInstall(program, at.origin); return pageAt(program.app, at.origin); };
+/** The first install's storage, by the name the program keeps it under, and what cookies it holds. */
+const firstId = () => (JSON.parse(readFileSync(join(computer, 'installs.json'), 'utf8')) as { installs: { id: string }[] }).installs[0]!.id;
+const cookiesOf = (app: Program['app'], id: string) => app.evaluate(async ({ session }, id) => (await session.fromPartition(`persist:${id}`).cookies.get({})).map(({ name, value }) => `${name}=${value}`).sort(), id);
 
 test.beforeEach(async () => { computer = freshComputer(); program = await startProgram(computer); });
 test.afterEach(async () => { await program.app.close(); for (const one of installs.splice(0)) await one.stop().catch(() => {}); });
@@ -203,8 +206,13 @@ test('an install that stops says so in its own view, and Try again opens the pag
   await choose(app, 'View', 'Reload');
   await expect(frame.getByRole('heading')).toHaveText(`${new URL(second.origin).host} does not answer`);
   expect(await drawn(app, second.origin)).toBe(false);
-  // The keys go to what is seen: the button, not the page that is not.
-  await expect.poll(() => app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL().startsWith('file:'))).toBe(true);
+  // The keys go to what is seen: the button, not the page that is not. The display is shared with the other tests' programs, and the
+  // window of one may have come in front of this one, which a person would press to have back.
+  await expect.poll(() => app.evaluate(({ BaseWindow, webContents }) => {
+    const window = BaseWindow.getAllWindows()[0]!;
+    if (!window.isFocused()) window.focus();
+    return webContents.getFocusedWebContents()?.getURL().startsWith('file:');
+  })).toBe(true);
   await expect(frame.getByRole('button', { name: 'Try again' })).toBeFocused();
   await frame.getByRole('button', { name: 'Try again' }).click();
   await expect(frame.getByRole('button', { name: 'Try again' })).toBeEnabled();
@@ -234,6 +242,8 @@ test('a page the network changed under is asked for once more, before the instal
   const moved = () => app.evaluate(({ webContents }, origin) => { webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.emit('did-fail-load', {}, -21, 'ERR_NETWORK_CHANGED', `${origin}/`, true); }, at.origin);
   await moved();
   await expect.poll(() => read).toBe(2);
+  // Once the page is there: a change while it is still on its way is the same one.
+  await expect.poll(() => app.evaluate(({ webContents }, origin) => webContents.getAllWebContents().find(one => one.getURL().startsWith(origin))!.isLoading(), at.origin)).toBe(false);
   expect(await drawn(app, at.origin)).toBe(true);
   await at.stop();
   await moved();
@@ -245,9 +255,8 @@ test('an install is removed after a question, and nothing of it is left on the c
   const at = await install();
   const page = await added(at);
   await page.evaluate(() => { localStorage.setItem('draft', 'words'); document.cookie = 'sign-in=me; max-age=999'; });
-  const cookies = () => app.evaluate(async ({ session }, id) => (await session.fromPartition(`persist:${id}`).cookies.get({})).map(({ name }) => name).sort(), id);
-  const id = (JSON.parse(readFileSync(join(computer, 'installs.json'), 'utf8')) as { installs: { id: string }[] }).installs[0]!.id;
-  expect(await cookies()).toEqual(['gtmworks-door', 'sign-in']);
+  const id = firstId(), cookies = () => cookiesOf(app, id);
+  expect(await cookies()).toEqual(['gw-device-app=on', 'sign-in=me']);
   await choose(app, 'Installs', 'Remove…');
   await frame.getByRole('button', { name: 'Cancel' }).click();
   await expect.poll(() => drawn(app, at.origin)).toBe(true);
@@ -256,7 +265,28 @@ test('an install is removed after a question, and nothing of it is left on the c
   await expect(frame.getByLabel('Address')).toBeVisible();
   await expect.poll(cookies).toEqual([]);
   const again = await added(at);
-  expect(await again.evaluate(() => [localStorage.length, document.cookie])).toEqual([0, 'gtmworks-door=device']);
+  expect(await again.evaluate(() => [localStorage.length, document.cookie])).toEqual([0, 'gw-device-app=on']);
+});
+
+test('an install added before the cookie had the install\'s name for it opens with the Device app, once: turned off, it stays off', async () => {
+  const sent: (string | undefined)[] = [];
+  const at = await install({ '/': (request, response) => { sent.push(request.headers.cookie); response.end('home'); } });
+  await added(at);
+  const id = firstId(), again = async () => { await program.app.close(); sent.length = 0; program = await startProgram(computer); await pageAt(program.app, at.origin); await expect.poll(() => sent.length).toBe(1); };
+  await program.app.evaluate(async ({ session }, [id, url]) => {
+    const { cookies } = session.fromPartition(`persist:${id}`);
+    await cookies.remove(url!, 'gw-device-app');
+    await cookies.set({ url: url!, name: 'gtmworks-door', value: 'device', path: '/', sameSite: 'lax', expirationDate: Date.now() / 1000 + 999 });
+    await cookies.flushStore();
+  }, [id, at.origin]);
+  await again();
+  expect(sent).toEqual(['gw-device-app=on']);
+  expect(await cookiesOf(program.app, id)).toEqual(['gw-device-app=on']);
+  // As the switch in Settings turns it off.
+  await (await pageAt(program.app, at.origin)).evaluate(() => { document.cookie = 'gw-device-app=; path=/; max-age=0; samesite=lax'; });
+  await program.app.evaluate(({ session }, id) => session.fromPartition(`persist:${id}`).cookies.flushStore(), id);
+  await again();
+  expect(sent).toEqual([undefined]);
 });
 
 test('the window\'s place, the zoom, a download and words not saved are kept as in a browser', async () => {

@@ -1,0 +1,5 @@
+{
+ "issue": 5922,
+ "date": "2027-01-01",
+ "en": { "title": "The Desktop program opens your installs with the Device app", "body": "An install in the Desktop program now opens its screens from files on your computer, one you added before included. Settings › Your account turns it off." }
+}
