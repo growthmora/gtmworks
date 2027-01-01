@@ -401,7 +401,8 @@ test('a name found keeps the highlight when messages that hold the word are read
  const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
  const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-first" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
- await userEvent.type(screen.getByRole('combobox'), 'mira');
+ // At once, not key by key: a pause of 250 ms between two keys asks for the letters so far too, and the answer held would be theirs (#5908).
+ await userEvent.fill(screen.getByRole('combobox'), 'mira');
  const agent = screen.getByRole('option', { name: /^Mira/ });
  await expect.element(agent).toHaveAttribute('aria-selected', 'true');
  await expect.poll(() => hits.length).toBe(1);
@@ -434,7 +435,8 @@ test('a Task with the word inside its title leaves Enter to the message read aft
  const found = { items: [{ id: 'cv-2', snippet: 'Pause the weaker brochure, then wait five days' }], failed: false };
  const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-word" role="contributor" writer agents={agents} conversations={conversations} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
- await userEvent.type(screen.getByRole('combobox'), 'brochure');
+ // At once, not key by key: a pause of 250 ms between two keys asks for the letters so far too, and the answer held would be theirs (#5908).
+ await userEvent.fill(screen.getByRole('combobox'), 'brochure');
  const task = screen.getByRole('option', { name: /^Pause the weaker/ }), message = screen.getByRole('option', { name: /^Weekly plan/ });
  await expect.element(task).toHaveAttribute('aria-selected', 'true');
  await expect.poll(() => hits.length).toBe(1);
