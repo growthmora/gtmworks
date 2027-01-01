@@ -46,7 +46,7 @@ import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 import { useTypedRetry } from '@/app/conversation/typed-retry';
 import { useBroughtToNewest } from '@/app/chat-told';
 import { useReaderPlace } from '@/app/conversation/scroll-place';
-import { useAskAgain } from '@/app/conversation/ask-again';
+import { useAskAgain, useLiveFirst } from '@/app/conversation/ask-again';
 import { keptSend, useWaitingKept } from '@/app/conversation/waiting-kept';
 import { useAtWork } from '@/app/conversation/left-at';
 import { useKeepsPage } from '@/lib/quiet-moment';
@@ -459,9 +459,10 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  // no-reply action on the older message is not offered (#1101).
  const keptNewer=sent.waiting.some(message=>message.ended&&message.created_at>(said?.created_at??''));
  const idle=writer&&engine.mode==='engine'&&!run.following&&!run.working&&!sent.waiting.some(message=>!message.ended)&&!keptNewer;
- const noReply=idle&&said?.author==='person'&&!said.silent;
+ const unasked=useLiveFirst(idle&&!run.unfinished&&said&&(said.author==='person'?!said.silent:said.cut)?said.id:null,run.follow);
+ const noReply=idle&&!unasked&&said?.author==='person'&&!said.silent;
  // A turn cut off before it replied (#1408) offers the same Try again under its steps, once nothing works on it.
- const cutAgain=idle&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
+ const cutAgain=idle&&!unasked&&said?.author==='agent'&&!!said.cut&&retried?.author==='person';
  // The message a Run or Turn that did not finish answered: by the Run's stamp on its row, or the Engine's row number a
  // Turn on its socket names (#1473), or the message's uid (#4477).
  const answers=(message:Named|undefined,end:{run?:string,row?:number,uid?:string})=>!!message&&(message.run===end.run||end.row!==undefined&&sameMessage(message,end));

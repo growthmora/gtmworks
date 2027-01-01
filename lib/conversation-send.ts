@@ -18,7 +18,7 @@ export type EngineSend=ConversationStart|{state:'nothing'};
 // which says how. The files the route checked go as their own bytes (#1494), with its links.
 // `rerun`: Try again on the Conversation's unanswered last message (#980), or the one a stopped turn (#1330) or a cut one (#1408) follows. The words the page sends must be that message
 // (checked here, on the Engine's own session, past any page of tool calls); the Turn is started as any send with the
-// same send key, and the page hides the Turn's own copy of the words by the id the Engine stamps on its row.
+// same send key (none is started while a Turn runs or waits, #5897: the page follows that one), and the page hides the Turn's own copy of the words by the id the Engine stamps on its row.
 /** The files a form carried, each with its bytes, as the Engine is given them. @param chosen the route checked them */
 export const turnFilesOf=(chosen:readonly File[])=>Promise.all(chosen.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
 export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],chats=[],carry=[],rerun=false,messageId,project,idle=false,again=false,pinned=false,via,mark,pressed}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],chats?:string[],carry?:readonly CarriedRef[],rerun?:boolean,messageId?:number,pinned?:boolean,project?:string,idle?:boolean,again?:boolean,via?:string,mark?:string,pressed?:string}):Promise<EngineSend> {
@@ -83,5 +83,5 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  const linked=await linkedChatLines(db,{company,person,conversation,chats});
  if(linked.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
  const keep=mark??provenance;
- return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,...(carry.length?{carry}:{}),refs:[...refs,...linked.lines],...(paths.length?{paths}:{}),project,kept:rerun,...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(pinned?{pinned:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{}),...(pressed?{pressed}:{})});
+ return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,...(carry.length?{carry}:{}),refs:[...refs,...linked.lines],...(paths.length?{paths}:{}),project,kept:rerun,...(rerun?{rerun:true}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{}),...(pinned?{pinned:true}:{}),...(via?{via}:{}),...(keep?{mark:keep}:{}),...(pressed?{pressed}:{})});
 }

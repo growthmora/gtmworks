@@ -4,7 +4,7 @@ import { listBoards } from '@/lib/whiteboards/server.mjs';
 import type { Listed } from './boards';
 import { whiteboardsReader } from './reader';
 
-type WhiteboardsScreen = {
+export type WhiteboardsScreen = {
  company: string,
  /** Whether Work has its Plan tab. */
  plan: boolean,

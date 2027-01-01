@@ -3,6 +3,7 @@
 // first screen never write beside each other (#5865).
 
 // activity-log
+export { activityLog } from './activity-log';
 
 // agents
 export { agents } from './agents';
@@ -14,19 +15,25 @@ export { allConversations } from './all-conversations';
 export { conversation } from './conversation';
 
 // home
+export { home } from './home';
 
 // inbox
+export { inbox } from './inbox';
 
 // kanban-board
+export { kanbanBoard } from './kanban-board';
 
 // library
 export { library } from './library';
 
 // numbers
+export { numbers } from './numbers';
 
 // plan-board
+export { planBoard } from './plan-board';
 
 // routines
+export { routines } from './routines';
 
 // settings
 export { settings } from './settings';
@@ -38,3 +45,4 @@ export { skills } from './skills';
 export { teamChat } from './team-chat';
 
 // whiteboards
+export { whiteboards } from './whiteboards';

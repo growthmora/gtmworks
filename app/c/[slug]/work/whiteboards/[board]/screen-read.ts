@@ -5,9 +5,16 @@ import type { Answer } from '@/lib/whiteboards/doc.mjs';
 import { readBoard, refusal } from '@/lib/whiteboards/server.mjs';
 import { whiteboardsReader } from '../reader';
 
-/** All that one whiteboard is drawn from (#5789), with the values of its address. `plan`: whether Work has its Plan tab. A board
+export type WhiteboardScreen = {
+ company: string,
+ /** Whether Work has its Plan tab. */
+ plan: boolean,
+ first: Answer,
+};
+
+/** All that one whiteboard is drawn from (#5789), with the values of its address. A board
  * the person may not read, one of another Company and one that does not exist are all "not found". */
-export async function whiteboardScreen({ slug, board }: { slug: string, board: string }): Promise<ScreenRead<{ company: string, plan: boolean, first: Answer }>> {
+export async function whiteboardScreen({ slug, board }: { slug: string, board: string }): Promise<ScreenRead<WhiteboardScreen>> {
  const reader = await whiteboardsReader(slug, `work/whiteboards/${board}`);
  if (reader.kind !== 'reader') return reader;
  const { db, company, plan, person } = reader; const missing = { kind: 'missing' } as const;

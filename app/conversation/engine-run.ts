@@ -195,13 +195,15 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    const done=()=>{ clearTimeout(timer); wake.current.delete(done); resolve(); };
    const timer=setTimeout(done,ms); wake.current.add(done);
   });
+  // The sends the Engine lost, once the read that says so is drawn: no row of one makes it not sent.
+  const letLost=async(turns:readonly string[])=>{ await rest(0); for(const each of turns) letGoRef.current(each,true); };
   // The transcript read, asked again a few times in the background when it may answer later.
   const catchUp=async(lostRuns:readonly string[])=>{
    for(let tries=0;;tries++) {
     const outcome=stopped.signal.aborted?'stop':await endedRef.current();
     // A read that landed is the one that decides a lost send: it holds the message if the Engine stored it, and the
     // drawn one goes then; no row of it makes it not sent. A read that failed offers nothing (CodeRabbit on #2033).
-    if(lostRuns.length&&outcome==='read') { await rest(0); for(const each of lostRuns) letGoRef.current(each,true); }
+    if(lostRuns.length&&outcome==='read') await letLost(lostRuns);
     if(stopped.signal.aborted||outcome!=='again'||tries>=3) return;
     await rest(Math.min(1000*2**tries,15000));
    }
@@ -392,6 +394,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     }
     if(stopped.signal.aborted) return;
     settleEnd();
+    // A message the Engine lost while this Turn ran (#5897) is not sent, as the session's read, drawn by then, says.
+    if(outcome==='read'&&unsent.length) void letLost(unsent);
     // The next Run the row holds, if any: after one that ended, or after a send made meanwhile.
     if(outcome==='read'&&(end!=='none'||again.current)) { const asked=again.current; again.current=null; if(!asked) setWorking(false); follow(!asked,asked==='poll'); } else { again.current=null; setWorking(false); setFollowing(false); }
     return;

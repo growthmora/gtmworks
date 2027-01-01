@@ -107,7 +107,8 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
  const said=polled?.now; const tabs=said?.tabs, boards=said?.boards;
  const basis=useMemo(()=>({agents:states}),[states]); const redrawnNow=useMemo(()=>({...basis,tabs,boards}),[basis,tabs,boards]);
  const now=polled?.basis===basis?polled.now:redrawnNow;
- const ask=useRef<()=>void>(()=>{});
+ // Asked by a part of the page whose effects ran before the poll began (its children's do, where a page is drawn whole at once): kept until it does.
+ const early=useRef(false); const notYet=useCallback(()=>{ early.current=true; },[]); const ask=useRef<()=>void>(notYet);
  const redraws=useSettingsRedraw(); const routed=useRef(redraws);
  useLayoutEffect(()=>{ routed.current=redraws; },[redraws]);
  const place=useShellPlace();
@@ -122,6 +123,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
  useEffect(()=>{ redrawn.current=null; },[drawn]);
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const begun=()=>{ if(early.current) { early.current=false; ask.current(); } };
   // Only the newest poll's answer is drawn: one asked before a change the reader just made (a pin, a read mark) would
   // draw the list from before it, after the refresh the change asked for began.
   // The timer's poll and one asked at once are often out together (lib/read-order.ts).
@@ -155,9 +157,9 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
   };
   if(inSideFrame()) {
    const heard=(answer:SidebarNow)=>{ if(take({...answer,hidden:answer.hiddenBeside},openRef.current)) { clearTimeout(timer); timer=setTimeout(()=>ask.current(),againSoon); } };
-   told=heard; ask.current=()=>sideHost()?.refresh();
+   told=heard; ask.current=()=>sideHost()?.refresh(); begun();
    const over=onWatchedRunEnded(()=>ask.current());
-   return ()=>{ if(told===heard) told=null; clearTimeout(timer); ask.current=()=>{}; over(); };
+   return ()=>{ if(told===heard) told=null; clearTimeout(timer); ask.current=notYet; over(); };
   }
   const poll=async(atOnce=false)=>{
    const mine=++polls.current; let soon=false; let answered=false;
@@ -184,12 +186,12 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
    }
   };
   ask.current=()=>{ void poll(true); };
-  timer=setTimeout(()=>void poll(),pollEvery);
+  timer=setTimeout(()=>void poll(),pollEvery); begun();
   // A Run the open chat watched ended (lib/live-runs): its Agent's state is read again at once, so a failure or a
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
-  return ()=>{stopped=true;reads.fence();clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis,drawn,role,session]);
+  return ()=>{stopped=true;reads.fence();clearTimeout(timer);ask.current=notYet;ended();};
+ },[company,person,basis,drawn,role,session,notYet]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
  useLayoutEffect(()=>{ store.set(now,waited>0); },[store,now,waited]);

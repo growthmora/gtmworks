@@ -1,6 +1,6 @@
 import { locale } from '@/lib/i18n.mjs';
 import { markOf as letterOf } from '@/lib/app-mark.mjs';
-import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
+import { dateFormatter, dayOf } from '@/lib/date-format.mjs';
 import { entryId } from '@/lib/provider-entry.mjs';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import { droppedAccount, keyAccount, nameKey } from '@/lib/provider-names.mjs';

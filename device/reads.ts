@@ -7,8 +7,9 @@ import type { Place } from './address';
  * parts, its messages too, and takes its read as one. */
 type How={ahead?:boolean,first?:boolean,whole?:boolean};
 type Drawn<Data>=Extract<ScreenRead<Data>,{kind:'screen'}>;
-/** What a place is drawn from, all asked at once; null where the person is told "not found". `to` is where they are sent
- * instead, and then the others never answer: what is on the page stays until the browser has gone. `frameRead`: the frame's read as it was
+/** What a place is drawn from, all asked at once; `screen` is null where the person is told "not found", and `frame` too where a
+ * screen stands alone. `to` is where they are sent instead, and then the others never answer: what is on the page stays until they are
+ * there. `frameRead`: the frame's read as it was
  * answered, for the next page of the same Company to be drawn in. */
 /** `newer`: the page on screen was read again and a newer release answered, which has nothing for these files to draw. */
 export type Reads={frameRead:Promise<Answer<FrameScreen>>,frame:Promise<Drawn<FrameScreen>|null>,around:Promise<Drawn<unknown>|null>|null,screen:Promise<Drawn<unknown>|null>,to:Promise<string|null>,newer:Promise<boolean>};
@@ -57,13 +58,25 @@ export function readsOf(place:Place,{frameRead:held,...how}:{frameRead?:Reads['f
  const frameRead=held??asked<FrameScreen>(place.frame,place,how);
  // The screen's own word first: its way back from sign-in is the exact one. Reads for two people (another signed in on this
  // browser between them) are one page's again once it is loaded.
- const all=Promise.all<Answer<unknown>>([screenRead,...aroundRead?[aroundRead]:[],frameRead]), newer=all.then(reads=>reads.some(({kind})=>kind==='newer'));
- const to=all.then(all=>{
-  const sent=all.find(read=>read.kind==='go')??(all.some(({kind})=>kind==='newer')?{to:place.href}:undefined);
-  return sent?sent.to:new Set(all.flatMap(read=>read.kind==='screen'?[read.person]:[])).size>1?place.href:null;
+ const newer=Promise.allSettled<Answer<unknown>>([screenRead,...aroundRead?[aroundRead]:[],frameRead]).then(reads=>reads.some(read=>read.status==='fulfilled'&&read.value.kind==='newer'));
+ // A screen that stands alone (a Guest's Plan board, a public board's) has no word of the frame's: its page has none around it either.
+ const to=screenRead.then(async screen=>{
+  if(screen.kind==='go') return screen.to;
+  if(screen.kind==='newer') return place.href;
+  // A page that is not there is so whatever the frame says, as the server's is: a removed Member's too.
+  if(screen.kind==='missing'||screen.alone) return null;
+  for(const read of await Promise.all<Answer<unknown>>([...aroundRead?[aroundRead]:[],frameRead])) {
+   if(read.kind==='go') return read.to;
+   if(read.kind==='newer') return place.href;
+   if(read.kind==='screen'&&read.person!==screen.person) return place.href;
+  }
+  return null;
  });
  const drawn=async<Data>(read:Promise<Answer<Data>>)=>{ if(await to!==null) return never; const found=await read; return found.kind==='screen'?found:null; };
- const reads={frameRead,frame:drawn(frameRead),around:aroundRead&&drawn(aroundRead),screen:drawn(screenRead),to,newer};
+ const framed=screenRead.then(screen=>screen.kind==='screen'&&screen.alone?null:drawn(frameRead));
+ const reads={frameRead,frame:framed,around:aroundRead&&drawn(aroundRead),screen:drawn(screenRead),to,newer};
+ // Their own failure is nobody's while the screen's word is awaited.
+ aroundRead?.catch(()=>undefined);
  // One that nobody waits for (a page only prepared) fails to nobody; a page that is drawn from it says so there.
  for(const read of Object.values(reads)) read?.catch(()=>undefined);
  return reads;

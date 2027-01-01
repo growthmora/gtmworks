@@ -1,6 +1,6 @@
 'use client';
 import './reach-line.css';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useCutOffSince } from '@/lib/install-reach';
 

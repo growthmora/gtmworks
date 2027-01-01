@@ -10,7 +10,7 @@ import { appOrigin, lanes, mailHostOf, originOf, photosHostOf, planBoardKey, rec
 // One log of the routes every fake Engine of the run was asked for (#842), which the teardown reads for a Card deleted.
 import { routesLog } from './tests/engine-routes.mjs';
 // The screens that moved to the Device app, whose specs run through both doors (#5783).
-import { deviceDoor, throughBothDoors } from './tests/doors';
+import { deviceDoor, serversAlone, throughBothDoors } from './tests/doors';
 // The merge queue's run leaves out the tests of tests/quarantine.json (#2747); every other run runs them.
 import { queueGrepInvert } from './scripts/quarantine-list.mjs';
 routesLog();
@@ -87,7 +87,7 @@ export default defineConfig({
     // The pictures a delivery is shown by are taken once, through the server's door: a second would write over the first (#5793).
     // The Device app's service worker (#5796) is left out here: now and then Playwright sees no request of a page one controls, and a spec's own
     // answers never come. The specs about the workers have them: device-app-offline, plan-board-notifications and agent-answers.
-    { name: 'device', testMatch: throughBothDoors, grepInvert: /the delivery screenshots/, use: { storageState: deviceDoor, serviceWorkers: 'block' } },
+    { name: 'device', testMatch: throughBothDoors, grepInvert: [queueGrepInvert() ?? [], /the delivery screenshots/, serversAlone].flat(), use: { storageState: deviceDoor, serviceWorkers: 'block' } },
     // CI runs the chat's open time in a job of its own with a machine to itself, on the pull request too (#421): the
     // browser shards leave this project empty, as they leave `measured` empty (#346). The faces' frame rate is measured
     // there too, on the same quiet machine (#697), and a sent message's 200 ms draw (#1945).

@@ -188,14 +188,19 @@ export function browserSpecs() {
   return readdirSync('tests').filter(name => name.endsWith('.spec.ts') && !elsewhere.includes(name)).sort();
 }
 
-// The spec files the browser suite runs where the shards do, as Playwright lists them, each with its tests' titles and lines.
+// The spec files the browser suite runs where the shards do, as Playwright lists them.
 function suiteFiles() {
   // The list comes on stdout: a shard's PLAYWRIGHT_JSON_OUTPUT_FILE would send it to the shard's report file instead.
   const env = { ...process.env, GTMWORKS_HOSTED_ELSEWHERE: 'true' };
   delete env.PLAYWRIGHT_JSON_OUTPUT_FILE;
   const list = execFileSync('npx', ['playwright', 'test', '--list', '--reporter=json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env });
+  return filesOf(JSON.parse(list));
+}
+
+/** The spec files of a Playwright JSON list, each with its tests' titles and lines. */
+function filesOf(report) {
   const files = new Map();
-  eachSpec(JSON.parse(list), (file, spec) => {
+  eachSpec(report, (file, spec) => {
     const entry = files.get(file) ?? { file, lines: [], parallel: parallelMode(file), firstRun: false };
     entry.lines.push({ line: spec.line, title: spec.title });
     entry.firstRun ||= spec.tests.some(run => run.projectName === 'first-run');
@@ -214,6 +219,13 @@ export function piecesOf(files, hooks = hooksForAll) {
     }));
   });
 }
+
+/** The browser suite's shards from its spec files, as `ci.sh integration` runs them on `workers` lanes. Named spec files are
+ * split among themselves: shard 1 of them runs no proxy suite first. */
+const splitSuite = (files, count, workers, named = new Set()) => shardFiles(piecesOf(files.filter(({ file }) => named.size === 0 || named.has(file))), measured(), count, workers, named.size ? [] : [PROXY_SECONDS]).map(shard => shard.map(file => `tests/${file}`));
+
+/** Every shard's spec files and pieces from one Playwright JSON list of the suite: what `<shard>/<count>` prints, all at once. */
+export const shardsOf = (report, count, workers) => splitSuite(filesOf(report), count, workers);
 
 // The files a module imports from the repo, each found as Node or the bundler finds it, and never a package.
 const extensions = ['', '.ts', '.tsx', '.mjs', '.js', '.json', '/index.ts', '/index.tsx', '/index.mjs'];
@@ -293,9 +305,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exit(2);
     }
     const workers = Number(process.env.GTMWORKS_TEST_LANES || 1);
-    // Named spec files are split among themselves: shard 1 of them runs no proxy suite first.
-    const named = new Set(rest.map(path => basename(path)));
-    const files = suiteFiles().filter(({ file }) => named.size === 0 || named.has(file));
-    for (const file of shardFiles(piecesOf(files), measured(), total, workers, named.size ? [] : [PROXY_SECONDS])[current - 1]) console.log(`tests/${file}`);
+    for (const file of splitSuite(suiteFiles(), total, workers, new Set(rest.map(path => basename(path))))[current - 1]) console.log(file);
   }
 }

@@ -1,4 +1,4 @@
-import { Component, use, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { Component, Fragment, use, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { CompanyFrame } from '@/app/company-frame';
 import ErrorPage from '@/app/error';
 import NotFound from '@/app/not-found';
@@ -24,12 +24,15 @@ class Boundary extends Component<{at:string,children:ReactNode},{error:Error|nul
  }
 }
 
-function Drawn({place,reads}:State) {
- const frame=use(reads.frame), around=reads.around&&use(reads.around), screen=use(reads.screen);
- if(!frame||!screen||reads.around&&!around) return <NotFound/>;
+function Drawn({place,reads,gone}:State) {
+ const screen=use(reads.screen);
+ if(!screen) return <NotFound/>;
+ const frame=use(reads.frame), around=reads.around&&use(reads.around);
+ if(!frame&&!screen.alone||reads.around&&!around) return <NotFound/>;
  const Screen=screens[place.screen];
+ const page=<Fragment key={place.pathname}>{!gone&&<Screen slug={place.slug} params={place.params} person={screen.person} data={screen.data} around={around?.data}/>}</Fragment>;
  // A Company's frame stays from page to page of it, as its layout on the server does; a page is its own at each path.
- return <CompanyFrame key={place.slug} person={frame.person} frame={frame.data}><Screen key={place.pathname} slug={place.slug} person={screen.person} data={screen.data} around={around?.data}/></CompanyFrame>;
+ return frame?<CompanyFrame key={place.slug} person={frame.person} frame={frame.data}>{page}</CompanyFrame>:page;
 }
 
 export function DeviceApp({first,at}:{first:State,at:number}) {
@@ -45,7 +48,7 @@ export function DeviceApp({first,at}:{first:State,at:number}) {
   if(named) named.scrollIntoView(); else window.scrollTo(0,0);
  },[state]);
  const {pathname,search,place}=state;
- const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug},segments:place.pathname.split('/').slice(3)}),[pathname,search,place]);
+ const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug,...place.params},segments:place.path.split('/')}),[pathname,search,place]);
  const readAt=useKeptAt(place.ask), take=useRelease();
  return <AddressContext value={address}><WindowParts at={at} line={<ReachLine readAt={readAt} take={take}/>}><Boundary at={place.pathname}><Drawn {...state}/></Boundary></WindowParts></AddressContext>;
 }

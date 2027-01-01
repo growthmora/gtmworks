@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { movedScreens } from '../lib/device-screens.mjs';
 import * as screens from '../lib/device-screens/areas.mjs';
@@ -27,5 +27,5 @@ test('a screen, its address and a spec are each named in one area alone, and a s
   assert.deepEqual(twice(Object.values(movedScreens).map(({ path }) => path)), []);
   const named = Object.values(specs).flat();
   assert.deepEqual(twice(named), []);
-  assert.deepEqual(named.filter(name => !existsSync(`tests/${name}`)), []);
+  assert.deepEqual(named.filter(name => !globSync(`tests/${name}`).length), []);
 });

@@ -9,7 +9,7 @@ import { locale } from '@/lib/i18n.mjs';
 import { dayAhead, recentDay, sinceMoved, standingOf, waitsOnOwner, type Standing } from '@/lib/sidebar.mjs';
 import type { Chat } from './recent-chats';
 import { yearSaid } from '@/lib/work-date.mjs';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 
 // What a Conversation's row says under its title (#4434; the approved drawing, prototype/chats-list): who it is, the Agent's
 // own still face and name, and how it stands, in words. A list that already said one of them in its group's head does not

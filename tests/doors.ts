@@ -8,6 +8,16 @@ import { appOrigin } from './lane.mjs';
 // `functional` project runs every spec through the server's door, and `device` runs the ones named here again with the
 // cookie on. A ticket that moves a screen adds the screen's specs to its area's file in tests/fixtures/doors/, and nothing else (#5865).
 export const throughBothDoors = Object.values(areas).flat();
+/** The tests of those specs that hold of the server's page alone, each with why, by the start of its title. */
+export const serversAlone = [
+ // What a page shows before any script of it has come: the Device app draws nothing until its script has.
+ /New task cannot be opened or typed in before the page is ready/,
+ // They read or hold back the server's own page, which the Device app asks for none of. What they promise is proved of its reads by
+ // "the rail stays …" in tests/device-work.spec.ts.
+ /moving between a Company's pages draws no rail/,
+ /a press paints the page's loading frame inside the Shell/,
+ /a page whose request the server never answered is asked for again/,
+];
 
 const { hostname: domain } = new URL(appOrigin);
 const cookie = { name: deviceCookie, value: 'on', domain, path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' as const };

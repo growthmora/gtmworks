@@ -1,3 +1,4 @@
+import { sectionAsks } from '@/lib/device-section-asks.mjs';
 import { supabase } from '@/lib/supabase';
 import { mustRead } from '@/lib/read-failed';
 import { movedSections, sections } from '@/lib/navigation';
@@ -11,13 +12,12 @@ import { screenReader } from '@/lib/screen-reader';
 // Signing in returns to the page asked for, with Settings' own state (section, agent, period), the Task open over the board
 // (card) and the board itself (#5171) kept, so a link to Settings, Subscription and models or to a Task opens there; other
 // query values (one-time notices) are not carried.
-const kept=['section','agent','period','card','board','routine','app','tab'] as const;
-export type Asked={[name in typeof kept[number]]?:string};
+export type Asked={[name in typeof sectionAsks[number]]?:string};
 /** Those values of an address, as its page takes them. */
-export const askedOf=(address:URLSearchParams):Asked=>Object.fromEntries(kept.map(name=>[name,givenOnce(address,name)]));
+export const askedOf=(address:URLSearchParams):Asked=>Object.fromEntries(sectionAsks.map(name=>[name,givenOnce(address,name)]));
 /** A section's own address, as signing in returns to it. */
 export function sectionBack(slug:string,section:string,asked:Asked) {
- const state=new URLSearchParams(kept.flatMap(name=>typeof asked[name]==='string'?[[name,asked[name]]]:[])).toString();
+ const state=new URLSearchParams(sectionAsks.flatMap(name=>typeof asked[name]==='string'?[[name,asked[name]]]:[])).toString();
  return `/c/${slug}/${section}${state?`?${state}`:''}`;
 }
 

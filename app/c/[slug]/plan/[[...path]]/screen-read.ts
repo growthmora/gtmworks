@@ -5,7 +5,7 @@ import { ReadFailed } from '@/lib/read-failed';
 import type { ScreenRead } from '@/lib/screen-read';
 import { supabase } from '@/lib/supabase';
 
-type PlanScreen={
+export type PlanScreen={
  /** The Add-on's page the address names, below its own: its path and its query. */
  page:string,
  /** Whose page it is: a Member's, inside the Shell; a Guest's (#1371) or a public board's visitor's (#1370), the Add-on's
@@ -39,7 +39,7 @@ export async function planScreen({slug,path,query}:{slug:string,path:string[],qu
    if(goneHome) return {kind:'go',to:goneHome};
    const theirs=path.length===0||(path.length===1&&guestPages.has(path[0]))||(opened!==null&&await planBoardGuestReads(db,slug,reader.user.id,opened));
    if(theirs===null) throw new ReadFailed('the Guest\'s board');
-   return theirs?{kind:'screen',person:reader.user.id,data:{page,reader:'guest',choices:null}}:{kind:'missing'};
+   return theirs?{kind:'screen',person:reader.user.id,data:{page,reader:'guest',choices:null},alone:true}:{kind:'missing'};
   }
  }
  // A page that left the Plan board (#3420), the Drawer, the Planner or a Personal Settings page, leads to the board's Home
@@ -47,7 +47,7 @@ export async function planScreen({slug,path,query}:{slug:string,path:string[],qu
  const goneTo=path.length===1?goneAddressTo(slug,path[0]):null;
  if(goneTo&&reader?.company) return {kind:'go',to:goneTo};
  const visited=!reader?.company&&opened!==null&&await planBoardPublic(await supabase(),slug,opened);
- if(visited) return {kind:'screen',person:reader?.user.id??'',data:{page,reader:'visitor',choices:null}};
+ if(visited) return {kind:'screen',person:reader?.user.id??'',data:{page,reader:'visitor',choices:null},alone:true};
  // Signed out, a board the Add-on could not tell of leads to sign-in as a private one does, which comes back to ask again.
  if(!reader) return {kind:'go',to:`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`};
  // A removed Member opening the Plan board's root is told so; a board or card address that is not public stays the

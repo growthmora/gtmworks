@@ -1,6 +1,9 @@
 import { use } from 'react';
 import type { MovedScreen } from '@/lib/device-screens.mjs';
 
+// With no connection the code waits for it, as the read does (lib/link.tsx), and the page on the screen stays (#5792).
+const connected=()=>new Promise<void>(back=>addEventListener('online',()=>back(),{once:true}));
+
 const codeOf=new Map<MovedScreen,()=>Promise<unknown>>();
 /** Asks for the code of a screen that comes apart. */
 export const bring=(screen:MovedScreen)=>codeOf.get(screen)?.();
@@ -11,7 +14,7 @@ export const bring=(screen:MovedScreen)=>codeOf.get(screen)?.();
 export function apart<Code>(screens:MovedScreen[],load:()=>Promise<Code>) {
  let coming:Promise<Code>|undefined, failed=false;
  const ask=()=>{
-  if(!coming||failed) { failed=false; coming=load(); coming.catch(()=>{ failed=true; }); }
+  if(!coming||failed) { failed=false; coming=navigator.onLine===false?connected().then(load):load(); coming.catch(()=>{ failed=true; }); }
   return coming;
  };
  for(const screen of screens) codeOf.set(screen,ask);

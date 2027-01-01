@@ -1,7 +1,7 @@
 'use client';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { usageMoney } from '@/lib/settings-sections.mjs';
+import { usageMoney } from '@/lib/usage-figures.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import type { ProfileUsage } from '@/lib/engine/sessions.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';

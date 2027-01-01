@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -140,4 +141,25 @@ test('a page opened by a link and left at its top comes back at its top, not whe
 test('a page whose address changes and changes back under a person who stays where they are keeps their place (#5859)', async () => {
  await draw(); await down(500); link(`${base}/home?file=plan`); await told(); link(`${base}/home`); await told(); expect(box().scrollTop).toBe(500);
  link(`${base}/other`); await told(); expect(box().scrollTop).toBe(0); await step(-1); drawn(); await expect.poll(() => box().scrollTop).toBe(500);
+});
+
+// #5792: the Device app holds what a page is drawn from, and listens for Back before this does.
+test('a page that Back has drawn before anyone else hears of it comes back to its place', async () => {
+ const at = () => flushSync(drawn); addEventListener('popstate', at);
+ try {
+  await draw(); link(`${base}/settings?section=models`); await told(); await down(900); link(`${base}/home`); await told();
+  await step(-1); await expect.poll(() => box().scrollTop).toBe(900);
+ } finally { removeEventListener('popstate', at); }
+});
+
+// #5792: on the way to the other door's page, whose loading frame stands over the one being left.
+test('a page out of sight as it goes over a load hands over the place it was left at', async () => {
+ await draw(); link(`${base}/settings?section=models`); await told(); await down(900);
+ box().style.display = 'none'; await told();
+ const over: Record<string, unknown> = {}; window.dispatchEvent(new CustomEvent('gtmworks:loads', { detail: over }));
+ expect(over[`place:${base}/settings?section=models`]).toEqual({ box: '.sov-main', top: 900 });
+ // All conversations keeps its own place within one door, and is noted for the other's.
+ box().style.display = ''; box().className = 'cvp'; const list = document.querySelector<HTMLElement>('.cvp')!; list.scrollTop = 700; await told(); list.style.display = 'none'; await told();
+ window.dispatchEvent(new CustomEvent('gtmworks:loads', { detail: over }));
+ expect(over[`place:${base}/settings?section=models`]).toEqual({ box: '.cvp', top: 700 });
 });

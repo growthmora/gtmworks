@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { clockOf, useZone } from '@/app/agent-made';

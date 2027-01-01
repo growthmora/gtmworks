@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { UsageSection } from '@/app/settings-section-parts';
 import { Head } from '@/app/settings-page-parts';
 import { i18n, locale } from '@/lib/i18n.mjs';
-import { usageMoney } from '@/lib/settings-sections.mjs';
+import { usageMoney } from '@/lib/usage-figures.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import '@/app/globals.css';
 import '@/app/tokens.css';

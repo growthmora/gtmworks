@@ -4,7 +4,12 @@ import { byHand, bucketFor, machineFor, removing, skip } from './backup-store-ma
 
 // What a run that was cut off leaves in the backup store, and what a restore refuses of a backup there (#5818, ADR 0116).
 
-const listed=async machine=>(await machine.run(['store','list'])).stdout.trim().split('\n').map(line=>line.split(' ')[0]).filter(name=>name!=='The');
+// A list that failed is not an empty store: it ends the test with what the command said (#5902).
+const listed=async machine=>{
+ const list=await machine.run(['store','list']);
+ assert.equal(list.status,0,`store list: ${list.said}`);
+ return list.stdout.trim().split('\n').map(line=>line.split(' ')[0]).filter(name=>name!=='The');
+};
 
 test('a run ended by force in any stage holds nothing, is not listed, and what it sent is not sent again', {skip}, async t=>{
  const bucket=await bucketFor(t), machine=await machineFor(t,{bucket});

@@ -1,7 +1,7 @@
 export const conversation = [
  // A Conversation and a new chat, and the other parts of the app whose specs open one (#5791). The server's door alone has what early-enter
  // (words typed in its HTML before any code), frame (its HTML read as it lands), failed-reads (its pages' status) and older-build (Next's own
- // mark of an action) look at; page-fade counts in one document over pages most of which have not moved. chat-steps, face-frames, message-drawn
+ // mark of an action) look at. chat-steps, face-frames, message-drawn
  // and takeover measure with no other browser beside them, and first-run empties the whole database: each has a project of its own
  // (playwright.config.ts).
  'addons.spec.ts', 'agent-answers.spec.ts', 'agent-details-button.spec.ts', 'agent-details-routines.spec.ts',

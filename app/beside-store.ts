@@ -96,12 +96,12 @@ if(typeof window!=='undefined'&&window.top===window.self) {
  // A reload: the entry still says what stood beside it.
  let kept=hostPage()===null?null:pairIn(window.history.state);
  // A page that came in a document of its own (lib/quiet-moment.ts handsOn): what stood beside the one before stands beside it, but the page
- // itself.
+ // itself. A pair still on its way stands only at the page it was asked for with.
  const handed=handsOn('beside',()=>{
   const {guest,side,leaving}=store.get(), beside=pending??(guest&&!leaving?{page:guest.page,side}:null);
-  return beside&&{slug:slugNow(),[pairMark]:{page:beside.page,side:beside.side}};
+  return beside&&{slug:slugNow(),to:pending?.host,[pairMark]:{page:beside.page,side:beside.side}};
  });
- if(!kept&&handed?.slug===slugNow()&&hostPage()!==null) { const pair=pairIn(handed); if(pair&&keyOf(pair.page)!==keyOf(hostPage()!)) kept=pair; }
+ if(!kept&&handed?.slug===slugNow()&&hostPage()!==null) { const pair=pairIn(handed), here=keyOf(hostPage()!); if(pair&&keyOf(pair.page)!==here&&(!handed.to||handed.to===here)) kept=pair; }
  if(kept) { store.set({...alone,side:kept.side}); mount(kept.page); }
 }
 

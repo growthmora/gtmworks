@@ -1278,6 +1278,7 @@ session holds of a message the Engine took while a turn ran.
 | `prompt.submit` during a turn, with an image | `status: queued`. A row of the person's is in the session **at once**, marked `display_metadata._queued_prompt`, with the words alone (24.7). |
 | Where that row stands | Before the running turn's later rows (24.8). Once its own turn begins it is gone, and an unmarked row at the end takes its place, with the `@image:` line (24.8). |
 | Two messages of words waiting | One marked row, a blank line between them, and one turn for both (24.9). |
+| `prompt.submit` during a turn, its words alone the running turn's own message (#5897) | `status: queued`, as for one that waits, but the message is dropped: no row is written and no turn follows. Read in code and run on `_enqueue_prompt` itself (`tui_gateway/session_auto_continue.py`), which answers `None`; other words are kept. gtmworks ends it as not sent (`lib/engine/turns/dropped.mjs`). |
 | `session.interrupt` with a message waiting | Its marked row stays in the session, marked, also after later messages (24.10). |
 
 ```

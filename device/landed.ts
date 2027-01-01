@@ -17,3 +17,11 @@ export function useLanded<Piece>(piece:Piece):Piece {
  },[piece]);
  return landed?.of===piece?landed.as:piece;
 }
+
+const whole=new WeakMap<object,Promise<unknown>>();
+/** What follows the head of a screen whose page draws its head first: on its way for a page being opened, and beside the head in a page read
+ * again, whose read came as one (#5792). */
+export function restOf<Rest>(data:object):Promise<Rest> {
+ if('rest' in data) return data.rest as Promise<Rest>;
+ const held=whole.get(data)??Promise.resolve(data); whole.set(data,held); return held as Promise<Rest>;
+}

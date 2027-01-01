@@ -11,7 +11,7 @@ import { pageReadAt } from '@/lib/settings-sections.mjs';
 import type { ScreenInParts } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
 
-type NumbersHead={company:string,period:Period,role:string};
+export type NumbersHead={company:string,period:Period,role:string};
 export type NumbersRest={
  /** When this was read: a later read has the parts the browser reads read again. */
  readAt:number,

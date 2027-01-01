@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { counted, locale } from '@/lib/i18n.mjs';
-import { dateFormatter } from '@/lib/activity-log.mjs';
+import { dateFormatter } from '@/lib/date-format.mjs';
 import { useConversationText } from '@/app/conversation/text';
 import { named } from '@/lib/bidi';
 import Link from '@/lib/link';

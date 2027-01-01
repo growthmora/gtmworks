@@ -4,7 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
 import { QuestionsLeft } from '@/app/conversation/question-left';
-import { InboxDone } from '@/app/inbox';
+import { InboxDone } from '@/app/inbox-page';
 import { ToastHost } from '@/app/toast';
 import type { Question } from '@/lib/agent-questions/words.mjs';
 import { LooksProvider } from '@/lib/agent-looks-client';

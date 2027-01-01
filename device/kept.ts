@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { buildHeader, linesType } from '@/lib/page-read.mjs';
 import { cutOffSince, doubtReach, noInstall, onReach, reaches } from '@/lib/install-reach';
 import { forgetReads, readsOfPerson } from '@/lib/kept-reads';
+import { movedScreen } from '@/lib/device-screens.mjs';
 
 // The last reads (#5796, ADR 0115): each answer a page is drawn from is kept in this browser, for the signed-in person alone, and given
 // in the install's place while it does not answer. A page drawn from one is marked with the time it was read (app/reach-line.tsx) and
@@ -9,7 +10,8 @@ import { forgetReads, readsOfPerson } from '@/lib/kept-reads';
 const most=60;
 // What is asked and not answered by then raises the question whether the install is there at all.
 const slow=3000;
-type Kept={person:string,at:number,data:Record<string,unknown>,pieces:string[]};
+// `to`: a screen that only sends on to another moved one (Work to its board). `alone`: no Company's frame stands around it.
+type Kept={person:string,at:number,data:Record<string,unknown>,pieces:string[],to?:string,alone?:true};
 
 /** Who this browser's session says is signed in. It only chooses whose kept reads may be shown: the install checks the session itself. */
 function signedIn():string|null {
@@ -37,15 +39,15 @@ export const useKeptAt=(address:string)=>useSyncExternalStore(changed=>{ listene
 const stored=()=>'caches' in globalThis;
 /** An answer in lines (lib/screen-answer.ts), or whole, as one; null for one that is not all there. */
 function whole(text:string,type:string|null) {
- type Said={kind:string,to?:string,person?:string,data?:Record<string,unknown>,coming?:string[]};
+ type Said={kind:string,to?:string,alone?:true,person?:string,data?:Record<string,unknown>,coming?:string[]};
  if(type!==linesType) return {...JSON.parse(text) as Said,pieces:[] as string[]};
  const [head,...said]=text.trimEnd().split('\n').map(line=>JSON.parse(line) as Said&{part:string,value?:unknown});
  const pieces=said.filter(line=>'value' in line);
  return pieces.length===(head.coming?.length??0)?{...head,data:{...head.data,...Object.fromEntries(pieces.map(({part,value})=>[part,value]))},pieces:pieces.map(({part})=>part)}:null;
 }
-async function put(person:string,address:string,data:Kept['data'],pieces:string[]) {
+async function put(person:string,address:string,read:Omit<Kept,'person'|'at'>) {
  const mine=await caches.open(readsOfPerson(person));
- await mine.put(address,Response.json({person,at:Date.now(),data,pieces} satisfies Kept));
+ await mine.put(address,Response.json({person,at:Date.now(),...read} satisfies Kept));
  await forgetReads(person);
  const held=await mine.keys(); await Promise.all(held.slice(0,Math.max(0,held.length-most)).map(each=>mine.delete(each)));
  // They signed out while this was on its way.
@@ -63,8 +65,9 @@ async function keepScreen(address:string,answer:Response) {
  const person=signedIn(), read=whole(await answer.text(),answer.headers.get('content-type')); if(!read) return;
  if(read.kind==='go'&&read.to?.startsWith('/sign-in')) { await forgetReads(); return; }
  if(read.kind==='missing'||read.to?.startsWith('/no-company')) { await forgetReads(''); return; }
+ if(read.to!==undefined&&movedScreen(read.to.split(/[?#]/)[0])) { if(person) await put(person,address,{data:{},pieces:[],to:read.to}); return; }
  if(read.kind!=='screen') { if(person) await (await caches.open(readsOfPerson(person))).delete(address); return; }
- if(person&&read.person===person) await put(person,address,read.data??{},read.pieces);
+ if(person&&read.person===person) await put(person,address,{data:read.data??{},pieces:read.pieces,...(read.alone?{alone:true}:{})});
 }
 // A Conversation's newest messages are read by its transcript (app/conversation/engine-page.ts) again and again as it grows, so the last
 // of those reads is what its page opens with. That read itself is never answered from here: the transcript would take it for the Engine's word.
@@ -72,13 +75,14 @@ const messagesOf=(conversation:string)=>`/api/conversations/kept/${conversation}
 // `person`: who it was asked for, since the answer names nobody and another may have signed in meanwhile.
 async function keepMessages(person:string|null,address:string,answer:Response) {
  const read=await answer.json() as {state?:string};
- if(person&&person===signedIn()&&(read.state==='found'||read.state==='none')) await put(person,address,read as Kept['data'],[]);
+ if(person&&person===signedIn()&&(read.state==='found'||read.state==='none')) await put(person,address,{data:read,pieces:[]});
 }
 
 /** The kept answer to a screen's read, as it was asked for: in lines, or whole. */
 async function keptScreen(address:string,lines:boolean):Promise<Response|null> {
  const held=await keptRead(address); if(!held) return null;
- const {person,data}=held, url=new URL(address,location.origin); let {pieces}=held;
+ if(held.to!==undefined) return Response.json({kind:'go',to:held.to});
+ const {person,data}=held, head={kind:'screen',person,...(held.alone?{alone:true}:{})}, url=new URL(address,location.origin); let {pieces}=held;
  if(url.pathname==='/api/screens/conversation') {
   const messages=await keptRead(messagesOf(url.searchParams.get('id')??''));
   // Read whole, its page has its messages already.
@@ -86,8 +90,9 @@ async function keptScreen(address:string,lines:boolean):Promise<Response|null> {
   pieces=[...new Set([...pieces,...data.messages?['messages']:[]])];
  }
  say(address,held.at);
- if(!lines) return Response.json({kind:'screen',person,data});
- const said=[{kind:'screen',person,data:{...data,...Object.fromEntries(pieces.map(name=>[name,null]))},coming:pieces},...pieces.map(part=>({part,value:data[part]}))];
+ // What follows a screen's head (`rest`, lib/screen-answer.ts) stands beside it in a read that comes whole.
+ if(!lines) { const {rest,...first}=data; return Response.json({...head,data:pieces.includes('rest')?{...first,...rest as object}:data}); }
+ const said=[{...head,data:{...data,...Object.fromEntries(pieces.map(name=>[name,null]))},coming:pieces},...pieces.map(part=>({part,value:data[part]}))];
  return new Response(said.map(line=>`${JSON.stringify(line)}\n`).join(''),{headers:{'Content-Type':linesType}});
 }
 
@@ -119,7 +124,8 @@ export function keepReads() {
   const url=new URL(input instanceof Request?input.url:String(input),location.href), method=init?.method??(input instanceof Request?input.method:'GET');
   const send=()=>ask(input,init);
   if(method.toUpperCase()!=='GET'||url.origin!==location.origin) return send();
-  if(url.pathname.startsWith('/api/screens/')) return screenRead(url.pathname+url.search,new Headers(init?.headers).get('accept')===linesType,send);
+  // The Plan board's page is a frame of its own, which only the install fills.
+  if(url.pathname.startsWith('/api/screens/')&&url.pathname!=='/api/screens/plan') return screenRead(url.pathname+url.search,new Headers(init?.headers).get('accept')===linesType,send);
   const conversation=url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read'&&url.searchParams.get('offset')==='0'&&url.searchParams.get('conversation');
   if(!conversation||!stored()) return send();
   const person=signedIn(), answer=await send(); if(answer.ok) void keepMessages(person,messagesOf(conversation),answer.clone()).catch(()=>undefined);

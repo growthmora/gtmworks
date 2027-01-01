@@ -6,7 +6,7 @@ import { catalogueAddon } from '@/lib/addons.mjs';
 import type { ScreenRead } from '@/lib/screen-read';
 import { planBoardOffered } from './section-read';
 
-type BoardScreen={
+export type BoardScreen={
  company:string,name:string,
  /** New task is open over the board (/work/new, #836); the board gives it to a writer alone. */
  creating:boolean,

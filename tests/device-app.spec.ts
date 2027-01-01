@@ -84,7 +84,7 @@ test('with the switch on, All conversations opens in the frame and works, with n
  for(const file of files) { expect(file).toMatch(/-[\w-]{8}\.(js|css)$/); expect((await page.request.get(file)).headers()['cache-control']).toContain('immutable'); }
 });
 
-test('a press on a page that has not moved opens the server\'s in the same window, and Back returns; the switch in Settings turns the app on and off',async({page,context})=>{
+test('a press on a page of the server\'s opens it in the same window, and Back returns; the switch in Settings turns the app on and off',async({page,context})=>{
  await conversations();
  await signIn(page,'omar@example.com','/c/pq-learning/settings?section=account');
  const device=page.getByRole('switch',{name:'Device app'});
@@ -96,12 +96,15 @@ test('a press on a page that has not moved opens the server\'s in the same windo
  await expect(rows(page)).toHaveCount(8);
  expect(await drawnBy(page)).toBe('device');
  const asked=pagesAsked(page);
+ // Turned off meanwhile in another tab, whose cookie this one reads: every screen of a Company has moved.
+ await chooseDoor(context,'server');
  const still='/c/pq-learning/numbers';
  await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(still);
  await expect.poll(()=>drawnBy(page)).toBe('server');
  expect(asked.filter(path=>!path.startsWith('part of '))).toEqual([still]);
  expect(context.pages()).toHaveLength(1);
+ await chooseDoor(context,'device');
  await page.goBack();
  await expect(page).toHaveURL(new RegExp(`${home}$`));
  await expect(rows(page)).toHaveCount(8);
@@ -144,6 +147,16 @@ test('a session that ended goes to sign in and returns; a Company of others is "
  failing=false;
  await page.getByRole('button',{name:'Try again'}).click();
  await expect(rows(page)).toHaveCount(7);
+});
+
+// #5796: to the browser an address that differs by its fragment alone is a step of its history, and no load.
+test('at an address with a fragment too, an answer of a newer release loads the page, once',async({page,context})=>{
+ await conversations(); await chooseDoor(context,'device'); await signIn(page,'omar@example.com',home); await page.goto(`${home}#here`); await expect(rows(page)).toHaveCount(8);
+ const asked=pagesAsked(page); let reads=0;
+ await page.route('**/api/screens/conversations?*',async route=>{ reads++; if(asked.length) return route.continue(); const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); });
+ await rows(page).last().hover(); await rows(page).last().getByRole('button',{name:/^Archive/}).click();
+ await expect.poll(()=>asked).toEqual([home]); await expect(rows(page)).toHaveCount(7);
+ await expect(page).toHaveURL(new RegExp(`${home}#here$`)); expect(asked).toEqual([home]); expect(reads).toBeLessThanOrEqual(3);
 });
 
 for(const [name,width,height] of [['computer',1440,900],['phone',390,844]] as const) test(`All conversations looks the same through both doors: ${name}`,async({page,context},info)=>{

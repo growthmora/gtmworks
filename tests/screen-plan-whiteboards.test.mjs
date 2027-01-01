@@ -68,7 +68,9 @@ async function carried(read) {
  for(const who of [...roles,'left','stranger','guest',null]) { const given=await place.as(who,read); assert.deepStrictEqual(JSON.parse(JSON.stringify(given)),given,String(who)); }
 }
 const board=(/** @type {string} */ at)=>({path:`b/${at}`}), planAsked=(/** @type {string|null} */ who,/** @type {Record<string,string>} */ asked={})=>ask(planGET,who,asked);
-const drawn=(/** @type {string} */ person,/** @type {string} */ page,/** @type {string} */ reader,/** @type {unknown} */ choices=null)=>said({kind:'screen',person,data:{page,reader,choices}});
+const drawn=(/** @type {string} */ person,/** @type {string} */ page,/** @type {string} */ reader,/** @type {unknown} */ choices=null)=>said({kind:'screen',person,data:{page,reader,choices},
+ // Its page has no Company's frame around it for one who is no Member.
+ ...(reader==='member'?{}:{alone:true})});
 
 test('the four routes are in the permission table',()=>{
  for(const screen of ['plan','plan-run','whiteboards','whiteboard']) assert.deepEqual(/** @type {Record<string,unknown>} */(routePermissions)[`app/api/screens/${screen}/route.ts`],{GET:'public'},screen);

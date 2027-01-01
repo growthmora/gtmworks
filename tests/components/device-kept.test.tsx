@@ -61,6 +61,17 @@ test('a Conversation opens with the newest messages its transcript read, whole o
  await expect(read(messages)).rejects.toThrow(TypeError);
 });
 
+test('a screen whose head comes first is whole again when it is read as one, one that stands alone still does, and one that sends on to a moved screen still sends; the Plan board\'s, a frame the install fills, is not kept', async () => {
+ const numbers = '/api/screens/numbers?slug=saltmarsh', run = '/api/screens/plan-run?slug=saltmarsh&mention=m1', work = '/api/screens/section?slug=saltmarsh', plan = '/api/screens/plan?slug=saltmarsh';
+ install = address => address === numbers ? inLines({ kind: 'screen', person: ana, data: { title: 'Numbers', rest: null }, coming: ['rest'] }, { part: 'rest', value: { sales: 4 } })
+  : address === run ? Response.json({ kind: 'screen', person: ana, alone: true, data: { run: 1 } }) : address === work ? Response.json({ kind: 'go', to: '/c/saltmarsh/work/kanban?board=b1' }) : screen({ page: '/' });
+ await read(numbers, true); await read(run); await read(work); await read(plan); await expect.poll(async () => (await kept()).sort()).toEqual([numbers, run, work].sort());
+ await cut(); expect(JSON.parse(await read(numbers)).data).toEqual({ title: 'Numbers', sales: 4 });
+ expect((await read(numbers, true)).trimEnd().split('\n').map(line => JSON.parse(line))).toEqual([{ kind: 'screen', person: ana, data: { title: 'Numbers', rest: null }, coming: ['rest'] }, { part: 'rest', value: { sales: 4 } }]);
+ expect(JSON.parse(await read(run))).toEqual({ kind: 'screen', person: ana, alone: true, data: { run: 1 } }); expect(JSON.parse(await read(work))).toEqual({ kind: 'go', to: '/c/saltmarsh/work/kanban?board=b1' });
+ await expect(read(plan)).rejects.toThrow(TypeError);
+});
+
 test('an answer cut short, or with a piece the server could not read, is not kept', async () => {
  const head = { kind: 'screen', person: ana, data: { title: 'Plan', details: null }, coming: ['details'] };
  install = () => inLines(head); await read(chat, true); install = () => inLines(head, { part: 'details' }); await read(chat, true);
@@ -87,8 +98,8 @@ test('a read that sends the person to sign in forgets all of it, and so does one
  install = () => screen({ files: 3 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
  install = () => Response.json({ kind: 'go', to: '/no-company?removed=Saltmarsh' }); await read(chat); await expect.poll(() => kept()).toEqual([]);
  install = () => screen({ files: 3 }); await read(library); await expect.poll(() => kept()).toEqual([library]);
- // A screen that is another's address now sends the person on, and ends its own alone.
- install = () => Response.json({ kind: 'go', to: '/c/saltmarsh/agents/lead' }); await read(chat); expect(await kept()).toEqual([library]);
+ // A screen that is a page of the server's now sends the person there, and ends its own alone.
+ install = () => Response.json({ kind: 'go', to: '/c/saltmarsh/channels' }); await read(chat); expect(await kept()).toEqual([library]);
  install = () => Response.json({ kind: 'go', to: '/sign-in?next=%2Fc' }); await read(chat); await expect.poll(async () => (await caches.keys()).includes(readsOfPerson(ana))).toBe(false);
  sessionStorage.setItem('gw-conversation:co:c1', '{}'); sessionStorage.setItem('gtmworks:other', '1'); const told = vi.fn(), end = onForgotten(told); await forgetReads(); expect([sessionStorage.getItem('gw-conversation:co:c1'), sessionStorage.getItem('gtmworks:other')]).toEqual([null, '1']); await expect.poll(() => told.mock.calls.length).toBe(1); end();
 });

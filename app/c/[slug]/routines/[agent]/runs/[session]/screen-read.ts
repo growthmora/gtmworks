@@ -6,7 +6,7 @@ import type { ScreenRead } from '@/lib/screen-read';
 import { screenReader } from '@/lib/screen-reader';
 import type { RoutineRunData } from './routine-run';
 
-type RoutineRunScreen={
+export type RoutineRunScreen={
  company:string,
  /** Whether the reader may write in a chat, and so ask an Agent about the run. */
  canWrite:boolean,
