@@ -262,7 +262,8 @@ test('a queued message whose Turn ends before its row is answered still names th
  // The row its start read is answered only now, after its Turn ended.
  const row=fake.settings.sessions.get(session).messages.find(message=>message.role==='user'&&message.content==='REPLY second')?.id;
  assert.equal(turnRow(conversation,second.turn),null,'not named before the answer');
- release();
+ // The Turn can end before the read reaches the Engine: there is an answer to let go only once it did.
+ await until(()=>!fake.settings.chat.beforeRows,'the read to reach the Engine'); release();
  await until(()=>turnRow(conversation,second.turn)===row,'the row its end names once the read answers');
 });
 
