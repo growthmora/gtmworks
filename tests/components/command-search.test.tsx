@@ -585,7 +585,8 @@ test('with the Plan board on screen, a place on it found in the box is opened by
 // #5334: the box read on the other keyboard, Arabic or Latin, only where what was typed is nowhere, the messages included.
 test('a name typed with the keyboard on the other language is found and opened; a Latin word still being looked for in messages is left as typed', async () => {
  let hits: (found: { items: { id: string, snippet: string }[], failed: boolean }) => void = () => {};
- const slow = () => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { hits = done; });
+ // Only the answer to "o'm" is held here: the words before it are asked for too once 250 ms pass, and theirs would be dropped (#5908).
+ const slow = (_company: string, words: string) => new Promise<{ items: { id: string, snippet: string }[], failed: boolean }>(done => { if (words === "o'm") hits = done; });
  const plans = async () => [...await conversations(), { id: 'cv-3', title: 'خطة أكتوبر', agent: 'lead', agentName: 'Lead', at: '2026-12-01T10:00:00Z' }];
  const screen = await render(<CommandSearch slug="pq" company="co-1" person="p-keys" role="contributor" writer agents={agents} conversations={plans} messages={slow}/>);
  await userEvent.keyboard('{Control>}k{/Control}');
@@ -596,7 +597,6 @@ test('a name typed with the keyboard on the other language is found and opened; 
  await userEvent.fill(field, 'صثثنمغ حم');
  await expect.element(screen.getByRole('option', { name: /^Weekly plan/ })).toHaveAttribute('aria-selected', 'true');
  // "o'm" is «خطة» on those keys, and may be a word in a message until the messages are read.
- hits = () => {};
  await userEvent.fill(field, "o'm");
  await expect.poll(() => hits.length).toBe(1);
  await expect.element(screen.getByRole('option')).not.toBeInTheDocument();
