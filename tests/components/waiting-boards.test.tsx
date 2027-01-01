@@ -6,6 +6,7 @@ import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
 import { HomeFigures } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
 import { forgetBoardReads, type BoardCard } from '@/app/board-read';
+import type { CompanyCard } from '@/lib/company-card.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -142,6 +143,49 @@ test('a Card opened by an address that names its board previews that board\'s Ca
  </main></div></>);
  await expect.poll(() => document.querySelector('dialog')?.textContent ?? '').toContain('The Nile card');
  expect(document.querySelector('dialog')!.textContent).not.toContain('The default board card');
+});
+
+// #5944: a link may name no board, and the window then opens on the board this browser chose until the read of every board
+// says where the Card lives. That answer redraws the window only when it is another board's.
+const openedBeforeEveryBoard = async (lives: BoardCard) => {
+ address.search = `card=${lives.id}`;
+ let land = () => {};
+ const landed = new Promise<void>(done => { land = done; });
+ const boards = window.fetch;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/board/every?')) await landed;
+  if (!url.startsWith('/api/board/card?')) return boards(url);
+  const board = new URL(url, 'http://x').searchParams.get('board');
+  return answer({ card: { id: lives.id, title: `${lives.title} (${board})`, column: 'blocked', archived: false, symbol: null, agent: null, question: null, limit: null, line: null, madeBy: null,
+   createdAt: now, completedAt: null, description: '', summary: null, result: null, fieldsRead: false, priority: 0, workspaceKind: null, workspacePath: null, skills: [], goalMode: false, goalMaxTurns: null,
+   modelOverride: null, providerOverride: null, effort: null, blocks: 0, failures: 0, cause: null, latest: null, steps: [], waitsFor: [], waitedBy: [], childResults: [], diagnostics: [], comments: [],
+   review: null, activity: [], runs: [], files: [] } satisfies CompanyCard, columns, manual: {} });
+ });
+ const screen = await render(<><div className="gw"><main className="content">
+  <Waiting company={company} slug="pq-learning" writer me="p1" items={[]} people={{ slug: 'pq-learning' }}/>
+ </main></div></>);
+ return { screen, land };
+};
+
+test('a title field opened before every board is read stays open once they are', async () => {
+ const { screen, land } = await openedBeforeEveryBoard(here);
+ await screen.getByRole('button', { name: 'Plan the launch (default)' }).click();
+ const field = screen.getByRole('textbox', { name: 'Task title' });
+ await expect.element(field).toHaveFocus();
+ const drawn = field.element();
+ land();
+ await expect.poll(() => tiles().length).toBe(2);
+ expect(drawn.isConnected, 'the field is the one the person opened').toBe(true);
+ await expect.element(field).toHaveFocus();
+});
+
+test('a Card that turns out to live on another board than the chosen one is drawn again from its own', async () => {
+ const { screen, land } = await openedBeforeEveryBoard(there);
+ await screen.getByRole('button', { name: 'The client asked which month (default)' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Task title' })).toBeVisible();
+ land();
+ await expect.element(screen.getByRole('button', { name: 'The client asked which month (nile)' })).toBeVisible();
+ expect(document.querySelector('#cw-title-in'), 'no field of the other board\'s Card is left open').toBeNull();
 });
 
 // #3338 review: a read that failed with nothing kept is not "nothing waits". The menu holds its place, Waiting on you says
