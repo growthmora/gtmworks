@@ -72,6 +72,14 @@ in. An Administrator changes that with **What counts as a sale** or **What count
 field whose date an order counts on. Odoo counts by the rule before it is saved, so a rule it refuses is not saved and its
 reason is shown, and a rule it takes shows at once how many sales and leads it gives for the last 30 days.
 
+### A figure of your own, and a Target
+
+What the tiles do not count, an Agent can: ask it in a chat for the number you want, such as the invoices paid this week. It
+proposes a **Saved figure**, a question to Odoo that gtmworks asks again by itself, the main Agent checks it, and an Administrator
+switches it on under **Saved figures** on **Numbers**, from its sentence, its last eight weeks or months and the check. It works
+with every App an Agent has that reads, Odoo or another. An Administrator sets a **Target** on it, or on a tile, for each week or
+each month; the verdict is given when the week or the month closes.
+
 ### Leads and sales by campaign
 
 **Campaigns** on the same page joins the two apps by the campaign's name, letter for letter: the name on Odoo's lead or order

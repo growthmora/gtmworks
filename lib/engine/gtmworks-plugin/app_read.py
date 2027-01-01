@@ -306,27 +306,43 @@ def app_call(ctx):
     return call
 
 
+def company(ctx, kind, main: str, profiles: list[str], until: float, reader_zone: ZoneInfo | None):
+    """A Company, of the App class `kind`, in the gateway: its profiles that hold that App, each in its own scope."""
+    from gateway.run import _profile_runtime_scope
+    from . import apps
+    homes = homes_of(main, profiles)
+    holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
+    return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), app_call(ctx), now=lambda: now(reader_zone),
+                seconds=until - time.monotonic())
+
+
+def homes_of(main: str, profiles: list[str]) -> dict[str, Path]:
+    """Where the Engine keeps each of a Company's profiles; ValueError when there is no such Company here."""
+    from hermes_cli.profiles import get_profile_dir
+    homes = {name: Path(get_profile_dir(name)) for name in [main, *profiles]}
+    if not homes[main].is_dir():
+        raise ValueError("company")
+    return homes
+
+
 def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     """Adds `routes` (path to act) to the gateway's listener for the App of `kind`, a Company class. `answer(body, act,
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
-    from . import apps
+    def answered(body, act: str, until: float) -> dict:
+        return answer(body, act, lambda main, profiles: company(ctx, kind, main, profiles, until, zone_of(body)))
+    listen(ctx, kind.APP, routes, answered)
 
-    def company_of(main: str, profiles: list[str], until: float, reader_zone: ZoneInfo | None):
-        from gateway.run import _profile_runtime_scope
-        from hermes_cli.profiles import get_profile_dir
-        homes = {name: Path(get_profile_dir(name)) for name in profiles}
-        if not homes[main].is_dir():
-            raise ValueError("company")
-        holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), app_call(ctx), now=lambda: now(reader_zone),
-                    seconds=until - time.monotonic())
 
+def listen(ctx, name: str, routes: dict[str, str], answer, started=None) -> None:
+    """Adds `routes` (path to act) to the gateway's listener, on threads of their own named by `name`: `answer(body, act, until)` gives
+    a route's answer before that moment, or raises ValueError when the request is not one it answers. `started()` is called once the
+    gateway has them."""
     def wire(app, adapter) -> None:
         import asyncio
         from concurrent.futures import ThreadPoolExecutor
         from aiohttp import web
 
-        workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix=f"gtmworks-{kind.APP}")
+        workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix=f"gtmworks-{name}")
 
         def route(act: str):
             async def handle(request):
@@ -336,15 +352,16 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
                 until = time.monotonic() + SECONDS
                 try:
                     body = await request.json()
-                    return web.json_response(await asyncio.get_running_loop().run_in_executor(
-                        workers, answer, body, act, lambda main, profiles: company_of(main, profiles, until, zone_of(body))))
+                    return web.json_response(await asyncio.get_running_loop().run_in_executor(workers, answer, body, act, until))
                 except ValueError as error:
                     return web.json_response({"detail": str(error)}, status=422)
             return handle
 
         for path, act in routes.items():
             app.router.add_post(path, route(act))
+        if started:
+            started()
 
-    # The Engine wires one handler of a plugin a name (gateway/platforms/base.py _wire_plugin_handlers), so each App's has its own.
-    wire.__qualname__ = f"{wire.__qualname__}.{kind.APP}"
+    # The Engine wires one handler of a plugin a name (gateway/platforms/base.py _wire_plugin_handlers), so each has its own.
+    wire.__qualname__ = f"{wire.__qualname__}.{name}"
     ctx.register_platform_handler("api_server", wire)

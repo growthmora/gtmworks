@@ -18,7 +18,7 @@ insert into isolation_matrix(name) values
  ('good_morning_results'),('good_mornings'),('good_morning_switches'),
  ('conversation_archives'),('conversation_attachments'),('conversation_label_marks'),('conversation_labels'),('conversation_messages'),('conversation_notes'),('conversation_queued_turns'),
  ('conversation_run_notes'),('conversation_run_reservations'),('conversation_run_ends'),('conversation_run_resets'),('conversation_run_ran_out'),('conversation_writers'),('conversations'),
- ('held_agent_changes'),('hermes_agents'),
+ ('figure_presses'),('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
  ('note_runs'),('numbers_layouts'),('open_tabs'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('standing_permissions'),('standing_permission_routines'),('standing_permission_runs'),('stopped_runs'),('team_chat_answers'),('team_chat_awaited'),('team_chat_mentions'),('team_chat_opens'),('team_chat_reactions'),('team_chat_stops'),('team_chat_writers'),
@@ -43,6 +43,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('plan_board_acts', $${"act": "'summary'", "board_id": "gen_random_uuid()", "card_id": "gen_random_uuid()", "list_id": "null"}$$),
  -- An Invite link (#950) is an invite with its label, a Role that is not Administrator, its hash and its end.
  ('company_links', $${"kind": "'invite'", "secret_hash": "repeat('ab', 32)", "label": "'Isolation'", "role": "'viewer'", "ends_at": "now() + interval '7 days'"}$$),
+ -- A press for a figure (#5940) is one of its acts.
+ ('figure_presses', $${"act": "'target'"}$$),
  -- A Run Stop found open (#478) sits in one place too; this row names a Conversation.
  ('stopped_runs', $${"conversation_id": "gen_random_uuid()", "run_id": "'isolation'"}$$),
  -- A channel's archive or restore (#675).
