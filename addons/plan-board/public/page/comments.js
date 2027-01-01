@@ -215,6 +215,8 @@ function describe(entry) {
     // On hold and off it, and a channel of another card's piece (#5556).
     case 'card.content_held': return t('historyContentHeld', String(after.version), `\u2068${after.reason}\u2069`);
     case 'card.content_released': return t('historyContentReleased', String(after.version));
+    // A channel of its Content section written (#5840).
+    case 'card.content_written': return t({ added: 'historyContentChannelAdded', removed: 'historyContentChannelRemoved' }[after.was] ?? 'historyContentChannelChanged', `\u2068${after.channel}\u2069`);
     case 'card.piece_joined': return t('historyPieceJoined', `\u2068${after.ofName}\u2069`);
     case 'card.piece_left': return t('historyPieceLeft');
     default: return t('historyChanged');

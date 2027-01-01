@@ -12,7 +12,7 @@ export const mediaSrc = attachment => `api/files/${attachment.file}${isVideo(att
 /** Why the store refused a write of content, each by its own words; the channel or the comment's number it is about, and the attachment, are put in. */
 const refusals = new Set(['contentReviewerInvalid', 'contentReviewerOnly', 'contentNoReviewer', 'contentRejected', 'contentMirror', 'contentNoChannels', 'contentTooManyChannels', 'contentChannelName',
   'contentChannelTwice', 'contentPlatformUnknown', 'contentNoText', 'contentTextTooLong', 'contentTooManyAttachments', 'contentAttachmentMissing', 'contentAttachmentLink', 'contentAttachmentKind', 'contentAttachmentTwice',
-  'contentNotChecked', 'contentNotWaiting', 'contentNotRejected', 'contentNoteTooLong', 'contentAnswerInvalid', 'contentChanged', 'contentOnHold', 'contentHoldReason',
+  'contentNotChecked', 'contentUnsent', 'contentChannelChanged', 'contentChannelGone', 'contentChannelInvalid', 'contentNotWaiting', 'contentNotRejected', 'contentNoteTooLong', 'contentAnswerInvalid', 'contentChanged', 'contentOnHold', 'contentHoldReason',
   'contentReasonWords', 'contentReasonTwice', 'contentReasonsMany', 'contentReasonsWho', 'contentReasonsChanged', 'contentCommentsTooMany', 'contentCommentTooLong', 'contentCommentInvalid', 'contentCommentGone']);
 /** What a refused write of a card's content says. @param {any} error */
 export const contentRefused = error => refusals.has(error?.reason) ? t(error.reason, String(error.answered?.channel ?? error.answered?.number ?? ''), error.answered?.attachment ?? '') : failedWith(error);

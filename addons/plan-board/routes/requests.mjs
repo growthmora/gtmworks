@@ -12,7 +12,7 @@ export const largestCardBody=128*1024;
 /**
  * The largest body of a card's content submitted (#5555): every channel store/content.mjs takes at its longest text, each
  * character an escaped surrogate pair (12 bytes in JSON), and room for the names and the attachments' ids. What a channel
- * may hold is the store's to refuse.
+ * may hold is the store's to refuse. One channel's write (#5840) names its text and the one it opened, and is within it.
  */
 export const largestContent=2*1024*1024;
 /**

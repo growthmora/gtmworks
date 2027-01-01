@@ -37,19 +37,25 @@ function upload(card, file, { cover = false } = {}) {
   attaching.set(card.id, [...sending, one]);
   say(t('uploading', one.name));
   drawCard();
-  saveCard(card, `/attachments${cover ? '?cover=true' : ''}`, 'POST', file, { draw: false,
+  return saveCard(card, `/attachments${cover ? '?cover=true' : ''}`, 'POST', file, { draw: false,
     headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Plan-Board-Upload': encodeURIComponent(one.name) } })
     .then(made => {
       attaching.set(card.id, (attaching.get(card.id) ?? []).filter(other => other !== one));
       if (made) say(''); else notice(t('uploadFailed', one.name));
       drawCard();
+      return made?.attachment ?? null;
     });
 }
-/** Files chosen, dropped or pasted together, sent one after another; those too large are named together, after the rest are said on their way (#4281). */
+/**
+ * Files chosen, dropped or pasted together, sent one after another; those too large are named together, after the rest are
+ * said on their way (#4281). Answers the id of each as the card's attachment, or null for one not sent.
+ * @returns {Promise<(string|null)[]>}
+ */
 export function uploadAll(card, files) {
   const large = [...files].filter(file => file.size > largestFile);
-  for (const file of files) if (!large.includes(file)) upload(card, file);
+  const sent = [...files].filter(file => !large.includes(file)).map(file => upload(card, file));
   if (large.length) notice(large.length === 1 ? t('fileTooLarge', large[0].name) : t('filesTooLarge', large.map(file => file.name).join(', ')));
+  return Promise.all(sent);
 }
 /** A file picker that sends what is chosen. */
 function picker(label, focus, chosen, accept) {
@@ -60,7 +66,9 @@ function picker(label, focus, chosen, accept) {
 
 export function drawAttachments(card) {
   const sending = attaching.get(card.id) ?? [];
-  if (!card.attachments.length && !sending.length) return null;
+  // The files of its content are found there, under the version that holds them (#5840).
+  const own = outside(card);
+  if (!own.length && !sending.length) return null;
   const rowOf = attachment => {
     // An image's or a PDF's thumbnail is one more door to the viewer its name opens (#3613): the picture is what is clicked.
     const open = () => { held.viewing = { attachment: attachment.id }; held.popover = null; drawCard(); cardWindow.querySelector('.viewer')?.focus(); };
@@ -94,8 +102,8 @@ export function drawAttachments(card) {
         canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
   };
-  const links = card.attachments.filter(attachment => attachment.url).map(rowOf);
-  const files = [...card.attachments.filter(attachment => !attachment.url).map(rowOf), ...sending.map(one => el('li', { class: 'attachment sending', 'aria-busy': 'true' },
+  const links = own.filter(attachment => attachment.url).map(rowOf);
+  const files = [...own.filter(attachment => !attachment.url).map(rowOf), ...sending.map(one => el('li', { class: 'attachment sending', 'aria-busy': 'true' },
     el('span', { class: 'thumb file', 'aria-hidden': 'true', text: '…' }), el('p', { dir: 'auto', text: t('uploading', one.name) })))];
   return el('section', { class: 'card-attachments card-section', 'aria-labelledby': 'card-attachments' },
     el('div', { class: 'card-section-head' }, icon('clip', 20), el('h3', { id: 'card-attachments', text: t('attachments') }),
@@ -105,13 +113,18 @@ export function drawAttachments(card) {
       files.length ? el('div', { class: 'attachment-group' }, el('h4', { text: t('files') }), el('ul', { class: 'attachments' }, files)) : null));
 }
 
-/** The viewer: an image or a PDF of the card, in place, with the ones before and after it. */
+/** The card's attachments that no version of its content holds, nor its content now (content.js, #5840). */
+const outside = card => { const inside = held.contentFiles?.(card); return inside?.size ? card.attachments.filter(one => !inside.has(one.id)) : card.attachments; };
+/** What the viewer walks: the images and PDFs of Attachments, or a channel's pictures and videos in their order (`among`, #5840). */
+const walked = card => { const { among } = held.viewing; return among ? among.map(id => card.attachments.find(one => one.id === id)).filter(one => one && (inViewer(one) || one.type === 'video/mp4')) : outside(card).filter(inViewer); };
+
+/** The viewer: an image or a PDF of the card, or a channel's video, in place, with the ones before and after it. */
 export function drawViewer(card) {
-  const shown = card.attachments.filter(inViewer);
+  const shown = walked(card);
   const at = shown.findIndex(one => one.id === held.viewing.attachment);
   if (at < 0) { held.viewing = null; return null; }
   const attachment = shown[at];
-  const close = () => { held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="open-${attachment.id}"]`) ?? cardWindow.querySelector('.card-window')).focus(); };
+  const close = () => { const from = held.viewing?.from ?? 'open-'; held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="${from}${attachment.id}"]`) ?? cardWindow.querySelector('.card-window')).focus(); };
   return el('div', { class: 'viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': attachment.name, tabindex: '-1' },
     el('div', { class: 'viewer-head' }, el('h3', { dir: 'auto', text: attachment.name }),
       el('span', { class: 'muted', text: t('viewerOf', String(at + 1), String(shown.length)) }),
@@ -119,16 +132,17 @@ export function drawViewer(card) {
       el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })),
     el('div', { class: 'viewer-body' }, isImage(attachment)
       ? el('img', { src: fileAddress(attachment.file), alt: attachment.name })
+      : attachment.type === 'video/mp4' ? el('video', { src: `${fileAddress(attachment.file)}?play`, controls: true, preload: 'metadata', 'aria-label': attachment.name })
       : el('iframe', { src: fileAddress(attachment.file), title: attachment.name })),
     shown.length > 1 ? el('div', { class: 'viewer-steps' },
       el('button', { type: 'button', text: t('previous'), onclick: () => stepViewer(card, -1) }),
       el('button', { type: 'button', text: t('next'), onclick: () => stepViewer(card, 1) })) : null);
 }
 export function stepViewer(card, step) {
-  const shown = card.attachments.filter(inViewer);
+  const shown = held.viewing ? walked(card) : [];
   const at = shown.findIndex(one => one.id === held.viewing?.attachment);
   if (at < 0 || shown.length < 2) return;
-  held.viewing = { attachment: shown[(at + step + shown.length) % shown.length].id };
+  held.viewing = { ...held.viewing, attachment: shown[(at + step + shown.length) % shown.length].id };
   drawCard();
   cardWindow.querySelector('.viewer')?.focus();
 }

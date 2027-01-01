@@ -23,6 +23,7 @@ rules. Names and shapes follow Trello's MCP server where they map, so instructio
 - ``plan_add_comment``: a comment under the Agent's own name;
 - ``plan_submit_content``: a card's finished content submitted to the board's reviewer (#5555), whose answer
   ``plan_get_card`` reads back;
+- ``plan_write_channel``: one channel of a card's Content section added, changed or removed (#5840);
 - ``plan_hold_content``, ``plan_join_channel``: a submission put on hold with a reason or taken off it, and a card said to
   be another channel of a card's piece, or no more (#5556).
 """
@@ -76,6 +77,10 @@ REASONS = {
     "contentAttachmentLink": "This attachment is a link. Attach the picture or the video itself.",
     "contentAttachmentKind": "This attachment is neither a picture (PNG, JPEG, GIF or WebP) nor an MP4 video.",
     "contentAttachmentTwice": "One attachment is named twice in this channel.",
+    "contentUnsent": ("The card's Content section holds words of this channel that no submission has, and this one does not. Read the "
+                      "card, and submit without channels to send the section as it is, or change the channel first (plan_write_channel)."),
+    "contentChannelChanged": "This channel was changed since you read it. Read the card again, then write it again.",
+    "contentChannelGone": "This channel is no longer in the card's Content section. Read the card again.",
     "contentOnHold": "This card is on hold. Take it off hold first (plan_hold_content).",
     "contentNotWaiting": "Nothing of this card waits for the reviewer now, so there is nothing to put on hold.",
     "contentHoldReason": "Say why it is on hold, in 1 to 1000 characters.",
@@ -390,17 +395,38 @@ def submit_content(args: dict, **kwargs) -> str:
     the submission already there, so a retry makes no second."""
     card = _id(args.get("cardId"))
     channels = args.get("channels")
-    if not card or not isinstance(channels, list) or not all(isinstance(one, dict) for one in channels):
+    if not card or (channels is not None and (not isinstance(channels, list) or not all(isinstance(one, dict) for one in channels))):
         return _answer(False, error="Give the card's id and its channels, each with its name and text.")
-    body = {"channels": [{"name": one.get("name"), "text": one.get("text"), "attachments": one.get("attachments") or [],
-                          **({"platform": one["platform"]} if one.get("platform") not in (None, "") else {})}
-                         for one in channels], "checkedBy": args.get("checkedBy")}
+    body = {"checkedBy": args.get("checkedBy")}
+    if channels is not None:
+        body["channels"] = [{"name": one.get("name"), "text": one.get("text"), "attachments": one.get("attachments") or [],
+                             **({"platform": one["platform"]} if one.get("platform") not in (None, "") else {})}
+                            for one in channels]
     status, read = _ask("POST", f"cards/{card}/content", _session(kwargs), body)
     if status not in (200, 201) or not isinstance(read, dict):
         return _refusal(status, read)
     newest = (read.get("submissions") or [{}])[0]
     return _answer(True, submission=newest.get("id"), version=newest.get("version"), state=newest.get("state"),
                    reviewer=(read.get("reviewer") or {}).get("name"), repeated=bool(read.get("repeated")))
+
+
+def write_channel(args: dict, **kwargs) -> str:
+    """One channel of a card's Content section added, changed or removed (#5840): a change names the channel as
+    it was read, whole, so nobody's newer words or files are written over."""
+    card, channel, opened = _id(args.get("cardId")), args.get("channelId"), args.get("opened")
+    if not card or (channel is not None and not _id(channel)):
+        return _answer(False, error="Give the card's id, and the channel's when you change one.")
+    fields = {one: args[one] for one in ("name", "platform", "text", "attachments") if one in args}
+    if channel is None:
+        status, read = _ask("POST", f"cards/{card}/content/channels", _session(kwargs), fields)
+    elif not isinstance(opened, dict):
+        return _answer(False, error="Give the channel as you read it (opened).")
+    else:
+        status, read = _ask("PATCH", f"cards/{card}/content/channels/{_id(channel)}", _session(kwargs),
+                            {**fields, "opened": opened, "remove": args.get("remove") is True})
+    if status not in (200, 201) or not isinstance(read, dict):
+        return _refusal(status, read)
+    return _answer(True, channels=[{"id": one.get("id"), "name": one.get("name")} for one in read.get("channels") or []])
 
 
 def hold_content(args: dict, **kwargs) -> str:
@@ -439,8 +465,9 @@ SCHEMAS = {
     "plan_get_board": ("Read a Plan board you are a member of: its lists and cards, labels, Custom Fields and people.",
                        {"boardId": ID_FIELD}, ["boardId"]),
     "plan_get_card": ("Read a Plan card on a board you are a member of: its list, description, dates, labels, people, "
-                      "checklists and comments, and its content submitted for review (content): each channel with its platform, "
-                      "and the reviewer's answers with their reasons, their note and their numbered comments. A comment is about its "
+                      "checklists and comments, and its content (content): the channels of its Content section now (channels), each with "
+                      "its id, platform, text and attachments, whether they changed since they were last submitted (edited), and each "
+                      "submission with the reviewer's answers with their reasons, their note and their numbered comments. A comment is about its "
                       "channel's words in quote, letter for letter, or about an attachment: a point of a picture (x and y, "
                       "shares of its width and height from its left and top, so 0.5 is the middle) or a second of a video.",
                       {"cardId": ID_FIELD}, ["cardId"]),
@@ -485,10 +512,10 @@ SCHEMAS = {
                          {"cardId": ID_FIELD, "text": {"type": "string"}}, ["cardId", "text"]),
     "plan_submit_content": ("Submit a card's finished content to the board's content reviewer, who accepts it, asks for "
                             "changes or rejects the idea, with reasons, a note or comments on its parts, or without any. Submit only what was checked and is ready to be published as it "
-                            "is. Read the answer later with plan_get_card. If the card's description or a submitted "
+                            "is. Leave channels out to submit the card's Content section as it stands. Read the answer later with plan_get_card. If the card's description or a submitted "
                             "attachment changes afterwards, submit it again.",
                             {"cardId": ID_FIELD,
-                             "channels": {"type": "array", "description": "One entry for each channel the piece is for.",
+                             "channels": {"type": "array", "description": "One entry for each channel the piece is for. The card's Content section then says the same.",
                                           "items": {"type": "object", "required": ["name", "text"], "properties": {
                                               "name": {"type": "string", "description": "The channel, such as Instagram."},
                                               "platform": {"type": "string", "enum": list(PLATFORMS), "description": (
@@ -497,7 +524,19 @@ SCHEMAS = {
                                               "attachments": {"type": "array", "items": {"type": "string"}, "description": (
                                                   "Ids of the card's own pictures and MP4 videos, in the order they are shown.")}}}},
                              "checkedBy": {"type": "string", "description": "Who checked the piece before you submit it."}},
-                            ["cardId", "channels", "checkedBy"]),
+                            ["cardId", "checkedBy"]),
+    "plan_write_channel": ("Write one channel of a card's Content section, where the team prepares what is published on each channel "
+                           "before it is submitted for review: add a channel (no channelId), or change or remove one. The card's "
+                           "description stays for the brief. A change after a submission means it is submitted again.",
+                           {"cardId": ID_FIELD, "channelId": {**ID_FIELD, "description": "The channel's id, as plan_get_card gives it in content.channels. Leave it out to add one."},
+                            "name": {"type": "string", "description": "The channel, such as Instagram."},
+                            "platform": {"type": ["string", "null"], "description": f"The platform the channel is on ({', '.join(PLATFORMS)}), or null for none."},
+                            "text": {"type": "string", "description": "The exact text its audience will read."},
+                            "attachments": {"type": "array", "items": {"type": "string"}, "description": (
+                                "Ids of the card's own pictures and MP4 videos, in the order they are shown.")},
+                            "opened": {"type": "object", "description": "With channelId: the channel as plan_get_card gave it, whole. It is refused if anything of it changed since."},
+                            "remove": {"type": "boolean", "description": "true removes the channel. Its files stay on the card."}},
+                           ["cardId"]),
     "plan_hold_content": ("Put a card's submission that waits for the reviewer on hold, with the reason the team paused it: it leaves "
                           "the reviewer's feed and is no answer. Or take it off hold: it waits again, unless the card changed "
                           "meanwhile, and then it is submitted again.",
@@ -515,6 +554,7 @@ HANDLERS = {
     "plan_add_checklist_item": add_checklist_item, "plan_update_checklist_item": update_checklist_item,
     "plan_delete_checklist_item": delete_checklist_item, "plan_attach_file_to_card": attach_file_to_card,
     "plan_add_comment": add_comment, "plan_submit_content": submit_content,
+    "plan_write_channel": write_channel,
     "plan_hold_content": hold_content, "plan_join_channel": join_channel,
 }
 TOOLS = tuple(SCHEMAS)

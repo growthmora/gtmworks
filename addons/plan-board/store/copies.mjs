@@ -1,6 +1,7 @@
 import { Refused } from '../refused.mjs';
 import { agentOn, memberReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { copyChannels } from './content-channels.mjs';
 import { dateColumns, listColumns, locationColumns } from './rows.mjs';
 
 // A Plan card's parts as they are copied, moved or mirrored with it (#1375, #1379, #1380, #1701): its files, its labels
@@ -207,15 +208,15 @@ export async function copyMembers(db,by,from,to,board) {
 /**
  * A card copied with its list or its board (#1380, #1683, #4187), at its own position in the list `list` of the board
  * `board`: its dates, its description and the images in it, its cover, its location, its members who read that board, its
- * labels (`labels` maps them to the board's own, none on the card's own board), its attachments, stickers and checklists,
- * each file a stored copy of its own; a template stays one, and a mirror shows the same card. Its Custom Fields' values are
+ * labels (`labels` maps them to the board's own, none on the card's own board), its attachments, stickers, checklists
+ * and Content section (#5840), each file a stored copy of its own; a template stays one, and a mirror shows the same card. Its Custom Fields' values are
  * the caller's, which knows the fields they go to. A part is copied only when the card has it. Returns the copy's id.
  * @param {Connection} db @param {Asker} by @param {string} from @param {{board:string,list:string,labels?:Map<string,string>}} to
  */
 export async function cardCopied(db,by,from,{board,list,labels}) {
  const [has]=await db.query(`select c.cover_attachment as cover,position('](files/' in c.description)>0 as files,
   exists(select 1 from plan_board.attachments x where x.card_id=c.id) as attachments,exists(select 1 from plan_board.card_stickers x where x.card_id=c.id) as stickers,
-  exists(select 1 from plan_board.checklists x where x.card_id=c.id) as checklists from plan_board.cards c where c.id=$1`,[from]);
+  exists(select 1 from plan_board.checklists x where x.card_id=c.id) as checklists,exists(select 1 from plan_board.content_channels x where x.card_id=c.id) as content from plan_board.cards c where c.id=$1`,[from]);
  const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
   select company_id,$2,$3,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},$4 from plan_board.cards where id=$1 returning id`,[from,board,list,by.person]);
  await copyMembers(db,by,from,made.id,board);
@@ -225,10 +226,9 @@ export async function cardCopied(db,by,from,{board,list,labels}) {
  if(has.files) await copyFiles(db,from,made.id,by.person);
  // Its attachments (#1375), each file copied in the storage as the copy's own (#1719), and its cover made from the copy's
  // attachment when it is one; a cover's colour, size or library photo (#1775) came with the row.
- if(has.attachments) {
-  const attachments=await copyAttachments(db,by.company,from,made.id,by.person);
-  if(has.cover&&attachments.has(has.cover)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(has.cover)]);
- }
+ const attachments=has.attachments?await copyAttachments(db,by.company,from,made.id,by.person):new Map();
+ if(has.cover&&attachments.has(has.cover)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(has.cover)]);
+ if(has.content) await copyChannels(db,from,made.id,board,attachments);
  if(has.stickers) await copyStickers(db,by.company,from,made.id);
  if(has.checklists) await copyChecklists(db,by,from,made.id);
  return made.id;
