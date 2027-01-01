@@ -30,14 +30,18 @@ export function PagePlace() {
  // `shown`: the address drawn, whose place is noted; `putting`: it is being brought to its place, so a scroll the browser makes meanwhile says nothing.
  const shown=useRef(''), putting=useRef(false);
  useEffect(()=>{
+  // Where a page that keeps its own place was last seen, for a load alone.
+  let own:{at:string,place:Left}|undefined;
   const note=({target:box}:Event)=>{
    // Nor does a page out of sight, or under the frame of the one on its way.
    if(!(box instanceof HTMLElement)||putting.current||!box.clientHeight||box.closest('[data-page-opening]')) return;
-   const name=boxes.find(each=>box.matches(each)); if(name) left.set(shown.current,{box:name,top:box.scrollTop});
+   const name=boxesAtLoad.find(each=>box.matches(each)); if(!name) return;
+   const place={box:name,top:box.scrollTop}; if(boxes.includes(name)) left.set(shown.current,place); else own={at:shown.current,place};
   };
   const loads=goesOver(over=>{
    for(const [at,place] of left) over[mark+at]=place;
-   over[mark+here()]=scrolledBox(boxesAtLoad);
+   // Out of sight under the next page's loading frame, a box tells no place: the one noted last stands.
+   const at=here(), now=scrolledBox(boxesAtLoad)??(own?.at===at?own.place:undefined); if(now) over[mark+at]=now;
   });
   document.addEventListener('scroll',note,{capture:true,passive:true});
   return ()=>{ loads(); document.removeEventListener('scroll',note,{capture:true}); };

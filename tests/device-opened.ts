@@ -3,7 +3,7 @@ import { placeAt } from '../device/address';
 import { deviceCookie } from '../lib/device-screens.mjs';
 import { readAheadHeader } from '../lib/read-ahead.mjs';
 
-// One spec goes through both doors unchanged (#5792, tests/doors.ts), so `goto`, `reload`, `goBack` and `goForward` promise of a page the
+// One spec goes through both doors unchanged (#5792, tests/doors.ts), so `goto`, `reload`, `goBack`, `goForward` and the wait for `load` promise of a page the
 // Device app draws what they promise of the server's: when they answer, the page is there with the frames in it, and its
 // status says whether there is such a page. The server's document says both by itself. The Device app's is the same start page at
 // every address (app/device/route.ts), so what it draws is waited for, and "not found" is read where the server says it, in
@@ -37,8 +37,17 @@ function crossing(page: Page) {
   };
 }
 
+/** Waits for what the Device app draws, where the page is its own. */
+const drawn = async (page: Page) => {
+  if (!await page.evaluate(isDevice).catch(() => false)) return false;
+  await page.waitForFunction(isDrawn, undefined, { timeout: patience }).catch(() => undefined);
+  return true;
+};
+
 function watchPage(page: Page) {
   const landed = crossing(page);
+  const loaded = page.waitForLoadState.bind(page);
+  page.waitForLoadState = async (state = 'load', options) => { await loaded(state, options); if (state === 'load') await drawn(page); };
   for (const name of ['goto', 'reload', 'goBack', 'goForward'] as const) {
     const open = page[name].bind(page) as (...given: unknown[]) => Promise<Response | null>;
     Object.assign(page, { [name]: async (...given: unknown[]) => {
@@ -50,8 +59,7 @@ function watchPage(page: Page) {
       try {
         const answer = await open(...given);
         // One that went on to another page meanwhile (sign-in) has nothing here to wait for.
-        if (waitUntil !== 'load' || !await page.evaluate(isDevice).catch(() => false)) return answer;
-        await page.waitForFunction(isDrawn, undefined, { timeout: patience }).catch(() => undefined);
+        if (waitUntil !== 'load' || !await drawn(page)) return answer;
         return answer && await said.at(-1) ? saying(answer, 404) : answer;
       } finally { page.off('response', hear); }
     } });

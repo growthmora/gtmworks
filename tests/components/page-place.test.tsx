@@ -109,3 +109,15 @@ test('a page that Back has drawn before anyone else hears of it comes back to it
   await step(-1); await expect.poll(() => box().scrollTop).toBe(900);
  } finally { removeEventListener('popstate', at); }
 });
+
+// #5792: on the way to the other door's page, whose loading frame stands over the one being left.
+test('a page out of sight as it goes over a load hands over the place it was left at', async () => {
+ await draw(); link(`${base}/settings?section=models`); await told(); await down(900);
+ box().style.display = 'none'; await told();
+ const over: Record<string, unknown> = {}; window.dispatchEvent(new CustomEvent('gtmworks:loads', { detail: over }));
+ expect(over[`place:${base}/settings?section=models`]).toEqual({ box: '.sov-main', top: 900 });
+ // All conversations keeps its own place within one door, and is noted for the other's.
+ box().style.display = ''; box().className = 'cvp'; const list = document.querySelector<HTMLElement>('.cvp')!; list.scrollTop = 700; await told(); list.style.display = 'none'; await told();
+ window.dispatchEvent(new CustomEvent('gtmworks:loads', { detail: over }));
+ expect(over[`place:${base}/settings?section=models`]).toEqual({ box: '.cvp', top: 700 });
+});

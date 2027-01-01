@@ -82,7 +82,9 @@ test('from one screen to the next, by the rail, Work\'s own links and the strip 
  await inner(page).getByRole('dialog').first().press('Escape'); await expect(page).toHaveURL(`${at}/plan/b/${board}`);
  await inner(page).getByRole('link',{name:'Kanban'}).click(); await expect(page).toHaveURL(`${at}/work/kanban?board=default`);
  await page.getByRole('button',{name:/^Boards/}).click(); await page.getByRole('dialog').getByRole('button',{name:/^Launch/}).click();
- await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible(); await page.keyboard.press('Escape');
+ await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible();
+ // Closed, its step of the history is taken back: a press before that is lost through both doors.
+ await page.keyboard.press('Escape'); await expect(page).not.toHaveURL(/card=/);
  await work.getByRole('link',{name:'Whiteboards'}).click(); await page.locator(`main a[href$="/work/whiteboards/${whiteboard}"]`).first().click(); await map(page);
  await page.locator(`.chat-tabs [data-tab="plan/b/${board}"] > a`).click(); await boardDrawn(page,board);
  await rail.getByRole('link',{name:/^Numbers/}).click(); await heading(page,'Numbers');
