@@ -2,6 +2,7 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
+import NewChatKey from '@/app/new-chat-key';
 import { ToastHost } from '@/app/toast';
 import { tellBoards } from '@/app/board-kept';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -15,7 +16,8 @@ const docs = `https://${['hermes-agent', 'nousresearch', 'com'].join('.')}/docs/
 // #4908: what the Task window says of the work itself, and what it does to it: why a Run failed, the Engine's warnings in
 // gtmworks's words, a note that starts a running Task again, another Agent for a running Task, the thinking level, an
 // estimate on a press, the log that keeps up by itself, and the id, title and folder copied from its menu.
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/pq-learning/work/kanban' }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' }, seo = { id: 'a2', name: 'SEO' };
@@ -267,4 +269,18 @@ test.each(['/numbers', '?board=other'])('a link to another page (%s) pressed whi
  // Closed once: the leave's own end closes nothing more.
  await new Promise(done => setTimeout(done, 250));
  expect(order).toHaveLength(3);
+});
+
+// #5918: N asks the router for its page with no link, and a window that leaves is no longer a layer over the page.
+test('N pressed while the window leaves ends the leave at once, before the new chat is asked for; over an open one it does nothing', async () => {
+ const order: string[] = []; push.mockImplementation((href: string) => { order.push(href); }); onTestFinished(() => { push.mockReset(); });
+ await open(cardOf(), { onClose: () => order.push('closed') });
+ await render(<NewChatKey href="/c/pq-learning/chat"/>);
+ const press = (key: string, code: string) => document.querySelector('#cw-title')!.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true }));
+ press('n', 'KeyN'); expect(order).toEqual([]);
+ press('Escape', 'Escape'); press('n', 'KeyN');
+ expect(order).toEqual(['closed', '/c/pq-learning/chat']);
+ // Closed once: the leave's own end closes nothing more.
+ await new Promise(done => setTimeout(done, 250));
+ expect(order).toHaveLength(2);
 });

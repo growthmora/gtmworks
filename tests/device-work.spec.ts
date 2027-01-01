@@ -139,6 +139,30 @@ test('a link pressed as a Task\'s window closes opens its page through both door
  expect(walked.server.slice(0,2)).toEqual(walked.server.slice(2));
 });
 
+// #5918: N asks for its page with no link, so nothing but the key itself can be held. Both keys are sent in the page, as the presses above are.
+test('N pressed as a Task\'s window closes opens Chats through both doors, and Back comes to the board',async({browser})=>{
+ test.setTimeout(150000);
+ const walked=await throughEach(browser,{},async page=>{
+  const steps:string[]=[];
+  for(const moment of ['while it leaves','once it has closed'] as const) {
+   await page.goto(`${at}/work/kanban?board=launch`); await taskOn(page).getByRole('link').first().click(); await expect(taskWindow(page)).toBeVisible();
+   await page.evaluate(async when=>{
+    const dialog=document.querySelector<HTMLDialogElement>('dialog.cw')!, title=dialog.querySelector('#cw-title')!;
+    const closed=new Promise<void>(done=>new MutationObserver((_,seen)=>{ if(!dialog.open) { seen.disconnect(); done(); } }).observe(dialog,{attributes:true,attributeFilter:['open']}));
+    const press=(on:Element,key:string,code:string)=>on.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));
+    press(title,'Escape','Escape');
+    if(when==='once it has closed') await closed;
+    press(when==='while it leaves'?title:document.body,'n','KeyN');
+   },moment);
+   await expect(page).toHaveURL(new RegExp(`${at}/(chat|conversations/)`),{timeout:20000}); await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused({timeout:20000}); steps.push(address(page).split('/')[1]);
+   await page.goBack(); await expect(taskOn(page)).toBeVisible(); await expect(page).not.toHaveURL(/card=/); await expect(taskWindow(page)).toHaveCount(0); steps.push(address(page));
+  }
+  return steps;
+ });
+ expect(walked.server).toEqual(walked.device);
+ expect(walked.server.slice(0,2)).toEqual(walked.server.slice(2));
+});
+
 test('opened, loaded again, Back and Forward give the same address, place in a long list and open panel through both doors',async({browser})=>{
  test.setTimeout(240000);
  await laneRunAsync(`insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared,created_at) select '${company}','${owner}','company_knowledge_changed','voice',false,now()-make_interval(mins=>g) from generate_series(1,60) g`);

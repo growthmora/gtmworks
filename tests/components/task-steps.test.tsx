@@ -2,6 +2,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useTaskSteps } from '@/app/task-steps';
+import { openPage } from '@/app/beside-store';
 
 // #5278: a Task opened over the Kanban board or Inbox is a step of the browser's history (#835), and the page answers while
 // a closing's step back is on its way. The page here draws the address a moment after it changed, as the router does.
@@ -11,8 +12,8 @@ const elsewhere = '/numbers';
 function Page({ slow = 30 }: { slow?: number }) {
  const [open, setOpen] = useState(address); const [page, setPage] = useState('');
  // Another page, as both routers open one: it comes a moment after the press, and a step of the history meanwhile drops it.
- const go = (event: MouseEvent) => {
-  event.preventDefault();
+ const go = (event?: MouseEvent) => {
+  event?.preventDefault();
   const dropped = () => { clearTimeout(comes); };
   const comes = setTimeout(() => { removeEventListener('popstate', dropped); history.pushState(null, '', elsewhere); setPage(elsewhere); }, slow);
   addEventListener('popstate', dropped, { once: true });
@@ -31,7 +32,8 @@ function Page({ slow = 30 }: { slow?: number }) {
  return <div><p role="status">{page || (open ?? 'board')}</p>
   {['one', 'two'].map(id => <button key={id} type="button" onClick={() => steps.show(at(id))}>{id}</button>)}
   <button type="button" onClick={() => steps.back()}>close</button>
-  <a href={elsewhere} onClick={go}><span>Numbers</span></a></div>;
+  <a href={elsewhere} onClick={go}><span>Numbers</span></a>
+  <button type="button" onClick={() => openPage(elsewhere, () => go())}>key</button></div>;
 }
 const started = location.href;
 beforeEach(() => { onTestFinished(() => { history.replaceState(null, '', started); }); });
@@ -92,4 +94,19 @@ test('a link to another page pressed while the closing\'s step back is on its wa
  expect(location.pathname).toBe(elsewhere);
  history.back();
  await expect.poll(() => location.pathname + location.search).toBe(base);
+});
+
+// #5918: a key, a toast and the command search ask for a page with no link to press.
+test('a page asked for with no link while the closing\'s step back is on its way opens once, over the board', async () => {
+ const { press, status } = await opened(base);
+ press('one');
+ await expect.element(status).toHaveTextContent('one');
+ press('close'); press('key');
+ await expect.element(status).toHaveTextContent(elsewhere);
+ expect(location.pathname).toBe(elsewhere);
+ history.back();
+ await expect.poll(() => location.pathname + location.search).toBe(base);
+ // With no closing on its way it is opened at the press itself.
+ const open = vi.fn(); openPage(elsewhere, open);
+ expect(open.mock.calls).toEqual([[elsewhere]]);
 });

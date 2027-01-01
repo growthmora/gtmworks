@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal, flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { openPage } from '@/app/beside-store';
+import { askPage } from '@/lib/page-asked';
 import { useI18n } from '@/lib/i18n-client';
 import { noChange } from '@/lib/hydrated';
 import { locale } from '@/lib/i18n.mjs';
@@ -252,7 +253,7 @@ export function CommandSearch(who:Who) {
   if(held()) return;
   if(wanted&&lookedThrough.has(entry.group)) looked.current=lookedAt(company,query,entry.id);
   // A pair of pages is kept in a list of its own (#5172).
-  if(pairs.has(entry.id)) { returnTo.current=null; hide(); pairs.take(entry.id); return; }
+  if(pairs.has(entry.id)) { returnTo.current=null; hide(); askPage(()=>pairs.take(entry.id)); return; }
   // A message is no page of its own to come back to, and what was said in it is not kept in the browser.
   if(!entry.said) try { localStorage.setItem(recentKey,JSON.stringify(keepRecent(recent,entry.group==='messages'?{id:entry.id}:entry))); } catch { /* storage off: Recent stays as it was */ }
   const sought=entry.said?.message??entry.message; if(sought!==undefined) seekWords(sought,wanted);
@@ -263,9 +264,11 @@ export function CommandSearch(who:Who) {
   // What was said is read where it stands; any other chat is opened to write in it.
   if(entry.id==='action:new-chat') askComposerFocus(entry.href); else if(sought===undefined) askChatFocus(entry.href);
   // Work opens the board the person viewed last, asked now as the rail's own does (#4547).
-  if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
-  // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).
-  if(!openOnBoard(entry.href)) router.push(entry.href);
+  askPage(()=>{
+   if(entry.id==='view:work'&&plan) { void goToWork(slug,address=>openPage(address,router.push)); return; }
+   // A board or a card, while the Plan board is on screen, is opened by the board itself (#5009).
+   if(!openOnBoard(entry.href)) router.push(entry.href);
+  });
  };
  // No result: "Ask … about …" puts the words, unsent, in the Message box on the page and names its Agent (a
  // Conversation or a new chat with an Agent); on any other page it starts a new Conversation with the main Agent.
