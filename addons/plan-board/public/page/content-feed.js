@@ -1,7 +1,7 @@
 import { readOrder } from './read-order.js';
 import { api, cutShort, el, say, t, readLimit } from './shared.js';
 import { commentsBefore, commentsOf, unsentComments } from './content-comments.js';
-import { answerWords, channelNamed, contentRefused, isolated, isVideo, mediaSrc } from './content-parts.js';
+import { answerWords, channelNamed, contentRefused, isolated, isVideo, mediaSrc, unsentCount, unsentWhy } from './content-parts.js';
 import { when } from './activity-words.js';
 import { keepWords, keptUnder, keptWords } from './kept-words.js';
 import { micFor, recordingIn, writingIn } from './dictation.js';
@@ -30,6 +30,11 @@ openInNewTabs(target => /^c\/(.+)$/.exec(target.closest?.('a')?.getAttribute('hr
 let waiting = [];
 /** The board's reasons for an answer, as last read (#5838). @type {{id:string,words:string}[]} */
 let reasons = [];
+/** The cards of the board that stand in a list whose rule sends to review and were not sent, each with why (#5841). @type {{card:string,name:string,why:string,about?:any}[]} */
+let notSent = [];
+/** How many they are, which opens to each card and why; null with none. */
+const notSentBox = () => notSent.length ? el('details', { class: 'content-not-sent', id: 'content-not-sent' }, el('summary', {}, el('span', { text: unsentCount(notSent.length) })), el('p', { text: t('contentUnsentSaid') }),
+  el('ul', {}, notSent.map(one => el('li', { 'data-card': one.card }, el('a', { href: `c/${one.card}`, dir: 'auto', text: one.name }), el('span', { text: unsentWhy(one) }))))) : null;
 const asked = new URLSearchParams(location.search).get('piece');
 /** What waits, as read: the oldest first, the piece the address names before them all. @param {Piece[]} pieces */
 const askedFirst = pieces => [...pieces.filter(piece => piece.id === asked), ...pieces.filter(piece => piece.id !== asked)];
@@ -49,7 +54,7 @@ const read = () => reading('content-feed', async () => {
   try {
     const taken = await reads.take(() => api('GET', `boards/${boardId}/content`));
     if (!taken) return;
-    ({ reasons } = taken.answer);
+    ({ reasons, unsent: notSent } = taken.answer);
     waiting = askedFirst(taken.answer.waiting);
     draw();
   } catch (error) {
@@ -98,7 +103,7 @@ function leftOver() {
 /** The first piece that waits drawn, or that none is left. */
 function draw() {
   const piece = waiting[0];
-  if (!piece) { nothing('content-none-left', t('contentNoneLeft'), t('contentNoneLeftSaid'), leftOver()); return; }
+  if (!piece) { nothing('content-none-left', t('contentNoneLeft'), t('contentNoneLeftSaid'), leftOver(), notSentBox()); return; }
   // Kept by its card, not by the version: what was written is still there for the version that takes this one's place, whenever it comes.
   const place = `content:${piece.card}`, kept = keptWords(place);
   /** The reasons chosen, each with the words it was chosen by; one that left the list or was renamed since is said, never sent. @type {Map<string,string>} */
@@ -254,7 +259,7 @@ function draw() {
       try {
         const taken = await reading('content-feed', () => reads.take(() => api('GET', `boards/${boardId}/content`)));
         if (!taken) return;
-        ({ reasons } = taken.answer);
+        ({ reasons, unsent: notSent } = taken.answer);
         waiting = askedFirst(taken.answer.waiting);
         draw();
       } catch (error) { go.disabled = false; if (!ended(error)) problem.textContent = t('loadFailed'); }
@@ -278,7 +283,7 @@ function draw() {
   if (gone.length) { problem.textContent = gone.join(' '); keep(); }
   const heading = el('h1', { id: 'content-title', tabindex: '-1', text: t('contentReview') });
   main.replaceChildren(
-    el('header', { class: 'content-head' }, backToBoard(), heading, el('span', { class: 'content-left', id: 'content-left', text: t('contentLeft', String(waiting.length)) })),
+    el('header', { class: 'content-head' }, backToBoard(), heading, el('span', { class: 'content-left', id: 'content-left', text: t('contentLeft', String(waiting.length)) }), notSentBox()),
     el('div', { class: 'content-page', 'data-submission': piece.id },
       el('section', { class: 'content-piece', id: 'content-piece', 'aria-label': t('contentPiece') }, el('p', { class: 'content-due', id: 'content-due' }, icon('clock'), el('span', { text: piece.due ? t('contentDue', when(piece.due)) : t('contentNoDue') })), tabs, several.map(one => one.panel),
         el('p', { class: 'content-by' }, el('span', { text: t('contentSubmittedBy', `\u2068${piece.by ?? t('noteSomeone')}\u2069`, when(piece.at), `\u2068${piece.checkedBy}\u2069`) }), ' ', el('a', { id: 'content-open-card', href: `c/${piece.card}`, text: t('contentOpenCard') }))),

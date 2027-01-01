@@ -140,6 +140,14 @@ The reviewer's feed of finished content (`public/page/content-feed.js`, `public/
 - Opened from a notification of one piece (`?piece=<submission>`), that piece is first while it waits (#5809).
 - A picture or a video that did not load says so in its place with "Try again", and Accept is off until it loads. A save that failed says so over the answers with "Try again".
 - With none left, the page says so and leads back to the board.
+- The cards a list's rule was to send and did not (#5841) are counted under the head in `pb-wait`; pressed, the count opens to each card, a link, with why. The board's "Review content" says the same number after the one that waits; on a phone it is in its label alone.
+
+## What a list does to a card that enters it (#5841)
+
+- Under the head of a list whose rules act on a card that enters it stands one line (`listEnters`, `public/page/entering.js`): a bolt, when, and what the rules do, at `pb-fs-12` in `pb-list-fg-subtle`, cut with an ellipsis at the list's width and whole in its label. It is a button, 28 px and 44 px for a finger, outside the head so a drag of the list never starts on it. A list with no such rule has nothing in its place.
+- It opens Automation's Rules with that list's rules alone, under a heading that says so, and "Show all rules".
+- Ready-made sets (`public/page/rule-sets.js`) is a view of Automation: each set is a rule's card with a select for each of its lists, none chosen for the person, then the reviewer when the set sends and the board has none, and the answers it leaves with a list for each. Under them the rules it makes are written as they will read; what still has to be chosen stands beside "Add the rules", which is off until then.
+- In Rules, on a board with a reviewer, a box on a `pb-line-2` line names each answer no rule moves a card for, with a list and "Add rule". It goes once a rule moves the card.
 
 ## Focus, the schedule list and joined entries (#5556)
 

@@ -1,0 +1,45 @@
+/* What a list does to a card that enters it (#5841): one line under its head, which opens its rules, and on a card of a
+   list that sends to review whether it was sent; then the same said in the Automation panel, with the ready-made sets. */
+.board .list-enters { display: flex; align-items: center; gap: 6px; flex: none; min-width: 0; min-height: 28px; margin: 0 var(--pb-space-sm) var(--pb-space-xs); padding: 0 var(--pb-space-sm); border: 0; border-radius: var(--pb-r-6);
+  background: none; color: var(--pb-list-fg-subtle); font: var(--pb-fs-12)/16px var(--pb-font); text-align: start; }
+.board .list-enters:hover { background: var(--pb-hover); }
+.board .list-enters:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
+.list-enters svg { flex: none; }
+.list-enters span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-sent { margin: 4px 0 0; color: var(--pb-text-2); font-size: var(--pb-fs-xs); line-height: 16px; overflow-wrap: anywhere; }
+.card-sent[data-sent="accepted"] { color: var(--pb-ok); }
+.card-sent:is([data-sent="changes"], [data-sent="not"]) { color: var(--pb-wait); }
+.card-sent[data-sent="rejected"] { color: var(--pb-text-danger); }
+.content-unsent { color: var(--pb-wait); }
+.content-unsent-count { color: var(--pb-wait); }
+
+/* ───────── Automation ───────── */
+.rules-of-list, .answers-unrouted { display: grid; justify-items: start; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-lg); }
+:is(.rules-of-list, .answers-unrouted, .rule-set) h2 { margin: 0; font-size: var(--pb-fs-base); font-weight: var(--pb-fw-semibold); overflow-wrap: anywhere; }
+:is(.rules-of-list, .rule-set) .note, .answers-unrouted p { margin: 0; }
+.answers-unrouted ul { display: grid; gap: var(--pb-space-md); width: 100%; margin: 0; padding: 0; list-style: none; }
+.answers-unrouted li { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-md); border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-lg); }
+.answers-unrouted .row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--pb-space-sm); }
+.answers-unrouted .rule-field { flex: 0 1 320px; min-width: 0; margin: 0; }
+.rule-set { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-space-md); }
+.rule-set .rule-field { margin: 0; max-width: 480px; }
+.rule-set .rule-field select, .answers-unrouted select { width: 100%; }
+.rule-set-rules { display: grid; gap: var(--pb-space-xs); margin: 0; padding: 0; list-style: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.rule-set-rules li { display: flex; align-items: baseline; gap: 6px; overflow-wrap: anywhere; }
+.rule-set .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); }
+.rule-send-note { flex: 1 1 100%; }
+
+/* ───────── the reviewer's page ───────── */
+.content-not-sent { flex: 1 1 100%; max-width: 640px; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: start; }
+.content-not-sent summary { display: flex; align-items: center; min-height: var(--pb-row-lg); color: var(--pb-wait); cursor: pointer; text-decoration: underline; }
+.content-not-sent p { margin: 0 0 var(--pb-space-sm); }
+.content-not-sent ul { display: grid; gap: var(--pb-space-sm); margin: 0; padding: 0; list-style: none; }
+.content-not-sent li { display: grid; overflow-wrap: anywhere; }
+.content-not-sent a { color: var(--pb-text-1); }
+
+@media (max-width: 860px) {
+  .content-button .content-unsent-count { display: none; }
+  .content-not-sent summary, .content-not-sent a { display: flex; align-items: center; min-height: var(--pb-row-touch); }
+  :is(.rule-set, .answers-unrouted, .rules-of-list) :is(select, .btn) { min-height: var(--pb-row-touch); }
+}
+@media (max-width: 860px), (pointer: coarse) { .board .list-enters { min-height: var(--pb-row-touch); } }

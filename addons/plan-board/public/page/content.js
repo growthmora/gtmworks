@@ -3,8 +3,9 @@ import { api, cutShort, el, notice, say, t, visitor } from './shared.js';
 import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, drawHead, heads, morePanels, showPanel } from './board-menu.js';
 import { myself, redraw } from './card.js';
-import { answerWords, commentShown, contentRefused } from './content-parts.js';
+import { answerWords, commentShown, contentRefused, reviewersOf, unsentCount } from './content-parts.js';
 import { channelShown, drawChannels, writeChannel, writingChannel } from './content-channels.js';
+import { unsentCards, unsentNote } from './entering.js';
 import { focusChanged } from './focus-view.js';
 import { when } from './activity-words.js';
 import { icon } from './plan-icons.js';
@@ -27,9 +28,9 @@ function drawButton() {
   const content = held.board?.content;
   if (content?.reviewer?.id !== myself) { button.remove(); return; }
   // The number is of the last read alone: one that failed shows none rather than an old one.
-  const known = content.waiting !== null;
-  button.setAttribute('aria-label', known ? t('contentReviewCount', String(content.waiting)) : t('contentReview'));
-  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), known ? el('span', { class: 'count-pill', text: String(content.waiting) }) : '');
+  const known = content.waiting !== null, unsent = unsentCards(), notSent = unsent ? unsentCount(unsent) : '';
+  button.setAttribute('aria-label', [known ? t('contentReviewCount', String(content.waiting)) : t('contentReview'), notSent].filter(Boolean).join(', '));
+  button.replaceChildren(icon('eye'), el('span', { class: 'content-button-words', text: t('contentReview') }), known ? el('span', { class: 'count-pill', text: String(content.waiting) }) : '', notSent ? el('span', { class: 'content-unsent-count', text: notSent }) : '');
   if (!button.isConnected) document.getElementById('board-tools')?.prepend(button);
 }
 const countReads = readOrder();
@@ -186,6 +187,7 @@ export function drawCardContent(card, live) {
     ...old ? [drawSubmission(card, old, read.reviewer), el('ul', { class: 'content-channels', 'aria-label': t('contentChannels') }, old.channels.map((channel, at) => el('li', { class: 'content-channel', 'data-channel': channel.name }, channelShown(card, channel, `v${old.version}-${at}`))))] : [
       !newest && !channels.length && !writing && el('p', { class: 'note', text: t('contentNothingYet', read.reviewer.name) }),
       newest && drawSubmission(card, newest, read.reviewer),
+      unsentNote(card, held.board.lists.find(list => list.cards.some(one => one.id === card.id))),
       newest?.state === 'rejected' && el('p', { class: 'note', text: t(newest.allowed ? 'contentRejectedAllowed' : 'contentRejectedStill') }),
       newest?.answer && newest.changed && newest.state !== 'rejected' ? el('p', { class: 'note', text: t('contentChangedSince') }) : null,
       newest && !read.reviewer && el('p', { class: 'note', text: t('contentNoReviewerNow') }),
@@ -213,21 +215,26 @@ let choices = null, choosing = false;
 async function readChoices() {
   try {
     const taken = await memberReads.take(() => api('GET', `boards/${boardId}/members`));
-    if (taken) choices = taken.answer.members.filter(one => !one.agent && one.role !== 'observer' && one.companyRole !== 'guest');
+    if (taken) choices = reviewersOf(taken.answer.members);
   } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'content') drawBoardMenu();
+}
+/** The board's reviewer named, or none: what it says now is the board's, here and on its head; answers the refusal, or null once it is saved. @param {string|null} person */
+export async function nameReviewer(person) {
+  let refused = null;
+  const made = await write('PUT', `boards/${boardId}/content-reviewer`, { person }, { answered: error => { refused = error; return true; }, usable: answer => 'reviewer' in answer });
+  if (made && held.board) held.board.content = { reviewer: made.reviewer, submitted: made.submitted, waiting: made.waiting, schedule: made.schedule };
+  turn++;
+  drawHead();
+  return made ? null : refused ?? {};
 }
 async function choose(person) {
   choosing = true;
   held.menuSaid = '';
   drawBoardMenu();
-  let refused = null;
-  const made = await write('PUT', `boards/${boardId}/content-reviewer`, { person: person || null }, { answered: error => { refused = error; return true; }, usable: answer => 'reviewer' in answer });
-  if (made && held.board) held.board.content = { reviewer: made.reviewer, submitted: made.submitted, waiting: made.waiting, schedule: made.schedule };
-  held.menuSaid = made ? t('contentReviewerSaved') : contentRefused(refused);
+  const refused = await nameReviewer(person || null);
+  held.menuSaid = refused ? contentRefused(refused) : t('contentReviewerSaved');
   choosing = false;
-  turn++;
-  drawHead();
   drawBoardMenu();
   document.getElementById('content-reviewer')?.focus();
 }
@@ -257,10 +264,11 @@ export const start = () => {
     drawn = held.board;
     drawButton();
   });
+  held.enteringDrawn = () => { drawButton(); if (held.opened) redraw(); };
   /** A change anyone made that may be about a card's content (changes.js): the count and the open card follow it. */
   held.contentChanged = entry => {
     if (!held.board?.content) return;
-    if (entry.kind.startsWith('card.content_')) held.board.content.submitted = true;
+    if (/^card\.content_(?!unsent)/.test(entry.kind)) held.board.content.submitted = true;
     if (!held.board.content.reviewer && !held.board.content.submitted) return;
     focusChanged();
     if (held.board.content.reviewer?.id === myself) readCount();

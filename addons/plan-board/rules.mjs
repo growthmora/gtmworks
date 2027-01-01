@@ -23,8 +23,8 @@ import { Refused } from './refused.mjs';
 // A card trigger also hears what happens to a card (#2594): marked `completed` or `incompleted`, a label added or removed
 // (`labelAdded`, `labelRemoved`, of the one label it names or any), a member `memberJoined` or `memberLeft` (a named
 // person or any), an attachment added, a comment posted, a checklist added, a checklist item added, checked or unchecked,
-// a Custom Field set or cleared (`fieldSet`, `fieldCleared`, of the one it names or any), or the answer its board's
-// reviewer gave its content (#5657): `contentAccepted`, `contentChanges` asked for, `contentRejected`. A card button may close its
+// a Custom Field set or cleared (`fieldSet`, `fieldCleared`, of the one it names or any), its content submitted to the
+// board's reviewer (#5841, `contentSubmitted`), or the answer the reviewer gave it (#5657): `contentAccepted`, `contentChanges` asked for, `contentRejected`. A card button may close its
 // card when its actions are done (`close`).
 // A scheduled rule or a board button whose actions only make reports names no list (`triggerWithActions`).
 // An action is one of: move or copy the card to a list of its board or another (`at` top or bottom; a copy with its
@@ -36,7 +36,8 @@ import { Refused } from './refused.mjs';
 // the reading records them, with no other option (../reports.mjs); or (#2594) create a card (`name`, in a list it names or
 // the card's own, at the `top` or `bottom`), add a checklist (`title`), set a Custom Field (`field`, its `value`) or clear
 // it, or act on a checklist item named `item` (and the `checklist` named, if it names one): check it, uncheck it, remove
-// it, add it (to a checklist it names), assign it to a `person`, or set its due date.
+// it, add it (to a checklist it names), assign it to a `person`, or set its due date; or (#5841) `submitContent`, the card's
+// present content sent to its board's reviewer, `checkedBy` whom it names or, naming nobody, whoever set the rule going.
 
 /** The activity entry a card trigger's event is, by the kinds it is written as and what else the entry says (#2594). */
 const isCreated=entry=>entry.kind==='card.created';
@@ -64,6 +65,7 @@ const cardListens=Object.freeze({
  itemUnchecked:{kinds:['item.unchecked'],says:()=>true},
  fieldSet:{kinds:['card.field_set','card.field_changed'],says:()=>true,only:'field',of:entry=>entry.after?.field},
  fieldCleared:{kinds:['card.field_cleared'],says:()=>true,only:'field',of:entry=>entry.after?.field??entry.before?.field},
+ contentSubmitted:{kinds:['card.content_submitted'],says:()=>true},
  contentAccepted:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='accepted'},
  contentChanges:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='changes'},
  contentRejected:{kinds:['card.content_answered'],says:entry=>entry.after?.answer==='rejected'},
@@ -82,7 +84,7 @@ const units=Object.freeze({minutes:1440,hours:720,days:365,workdays:260,weeks:10
 const dateChoices=Object.freeze(['later','today','tomorrow','yesterday','weekday','nextWeek','nextMonth','date']);
 /** What a rule may do, in the order the editor offers them. */
 const actionKinds=Object.freeze(['move','copy','complete','dueComplete','remove','join','leave','dates','sort','label','member','comment','mention','report',
- 'createCard','addChecklist','setField','clearField','item']);
+ 'createCard','addChecklist','setField','clearField','item','submitContent']);
 /** What a rule does to a checklist item, by its name (#2594). */
 const itemOps=Object.freeze(['check','uncheck','add','remove','assign','due']);
 /** The actions that set or clear a Custom Field: offered, and kept, only while the board has Custom Fields on. */
@@ -103,6 +105,8 @@ const titled=Object.freeze(['checklist','attachment','link']);
 const ruleSorts=Object.freeze(['due','start','name','created','votes','inList','label','field','titleDate']);
 /** The most actions one rule takes, and the longest message it posts. */
 const mostActions=10, longestMessage=4000;
+/** The longest "checked by" a rule's submission names, as a person's own (store/content.mjs). */
+const longestChecked=200;
 /** The longest name of a card, of a checklist, and of a checklist item a rule makes or looks for. */
 const longestCard=512, longestChecklist=512, longestItem=512;
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -125,7 +129,7 @@ const isDate=value=>{
 
 /** @typedef {{kind:string,list:string|null,card:string|null,person?:string|null,before:any,after:any,rule?:unknown}} Entry */
 /** @typedef {{kind:'card',event:string,list:string|null,by:string,label?:string|null,person?:string|null,field?:string|null}|{kind:'list',event:string,by:string,list?:undefined}|{kind:'schedule',every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string,list:string|null}|{kind:'due',amount:number,unit:string,zone:string}|{kind:'button',on:string,icon:string,zone:string,list?:string|null,lists?:string[],close?:true}} Trigger */
-/** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string,name?:string,field?:string,value?:string|number|boolean,op?:string,item?:string,checklist?:string}} Action */
+/** @typedef {{do:string,what?:string,board?:string,list?:string,at?:string,what?:string,title?:string,comments?:boolean,which?:string,on?:boolean|string,amount?:number,unit?:string,weekday?:number,day?:number,date?:string,time?:string,zone?:string,by?:string,order?:string,field?:string,then?:{by:string,order:string,field?:string},label?:string,person?:string,text?:string,agent?:string,name?:string,field?:string,value?:string|number|boolean,op?:string,item?:string,checklist?:string,checkedBy?:string}} Action */
 
 /** The lists a card button shows in (#5657), each once and in one order whatever order they were chosen in; none names every list, and is kept as no field at all. @param {unknown} value @returns {{lists?:string[]}} */
 const listsOf=value=>{
@@ -282,6 +286,13 @@ export function actionsOf(value) {
     if(op==='add'&&!checklist) throw new Refused(400,'titleInvalid');
     return {do:kind,op,item:titleOf(asked.item,longestItem,'titleInvalid'),...checklist?{checklist}:{},...op==='assign'?{person:idIn(asked.person,'personInvalid')}:{},...op==='due'?dateOf(asked):{}};
    }
+   // Who checked the piece, as a person's submission says it; left empty, whoever set the rule going (store/rule-runs.mjs).
+   case 'submitContent': {
+    if(asked.checkedBy!==undefined&&asked.checkedBy!==null&&typeof asked.checkedBy!=='string') throw new Refused(400,'contentNotChecked');
+    const said=(asked.checkedBy??'').replace(/\s+/g,' ').trim();
+    if([...said].length>longestChecked||said.includes('\0')) throw new Refused(400,'contentNotChecked');
+    return {do:kind,...said?{checkedBy:said}:{}};
+   }
    default: return {do:kind};
   }
  });
@@ -318,6 +329,16 @@ export function triggerWithActions(trigger,actions) {
 /** Whether a rule's actions only make reports: its trigger then names no list. @param {Action[]} actions */
 export const onlyReports=actions=>actions.every(action=>action.do==='report');
 
+/** Whether a rule's actions send a card's content to its board's reviewer (#5841). @param {Action[]} actions */
+export const sendsToReview=actions=>actions.some(action=>action.do==='submitContent');
+/** The boards whose reviewer a rule's "Send to review" asks: where the card is by then, moved by the actions before it or not (#5841). @param {Action[]} actions @param {string} own */
+export function reviewBoards(actions,own) {
+ const boards=new Set();
+ let at=own;
+ for(const action of actions) if(action.do==='move') at=action.board??own; else if(action.do==='submitContent') boards.add(at);
+ return [...boards];
+}
+
 /** The boards a rule's actions name besides its own: the maker must change cards on each. @param {Action[]} actions @param {string} own */
 export const otherBoards=(actions,own)=>[...new Set(actions.flatMap(action=>action.board&&action.board!==own?[action.board]:[]))];
 
@@ -348,7 +369,7 @@ function byHeard(by,person,maker) {
  * Whether an activity entry of the rule's board is one its trigger listens for (#1392, #2594): a card made in the list
  * (`created`, a copy among them), moved into it from another list or board (`moved`), or either (`added`); a card marked
  * complete or not, given or taken off a label or a member, given an attachment, a comment, a checklist or an item, an item
- * ticked or not, a Custom Field set or cleared, or its content answered as the trigger names, by anyone or by the rule's maker alone, in its list or any, of the one
+ * ticked or not, a Custom Field set or cleared, its content submitted, or answered as the trigger names, by anyone or by the rule's maker alone, in its list or any, of the one
  * label, person or field it names or any; or a list made, renamed or archived. A move within a list, and the entry a move
  * writes on the board a card left, are not; a rule's own change sets no rule going.
  * @param {Trigger} trigger @param {Entry} entry @param {string} maker

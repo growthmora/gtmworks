@@ -6,6 +6,7 @@ import { recordActivity } from './activity.mjs';
 import { asRead, changedSince, channelOf, channelsFit, channelsNow, channelsOf, checkAttachments, lineOf, sameChannels, unsent } from './content-channels.mjs';
 import { commentsGiven, commentsPlaced, commentsRead, commentsSince, sameComments } from './content-comments.mjs';
 import { inPerson, readyWords, reasonsChosen, reasonsGiven, reasonsOf } from './content-reasons.mjs';
+import { notSentOn } from './entering.mjs';
 import { reviewerFrom, reviewerOf, reviews } from './reviewer.mjs';
 import { aboutCard, iso } from './rows.mjs';
 
@@ -136,6 +137,47 @@ async function sectionWritten(db,by,card,channel,was) {
  await recordActivity(db,by,{...aboutCard(card),kind:'card.content_written',after:{channel,was}});
 }
 
+/**
+ * What a submission of a card would hold, `channels` and `checkedBy` as `body` says them, beside its newest submission; or
+ * why there can be none now, as a Refused: a person's, an Agent's and a rule's (#5841) are held to the same.
+ * @param {Connection} db @param {any} card @param {{channels?:unknown,opened?:unknown,checkedBy?:unknown}} body @param {string} [board] whose reviewer is asked, when the card is on its way to another
+ */
+async function toSubmit(db,card,body,board=card.board) {
+ if(card.mirror_of) throw new Refused(400,'contentMirror');
+ if(!await reviewerOf(db,board)) throw new Refused(409,'contentNoReviewer');
+ const [newest]=await submissionsOf(db,card.id,1);
+ if(newest?.state==='rejected'&&!newest.allowed) throw new Refused(409,'contentRejected');
+ // A piece on hold is taken off it first (#5556), so no newer version sends it to the reviewer unseen.
+ if(newest?.state==='onHold') throw new Refused(409,'contentOnHold');
+ const now=await channelsNow(db,card.id), moved=Array.isArray(body.opened)?changedSince(body.opened.map(asRead),now):undefined;
+ if(moved) throw new Refused(409,'contentUnsent',{channel:moved.name});
+ const channels=channelsOf(body.channels??now), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
+ await checkAttachments(db,card.id,channels);
+ const [unseen]=await unsent(db,card.id,now,newest?.channels??[],channels);
+ if(unseen) throw new Refused(409,'contentUnsent',{channel:unseen.name});
+ return {newest,channels,checkedBy};
+}
+/** A card's next version written, waiting for the reviewer from now on. @param {Connection} db @param {Asker} by @param {any} card @param {{newest?:{version:number},channels:Channel[],checkedBy:string}} asked */
+async function submittedNow(db,by,card,{newest,channels,checkedBy}) {
+ const [made]=await db.query(`insert into plan_board.content_submissions(company_id,card_id,version,channels,attachments,checked_by,submitted_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7) returning id,version`,
+  [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.person]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'card.content_submitted',after:{submission:made.id,version:made.version,platforms:platformsOf(channels)}});
+}
+/** What a rule's "Send to review" answers when the card's content is with the reviewer already, or has their answer, letter for letter. */
+export const sentAlready=Symbol('sent already');
+/**
+ * A rule's "Send to review" on a locked card (#5841): what its Content section holds is submitted as a person submits it,
+ * so the same is missing or refused. The same content is one submission however often the card comes in, and an answer it
+ * has stands: only content changed, taken back, or allowed again since is a new version. No rule answers (`reviewerAlone`).
+ * `dry` submits nothing, and is refused where it would be. @param {Connection} db @param {Asker} by @param {any} card @param {string} checkedBy @param {{dry?:boolean,board?:string}} [how]
+ */
+export async function contentSent(db,by,card,checkedBy,{dry=false,board}={}) {
+ const asked=await toSubmit(db,card,{checkedBy:[...checkedBy].slice(0,most.checkedBy).join('')},board), {newest}=asked;
+ if(newest&&['waiting','accepted','changes'].includes(newest.state)&&!newest.changed&&sameChannels(newest.channels,asked.channels)) return sentAlready;
+ if(!dry) await submittedNow(db,by,card,asked);
+ return null;
+}
+
 /** An answer as an Agent's tool says it: one that asks for changes or rejects with no reason, note or comment says so in words, so an Agent never takes it for a read that lost them. @param {any} one */
 const saidToAgent=one=>one.answer&&one.answer.answer!=='accepted'&&!one.answer.note&&!one.answer.reasons.length&&!one.answer.comments.length?{...one,answer:{...one.answer,said:'The reviewer gave no reason.'}}:one;
 /**
@@ -149,6 +191,26 @@ export async function contentForAgent(db,board,card) {
  return reviewer||submissions.length||section.channels.length?{reviewer,...section,submissions:submissions.map(saidToAgent).map(({channels,...one},index)=>index?one:{...one,channels})}:null;
 }
 
+/**
+ * A board's reviewer named, or none (`asked` null), the board locked and its Admin let through by the caller; answers
+ * whether that changes who it is. @param {Connection} db @param {Asker} by @param {string} board @param {unknown} asked
+ */
+export async function reviewerNamed(db,by,board,asked) {
+ const [had]=await db.query('select person_id as person from plan_board.content_reviewers where board_id=$1',[board]);
+ const person=asked===null?null:typeof asked==='string'&&uuid.test(asked)?asked.toLowerCase():undefined;
+ if(person===undefined) throw new Refused(400,'contentReviewerInvalid');
+ if((had?.person??null)===person) return false;
+ if(person===null) await db.query('delete from plan_board.content_reviewers where board_id=$1',[board]);
+ else {
+  const [may]=await db.query(`select 1 from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2 and ${reviews}`,[board,person,by.company]);
+  if(!may) throw new Refused(400,'contentReviewerInvalid');
+  await db.query(`insert into plan_board.content_reviewers(board_id,company_id,person_id,named_by) values ($1,$2,$3,$4)
+   on conflict (board_id) do update set person_id=excluded.person_id,named_by=excluded.named_by,named_at=now()`,[board,by.company,person,by.person]);
+ }
+ await recordActivity(db,by,{board,kind:'board.content_reviewer',before:{person:had?.person??null},after:{person}});
+ return true;
+}
+
 /** @param {StoreFrame} frame */
 export const contentStore=({inCompany})=>({
 
@@ -157,30 +219,16 @@ export const contentStore=({inCompany})=>({
    * so no Agent, Observer, Guest or Company Viewer. @param {Asker} by @param {string} boardId @param {{person?:unknown}} body
    */
   setContentReviewer:(by,boardId,body)=>inCompany(by,async db=>{
-   const board=await boardFor(db,by,boardId,'admin');
-   const [had]=await db.query('select person_id as person from plan_board.content_reviewers where board_id=$1',[board.id]);
-   const person=body.person===null?null:typeof body.person==='string'&&uuid.test(body.person)?body.person.toLowerCase():undefined;
-   if(person===undefined) throw new Refused(400,'contentReviewerInvalid');
-   const changes=(had?.person??null)!==person;
-   if(changes) {
-    if(person===null) await db.query('delete from plan_board.content_reviewers where board_id=$1',[board.id]);
-    else {
-     const [may]=await db.query(`select 1 from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2 and ${reviews}`,[board.id,person,by.company]);
-     if(!may) throw new Refused(400,'contentReviewerInvalid');
-     await db.query(`insert into plan_board.content_reviewers(board_id,company_id,person_id,named_by) values ($1,$2,$3,$4)
-      on conflict (board_id) do update set person_id=excluded.person_id,named_by=excluded.named_by,named_at=now()`,[board.id,by.company,person,by.person]);
-    }
-    await recordActivity(db,by,{board:board.id,kind:'board.content_reviewer',before:{person:had?.person??null},after:{person}});
-   }
+   const board=await boardFor(db,by,boardId,'admin'), changes=await reviewerNamed(db,by,board.id,body.person);
    // How many changes of the board it made, which the page that asked waits for on its socket (page/board.js write).
    return {...await contentOnBoard(db,by,board.id),entries:changes?1:0};
   }),
 
-  /** The pieces of a board that wait for the person asking, its reviewer alone, and the reasons they may choose. @param {Asker} by @param {string} boardId */
+  /** The pieces of a board that wait for the person asking, its reviewer alone, the cards its rules were to send and did not (#5841), and the reasons they may choose. @param {Asker} by @param {string} boardId */
   contentToAnswer:(by,boardId)=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    await reviewerAlone(db,by,board.id);
-   return {waiting:await waitingContent(db,by,{board:board.id}),reasons:await reasonsOf(db,board.id)};
+   return {waiting:await waitingContent(db,by,{board:board.id}),unsent:await notSentOn(db,board.id),reasons:await reasonsOf(db,board.id)};
   },{snapshot:true}),
 
   /** A card's submissions and their answers, for whoever signed in reads the card. @param {Asker} by @param {string} cardId */
@@ -247,24 +295,9 @@ export const contentStore=({inCompany})=>({
    */
   submitContent:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'contentMirror');
-   if(!await reviewerOf(db,card.board)) throw new Refused(409,'contentNoReviewer');
-   const [newest]=await submissionsOf(db,card.id,1);
-   if(newest?.state==='rejected'&&!newest.allowed) throw new Refused(409,'contentRejected');
-   // A piece on hold is taken off it first (#5556), so no newer version sends it to the reviewer unseen.
-   if(newest?.state==='onHold') throw new Refused(409,'contentOnHold');
-   const now=await channelsNow(db,card.id), moved=Array.isArray(body.opened)?changedSince(body.opened.map(asRead),now):undefined;
-   if(moved) throw new Refused(409,'contentUnsent',{channel:moved.name});
-   const channels=channelsOf(body.channels??now), checkedBy=lineOf(body.checkedBy,most.checkedBy,'contentNotChecked');
-   await checkAttachments(db,card.id,channels);
-   const [unseen]=await unsent(db,card.id,now,newest?.channels??[],channels);
-   if(unseen) throw new Refused(409,'contentUnsent',{channel:unseen.name});
-   const repeated=newest?.state==='waiting'&&newest.checkedBy===checkedBy&&sameChannels(newest.channels,channels);
-   if(!repeated) {
-    const [made]=await db.query(`insert into plan_board.content_submissions(company_id,card_id,version,channels,attachments,checked_by,submitted_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7) returning id,version`,
-     [by.company,card.id,(newest?.version??0)+1,JSON.stringify(channels),[...new Set(channels.flatMap(one=>one.attachments))],checkedBy,by.person]);
-    await recordActivity(db,by,{...aboutCard(card),kind:'card.content_submitted',after:{submission:made.id,version:made.version,platforms:platformsOf(channels)}});
-   }
+   const asked=await toSubmit(db,card,body);
+   const repeated=asked.newest?.state==='waiting'&&asked.newest.checkedBy===asked.checkedBy&&sameChannels(asked.newest.channels,asked.channels);
+   if(!repeated) await submittedNow(db,by,card,asked);
    return {...await cardRead(db,by,card),repeated};
   }),
 

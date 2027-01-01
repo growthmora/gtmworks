@@ -7,6 +7,7 @@ import { bodyOf, id } from './requests.mjs';
 export const automationRoutes=[
  ['GET',new RegExp(`^/api/boards/${id}/rules$`,'i'),async(store,by,[board])=>[200,await store.rules(by,board)]],
  ['POST',new RegExp(`^/api/boards/${id}/rules$`,'i'),async(store,by,[board],request)=>[201,await store.makeRule(by,board,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/boards/${id}/rules/set$`,'i'),async(store,by,[board],request)=>[201,await store.makeRules(by,board,await bodyOf(request))]],
  ['GET',new RegExp(`^/api/boards/${id}/rules/log$`,'i'),async(store,by,[board],request)=>{
   const asked=new URL(request.url??'/','http://plan-board').searchParams;
   const before=Number.parseInt(asked.get('before')??'',10);
