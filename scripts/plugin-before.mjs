@@ -15,7 +15,8 @@
 // lib/engine/plugin-breaks/ (its README says what is in it). `prove` then proves nothing, and a release names no plugin from
 // before that file, so an install whose Engines run one gets the pages only with their Agents.
 //
-// `own` has this app do the walk with this change's own plugin, when that is another than <base>'s: every step has to work.
+// `own` has this app do the walk with this change's own plugin, when that is another than <base>'s: every step has to work,
+// twice on one Engine, as the next change's `prove` takes them there, where the second walk's Company is not the only one.
 // With the plugin before it a new step only has to say `older`, so one that fails where the plugin has its route was seen
 // by nobody before the merge, and failed every change after it (#5950).
 //
@@ -151,11 +152,12 @@ async function own(base) {
   const now=resolve('.'), plugin=join(work,'plugin');
   await writePackage(source,plugin);
   console.log(`This app, on an Engine with its own plugin (revision ${revision}).`);
-  const [is]=await onEngine(`plugin-own-${revision}`,now,plugin,[now],work);
-  const broken=lost(is);
-  console.log(`${Object.keys(is).length-broken.length} of ${Object.keys(is).length} steps work with the app's own plugin.`);
-  for(const {step,why} of broken) console.error(`::error::With this change's own plugin, "${step}" does not work: ${why}`);
-  if(broken.length) process.exitCode=1;
+  for(const [at,is] of (await onEngine(`plugin-own-${revision}`,now,plugin,[now,now],work)).entries()) {
+   const broken=lost(is), walk=`walk ${at+1} of 2`;
+   console.log(`${walk}: ${Object.keys(is).length-broken.length} of ${Object.keys(is).length} steps work with the app's own plugin.`);
+   for(const {step,why} of broken) console.error(`::error::With this change's own plugin, "${step}" does not work (${walk}): ${why}`);
+   if(broken.length) process.exitCode=1;
+  }
  } finally { rmSync(work,{recursive:true,force:true}); }
 }
 

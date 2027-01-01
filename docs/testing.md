@@ -577,7 +577,7 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
 - **`plugin-before`** (#4491) runs beside the gate's jobs when the change can break it, about three minutes on a runner of its own.
   A change that cannot work with the plugin before it says so in one place, a file it adds under `lib/engine/plugin-breaks/`
   (its README), and that proof then passes without running. By hand: `./ci.sh plugin-before [base]`. A change to the plugin is
-  then walked with its own plugin too, where every step has to work (#5950), about two and a half minutes more: with the plugin
+  then walked with its own plugin too, where every step has to work, twice on one Engine (#5950), about two and a half minutes more: with the plugin
   before it a new step only has to say that it needs the newer one. By hand: `./ci.sh plugin-own [base]`. The same job then has four of
   the plugin's files open new stores at once on the pinned Engine (#4962). By hand: `./ci.sh plugin-store`.
 - **The plugins a release is proven with** (#5815, `scripts/plugins-proven.mjs`, `release.yml`) are those of the builds `main`

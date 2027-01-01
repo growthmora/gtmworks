@@ -288,6 +288,9 @@ async function walk() {
   await ask(`/api/env?profile=${profile}`,'PUT',{key:'API_SERVER_KEY',value:key});
  };
  for(const profile of [main,agent,unnamed,space]) await make(profile);
+ // An Agent's Company is the one whose shared Skills it reads (pause.py `team`), as the app sets when it makes one. Left out,
+ // it is told only while its Company is the Engine's one, which the second walk on an Engine is not (#5950).
+ for(const profile of [agent,unnamed]) await ask(`/api/config?profile=${profile}`,'PUT',{config:{skills:{external_dirs:[`/opt/data/profiles/${space}/skills`]}}});
  await ask(`/api/env?profile=${agent}`,'PUT',{key:'OPENROUTER_API_KEY',value:'walk-key'});
  // The first read of a profile's variables takes the Engine seconds, once.
  await fetch(`${management}/api/env?profile=${agent}`,{headers:{Authorization:`Bearer ${key}`}});
