@@ -3341,7 +3341,8 @@ plan_board_runs || fail 'going back runs the Add-on image the first build pins'
 # Add-on, the row is done and the page is the Add-on's again.
 db -c "insert into public.company_addons(company_id,addon,turned_on) values('00000000-0000-4000-8000-000000000238','plan-board',true)
   on conflict (company_id,addon) do update set turned_on=true;" > /dev/null || fail 'the Plan board on for the Company before an update it does not start on'
-public_board=$(admin_db -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;" | head -n 1) \
+# `-q` leaves the id alone in the answer: cut to its first line by `head`, the second could come once `head` was gone and fail this.
+public_board=$(admin_db -q -c "insert into plan_board.boards(company_id,name,made_by,visibility) values('00000000-0000-4000-8000-000000000238','Public board',gen_random_uuid(),'public') returning id;") \
   && [[ -n $public_board ]] || fail 'a public board of the Plan board Add-on'
 # The page's body comes out of the curl container on its stdout, into a host file, its status on the line after it.
 board_page() {
