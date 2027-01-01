@@ -5,7 +5,7 @@
 .board .list-enters:hover { background: var(--pb-hover); }
 .board .list-enters:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
 .list-enters svg { flex: none; }
-.list-enters span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-enters span { overflow: clip visible; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
 .card-sent { margin: 4px 0 0; color: var(--pb-text-2); font-size: var(--pb-fs-xs); line-height: 16px; overflow-wrap: anywhere; }
 .card-sent[data-sent="accepted"] { color: var(--pb-ok); }
 .card-sent:is([data-sent="changes"], [data-sent="not"]) { color: var(--pb-wait); }
