@@ -1,0 +1,5 @@
+{
+ "issue": 5944,
+ "date": "2027-01-01",
+ "en": { "title": "A title you just began to edit stays open", "body": "On a Task opened by a link over the Inbox, a title or description field you had just opened could close by itself as the page finished loading; on the board you use, it now stays open." }
+}

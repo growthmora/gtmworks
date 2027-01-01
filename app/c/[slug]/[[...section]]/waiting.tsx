@@ -7,7 +7,7 @@ import { boardSlugOf } from '@/lib/board-slug.mjs';
 import { opensHere } from '@/lib/opens-here';
 import { holdFocus } from '@/lib/held-focus';
 import { columnText } from '@/lib/board-columns.mjs';
-import { boardQuery, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
+import { boardQuery, useBoardChoice, useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board-read';
 import { CardWindow } from '@/app/card-window';
 import { useTaskSteps } from '@/app/task-steps';
 import { useArchive } from '@/app/board-archive';
@@ -48,6 +48,9 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
  const namedBoard=boardSlugOf(params.get('board')??'');
  const openCard=open?every.cards?.find(card=>card.id===open&&(!namedBoard||card.board?.slug===namedBoard))??null:null;
  const openBoard=namedBoard??openCard?.board?.slug;
+ // Until either names it, the window reads the board this browser chose, so it is drawn again only when the Task's board
+ // turns out to be another one: a field opened meanwhile stays open when the read says the same board (#5944).
+ const chosenBoard=useBoardChoice(company); const windowBoard=openBoard??chosenBoard;
  const onBoard=openBoard?every.cards?.filter(card=>card.board?.slug===openBoard)??[]:[];
  // A Task opens over this page at its own address, which reloads and is a link to share (#835); closing it puts the
  // address back, as the board's own window does.
@@ -81,10 +84,10 @@ export default function Waiting({company,slug,writer,me,items,questions=none,peo
   {!waiting&&!unread&&cards!==undefined&&<div className="board-bare" role="note" tabIndex={-1}><p>{t('nothingWaitingOnYou')}</p></div>}
   <ChatsLeft company={company} slug={slug} me={me}/>
   {archiving.left}
-  {open&&<CardWindow key={`${company}:${openBoard??''}`} company={company} cardBoard={openBoard} id={open} me={me} seen={openCard} writer={writer}
+  {open&&<CardWindow key={`${company}:${windowBoard}`} company={company} cardBoard={windowBoard} id={open} me={me} seen={openCard} writer={writer}
    board={onBoard} lines={every.lines??[]} columns={workflow.columns} manual={workflow.manual} cardHref={cardHref}
-   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,openBoard)}`} showCard={showCard} onBoard={accept}
-   archive={writer?(id,done)=>void archiving.archive([id],{done,board:openBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:openBoard}):undefined} onClose={closeCard}/>}
+   fileHref={(card,file)=>`/c/${slug}/files/board/${encodeURIComponent(card)}/${encodeURIComponent(file)}?${boardQuery(company,windowBoard)}`} showCard={showCard} onBoard={accept}
+   archive={writer?(id,done)=>void archiving.archive([id],{done,board:windowBoard}):undefined} restore={writer?id=>archiving.restore([id],{board:windowBoard}):undefined} onClose={closeCard}/>}
   {writer&&archiving.confirm}
  </div></div>;
 }
