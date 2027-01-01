@@ -37,10 +37,12 @@ test('going back brings the backup back over what is there, and downloads only w
  // The data is back; what starts it after is the installer's own, proved on real containers (the install area backup-store).
  assert.equal(machine.file('install/.install-restoring'),'restored\n',back.said);
  assert.deepEqual(await asItIs(machine),moment);
- // restic counts a file it wrote whole: the film of 16 MB with a few other bytes. The bucket gave the piece that differs.
+ // restic counts a file it wrote whole: the film of 16 MB with a few other bytes. The bucket gave the piece that differs,
+ // which each store cuts at places of its own: up to 8 MB, and so always less than that one film. The share of a whole
+ // backup is measured on a larger install (the install area `updater`).
  assert.match(back.stdout,/^The live part: Restored .*, skipped .*\nWhat changed while it was read: Restored /m);
  t.diagnostic(`${bucket.read()-read} bytes read of 48 MB`);
- assert.ok(bucket.read()-read<48e6*0.1,`${bucket.read()-read} bytes`);
+ assert.ok(bucket.read()-read<16e6,`${bucket.read()-read} bytes`);
 });
 
 test('a store that is gone in the middle of going back leaves nothing that starts, and the same command finishes it', {skip}, async t=>{
