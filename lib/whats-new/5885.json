@@ -1,0 +1,5 @@
+{
+ "issue": 5885,
+ "date": "2027-01-01",
+ "en": { "title": "A link pressed as a Task closes opens its page", "body": "On a slow phone or computer, a link pressed right after you closed a Task on the Kanban board or in the Inbox did nothing; it now opens." }
+}

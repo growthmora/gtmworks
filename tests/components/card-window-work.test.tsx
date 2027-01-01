@@ -251,3 +251,20 @@ test('a Task pressed while another\'s window leaves is opened, before and after 
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => closed.mock.calls.length).toBe(1);
 });
+
+// #5885: closing takes a step back in the history as the window goes, which would drop a page asked for while it leaves.
+test('a link to another page pressed while the window leaves ends the leave at once, before the page is asked for', async () => {
+ const order: string[] = [];
+ const task = cardOf();
+ const { screen } = await open(task, { onClose: () => order.push('closed') });
+ await expect.element(screen.getByRole('heading', { level: 2 })).toHaveTextContent('December ads');
+ const links = ['/numbers', `${location.pathname}?card=other`].map(href => { const link = document.createElement('a'); link.href = href; link.onclick = event => { event.preventDefault(); order.push(href); }; document.body.append(link); onTestFinished(() => link.remove()); return link; });
+ const [away, beside] = links;
+ document.querySelector('#cw-title')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+ // A link of this page (another Task) is the page's own to answer: the window leaves as it was.
+ beside.click(); expect(order).toEqual([`${location.pathname}?card=other`]);
+ away.click(); expect(order.slice(1)).toEqual(['closed', '/numbers']);
+ // Closed once: the leave's own end closes nothing more.
+ await new Promise(done => setTimeout(done, 250));
+ expect(order).toHaveLength(3);
+});

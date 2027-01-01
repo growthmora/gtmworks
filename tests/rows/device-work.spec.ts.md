@@ -21,3 +21,4 @@ decision: new (#5792)
 | `device-work.spec.ts` "gtmworks, a Company's address and Work open where they do today: the Company last in, its Chats, and the board viewed last" | stays | New (#5792): The server's redirects and the Device app's own, one after the other. |
 | `device-work.spec.ts` "a Guest sees the boards they are on and nothing else of gtmworks, the same through both doors" | stays | New (#5792): Who a Guest is crosses the gate, the reads and the Add-on. |
 | `device-work.spec.ts` "empty, refused, unread and at 390 px, each screen says so in its place" | stays | New (#5792): The states of a read on the drawn page, at a computer's and a phone's width. |
+| `device-work.spec.ts` "a link pressed as a Task's window closes opens its page through both doors, and Back comes to the board" | stays | New (#5885): The browser's own history against Next's router and the Device app's, which a component test only stands in for. |
