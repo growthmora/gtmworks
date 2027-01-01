@@ -9,7 +9,8 @@
 // The start script names every later file by the hash of its content, so a change to any screen changes how well it packs
 // (380 bytes in #5946, with no code added to it). Before measuring, each hash is replaced by a stable stand-in of the same length,
 // made from the file's name and, where files share a name, the order the first load mentions them in (never the folder's order,
-// which the hashes decide).
+// which the hashes decide). The build made here has no NEXT_DEPLOYMENT_ID, a random name the app carries in its code: a folder
+// that scripts/build.sh built has one, and measures up to about 300 bytes apart from one build to the next.
 //
 // A change that passes the budget either loads the new part when it is asked for (`apart`, device/apart.ts) or raises the
 // budget here and says why in its pull request.
@@ -27,7 +28,7 @@ const given = process.argv[2];
 const folder = given ?? mkdtempSync(join(tmpdir(), 'device-size-'));
 try {
   if (!given) {
-    const build = spawnSync('npx', ['--no-install', 'vite', 'build', '--config', 'device/vite.config.mts', '--logLevel', 'warn', '--outDir', folder], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const build = spawnSync('npx', ['--no-install', 'vite', 'build', '--config', 'device/vite.config.mts', '--logLevel', 'warn', '--outDir', folder], { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NEXT_DEPLOYMENT_ID: '' } });
     if (build.status !== 0) throw new Error('The Device app does not build');
   }
   const { script, modules, styles } = JSON.parse(readFileSync(join(folder, startFile), 'utf8'));
