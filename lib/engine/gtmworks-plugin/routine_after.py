@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import after_store as store
-from . import look_store, routine_gate
+from . import look_store, pause, routine_gate
 from .routine_gate import ASLEEP
 
 # How often the sources are looked at. Hermes's own scheduler starts what is asked of it within a minute, so a Routine starts
@@ -565,7 +565,10 @@ class Engine:
 
     def start(self, profile: str, job: str, words: str) -> bool:
         """Hermes's own run-now, which its scheduler carries out within a minute. It would switch a paused Routine on again, and
-        run one whose choice was just taken off without its gate, so both are looked at under the store's own lock."""
+        run one whose choice was just taken off without its gate, so both are looked at under the store's own lock. Nor is the
+        run-now held by Hermes's stop, so a paused Agent's is not asked for (#5938): it is claimed again after the lift."""
+        if pause.of(self.home(profile)):
+            return False
         with self.within(profile) as jobs, jobs._jobs_lock():
             held = jobs.get_job(job)
             if held is None or held.get("script") != store.script_name(job) or is_over(held) or not jobs.is_job_runnable(held):

@@ -85,6 +85,8 @@
   "stepManagingWebhookDone": "Worked on a webhook",
   "stepStartingAfter": "Setting what a routine starts after",
   "stepStartingAfterDone": "Set what a routine starts after",
+  "stepPausingAgents": "Pausing the Agents, or lifting it",
+  "stepPausingAgentsDone": "Did a Pause of the Agents",
   "stepRemovingAgent": "Removing an Agent",
   "stepRemovingAgentDone": "Removed an Agent",
   "stepPlanBoard": "Working on the Plan board",

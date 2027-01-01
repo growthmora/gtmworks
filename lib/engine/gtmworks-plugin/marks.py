@@ -28,8 +28,9 @@ import time
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
 # recurring task on an Agent, managing a webhook and removing an Agent, #885, #1134, #1352, #5330, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
 # rules any more (#4561, app_box.py): an earlier gtmworks still names it, and a mark that named only an unknown tool would be
-# read as naming none, which lets every one.
-TOOLS = ("make", "connections")
+# read as naming none, which lets every one. `pause` is the main Agent's tool that pauses the Agents and lifts it (#5938): an
+# Administrator's mark names it beside `make`, and a Manager's beside `connections`, for that same reason.
+TOOLS = ("make", "connections", "pause")
 # The Company's default thinking levels a mark may carry so the make tool writes it into a new Agent's profile (#3986).
 EFFORTS = ("low", "medium", "high")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.

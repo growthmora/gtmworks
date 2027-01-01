@@ -26,7 +26,7 @@ test('every command of the pinned Engine\'s catalogue has a written Role', () =>
 });
 
 // A lock's group is its reason: `gateway` says the socket never offers the command, so the pinned catalogue proves it wrong
-// when an Engine brings one there (#5549, /pause since v1.1.0).
+// when an Engine brings one there (#5549, as v1.1.0 brought /pause).
 test('no command locked as the messaging gateway\'s is on the pinned Engine\'s socket', () => {
  const offered=pinned.commands.map(command=>command.name.toLowerCase()).filter(name=>commandRoles[name]?.group==='gateway');
  assert.deepEqual(offered,[],`locked as the gateway's in lib/engine-commands.mjs, and the socket lists them: ${offered.join(', ')}`);
@@ -37,9 +37,8 @@ test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/yolo','/approvals','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
  assert.equal(commandRoles['/cron'].role,'manager');
  for(const name of ['/model','/reasoning']) assert.deepEqual(commandRoles[name],{role:'manager',why:'spend',control:true,team:'control'},name);
- // /pause runs on the socket at the pinned Engine (conversation-socket.md 17.22 to 17.24), and stays hidden until the
- // design of a stop is decided (#5535).
- assert.equal(commandRoles['/pause'].role,'locked');
+ // The Pause of the Company's Agents (#5938, ADR 0105): whoever may press it on the Agents page, in a private Conversation and a Team chat.
+ assert.deepEqual(commandRoles['/pause'],{role:'manager',why:'everyone',team:'fits'});
  // What fills a chat's context is read by whoever writes in it, in a private Conversation and a Team chat; the commands
  // that change the context or count other chats stay hidden.
  assert.deepEqual(commandRoles['/context'],{role:'writer',team:'fits'});
@@ -71,7 +70,7 @@ for(const role of roles) {
     // A command above the Role is absent from the list and refused when typed, with who can run it.
     assert.equal(allowed.includes(command.name),reached,`${role} ${command.name} listed`);
     const typed=typedCommand(role,command.name,catalogue);
-    if(reached) assert.equal(typed.kind,command.name==='/whoami'?'whoami':command.name==='/help'?'help':entry.control?'control':'command',`${role} ${command.name} runs (${JSON.stringify(typed)})`);
+    if(reached) assert.equal(typed.kind,command.name==='/whoami'?'whoami':command.name==='/help'?'help':command.name==='/pause'?'pause':entry.control?'control':'command',`${role} ${command.name} runs (${JSON.stringify(typed)})`);
     else assert.deepEqual(typed,{kind:'refused',name:command.name,who:entry.role==='locked'?'hidden':entry.role},`${role} ${command.name} refused`);
    }
    assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
@@ -104,8 +103,8 @@ test('an alias is checked as its command, and a command the file has no Role for
  const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:'A later Engine\'s command'}]};
  assert.ok(!names(commandsFor('owner',later).commands).includes('/newthing'));
  assert.deepEqual(typedCommand('owner','/newthing',later),{kind:'refused',name:'/newthing',who:'hidden'});
- // Nor is one whose own group is still locked (/pause, which v1.1.0 offers on the socket too).
- assert.deepEqual(typedCommand('owner','/pause',catalogue),{kind:'refused',name:'/pause',who:'hidden'});
+ // Nor is one whose own group is still locked.
+ assert.deepEqual(typedCommand('owner','/yolo',catalogue),{kind:'refused',name:'/yolo',who:'hidden'});
  // One refused for everyone that the socket does not offer (the gateway's /restart) still says nobody runs it here.
  assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
 });
@@ -161,7 +160,7 @@ test('what makes pictures, reads the machine, spends or takes an Agent out is hi
   for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).includes(name),`${role} lists ${name}`);
   assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
  }
- for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).some(name=>['/mcp','/pause'].includes(name)),role);
+ for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).some(name=>name==='/mcp'),role);
  // /reload took in /reload-mcp and /reload-skills, each with the Role its own name had.
  assert.deepEqual(typedCommand('contributor','/reload skills',catalogue),{kind:'command',name:'/reload',arg:'skills'});
  assert.deepEqual(typedCommand('owner','/reload mcp',catalogue),{kind:'refused',name:'/reload',who:'hidden'});
@@ -419,4 +418,13 @@ test('/context names the chat\'s model and Provider only to who may pick them (#
  assert.equal(readableBy('contributor','/context',said),'Conversation: 2 messages\n  user: 1, assistant: 1\n\nContext window: 19,924 / 128,000 tokens (16%)');
  // Another command's words are left as they are.
  assert.equal(readableBy('contributor','/version',said),said);
+});
+
+test('/pause is answered by gtmworks for a Manager and an Administrator, and nothing repeated runs the Engine\'s own (#5938)', () => {
+ for(const role of ['manager','owner']) for(const place of [{},{team:true}]) {
+  assert.deepEqual(typedCommand(role,'/pause wrong prices are going out',catalogue,place),{kind:'pause',name:'/pause',arg:'wrong prices are going out'});
+  assert.deepEqual(typedCommand(role,'/loop 5m /pause',catalogue,place),{kind:'refused',name:'/pause',who:'nobody'});
+ }
+ assert.deepEqual(typedCommand('contributor','/pause off',catalogue),{kind:'refused',name:'/pause',who:'manager'});
+ assert.deepEqual(typedCommand('viewer','/pause',catalogue),{kind:'refused',name:'/pause',who:'manager'});
 });

@@ -13,21 +13,22 @@ const mac = (secret, words, as) => createHmac('sha256', secret).update(words).di
 const v2 = (secret, body, { id = 'e1', at = stamp() } = {}) => ({ 'x-webhook-timestamp': at, 'x-request-id': id, 'x-webhook-signature-v2': mac(secret, `${at}.${body}`, 'hex') });
 const said = (name = 'Mona') => JSON.stringify({ type: 'lead.new', name });
 
+const companies = ['10000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002'];
 /** Two Companies, each with an Agent on an Engine of its own and a webhook called `lead`. */
 async function install(work) {
- const rows = new Map(), engines = new Map(), logged = [], sides = [];
- for (const company of ['one', 'two']) {
+ const rows = new Map(), engines = new Map(), logged = [], sides = [], held = new Map();
+ for (const company of companies) {
   const fake = await fakeHermes(), agent = randomUUID(), profile = `ag-${agent.replaceAll('-', '')}`;
   fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
   rows.set(agent, { company_id: company, profile });
-  engines.set(company, { on: name => surfaceCapabilities({ address: fake.address, managementAddress: fake.managementAddress, webhookAddress: fake.webhookAddress, key: fake.settings.key, profile: name }) });
+  engines.set(company, { on: name => { const at = { address: fake.address, managementAddress: fake.managementAddress, webhookAddress: fake.webhookAddress, key: fake.settings.key, profile: name }; return { ...surfaceCapabilities(at), plugin: { pauses: async () => ({ state: 'found', standing: held.get(company) ?? [], said: [] }) } }; } });
   sides.push({ company, fake, agent, profile, hook: giveWebhook(fake.settings, profile, 'lead') });
  }
  const db = { from: () => ({ select: () => ({ eq: (_, id) => ({ maybeSingle: async () => ({ data: rows.get(id) ?? null, error: null }) }) }) }),
   rpc: async (name, asked) => { logged.push([name, asked]); return { error: null }; } };
  const door = (agent, { name = 'lead', body = said(), headers = {}, sender = 'a', allowed = eventLimits(), ...rest } = {}) =>
   agentEventIn(new Request(`http://gtmworks.test/api/agent-events/${agent}/${name}`, { method: 'POST', body, headers }), { agent, name, sender, db, allowed, engine: async company => engines.get(company) ?? null, ...rest });
- try { return await work({ one: sides[0], two: sides[1], door, logged, engines, db }); } finally { await Promise.all(sides.map(side => side.fake.close())); }
+ try { return await work({ one: sides[0], two: sides[1], door, logged, engines, db, held }); } finally { await Promise.all(sides.map(side => side.fake.close())); }
 }
 const answer = async response => [response.status, await response.text()];
 
@@ -41,7 +42,7 @@ test('a signed event reaches its own Agent as it came, starts one Run however of
  for (const name of ['cookie', 'authorization', 'x-forwarded-for', 'x-hermes-session-key', 'x-github-delivery']) assert.equal(got.headers[name], undefined, name);
  assert.deepEqual(await answer(await door(one.agent, { body, headers })), [200, '{"status":"duplicate"}']);
  assert.equal(one.fake.settings.events.length, 1);
- assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'lead', routine: false }]]);
+ assert.deepEqual(logged, [['record_agent_event', { c: companies[0], agent: one.agent, webhook: 'lead', routine: false }]]);
  assert.equal(two.fake.settings.webhookRequests.length, 0, 'the other Company\'s Engine heard nothing');
 }));
 
@@ -68,7 +69,7 @@ test('a webhook that hands its events to a Routine takes one as any other, and t
  const { secret } = giveWebhook(one.fake.settings, one.profile, 'payment', { cron_job: 'job-1' });
  assert.deepEqual(await answer(await door(one.agent, { name: 'payment', headers: v2(secret, said()) })), [202, '{"status":"accepted"}']);
  assert.equal(one.fake.settings.webhookCopies.get(`${one.profile}-payment`).cron_job, 'job-1');
- assert.deepEqual(logged, [['record_agent_event', { c: 'one', agent: one.agent, webhook: 'payment', routine: true }]]);
+ assert.deepEqual(logged, [['record_agent_event', { c: companies[0], agent: one.agent, webhook: 'payment', routine: true }]]);
 }));
 
 // #5330: a webhook made from the chat waits for its Routine's next run with the events that came beside it.
@@ -76,7 +77,7 @@ test('an event Hermes answers `queued` is taken, and the log says it was handed 
  const { secret } = giveWebhook(one.fake.settings, one.profile, 'payment', { cron_job: 'job-1', batch: { window_seconds: 5 } });
  for (const id of ['e1', 'e2', 'e3']) assert.deepEqual(await answer(await door(one.agent, { name: 'payment', body: said(id), headers: v2(secret, said(id), { id }) })), [202, '{"status":"accepted"}']);
  assert.equal(one.fake.settings.events.length, 3);
- assert.deepEqual(logged, Array.from({ length: 3 }, () => ['record_agent_event', { c: 'one', agent: one.agent, webhook: 'payment', routine: true }]));
+ assert.deepEqual(logged, Array.from({ length: 3 }, () => ['record_agent_event', { c: companies[0], agent: one.agent, webhook: 'payment', routine: true }]));
 }));
 
 test('every refusal is one answer, and starts nothing', () => install(async ({ one, two, door, logged }) => {
@@ -134,7 +135,7 @@ test('an Engine that did not take the event is answered 503, and the event sent 
  settings.webhookAnswer = [429, { error: 'Rate limit exceeded' }];
  assert.equal((await door(one.agent, { headers })).status, 429);
  settings.webhookAnswer = null;
- const held = engines.get('one'); engines.delete('one'); await again('no Engine yet'); engines.set('one', held);
+ const held = engines.get(companies[0]); engines.delete(companies[0]); await again('no Engine yet'); engines.set(companies[0], held);
  assert.equal((await door(one.agent, { headers, db: { ...db, from: () => { throw new Error('down'); } } })).status, 503, 'the database is down');
  assert.deepEqual(logged, []);
  assert.equal((await door(one.agent, { headers })).status, 202);
@@ -164,3 +165,16 @@ test('the route takes a POST and nothing else', async () => {
  const source = await import('node:fs').then(fs => fs.readFileSync(new URL('../app/api/agent-events/[agent]/[webhook]/route.ts', import.meta.url), 'utf8'));
  assert.deepEqual([...source.matchAll(/export (?:async )?function (\w+)/g)].map(match => match[1]), ['POST']);
 });
+
+test('a paused Agent\'s event is answered as not taken, and starts its Run when its sender sends it again after the lift (#5938)', () => install(async ({ one, two, door, logged, held }) => {
+ const body = said(), sent = side => door(side.agent, { body, headers: v2(side.hook.secret, body) });
+ for (const [scope, person] of [['team', 'p1'], ['team', null], [one.profile, 'p1']]) {
+  held.set(companies[0], [{ id: 'x', scope, person, reason: '', at: 1 }]);
+  const refused = await sent(one);
+  assert.equal(refused.status, 503); assert.ok(Number(refused.headers.get('retry-after')) > 0);
+ }
+ assert.deepEqual([one.fake.settings.webhookRequests.length, logged.length], [0, 0], 'the Engine, which would lose it, never hears of it');
+ assert.equal((await sent(two)).status, 202, 'another Company\'s goes on');
+ held.set(companies[0], [{ id: 'x', scope: two.profile, person: 'p1', reason: '', at: 1 }]);
+ assert.equal((await sent(one)).status, 202, 'as does an Agent\'s while another is paused');
+}));

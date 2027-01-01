@@ -7,8 +7,8 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 // #615: an Agent's page in Settings in six groups, Identity, How it works, Thinking, Personality and context (#3707), Voice, and Tools and skills, then
 // More (named Advanced until #1211); a Manager and up also have Conversations after Voice (#1470), closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
 // Agent's page has no row of it. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
-// Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
-// Pause or Delete; a Viewer on a phone opens More with a tap and reads every group with no control. PQ Learning: Lead, the main Agent, and Ads. The Engine is
+// Engine and the reopened page hold them; Pause asks first and Delete asks for the name; a Manager has the speed and Pause but not
+// Delete; a Viewer on a phone opens More with a tap and reads every group with no control. PQ Learning: Lead, the main Agent, and Ads. The Engine is
 // the fake.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -106,13 +106,16 @@ test('the Owner finds every control in its group, changes one of each, saves onc
  await expect(view.getByRole('radio',{name:'1.25×'})).toHaveAttribute('aria-checked','true');
 });
 
-test('More opens from the keyboard; Pause stays Soon, the main Agent cannot be deleted, and Delete asks for the name',async({page})=>{
+test('More opens from the keyboard; Pause asks first, the main Agent cannot be deleted, and Delete asks for the name',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(lead));
  const view=overlay(page);
  await view.locator('#set-g-advanced').focus();
  await page.keyboard.press('Enter');
  await expect(view.locator('#set-advanced')).toHaveAttribute('open','');
- await expect(view.locator('#danger-pause')).toHaveAttribute('aria-disabled','true');
+ await view.locator('#danger-pause').click();
+ await expect(page.getByRole('dialog',{name:'Pause Lead?'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByRole('dialog',{name:'Pause Lead?'})).toHaveCount(0);
  await expect(view.locator('#danger-delete')).toHaveCount(0);
  await expect(view.getByText('The main agent is the company’s own agent. It can’t be removed.')).toBeVisible();
 
@@ -131,12 +134,13 @@ test('More opens from the keyboard; Pause stays Soon, the main Agent cannot be d
  expect((await laneRowsAsync(`select count(*)::int as n from public.hermes_agents where id='${ads}'`))[0].n).toBe(1);
 });
 
-test('a Manager changes the speed in More but has no Pause or Delete',async({page})=>{
+test('a Manager changes the speed in More and has Pause but no Delete',async({page})=>{
  await signIn(page,'manager@example.com',agentPage(ads));
  const view=overlay(page);
  await expect(groupHeadings(page)).toHaveText(groups);
  await view.getByText('More',{exact:true}).click();
- await expect(view.locator('#set-h-danger, #danger-pause, #danger-delete')).toHaveCount(0);
+ await expect(view.locator('#danger-pause')).toHaveText('Pause');
+ await expect(view.locator('#danger-delete')).toHaveCount(0);
  await view.getByRole('radio',{name:'0.85×'}).click();
  await page.locator('#set-save').click();
  await expect(page.locator('#dp-savebar')).toBeHidden({timeout:30000});

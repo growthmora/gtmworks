@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { agentEngine, type ProfileEngine } from './engine/handle.mjs';
+import { pauseByCommand } from './agent-pauses.mjs';
 import { argumentsFor, beginsCommand, commandsFor, firstWord, helpWords, readableBy, typedCommand, type Catalogue, type RefusedFor } from './engine-commands.mjs';
 import { keptRun, roleOf } from './conversation-commands.mjs';
 import { roleAtLeast } from './member-roles.mjs';
@@ -108,6 +109,7 @@ async function runOnce(db:Database,{company,agent,person,text,sendKey,carry=[]}:
  if(typed.kind==='refused') return {state:'refused',name:typed.name,who:typed.who};
  const {name,arg}=typed;
  if(typed.kind==='whoami') return {state:'whoami',name,role:read.role};
+ if(typed.kind==='pause') return pauseByCommand({company,person,name,arg});
  if(typed.kind==='help') return {state:'output',name,output:helpWords(read.role,read.catalogue,team)};
  // The Engine runs a plugin's command before a Skill of the same name, so a lost answer then may be the plugin's work.
  const shadowed=read.catalogue.plugins.some(each=>each.name.toLowerCase()===name.toLowerCase());

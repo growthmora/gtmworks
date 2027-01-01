@@ -2,7 +2,7 @@ import { cookies, headers } from 'next/headers';
 import { signedInUser, supabase } from '@/lib/supabase';
 import { companyOf } from '@/lib/company-reader';
 import { screenReader } from '@/lib/screen-reader';
-import { companyPageReads, sidebarViewKept } from '@/lib/company-page-reads';
+import { companyPageReads, companyPauses, sidebarViewKept } from '@/lib/company-page-reads';
 import { recentChats, type SidebarChat } from '@/lib/sidebar-chats';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import { sidebarAgents } from '@/lib/sidebar-agents';
@@ -16,6 +16,7 @@ import { readyRoleNames } from '@/lib/ready-roles';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { keptWidths, panelCookies, tabsCookie, type PanelWidths } from '@/lib/panel-cookies';
 import { markOpen } from '@/lib/chat-open-timing';
+import type { Paused } from '@/lib/agent-paused.mjs';
 import type { ScreenRead } from '@/lib/screen-read';
 
 /** What the frame around every page of a Company is drawn from (app/company-frame.tsx), as plain data (#5783). */
@@ -33,6 +34,8 @@ export type FrameScreen={
  /** The Add-ons on for the Company, and when they were read: null when that read failed. */
  addons:{on:string[],at:number|null},
  view:{known:boolean,view:unknown,revision:number},
+ /** What is paused of the Company's Agents (#5938); null when it could not be read, which the sidebar's poll puts right. */
+ pauses:Paused[]|null,
  /** What waits on the reader and what they decided; null when it could not be read. */
  waiting:number|null,done:{count:number,more:boolean}|null,
  /** Whether this install runs the Plan board. */
@@ -75,6 +78,7 @@ const sidebarReads=async(id:string)=>{
   // change is kept, the view kept for them is read again, so a default drawn for a failed read never replaces the
   // choices they keep (app/sidebar-view).
   sidebarViewKept(db,id).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView),
+  companyPauses(db,id).then(({data,error})=>error?null:data),
  ]);
 };
 // The count of what waits on the reader (#841) and the items they decided (#3997), shown as Inbox's Done count: numbers, since
@@ -97,7 +101,7 @@ export async function frameScreen({slug}:{slug:string}):Promise<ScreenRead<Frame
  if(ends) return ends;
  if(!own) return {kind:'missing'};
  const {company,role,user}=reader;
- const [[agents,states,chats,looks,team,addons,view],waiting,done,kept]=await own;
+ const [[agents,states,chats,looks,team,addons,view,pauses],waiting,done,kept]=await own;
  markOpen('sidebar');
  return {kind:'screen',person:user.id,data:{
   company:{id:company.id,slug:company.slug,name:company.name,work_mode:company.work_mode},
@@ -105,7 +109,7 @@ export async function frameScreen({slug}:{slug:string}):Promise<ScreenRead<Frame
   name:reader.person?.name||user.email||'',role,canWrite:reader.canWrite,installOwner:reader.installOwner,
   people:reader.people,faces:reader.faces,reduceMotion:reader.person?.reduceMotion===true,
   agents:agents.map(agent=>({id:agent.id,connection_id:agent.connection_id,name:agent.name,is_default:!!agent.is_default,fresh:isNewFor(agent,user.id)})),
-  states,chats,looks,team,addons,view,waiting,done,planBoard:planBoardRuns(),
+  states,chats,looks,team,addons,view,pauses,waiting,done,planBoard:planBoardRuns(),
   readyRoles:roleAtLeast(role,'owner')?readyRoleNames():null,version:process.env.GTMWORKS_VERSION||'source',kept,
  }};
 }

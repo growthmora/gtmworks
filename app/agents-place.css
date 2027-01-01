@@ -82,6 +82,8 @@
 .gw .ag-head-btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 @media (max-width: 720px) {
   .gw .ag-head-btn { min-height: 44px; min-width: 44px; justify-content: center; }
+  /* With the Pause beside it the list's head has three: Import shows its icon alone, so the Pause and Ask keep their words. */
+  .gw .frame-head[data-agents="list"] button.ag-head-btn:has(~ #ag-pause-all) .ag-head-btn__t,
   /* A phone's head shows the control's icon; its words stay its name (design-reference-layout: .ph-label). */
   .gw .frame-head[data-agents="one"] .ag-head-btn__t { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

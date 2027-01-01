@@ -10,7 +10,7 @@ create extension if not exists pgtap with schema extensions;
 delete from public.company_addons where company_id='10000000-0000-0000-0000-000000000001';
 create temp table isolation_matrix(name text primary key, fixed jsonb not null default '{}');
 insert into isolation_matrix(name) values
- ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_profile_leftovers'),('agent_profiles'),
+ ('agent_access_requests'),('agent_change_proposals'),('agent_looks'),('agent_reader_marks'),('agent_permission_allowed'),('agent_permission_revoked'),('agent_permission_revokes'),('agent_handovers'),('agent_key_waits'),('agent_morning_leases'),('agent_pauses'),('agent_profile_leftovers'),('agent_profiles'),
  ('agent_questions'),('agent_requests'),('agent_rules'),('agent_setting_owed'),
  ('channel_agents'),('channel_archives'),('channel_attachments'),('channel_invitees'),('channel_messages'),('channel_notes'),('channel_people'),('channel_permissions'),('channel_reads'),('channel_runs'),('channels'),
  ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_alerts'),('company_alert_reads'),('push_subscriptions'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_knowledge_edits'),('company_log'),
@@ -57,6 +57,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('agent_change_proposals', $${"change": "'model'", "state": "'refused'"}$$),
  -- Good morning's lease (#182) names who holds it and until when.
  ('agent_morning_leases', $${"holder": "gen_random_uuid()", "until": "now() + interval '1 minute'"}$$),
+ -- What is paused (#5938), with when the Engine said so.
+ ('agent_pauses', $${"read_at": "1"}$$),
  ('agent_profile_leftovers', $${"profile": "'ag-' || md5('isolation')"}$$),
  -- A message still to be told of (#5132) names its Run.
  ('team_chat_awaited', $${"run_id": "'run_isolation'"}$$),

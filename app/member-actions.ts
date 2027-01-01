@@ -42,7 +42,8 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
  // An Administrator who is one no more: every Agent's plugin forgets their sessions, so their next ask to make an Agent,
  // or to start an App's sign-in, is refused, in a Conversation already open too (lib/owner-marks.mjs). A mark not taken
  // off now ends after its short life.
- if(before.role==='owner'&&(op==='remove'||change.role!=='owner')) {
+ // A Manager's marks let the main Agent's Pause tool alone (#5938), and go the same way.
+ if(roleAtLeast(before.role,'manager')&&(op==='remove'||!roleAtLeast(change.role,before.role))) {
   // The change is saved by now: a cleanup that throws is logged, as one that fails is, and the change still stands.
   try {
    const forgotten=await forgetOwnerMarks(db,{company,person});
@@ -67,6 +68,6 @@ export const leaveCompany=withActionLog('leaveCompany',async function leaveCompa
   logActionFailure('leaveCompany',{code:error.code,message:'leave_company refused'});
   return error.message?.includes('last owner')?'leaveCompanyLast':'leaveCompanyFailed';
  }
- if(roleAtLeast(before?.role,'owner')) { try { await forgetOwnerMarks(db,{company,person:user.id}); } catch(cleanup) { logActionFailure('leaveCompany',cleanup); } }
+ if(roleAtLeast(before?.role,'manager')) { try { await forgetOwnerMarks(db,{company,person:user.id}); } catch(cleanup) { logActionFailure('leaveCompany',cleanup); } }
  return '';
 });

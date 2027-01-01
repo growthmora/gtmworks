@@ -105,9 +105,9 @@
     "the Owner opens a file's preview with the keyboard on Download, and closes it with the button, Escape and a press on the backdrop": 8
   },
   "agent-groups.spec.ts": {
-    "a Manager changes the speed in More but has no Pause or Delete": 5,
+    "a Manager changes the speed in More and has Pause but no Delete": 5,
     "a Viewer on a phone opens More with a tap and reads every group with no control": 3,
-    "More opens from the keyboard; Pause stays Soon, the main Agent cannot be deleted, and Delete asks for the name": 5,
+    "More opens from the keyboard; Pause asks first, the main Agent cannot be deleted, and Delete asks for the name": 5,
     "the Owner finds every control in its group, changes one of each, saves once, and the reopened page and the Engine hold them": 9
   },
   "agent-instructions.spec.ts": {

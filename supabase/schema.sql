@@ -4712,6 +4712,7 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
   'seen',(select coalesce(jsonb_agg(to_jsonb(g)-'n' order by n),'[]'::jsonb) from public.company_app_agents(c.id) with ordinality g(agent,name,connection,profile,main,own,n)),
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
   'addons_on',to_jsonb(public.addons_on(c.id)),
+  'pauses',public.company_pauses(c.id),
   'sidebar_view',public.sidebar_view_kept(c.id),
   'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,n)),
   'done',(select coalesce(jsonb_agg(jsonb_build_object('kind',i.kind,'id',i.id,'title',i.title,'body',i.body,'asked_by',i.asked_by,
@@ -4725,6 +4726,24 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
 $$;
 
 ALTER FUNCTION public.company_page_reads(s text) OWNER TO postgres;
+
+--
+-- Name: company_pauses(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_pauses(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when public.is_member(c) then coalesce((
+  select jsonb_agg(jsonb_build_object('agent',a.id,'name',a.name,'person',s->>'person','by',(select p.name from public.people p where p.id=(s->>'person')::uuid),
+    'reason',s->>'reason','at',to_timestamp((s->>'at')::double precision)) order by s->>'scope'<>'team',a.name,a.id)
+   from public.agent_pauses k cross join lateral jsonb_array_elements(k.standing) s
+   left join lateral (select h.id,h.name from public.hermes_agents h where h.company_id=c and h.profile=s->>'scope' order by h.is_default desc limit 1) a on true
+   where k.company_id=c and (s->>'scope'='team' or a.id is not null and public.can_see_agent(c,a.id))),'[]'::jsonb) end;
+$$;
+
+ALTER FUNCTION public.company_pauses(c uuid) OWNER TO postgres;
 
 --
 -- Name: company_profile_agent(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7463,6 +7482,70 @@ CREATE FUNCTION public.kanban_card_tasks() RETURNS TABLE(company_id uuid, tasks 
 $$;
 
 ALTER FUNCTION public.kanban_card_tasks() OWNER TO postgres;
+
+--
+-- Name: keep_agent_pauses(uuid, double precision, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_agent_pauses(c uuid, read_at double precision, standing jsonb, said jsonb) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare
+ kept public.agent_pauses; line jsonb; held public.hermes_agents; main public.hermes_agents; who uuid; done bigint; changed boolean:=false; whole boolean;
+begin
+ if c is null or read_at is null or jsonb_typeof(standing) is distinct from 'array' or jsonb_typeof(said) is distinct from 'array'
+  then raise exception 'pauseInvalid' using errcode='22023'; end if;
+ -- Every Member reads the reason, and the Administrators' alert says it: one that looks like a secret is kept nowhere.
+ standing:=(select coalesce(jsonb_agg(case when public.secret_like(s->>'reason') then s||'{"reason":""}'::jsonb else s end order by n),'[]'::jsonb)
+  from jsonb_array_elements(standing) with ordinality x(s,n));
+ -- A press's own read and the worker's can come at once: one after the other.
+ perform pg_advisory_xact_lock(hashtextextended('agent_pauses:'||c,0));
+ select * into kept from public.agent_pauses p where p.company_id=c;
+ select * into main from public.hermes_agents a where a.company_id=c and a.is_default limit 1;
+ done:=coalesce(kept.seq,0);
+ for line in select l from jsonb_array_elements(said) l order by (l->>'seq')::bigint loop
+  whole:=line->>'scope'='team'; held:=null;
+  if not whole then select * into held from public.hermes_agents a where a.company_id=c and a.profile=line->>'scope' order by a.is_default desc limit 1; end if;
+  who:=(line->>'person')::uuid;
+  -- An Agent the main Agent just made is not in the Company's list yet: its line waits for it, and for one removed since it does not.
+  if (not whole and held.id is null) or (who is null and main.id is null) then
+   exit when (line->>'at')::double precision>extract(epoch from now())-600;
+  elsif not exists(select 1 from public.company_log g where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=line->>'id') then
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+    values(c,coalesce(who,main.id),case when who is null then 'agent' else public.log_actor_kind(c,who) end,
+     case when who is null then main.name else (select name from public.people where id=who) end,
+     case when whole then 'company' else 'agent' end,held.id,
+     case when whole then 'agents_' else 'agent_' end||case when line->>'act'='lift' then 'resumed' else 'paused' end,
+     jsonb_strip_nulls(jsonb_build_object('agent_name',held.name,'act',line->>'id',
+      'reason',case when public.secret_like(line->>'reason') then null else nullif(line->>'reason','') end,
+      'withheld',case when public.secret_like(line->>'reason') then true end)),
+     'hermes_agent_audit',nextval('public.agent_log_ids'),least(to_timestamp((line->>'at')::double precision),now()));
+   changed:=true;
+  end if;
+  done:=(line->>'seq')::bigint;
+ end loop;
+ if kept.read_at>=keep_agent_pauses.read_at then
+  if done>kept.seq then update public.agent_pauses p set seq=done where p.company_id=c; end if;
+  return changed;
+ end if;
+ -- Nothing new: no row is written, nor one made for a Company whose Agents were never paused.
+ if coalesce(kept.standing,'[]'::jsonb)=keep_agent_pauses.standing and done=coalesce(kept.seq,0) then return changed; end if;
+ insert into public.agent_pauses(company_id,read_at,seq,standing) values(c,keep_agent_pauses.read_at,done,keep_agent_pauses.standing)
+  on conflict (company_id) do update set read_at=excluded.read_at,seq=excluded.seq,standing=excluded.standing;
+ -- The Administrators are told of a Pause no person pressed, for as long as it stands.
+ update public.company_alerts a set ended_at=now() where a.company_id=c and a.kind='paused' and a.ended_at is null
+  and not exists(select 1 from jsonb_array_elements(keep_agent_pauses.standing) s where s->>'id'=a.subject and s->>'person' is null);
+ insert into public.company_alerts(company_id,kind,subject,reason,names)
+  select c,'paused',s->>'id',case when s->>'scope'='team' then 'team' else 'agent' end,
+   array_remove(array[main.name,a.name,left(coalesce(nullif(s->>'reason',''),'-'),300)],null)
+  from jsonb_array_elements(keep_agent_pauses.standing) s left join public.hermes_agents a on a.company_id=c and a.profile=s->>'scope' and not a.is_default
+  where s->>'person' is null and main.id is not null and (s->>'scope'='team' or a.id is not null)
+  on conflict (company_id,kind,subject) where ended_at is null do nothing;
+ return changed or coalesce(kept.standing,'[]'::jsonb)<>keep_agent_pauses.standing;
+end $$;
+
+ALTER FUNCTION public.keep_agent_pauses(c uuid, read_at double precision, standing jsonb, said jsonb) OWNER TO postgres;
 
 --
 -- Name: keep_agent_profile_leftover(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10944,7 +11027,7 @@ ALTER FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) O
 -- Name: plan_board_mention_work(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean)
+CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean, by_rule boolean, held boolean, cut_at timestamp with time zone)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -10954,7 +11037,12 @@ CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RE
     or exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
      and public.agent_visible_to(n.company_id, n.person_id, n.agent_id))
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
-    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
+    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at)),
+  n.by_rule,
+  -- The main Agent's own Pause of the team leaves it working (gtmworks-plugin/pause.py).
+  n.by_rule and exists(select 1 from public.agent_pauses k cross join lateral jsonb_array_elements(k.standing) s
+   where k.company_id=n.company_id and (s->>'scope'=a.profile or s->>'scope'='team' and (s->>'person' is not null or a.profile not like 'co-%'))),
+  n.cut_at
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
  where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
 $$;
@@ -17544,6 +17632,26 @@ CREATE TABLE public.agent_morning_leases (
 ALTER TABLE public.agent_morning_leases OWNER TO postgres;
 
 --
+-- Name: agent_pauses; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.agent_pauses (
+    company_id uuid NOT NULL,
+    read_at double precision NOT NULL,
+    seq bigint DEFAULT 0 NOT NULL,
+    standing jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT agent_pauses_standing_check CHECK ((jsonb_typeof(standing) = 'array'::text))
+);
+
+ALTER TABLE public.agent_pauses OWNER TO postgres;
+
+--
+-- Name: TABLE agent_pauses; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.agent_pauses IS 'Who paused a Company''s Agents, when and why, as last read beside the Engine''s own stop, and how far its presses and lifts are in the Activity log (#5938).';
+
+--
 -- Name: agent_permission_allowed; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -18093,10 +18201,10 @@ CREATE TABLE public.company_alerts (
     person_id uuid,
     CONSTRAINT company_alerts_ended_check CHECK ((ended_at >= raised_at)),
     CONSTRAINT company_alerts_handled_check CHECK ((((handled_at IS NULL) AND (handled_by IS NULL)) OR ((kind = ANY (ARRAY['request'::text, 'permission_used'::text])) AND (handled_at IS NOT NULL) AND (ended_at IS NOT NULL)))),
-    CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text, 'permission_used'::text, 'permission_changed'::text]))),
+    CONSTRAINT company_alerts_kind_check CHECK ((kind = ANY (ARRAY['ai_account'::text, 'app'::text, 'routine'::text, 'request'::text, 'permission_used'::text, 'permission_changed'::text, 'paused'::text]))),
     CONSTRAINT company_alerts_names_check CHECK ((((cardinality(names) >= 1) AND (cardinality(names) <= 64)) AND (array_position(names, NULL::text) IS NULL))),
     CONSTRAINT company_alerts_person_check CHECK (((kind = ANY (ARRAY['permission_used'::text, 'permission_changed'::text])) = (person_id IS NOT NULL))),
-    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text, 'unsent'::text, 'stopped'::text, 'used'::text, 'changed'::text]))),
+    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text, 'disconnected'::text, 'failed'::text, 'unsent'::text, 'stopped'::text, 'used'::text, 'changed'::text, 'team'::text, 'agent'::text]))),
     CONSTRAINT company_alerts_subject_check CHECK ((((char_length(subject) >= 1) AND (char_length(subject) <= 200)) AND (subject !~ '[[:cntrl:]]'::text)))
 );
 
@@ -19393,6 +19501,8 @@ CREATE TABLE public.plan_board_mentions (
     ended_at timestamp with time zone,
     outcome text,
     asked_by_agent uuid,
+    by_rule boolean DEFAULT false NOT NULL,
+    cut_at timestamp with time zone,
     CONSTRAINT plan_board_mentions_asked_by CHECK (((person_id IS NULL) <> (asked_by_agent IS NULL))),
     CONSTRAINT plan_board_mentions_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_mentions_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
@@ -19406,6 +19516,18 @@ CREATE TABLE public.plan_board_mentions (
 ALTER TABLE ONLY public.plan_board_mentions FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE public.plan_board_mentions OWNER TO postgres;
+
+--
+-- Name: COLUMN plan_board_mentions.by_rule; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.plan_board_mentions.by_rule IS 'A rule of the board asked it, and no person at that moment (#5938).';
+
+--
+-- Name: COLUMN plan_board_mentions.cut_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.plan_board_mentions.cut_at IS 'When a Pause last ended its Run, which starts again once the Pause is lifted (#5938).';
 
 --
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
@@ -20122,6 +20244,13 @@ ALTER TABLE ONLY public.agent_looks
 
 ALTER TABLE ONLY public.agent_morning_leases
     ADD CONSTRAINT agent_morning_leases_pkey PRIMARY KEY (company_id);
+
+--
+-- Name: agent_pauses agent_pauses_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_pauses
+    ADD CONSTRAINT agent_pauses_pkey PRIMARY KEY (company_id);
 
 --
 -- Name: agent_permission_allowed agent_permission_allowed_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -22467,6 +22596,13 @@ ALTER TABLE ONLY public.agent_morning_leases
     ADD CONSTRAINT agent_morning_leases_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: agent_pauses agent_pauses_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.agent_pauses
+    ADD CONSTRAINT agent_pauses_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: agent_permission_allowed agent_permission_allowed_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -24320,6 +24456,12 @@ CREATE POLICY agent_looks_members_read ON public.agent_looks FOR SELECT TO authe
 --
 
 ALTER TABLE public.agent_morning_leases ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: agent_pauses; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.agent_pauses ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: agent_permission_allowed; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -26850,6 +26992,13 @@ REVOKE ALL ON FUNCTION public.company_page_reads(s text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_page_reads(s text) TO authenticated;
 
 --
+-- Name: FUNCTION company_pauses(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_pauses(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_pauses(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION company_profile_agent(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -27838,6 +27987,13 @@ GRANT ALL ON FUNCTION public.kanban_card_boards() TO service_role;
 
 REVOKE ALL ON FUNCTION public.kanban_card_tasks() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.kanban_card_tasks() TO service_role;
+
+--
+-- Name: FUNCTION keep_agent_pauses(c uuid, read_at double precision, standing jsonb, said jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.keep_agent_pauses(c uuid, read_at double precision, standing jsonb, said jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_agent_pauses(c uuid, read_at double precision, standing jsonb, said jsonb) TO service_role;
 
 --
 -- Name: FUNCTION keep_agent_profile_leftover(); Type: ACL; Schema: public; Owner: postgres
@@ -30735,6 +30891,12 @@ GRANT SELECT ON TABLE public.agent_change_proposals TO authenticated;
 --
 
 GRANT SELECT ON TABLE public.agent_key_waits TO authenticated;
+
+--
+-- Name: TABLE agent_pauses; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.agent_pauses TO service_role;
 
 --
 -- Name: TABLE agent_requests; Type: ACL; Schema: public; Owner: postgres

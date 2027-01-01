@@ -379,6 +379,8 @@ test('Providers, speech to text: a press that takes its control away leaves the 
   await expect.poll(() => document.activeElement).toBe(row(id));
  }
  page.finish(json({ provider: null, keys: ['groq'], missing: [], failed: [] }));
+ // The saves go one after the other, so the three behind the first leave now: waited for here, or one is counted as the next test's.
+ await expect.poll(() => page.saves.mock.calls.length).toBe(4);
 });
 
 const providers = () => render(en(<CompanyProviders company={company} companyName="PQ Learning" owner

@@ -60,10 +60,10 @@ export async function DELETE(request: NextRequest) {
   if (crossSiteWrite(request.headers)) return reply({ error: 'notAllowed' }, 403);
   const before = await companiesOf(db, user.id);
   if (!before) return reply({ error: 'accountDeleteFailed' }, 500);
-  // The Agent profiles an Administrator's marks sit on are read now, while they can still read them: the removal below
+  // The Agent profiles an Administrator's or a Manager's marks sit on are read now, while they can still read them: the removal below
   // takes the Company's Agents out of their sight.
   const profiles = new Map<string, string[] | null>();
-  for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) profiles.set(company.id, await markProfiles(db, company.id));
+  for (const company of before.filter(row => roleAtLeast(row.role, 'manager'))) profiles.set(company.id, await markProfiles(db, company.id));
   const { error } = await db.rpc('delete_my_account');
   if (error) {
    if (error.message?.includes(installOwnerMessage)) return reply({ error: 'installOwner' }, 409);
@@ -80,9 +80,9 @@ export async function DELETE(request: NextRequest) {
    }
    return reply({ error: 'lastOwner', companies: sole }, 409);
   }
-  // A person who was an Administrator has every mark of theirs taken off the Agents' plugins, as a Member's removal does
+  // A person who was an Administrator or a Manager has every mark of theirs taken off the Agents' plugins, as a Member's removal does
   // (app/member-actions.ts): the removal is saved by now, so a cleanup that throws is logged and the removal still stands.
-  for (const company of before.filter(row => roleAtLeast(row.role, 'owner'))) {
+  for (const company of before.filter(row => roleAtLeast(row.role, 'manager'))) {
    try {
     const forgotten = await forgetOwnerMarks(db, { company: company.id, person: user.id, profiles: profiles.get(company.id) ?? null });
     if (forgotten.state !== 'forgotten') logActionFailure('deleteAccount', new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));

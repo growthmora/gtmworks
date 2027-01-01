@@ -173,6 +173,11 @@ export const steps={
  'a Routine is asked to start after others':{routes:['POST /gtmworks/routine-after/on','POST /gtmworks/routine-after/off'],
   does:async({on,kept})=>{ const {routines}=on(); const {id}=await kept.routine; return [await routines.startAfter({id,sources:[{profile:agent,id}]}),await routines.startAfter({id,sources:null})]; },
   works:([itself,off])=>itself.state==='ruled'&&['loop','schedule'].includes(itself.why)&&off.state==='done'},
+ // Of an Agent nothing else here asks for work, and lifted again (#5938).
+ 'an Agent is paused, and the Pause is lifted':{routes:['GET /pause','POST /pause'],
+  does:async({on})=>{ const {plugin}=on(main); const press=(/** @type {'pause'|'lift'} */ act)=>plugin.pause({act,scope:unnamed,person:randomUUID(),reason:'the walk'});
+   const paused=await press('pause'), read=await plugin.pauses(0), lifted=await press('lift'); return [paused,read,lifted]; },
+  works:([paused,read,lifted])=>paused.changed===true&&read.standing?.some((/** @type {any} */ one)=>one.scope===unnamed&&one.reason==='the walk')&&lifted.changed===true&&!lifted.standing.some((/** @type {any} */ one)=>one.scope===unnamed)},
  'what the Company spent on ads is asked':{routes:['POST /gtmworks/ad-spend','POST /gtmworks/ad-spend/charts','POST /gtmworks/ad-campaigns','POST /gtmworks/ad-campaigns/ads','POST /gtmworks/ad-accounts','POST /gtmworks/ad-accounts/pick'],
   does:({on})=>{ const {ads}=on(main); return Promise.all([ads.spend(days),ads.charts(days),ads.campaigns(days),ads.campaignAds({...days,campaign:'Ramadan'}),ads.accounts({profiles:[agent]}),ads.pick({profiles:[agent],accounts:['1'],was:[]})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
@@ -182,9 +187,10 @@ export const steps={
  'what the Company\'s campaigns were visited is asked':{routes:['POST /gtmworks/analytics/campaigns','POST /gtmworks/analytics/properties','POST /gtmworks/analytics/properties/pick'],
   does:({on})=>{ const {analytics}=on(main); return Promise.all([analytics.campaigns(days),analytics.properties({profiles:[agent]}),analytics.pick({profiles:[agent],property:'1'})]); },
   works:said=>said.every((/** @type {any} */ one)=>one.state==='no_app')},
- // No Agent here has the App a figure is proposed from, and there is none to press on: each answer is the figures' own.
+ // No Agent here has the App a figure is proposed from, and there is none to press on: each answer is the figures' own. Its name is none
+ // of the page's own figures, which are refused before the App is looked for.
  'the Company\'s Saved figures are asked, proposed and pressed':{routes:['POST /gtmworks/figures','POST /gtmworks/figures/agent','POST /gtmworks/figures/press'],
-  does:({on})=>{ const {figures}=on(main), profiles=[main,agent]; return Promise.all([figures.read({profiles}),figures.agent({profiles,by:agent,ask:{do:'propose',name:'Visits',sentence:'Visits to the shop.',unit:'visits',window:'week',better:'more',app:'shop',tool:'count',question:{from:'{first}',to:'{last}'}}}),
+  does:({on})=>{ const {figures}=on(main), profiles=[main,agent]; return Promise.all([figures.read({profiles}),figures.agent({profiles,by:agent,ask:{do:'propose',name:'Shop visits',sentence:'Visits to the shop.',unit:'visits',window:'week',better:'more',app:'shop',tool:'count',question:{from:'{first}',to:'{last}'}}}),
    figures.press({profiles,press:'00000000-0000-4000-8000-000000000001',act:{do:'switch_on',key:'none',version:1}})]); },
   works:([read,proposed,pressed])=>read.state==='read'&&read.figures.length===0&&proposed?.why==='no_app'&&pressed.state==='changed'},
  'an App with a command is saved, and reaches the open Conversations':{routes:['POST /server-restarts'],

@@ -19,4 +19,4 @@ if(window.name==='${sideFrameName}'){${hides('data-side-frame',`.shell-rail,.she
 var write=history.replaceState.bind(history),says=function(how){return function(state,title,url){write(state,title,url);try{window.parent.gtmworksBeside.moved(window,location.href,how)}catch(e){}}};
 history.pushState=says('push');history.replaceState=says('replace');return}
 if(window.name!=='${dockFrameName}')return;
-${hides('data-dock-frame',`.shell-rail,.shell-top,.m-top,#sidebar,.scrim,.shell-tabbar,.chat-tabs,.frame-head,.chat__top,.lead-dock,.priv-line{display:none!important}.gw .chat{--gw-head-h:0px}${alone}`)}}catch(e){}})();`;
+${hides('data-dock-frame',`.shell-rail,.shell-top,.m-top,#sidebar,.scrim,.shell-tabbar,.chat-tabs,.pause-line,.frame-head,.chat__top,.lead-dock,.priv-line{display:none!important}.gw .chat{--gw-head-h:0px}${alone}`)}}catch(e){}})();`;

@@ -9,6 +9,7 @@ import { giveFirstZones } from '../lib/first-zone.mjs';
 import { cleanUpProfiles } from '../lib/profile-cleanup.mjs';
 import { finishProfileShares } from '../lib/profile-shares.mjs';
 import { keepMadeAgents } from '../lib/made-agents.mjs';
+import { keepAgentPauses } from '../lib/agent-pauses.mjs';
 import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
 import { keepBranchConversations } from '../lib/conversation-branch-adoption.mjs';
@@ -109,6 +110,8 @@ await Promise.all([
  // An Agent the main Agent made with the plugin's tool and the Conversation did not see made is added to the Company's
  // list by the slow check for drift, every five minutes (#885, lib/made-agents.mjs).
  selfHosted&&loop('Made Agents',()=>keepMadeAgents(db,{}),60000),
+ // What stands paused of each Company's Agents, for the line on every screen, the Activity log and the Administrators' alert (#5938).
+ loop('Agent pauses',()=>keepAgentPauses(db),10000),
  // Each Company's Engine takes its subscription accounts in the Owner's order, and each move it made from one account to
  // the next is logged once (#621).
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),

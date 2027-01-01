@@ -84,10 +84,11 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 /**
  * `sidebar`: the context panel's content, and on a phone the drawer's. `rail` and `tabbar` hold the places beside it and
  * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
- * the person; `tabs` the strip of open chats and boards above every page (#5035, #5171); `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it. `beside`: whose two pages these are
+ * the person; `tabs` the strip of open chats and boards above every page (#5035, #5171); `standing` what every page says while it is so,
+ * the Agents' Pause (#5938); `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it. `beside`: whose two pages these are
  * (#5172, app/beside.tsx); a page drawn beside another has the page alone, with none of the frame around it.
  */
-export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerTop,drawerFoot,beside,kept={rest:true,work:false},children}:{sidebar:ReactNode,beside?:BesidePlace,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,tabs?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
+export function Frame({sidebar,chat,rail,top,tabbar,tabs,standing,agentStrip,dock,drawerTop,drawerFoot,beside,kept={rest:true,work:false},children}:{sidebar:ReactNode,beside?:BesidePlace,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,tabs?:ReactNode,standing?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -228,7 +229,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,tabs,agentStrip,dock,drawerT
   {top}
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}{rail&&<PanelEdge part="side" controls="sidebar"/>}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/></>}
-  <div ref={shell} className="shell">{!asGuest&&tabs}<DrawerContext value={value}>{beside?<Sides place={beside} view={view}>{children}</Sides>:children}</DrawerContext></div>
+  <div ref={shell} className="shell">{!asGuest&&<>{tabs}{standing&&<div className="contents" inert={covered}>{standing}</div>}</>}<DrawerContext value={value}>{beside?<Sides place={beside} view={view}>{children}</Sides>:children}</DrawerContext></div>
   {!asGuest&&<>{(!both||room.strip)&&agentStrip}
   {dock&&dockOpen&&dock}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}</>}

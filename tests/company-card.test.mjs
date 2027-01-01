@@ -736,3 +736,19 @@ test('the dispatcher\'s own steps come apart from the Activity, in kinds alone, 
   assert.ok(!says(card,'4242'));
  } finally { await fake.close(); }
 });
+
+test('a Task a Pause cut says so in its Runs and its Activity, and one a person stopped does not (#5938)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const kanban=fake.settings.kanban; const ad=profileOf(ads);
+  const stopped=async reason=>{
+   const id=kanban.task({title:'December ads',status:'ready',assignee:ad}).id;
+   kanban.run(id,{profile:ad,status:'reclaimed',outcome:'reclaimed',error:`manual_reclaim: ${reason}`,ended_at:1000});
+   kanban.event(id,'reclaimed',{manual:true,reason});
+   const {card}=await readCompanyCard(reader(),{company,me:omar,card:id});
+   return [card.runs[0].state,card.activity.at(-1).cut];
+  };
+  assert.deepEqual(await stopped('gtmworks: paused'),['cut',true]);
+  assert.deepEqual(await stopped('looks stuck'),['stopped',undefined]);
+ } finally { await fake.close(); }
+});

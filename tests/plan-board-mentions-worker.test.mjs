@@ -37,12 +37,12 @@ function dbOf(rows,{granted=true,page=200}={}) {
  return {db,updates,asked};
 }
 /** A Company's Engine with one profile: what it was asked, and the Run state it answers. */
-function engineOf(state='running') {
+function engineOf(state='running',standing=[]) {
  const calls=[];
  const on={
-  plugin:{grantPlanRun:async asked=>{ calls.push(['grant',asked]); return {state:'granted'}; },endPlanRun:async asked=>{ calls.push(['end',asked]); return {state:'ended'}; }},
+  plugin:{pauses:async()=>({state:'found',standing}),grantPlanRun:async asked=>{ calls.push(['grant',asked]); return {state:'granted'}; },endPlanRun:async asked=>{ calls.push(['end',asked]); return {state:'ended'}; }},
   sessions:{send:async asked=>{ calls.push(['send',asked]); return 'run-1'; }},
-  runs:{read:async run=>{ calls.push(['read',run]); return {state}; }},
+  runs:{read:async run=>{ calls.push(['read',run]); return {state}; },stop:async run=>{ calls.push(['stop',run]); return {state:'stopped'}; }},
  };
  return {calls,engineOf:async()=>({address:'http://engine',on:profile=>{ calls.push(['on',profile]); return on; }})};
 }
@@ -147,4 +147,23 @@ test('a mention an Agent\'s rule asked for starts the mentioned Agent\'s Run wit
  assert.equal(sent[0][1].input,mentionInput(null));
  assert.equal(updates[0].values.input,mentionInput(null));
  assert.doesNotMatch(mentionInput(null),/A Member|null|undefined/);
+});
+
+test('a mention a rule wrote waits while its Agent is paused, its Run is ended by a Pause, and it starts again as a new Run after the lift (#5938)',async()=>{
+ const waits=dbOf([row({held:true})]), idle=engineOf();
+ assert.deepEqual(await keepPlanBoardMentions(waits.db,{health:health(),engineOf:idle.engineOf}),{started:0,ended:0,refused:0});
+ assert.deepEqual([waits.updates,idle.calls],[[],[]],'nothing starts');
+ // Paused since the database last heard: the Engine says so.
+ const late=dbOf([row({by_rule:true,held:false})]), says=engineOf('running',[{scope:'team',person:'p1'}]);
+ assert.deepEqual(await keepPlanBoardMentions(late.db,{health:health(),engineOf:says.engineOf}),{started:0,ended:0,refused:0});
+ assert.deepEqual(late.updates,[]); assert.ok(!says.calls.some(([kind])=>kind==='send'));
+ const runs=dbOf([row({held:true,session:'s1',run:'run-1',started_at:'2026-12-06T00:00:10Z'})]), cut=engineOf();
+ assert.deepEqual(await keepPlanBoardMentions(runs.db,{health:health(),engineOf:cut.engineOf}),{started:0,ended:0,refused:0});
+ assert.ok(cut.calls.some(([kind,run])=>kind==='stop'&&run==='run-1'));
+ const {cut_at:at,...back}=runs.updates[0].values;
+ assert.deepEqual(back,{run:null,started_at:null}); assert.ok(at);
+ const after=dbOf([row({session:'s1',input:'Read the card.',cut_at:'2026-12-06T00:01:00+00:00'})]), again=engineOf();
+ assert.equal((await keepPlanBoardMentions(after.db,{health:health(),engineOf:again.engineOf})).started,1);
+ const key=again.calls.find(([kind])=>kind==='send')?.[1].idempotencyKey;
+ assert.notEqual(key,`plan-mention:${row().id}`,'the Engine would answer the cut Run to the same key');
 });

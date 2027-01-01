@@ -396,7 +396,7 @@ A task an Agent does again and again inside one chat, set there with `/loop`: ev
 _Avoid_: Heartbeat, recurring task
 
 **Pause**:
-What holds a Company's Agents, or one Agent, from all work no person started, and ends what is running of it, until it is lifted; people's chats with them still answer. A Manager, an Administrator or the main Agent presses and lifts it, and what a person paused the main Agent lifts only when told to. Decided and not built yet (ADR 0105).
+What holds a Company's Agents, or one Agent, from all work no person started, and ends what is running of it, until it is lifted; people's chats with them still answer. A Manager, an Administrator or the main Agent presses and lifts it, and what a person paused the main Agent lifts only when told to. Every screen says who paused, since when and why while it stands (ADR 0105).
 _Avoid_: stop (that ends one Turn), emergency stop, kill switch, freeze
 
 **Skill**:

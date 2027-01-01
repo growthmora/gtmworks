@@ -88,8 +88,9 @@ test('a Member who asks in the same chat right after is refused with the reason,
  await signIn(page,'manager@example.com',`/c/pq-learning/team/${lead}`);
  await send(page,'Make Ads please');
  await expect(refusals(page)).toHaveCount(1,{timeout:30000});
- const marked=()=>[...fake.settings.ownerSessions.get(profile)!].map(([,mark])=>mark.person);
- expect(marked(),'nothing is marked for a Member').not.toContain(manager);
+ // A Manager's message may pause the Agents (#5938), and its mark opens no tool that makes one.
+ const marks=[...fake.settings.ownerSessions.get(profile)!].map(([,mark])=>mark).filter(mark=>mark.person===manager);
+ expect(marks.map(mark=>mark.tools),'a Manager\'s mark is for the Pause alone').toEqual([['connections','pause']]);
  expect(runOf('Make Ads').author).toMatch(new RegExp(`^gtmworks:${manager}:`));
  // The Administrator's Turn is held open; the Member's message waits behind it and then acts as its own writer.
  const owner=await browser.newPage();

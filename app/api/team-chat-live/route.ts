@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
+import { keepPauses } from '@/lib/agent-pauses.mjs';
 import { actsDue, adoptAgentActs } from '@/lib/agent-acts.mjs';
 import type { LiveMade } from '@/lib/made-agents.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
@@ -43,7 +44,7 @@ function teamActs(engine:Engine,company:string) {
   try {
    const chat=await engine.botChat.held(); if(!('session' in chat)) return null;
    const service=createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
-   const {added,removed}=await adoptAgentActs(service,{company,from:{on:engine,session:chat.session}});
+   const [{added,removed}]=await Promise.all([adoptAgentActs(service,{company,from:{on:engine,session:chat.session}}),keepPauses(service,{company}).catch(()=>{ logActionFailure('conversation',new Error('Pause not kept')); })]);
    return added.length||removed.length?{made:added,...(removed.length?{removed}:{})}:null;
   } catch { logActionFailure('conversation',new Error('Main Agent act not logged')); return null; }
  };

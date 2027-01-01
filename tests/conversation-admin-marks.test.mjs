@@ -23,11 +23,12 @@ const lead='a3903000-0000-0000-0000-00000000000a';
 const asked={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
 after(()=>forgetTurns());
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
-const reader=(fake,session,admin)=>({
+const reader=(fake,session,admin,manager=admin)=>({
  from:(/** @type {string} */ table)=>{ if(table==='provider_order') return {select:()=>({eq:async()=>({data:[],error:null})})}; const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {any} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}],error:null})}; return chain; },
  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
   if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:admin,made:false},error:null};
   if(name==='is_company_owner') return {data:admin,error:null};
+  if(name==='can_manage_company') return {data:manager,error:null};
   if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:companyProfile(company),main:true,own:true}],error:null};
   if(name==='company_engine_target') return {data:[{profile:companyProfile(company),profiles:[companyProfile(company)]}],error:null};
   if(name==='company_key_profiles') return {data:[{profile:spaceOfCompany(company),kind:'space',agent:null,name:null}],error:null};
@@ -293,4 +294,27 @@ test('every answer to a question of a Team chat is sent from one place, which as
  const answer=/export async function answerTeamChat[\s\S]*?\n}\n/.exec(readFileSync(join(root,'lib/team-chat.ts'),'utf8'))?.[0]??'';
  const asks=answer.indexOf('await teamChatWordsJoin('), goes=answer.indexOf('teamChat.answer(agent,{prompt,...(answer');
  assert.ok(asks>0&&goes>asks);
+});
+
+test('a Manager\'s message to the main Agent is marked for its Pause alone, in place of an Administrator\'s mark (#5938)', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company), manager='20000000-0000-0000-0000-000000005938';
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`, key=crypto.randomUUID();
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const mark=of=>{ const held=fake.settings.ownerSessions.get(main)?.get(of); return held?[held.person,held.tools]:undefined; };
+  const say=async(who,admin,manages,sendKey)=>{
+   const conversation=`c-${session}`;
+   const started=await startConversationTurn(reader(fake,session,admin,manages),service,{company,person:who,conversation,agent:lead,message:'REPLY done',sendKey});
+   assert.equal(started.state,'started',JSON.stringify(started));
+   await until(()=>turnEvents(conversation,0).some(event=>event.turn===started.run&&event.kind==='end'),'the Turn did not end');
+  };
+  await say(owner,true,true,'m1'); assert.deepEqual(mark(session),[owner,['make','pause']]);
+  await say(manager,false,true,'m2'); assert.deepEqual(mark(session),[manager,['connections','pause']]);
+  await say(contributor,false,false,'m3'); assert.equal(mark(session),undefined);
+  const engine=(await companyEngine(company))?.on(main); assert.ok(engine);
+  await markTeamChatMessage(reader(fake,'',false,true),{engine,company,person:manager,agent:lead,sendKey:key});
+  assert.deepEqual(mark(`team-chat:${key}`),[manager,['connections','pause']]);
+ } finally { await fake.close(); }
 });

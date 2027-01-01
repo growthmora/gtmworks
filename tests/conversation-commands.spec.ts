@@ -225,15 +225,15 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await run(page,'/moa REPLY The second headline.');
  await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default',{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second headline.',{timeout:20000});
- // /pause runs on the Engine's socket and waits for the design of a stop (#5535): hidden. /skills approve is a Manager's.
- await run(page,'/pause');
- await expect(page.getByText('/pause is not open in gtmworks yet.')).toBeVisible({timeout:20000});
- await page.getByRole('button',{name:'Remove /pause'}).click();
+ // /pause (#5938) and /skills approve are a Manager's.
  const before=ran().length;
- await run(page,'/skills approve all');
- await expect(page.getByText('Only Managers and Administrators can run /skills.')).toBeVisible({timeout:20000});
- expect(ran().length,'the refused /skills reached no Engine').toBe(before);
- await page.getByRole('button',{name:'Remove /skills'}).click();
+ for(const typed of ['/pause wrong prices','/skills approve all']) {
+  const name=typed.split(' ')[0];
+  await run(page,typed);
+  await expect(page.getByText(`Only Managers and Administrators can run ${name}.`)).toBeVisible({timeout:20000});
+  expect(ran().length,`the refused ${name} reached no Engine`).toBe(before);
+  await page.getByRole('button',{name:`Remove ${name}`}).click();
+ }
  // /bg: the prompt runs in a session of its own, a new Conversation of the person's, in their list, which opens.
  await run(page,'/bg REPLY Done in the background.');
  const bg=noteOf(page,'/bg');

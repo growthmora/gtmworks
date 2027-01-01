@@ -1,0 +1,42 @@
+/* A Pause of the Agents (#5938, app/agent-pause.tsx): the line over every page while it stands, and the window of its press. */
+.gw .pause-line {
+  position: relative; z-index: 32; flex: none; min-width: 0; border-bottom: 1px solid var(--gw-line-1); background: var(--gw-bg-tertiary);
+  font-family: var(--gw-font); font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2);
+}
+.gw .pause-line__first { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--gw-pause-h); padding-inline: 12px 8px; }
+.gw .pause-line__more {
+  flex: none; height: var(--gw-row); padding: 0 8px; border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-2); font: inherit; cursor: pointer;
+}
+.gw .pause-line__more[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .pause-line__more:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .pause-line__more:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .pause-line__rest {
+  position: absolute; z-index: 1; inset-inline: 0; top: 100%; max-height: 50dvh; overflow-y: auto; padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--gw-line-1); background: var(--gw-bg-pop);
+}
+.gw .pause-row { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--gw-pause-h); }
+.gw .pause-row > .gw-icon { flex: none; width: 16px; height: 16px; color: var(--gw-text-1); }
+.gw .pause-row__t { flex: 1 1 auto; min-width: 0; margin: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.gw .pause-row__t strong { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .pause-row > .btn { position: relative; flex: none; height: var(--gw-row); min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-sm); }
+/* Lead's dock opens under the page's head, the line above it included (app/shell/frame.css, app/shell/chat-tabs.css). */
+.gw { --gw-pause-h: 36px; }
+.gw.has-rail[data-paused-line] > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-pause-h) + 1px); }
+.gw.has-rail[data-tabs][data-paused-line] > .lead-dock { margin-top: calc(var(--gw-head-h) + var(--gw-tabs-h) + var(--gw-pause-h) + 1px); }
+/* On a phone it says all of it, its lift under a finger. */
+@media (max-width: 767px) {
+  .gw .pause-row { align-items: flex-start; padding-block: 8px; }
+  .gw .pause-row > .gw-icon { margin-top: 2px; }
+  .gw .pause-row__t { white-space: normal; overflow-wrap: anywhere; }
+  .gw .pause-row > .btn { height: 32px; margin-block: -4px; }
+  .gw .pause-row > .btn::before { content: ""; position: absolute; inset: -6px 0; }
+  .gw .pause-line__more { height: 44px; }
+  .gw .pause-line__rest { position: static; max-height: 40dvh; padding-block: 0; border-bottom: 0; background: none; }
+  .gw .pause-line__first { align-items: flex-start; }
+}
+.gw.modal .pause-ask { display: grid; gap: 12px; font-size: var(--gw-fs-base); line-height: 1.6; color: var(--gw-text-2); }
+.gw.modal .pause-ask__ads .link-btn { color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px; }
+.gw.modal .pause-ask .set-hint { margin-top: 6px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-3); }
+/* Why a held Agent's Task waits. */
+.gw .pause-task { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .pause-task .gw-icon { flex: none; width: 16px; height: 16px; }

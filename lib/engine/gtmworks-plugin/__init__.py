@@ -152,6 +152,7 @@ from . import sandbox_away
 from . import skill_keys
 from . import owned_commands
 from . import steers
+from . import pause, pause_ends, pause_tool
 
 logger = logging.getLogger(__name__)
 
@@ -277,7 +278,9 @@ TEAM_RULE = ("## Managing the team\n"
              "they refuse, tell the person that an Administrator asks for this in their own message. A turn that began by "
              "itself, after a background command, a sub-agent or a Task ended or as a goal goes on, holds no right to "
              "them either: tell the person in plain words what you were about to do and that you need them to ask for it "
-             "again in a new message, and do not call the tool again in that turn.")
+             "again in a new message, and do not call the tool again in that turn. One tool has a rule of its own: with "
+             "gtmworks_pause_agents you stop the Agents, or one of them, and set them going again when a Manager or an Administrator "
+             "asks for it, and by yourself, in any turn no person started, only to stop harm an Agent does now.")
 
 # The settings the settings tool may write (#1134): the ones gtmworks's settings screens write, shipped beside this file
 # as JSON by scripts/plugin-settings.mjs from lib/agent-settings.mjs. tests/plugin-settings.test.mjs holds the two equal.
@@ -1447,6 +1450,30 @@ def start_after(args: dict, **kwargs) -> str:
     return _answer(True, **said, **unlogged)
 
 
+def pause_agents(args: dict, **kwargs) -> str:
+    """The Agents paused, or one of them, and set going again (#5938, pause_tool.py)."""
+    session = str(kwargs.get("session_id") or "")
+
+    def find(name: str) -> tuple[str, str]:
+        from hermes_cli import profiles
+        found = _agreed(profiles, name)
+        if found == "several":
+            raise pause_tool.Refused(f"Several Agents are called {name}. Tell me which one you mean by what it does.")
+        if found == "main":
+            return _profile(), name
+        if not found or found.name not in pause.team(pause_ends.root(), _profile()):
+            raise pause_tool.Refused(f"No Agent named {name} is on the team.")
+        return found.name, found.display_name
+
+    try:
+        return _answer(True, **pause_tool.act(args, session, _profile(), find))
+    except pause_tool.Refused as refusal:
+        return _no_right(session, str(refusal)) if str(refusal) == pause_tool.THEIRS else _refused(str(refusal))
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        logger.warning("gtmworks: the Agents were not paused or lifted: %s", type(exc).__name__)
+        return _refused(f"The Engine could not do it ({type(exc).__name__}). Read what is paused before you try once more.")
+
+
 def _removal_turn(session_id="", turn_id="", platform="", **kwargs) -> None:
     """At the start of each turn of the main Agent, in a session marked for the team tools or in its Team chat: the turn's own
     id, the mark it began under, which the removal tool reads to tell a later turn from the one it asked in (removals.py), and
@@ -1727,6 +1754,8 @@ def _transform_tool_result(tool_name="", result=None, session_id="", **kwargs):
         return said
     if tool_name == "process_manage" and (said := background_input.said(result, _profile())):
         return said
+    if tool_name == pause_tool.CARD:
+        return pause_tool.waits(kwargs.get("args"), result)
     if tool_name in sandbox_away.TOOLS:
         try:
             said = sandbox_away.told(tool_name, result)
@@ -1878,6 +1907,9 @@ def register(ctx) -> None:
     # A Routine that starts when other Agents' Routines finish, with their results in hand (#5424): the watch and the gate.
     routine_after.register(ctx)
     after_choice.register(ctx)
+    # A Pause of the Company's Agents, or of one (#5938, ADR 0105): what it holds beside Hermes's own stop, and the watch that ends what runs.
+    pause_ends.register(ctx)
+    ctx.register_hook("pre_llm_call", pause_tool.told)
     # What stands failed in the Agents' work, for the Administrators' alerts (#4440): Apps, Routines, outside requests.
     work_faults.register(ctx)
     # The whole call a Permission request asks about, while it is open (#5144, asked_calls.py).
@@ -1923,6 +1955,8 @@ def register(ctx) -> None:
                           description=webhook_tool.SCHEMA["description"])
         ctx.register_tool(name=after_tool.TOOL, toolset="gtmworks", schema=after_tool.SCHEMA, handler=start_after,
                           description=after_tool.SCHEMA["description"])
+        ctx.register_tool(name=pause_tool.TOOL, toolset="gtmworks", schema=pause_tool.SCHEMA, handler=pause_agents,
+                          description=pause_tool.SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
         # Only a turn a person's own message started has an Administrator's right (ADR 0085, presses.py): what started each is
