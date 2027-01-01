@@ -196,6 +196,7 @@ const aboutArabic = new Map([
  ['tests/plan-board-content-plain.spec.ts', "a card's Arabic name, drawn as before"],
  ['tests/plan-board-content-platforms.spec.ts', 'long channel names in Arabic and English'],
  ['tests/plan-board-content-reasons.spec.ts', 'reasons written in Arabic among English ones'],
+ ['tests/plan-board-content-section.spec.ts', "a channel's name and text written in Arabic beside one in English"],
  ['tests/plan-board-content.spec.ts', "the direction of a post's words, and a note in two languages"],
  ['tests/plan-board-email.test.mjs', "Arabic in a letter's subject, its sender's name and its lines' direction"],
  ['tests/plan-board-faces.test.mjs', "an Arabic name's initials stand apart"],

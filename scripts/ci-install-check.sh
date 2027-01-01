@@ -1539,8 +1539,9 @@ docker exec -d "$boundary_sandbox" sh -c 'mkdir -p "/work/$1/boundary" && n=0 &&
   || fail 'write to the work folder through the backup'
 slow_prepare=20
 if [[ -n $store ]]; then
-  # The archives the areas before this one left in the checkout, in a whole run.
-  archives_before=$(find backups -name '*.tgz' 2> /dev/null | sort)
+  # The archives the areas before this one left in the checkout, in a whole run; alone on its machine there is no
+  # `backups` folder yet, and the area's own `set -e` and pipefail would end it here without a word.
+  archives_before=$({ find backups -name '*.tgz' 2> /dev/null || true; } | sort)
   start_bucket
   printf '%s\n' "$store" "$store_keys" '' | sh scripts/install.sh store name > store-name.log 2>&1 || { sed -E 's/[0-9a-f]{64}/<password>/' store-name.log; fail 'name the backup store'; }
   store_password=$(sed -n 's/^GTMWORKS_BACKUP_STORE_PASSWORD=//p' .env.install)

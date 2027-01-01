@@ -614,42 +614,39 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   await shot('reviewer-named');
   await expect(inner.locator('#review-content')).toHaveCount(0);
 
-  // The card is submitted: refused in words first, then two channels with their pictures in the order pressed.
+  // The card's channels are written on it, then submitted: refused in words first, then two of them with their pictures in the order pressed (#5840).
   await page.goto(`${frame}/c/${card}`);
-  const section=inner.locator('.card-content');
+  const section=inner.locator('.card-content'), editor=section.locator('.content-editor'), checked=section.getByLabel(en.contentCheckedBy), form=section.locator('.content-submit');
+  const write=async(name:string,text:string,files:string[]=[])=>{
+   await editor.getByLabel(en.contentChannel,{exact:true}).fill(name);
+   await editor.getByLabel(en.contentText,{exact:true}).fill(text);
+   if(files.length) await editor.getByRole('button',{name:en.contentFromCard}).click();
+   for(const file of files) await editor.getByRole('button',{name:fill(en.contentFileAdd,file)}).click();
+  };
   await section.getByRole('button',{name:en.contentSubmit}).click();
-  const form=inner.getByRole('dialog',{name:en.contentFormTitle});
-  await form.getByLabel(en.contentChannel,{exact:true}).fill('Instagram');
-  await form.getByLabel(en.contentText,{exact:true}).fill('   ');
-  await form.getByLabel(en.contentCheckedBy).fill('Sami');
-  await form.getByRole('button',{name:'two.png'}).click();
-  await form.getByRole('button',{name:'one.png'}).click();
+  const extra=await attach(admin.request,card,'extra.png','image/png',one);
+  await expect(inner.locator('.card-window')).toContainText('extra.png');
+  await write('Instagram','   ',['extra.png','two.png','one.png']);
+  // Left by a reload and opened again, what was written is there; a picture deleted meanwhile leaves it too.
+  await page.reload();
+  await expect(editor.getByLabel(en.contentChannel,{exact:true})).toHaveValue('Instagram');
+  expect((await call(reviewer.request,'DELETE',`attachments/${extra.id}`)).status).toBe(200);
+  await expect(editor.locator('.content-form-chosen li')).toHaveCount(2);
+  await editor.getByRole('button',{name:en.save,exact:true}).click();
+  await expect(section.locator('.content-channel')).toHaveCount(1);
+  await section.getByRole('button',{name:en.contentSubmit}).click();
+  await checked.fill('Sami');
   await form.getByRole('button',{name:en.contentSubmit}).click();
   await expect(form.getByRole('alert')).toHaveText(fill(en.contentNoText,'Instagram'));
-  await form.getByLabel(en.contentText,{exact:true}).fill(arabic);
-  // Closed by Escape and opened again, what was written is there.
-  await page.keyboard.press('Escape');
-  await expect(form).toHaveCount(0);
-  await section.getByRole('button',{name:en.contentSubmit}).click();
-  await expect(form.getByLabel(en.contentText,{exact:true})).toHaveValue(arabic);
-  // A picture deleted meanwhile leaves the draft too, so nothing that cannot be unpicked is sent.
-  await page.keyboard.press('Escape');
-  const extra=await attach(admin.request,card,'extra.png','image/png',one);
-  await page.reload();
-  await section.getByRole('button',{name:en.contentSubmit}).click();
-  await form.getByLabel(en.contentChannel,{exact:true}).fill('Instagram');
-  await form.getByLabel(en.contentText,{exact:true}).fill(arabic);
-  await form.getByLabel(en.contentCheckedBy).fill('Sami');
-  for(const name of ['extra.png','two.png','one.png']) await form.getByRole('button',{name}).click();
-  await page.keyboard.press('Escape');
-  expect((await call(reviewer.request,'DELETE',`attachments/${extra.id}`)).status).toBe(200);
-  await expect(inner.locator('.card-window')).not.toContainText('extra.png');
-  await section.getByRole('button',{name:en.contentSubmit}).click();
-  await expect(form.getByRole('button',{name:fill(en.contentMediaPlace,'two.png',1)})).toBeVisible();
-  await form.getByRole('button',{name:en.contentAddChannel}).click();
-  await form.getByLabel(en.contentChannel,{exact:true}).nth(1).fill('LinkedIn');
-  await form.getByLabel(en.contentText,{exact:true}).nth(1).fill(english);
-  await shot('submit-form');
+  await section.getByRole('button',{name:fill(en.contentChannelEdit,'Instagram')}).click();
+  await editor.getByLabel(en.contentText,{exact:true}).fill(arabic);
+  await editor.getByRole('button',{name:en.save,exact:true}).click();
+  await section.getByRole('button',{name:en.contentAddChannel}).click();
+  await write('LinkedIn',english,['two.png','one.png']);
+  await shot('channel-form');
+  await editor.getByRole('button',{name:en.save,exact:true}).click();
+  await expect(section.locator('.content-channel')).toHaveCount(2);
+  await expect(checked).toHaveValue('Sami');
   await form.getByRole('button',{name:en.contentSubmit}).click();
   await expect(form).toHaveCount(0);
   await expect(section.locator('.content-state')).toHaveAttribute('data-state','waiting');
@@ -663,13 +660,13 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   await section.scrollIntoViewIfNeeded();
   await shot('card-no-reason');
   await section.getByRole('button',{name:en.contentSubmitAgain}).click();
-  await form.getByLabel(en.contentCheckedBy).fill('Sami');
-  // Its answer comes late, after a teammate submitted a newer one: until then the form does not change and the card says it is busy, and the newer one stays.
+  await checked.fill('Sami');
+  // Its answer comes late, after a teammate submitted a newer one: until then the form sends nothing more and the card says it is busy, and the newer one stays.
   let letGo=()=>{};
   const late=new Promise<void>(done=>{ letGo=done; });
   await page.route(`**/api/cards/${card}/content`,async route=>{ if(route.request().method()!=='POST') return route.continue(); const response=await route.fetch(); await late; return route.fulfill({response}); });
   await form.getByRole('button',{name:en.contentSubmit}).click();
-  await expect(form.locator('.content-form-body')).toHaveJSProperty('inert',true);
+  await expect(form.getByRole('button',{name:en.contentSubmitting})).toBeDisabled();
   await expect(inner.locator('.card-window')).toHaveAttribute('aria-busy','true');
   await expect.poll(async()=>(await waitingOn(reviewer.request,board)).map(at=>at.version)).toEqual([2]);
   await submitted(reviewer.request,card,[{name:'Instagram',text:'A newer one'}]);
