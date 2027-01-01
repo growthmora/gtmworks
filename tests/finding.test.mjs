@@ -1021,6 +1021,8 @@ test('a fault built after an open issue lands on a ticket of its own, blocked by
   const again = file(gh, ordered('Build it after #412 and #415.'));
   assert.deepEqual([again.action, again.number], ['commented', filed.number], 'the same fault met again is a comment on its own ticket');
   assert.deepEqual(issues[filed.number].blockedBy, [412, 413, 415], 'with the edge it lacked');
+  const unordered = file(gh);
+  assert.deepEqual([unordered.action, unordered.number], ['commented', filed.number], 'and so is one met again without its order: it is never made ready beside it');
 });
 
 test('a ticket whose blocked-by edge could not be written is closed and never ready', () => {
@@ -1056,14 +1058,17 @@ test('an issue that cannot be read files nothing', () => {
 
 test('an order is read however a fix words it, and words that give none are not one', () => {
   const after = text => orderedAfter(text, 'o/r');
-  for (const text of ['Build it after #412.', 'Built **after** `#412`, which moves it.', 'After the pull request of #412 lands, split it.', 'after [the split](https://github.com/o/r/issues/412#issuecomment-5)', 'Once #412 is closed, split it.', 'Do not build it until #412 merges.', 'Do not build it before #412 merges.', 'It waits on #412.', 'Wait for issue #412.', 'Blocked by: #412', 'It depends on #412.', 'This needs #412.', 'Built on top of #412.', '#412 must land first.', 'Build #412 first.', '#412 is merged before this.']) {
+  for (const text of ['Build it after #412.', 'Built **after** `#412`, which moves it.', 'After the pull request of #412 lands, split it.', 'after [the split](https://github.com/o/r/issues/412#issuecomment-5)', 'Once #412 is closed, split it.', 'Do not build it until #412 merges.', 'Do not build it before #412 merges.', 'It waits on #412.', 'Wait for issue #412.', 'Blocked by: #412', 'It depends on #412.', 'This needs #412.', 'Built on top of #412.', '#412 must land first.', 'Build #412 first.', '#412 is merged before this.',
+    'Build it after the fix for #412.', 'Build it after the shape change in #412.', 'Once the shape change (#412) is merged, split it.', 'Build it after (#412).', 'Blocked-by: #412', 'Build it after: #412', 'Build it following #412.', 'Stacked on #412.', '#412 is a prerequisite.', 'Prerequisite: #412', 'It requires the new helper from #412.', 'Land #412 before starting this.', 'Do not start until after #412 merges.', 'It is not safe yet and needs #412.']) {
     assert.deepEqual(after(text), [412], text);
   }
   assert.deepEqual(after('Build it after #412 (the split), #413 and the work of #414, as #415 asks.'), [412, 413, 414]);
-  for (const text of ['Draw it as #412 asks.', 'Keep the focus after a save, as #412 asks.', 'It runs after the merge (#412).', 'It does not depend on #412.', 'It need not wait for #412.', 'It is not blocked by #412.', 'As it was before #412.', 'After docs/a.md#412 is read.', 'Build it after other/repo#412.', 'Colour it `#12ab00` after that.']) {
+  for (const text of ['Draw it as #412 asks.', 'Keep the focus after a save, as #412 asks.', 'It runs after the merge (#412).', 'It does not depend on #412.', 'It need not wait for #412.', 'It is not blocked by #412.', 'As it was before #412.', 'After docs/a.md#412 is read.', 'Build it after other/repo#412.', 'Colour it `#12ab00` after that.',
+    'Draw it as #412 does for the first row.', 'Reuse the helper #412 added to the first column.', 'It does not have to wait for #412.', 'Do not wait until #412 merges.', 'Do it now, not after #412.', 'Never build it on top of #412.', 'It no longer depends on #412.']) {
     assert.deepEqual(after(text), [], text);
   }
   const started = performance.now();
   after(`after ${'#1, '.repeat(20000)} ${'after the '.repeat(20000)} ${'[('.repeat(20000)}`);
+  after(`${'not a word '.repeat(6000)}${'#1 is '.repeat(10000)}${'until wait '.repeat(6000)}${'x'.repeat(60000)}`);
   assert.ok(performance.now() - started < 1000, 'a long run is not read quadratically');
 });

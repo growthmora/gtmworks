@@ -542,24 +542,37 @@ const referencesIn = text => [...new Set([...text.matchAll(new RegExp(REFERENCE,
 // names: one, or a list (21 at most, so a long run is read at once), each with a note in brackets after it or not.
 const BETWEEN = '(?:(?:the|both|open|issues?|tickets?|spec|pull|requests?|prs?|work|merge|close|closing|landing|of|in|on|from|by|for|that|closes|fixes)\\s+){0,8}';
 const LISTED = `${REFERENCE}(?:(?:\\s*\\([^()]{0,200}\\))?(?:\\s*[,&+/]\\s*(?:and\\s+)?|\\s+(?:and|or)\\s+)${BETWEEN}${REFERENCE}){0,20}`;
+// What an order names: the references right after it, or after a few words that end in a preposition ("the change in
+// #12"), or in brackets ("the change (#12) lands"; "runs after the merge (#12)." only cites it). A "not" or an "as"
+// among the words ends the order.
+const SOME_WORDS = "(?:(?!(?:not|never|no|as|like)\\b)[\\w'-]{1,30}\\s+){0,6}";
+const NAMED = `:?\\s+(?:${BETWEEN}|${SOME_WORDS}(?:of|in|for|from|by)\\s+)(${LISTED})`;
+const BRACKETED = `:?\\s+(?:${SOME_WORDS}\\((${LISTED})\\)\\s+(?:is|are|has|have|lands?|merges?|closes?)\\b|\\((${LISTED})\\))`;
+// "does not have to wait for #12", "no longer depends on #12" and "not after #12" give no order.
+const NOT_DENIED = "(?<!(?:\\b(?:not|never|without|no need to|no longer)|n't)\\s+(?:(?!and\\b|but\\b|so\\b|yet\\b)\\w{1,20}\\s+){0,3})";
+const CUE = '\\b(?:after|once|when|following|on top of|wait(?:s|ing)? (?:on|for)|blocked[ -](?:by|on)|depend(?:s|ing|ent)? on|(?:stacked|gated) on|prerequisites?|needs?|requires?|buil(?:ds?|t|ding) on)';
+// "until" orders with a "not" before it ("do not build it until #12 merges"), except "do not wait until".
+const UNTIL = "(?<!(?:\\b(?:not|never|no need to)|n't)\\s+(?:\\w{1,20}\\s+){0,2}wait\\s+)\\buntil(?:\\s+after)?";
 const ORDERS = [
-  `\\b(?:after|once|when|until|on top of)\\s+${BETWEEN}(${LISTED})`,
-  // "does not wait for #12" gives no order.
-  `(?<!(?:\\b(?:not|never|without|no need to)|n't)\\s+(?:be\\s+|being\\s+|to\\s+)?)\\b(?:wait(?:s|ing)? (?:on|for)|blocked (?:by|on)|depend(?:s|ing)? on|needs?|requires?|buil(?:ds?|t|ding) on)\\b:?\\s+${BETWEEN}(${LISTED})`,
-  `\\b(?:not|never|cannot)\\b[^.;\\n#]{0,60}\\bbefore\\s+${BETWEEN}(${LISTED})`,
-  `(${LISTED})\\s+(?:[a-z]+\\s+){0,4}(?:first|before (?:this|it))\\b`,
+  `${NOT_DENIED}${CUE}${NAMED}`,
+  `${NOT_DENIED}${CUE}${BRACKETED}`,
+  `${UNTIL}${NAMED}`,
+  `${UNTIL}${BRACKETED}`,
+  `\\b(?:not|never|cannot)\\b[^.;\\n#]{0,60}\\bbefore${NAMED}`,
+  `(${LISTED})\\s+(?:(?:must|should|has|have|to|is|are|needs?|goes|go|be|lands?|merges?|merged|comes?|built|done|closed?)\\s+){0,5}(?:first|before (?:this|it|starting|building))\\b`,
+  `(${LISTED})\\s+(?:is|are)\\s+(?:an?\\s+)?prerequisites?\\b`,
 ].map(order => new RegExp(order, 'gi'));
 
 /** The numbers a fix says it is built after: `Build it after #12`, `once #12 is merged`, `it waits on #12 and #13`,
  * `#12 must land first` (#5903). A number it names otherwise (`as #12 does`) is none. */
 export function orderedAfter(fix, repository) {
   const text = plainReferences(fix, repository);
-  const named = ORDERS.flatMap(order => [...text.matchAll(order)].flatMap(([, list]) => referencesIn(list.replace(/\([^()]*\)/g, ' '))));
+  const named = ORDERS.flatMap(order => [...text.matchAll(order)].flatMap(([, ...lists]) => lists.filter(Boolean).flatMap(list => referencesIn(list.replace(/\([^()]*\)/g, ' ')))));
   return [...new Set(named)].sort((a, b) => a - b);
 }
 
 /** An issue or a pull request by its number, or undefined when GitHub has none (a 404, or a 410 for one deleted). */
-function numbered({ repository, number, gh }) {
+function issueByNumber({ repository, number, gh }) {
   try {
     return JSON.parse(gh(['api', `repos/${repository}/issues/${number}`]));
   } catch (error) {
@@ -572,7 +585,7 @@ function numbered({ repository, number, gh }) {
  * that names an open pull request, in any words, is refused with it as the place to comment (#5903). */
 function openWorkBefore({ repository, body, gh }) {
   const fix = briefParts(body)['The fix'];
-  const open = referencesIn(plainReferences(fix, repository)).map(number => numbered({ repository, number, gh })).filter(found => found?.state === 'open');
+  const open = referencesIn(plainReferences(fix, repository)).map(number => issueByNumber({ repository, number, gh })).filter(found => found?.state === 'open');
   const pulls = open.filter(found => found.pull_request);
   if (pulls.length) {
     throw new HeldOnPull([
@@ -613,7 +626,7 @@ export function closedByOpenPulls({ repository, gh }) {
 
 /** Where a kind of finding lands in an area: the labels its issue is listed by, whether an issue is one, what one is opened
  * as, and the labels a finding adds to one. A fault that waits on open issues (`waits`) lands on a ticket of its own, found
- * again by its title (#5903). */
+ * again by its title, whether or not the fault met again names the order (#5903). */
 function destination({ repository, area, kind, category, effortHigh, title, waits, today, gh }) {
   if (kind === 'triage') {
     return {
@@ -630,7 +643,7 @@ function destination({ repository, area, kind, category, effortHigh, title, wait
   const takenNow = number => (taken ??= closedByOpenPulls({ repository, gh })).has(number);
   return {
     labels: [READY, category, area],
-    fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && (waits.length ? waitingTicket(issue) && listed(issue.body, title) : openTicket(issue)) && !takenNow(issue.number),
+    fits: issue => issue.labels.includes(area) && issue.labels.includes(category) && (waitingTicket(issue) ? listed(issue.body, title) : !waits.length && openTicket(issue)) && !takenNow(issue.number),
     // `ready-for-agent` is what the dispatcher launches a session on, so it goes on only once the brief is posted (#3136).
     opened: clean => ({ title: `${area.slice(AREA.length)}: findings of ${today}${waits.length ? `, after ${numbers(waits)}` : ''}`, body: ticketBody(area, clean, waits), labels: [category, area, ...(effortHigh ? [EFFORT_HIGH] : [])] }),
     afterBrief: [READY],
@@ -711,7 +724,7 @@ function addTo({ repository, issue, clean, adds, waits, gh }) {
 }
 
 /** What a filing did, in one line; a full list says so. */
-export const filedLine = ({ action, number, url, full, waits }) => [`${action} #${number} ${url ?? ''}`.trim(), ...(full ? [`the list of #${number} is full (GitHub keeps 65,536 characters of an issue's body): the finding is filed as its comment alone`] : []), ...(waits ? [`#${number} waits on ${waits.map(blocker => `#${blocker}`).join(', ')} (a blocked-by edge each): it is built once that work is closed`] : [])].join('\n');
+export const filedLine = ({ action, number, url, full, waits }) => [`${action} #${number} ${url ?? ''}`.trim(), ...(full ? [`the list of #${number} is full (GitHub keeps 65,536 characters of an issue's body): the finding is filed as its comment alone`] : []), ...(waits ? [`#${number} waits on ${numbers(waits)} (a blocked-by edge each): it is built once that work is closed`] : [])].join('\n');
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 
@@ -734,7 +747,11 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   }
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
   const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', title, waits, today, gh });
-  const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
+  // A fault that waits already is met again on its own ticket, never made a ready line of the area's (#5903).
+  const list = () => {
+    const fitting = listOf({ repository, labels: where.labels, fits: where.fits, gh });
+    return fitting.find(waitingTicket) ?? fitting[0];
+  };
   const listedIssue = list();
   // Read again just before writing: it may have been moved on, taken, or its body edited since the list was read.
   const issue = listedIssue && current({ repository, number: listedIssue.number, fits: where.fits, gh });
@@ -762,7 +779,7 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
     }
     throw error;
   }
-  const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind, ...(waits.length ? { waits: waits.map(({ number }) => number) } : {}) };
+  const kept = { action: 'opened', number: opened.number, url: opened.html_url, kind, ...(waits.length ? { waits } : {}) };
   // The list did not show an issue another filing opened a moment ago: once it settles, the lowest number is the area's.
   settle();
   where.refresh();
