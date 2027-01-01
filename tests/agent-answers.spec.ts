@@ -19,7 +19,7 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
 // The headless shell refuses every notification; the browser's new headless mode shows them (as plan-board-notifications.spec.ts).
-test.use({actionTimeout:15000,channel:'chromium'});
+test.use({actionTimeout:15000,channel:'chromium',serviceWorkers:'allow'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();

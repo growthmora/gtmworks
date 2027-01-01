@@ -4,8 +4,12 @@ import { setPageBeingOpened } from '@/lib/page-opening';
 import { deviceAppOn } from '@/lib/device-door';
 import { placeAt, type Place } from './address';
 import { bring } from './apart';
+import { keptAt } from './kept';
 import { allSaved } from './leaving';
 import { readsOf, type Reads } from './reads';
+import { cutOffSince, onReach } from '@/lib/install-reach';
+import { onForgotten } from '@/lib/kept-reads';
+import { bringOver, holdsSomething } from '@/lib/quiet-moment';
 
 // The Device app's router (#5783). It keeps gtmworks's own addresses, and moves between the screens of the one list
 // (lib/device-screens.mjs) as Next does between the server's: the page stays until what the next one is drawn from has come,
@@ -28,6 +32,9 @@ let draw:(next:(state:State)=>State)=>void=()=>{};
 /** Told by the app at each commit. */
 export const committed=(now:State)=>{ state=now; };
 
+/** Whether any read of a place was last answered from this browser. */
+const fromHere=({ask,around,frame}:Place)=>[ask,around,frame].some(read=>read!==null&&keptAt(read)!==null);
+
 /** The Company's frame as it was last asked for: one asked afresh is the next page's too, though the page it was asked for is left before
  * it lands. */
 let frame:{of:string,read:Reads['frameRead']}|undefined;
@@ -40,7 +47,8 @@ function frameOf(place:Place,read:Reads['frameRead']) {
 function readsAt(place:Place,{afresh=false,ahead=false,whole=false}:{afresh?:boolean,ahead?:boolean,whole?:boolean}={}):Reads {
  bring(place.screen);
  const held=kept.get(place.ask);
- if(held&&!afresh&&Date.now()-held.at<keptFor) return held.reads;
+ // One given from this browser's last reads is asked again once the install can answer (device/kept.ts).
+ if(held&&!afresh&&Date.now()-held.at<keptFor&&(cutOffSince()!==null||!fromHere(place))) return held.reads;
  // The Company's frame on the page stays from page to page of it; what is a page's own is asked with it.
  const frameRead=afresh?undefined:frame?.of===place.frame?frame.read:state?.place.frame===place.frame?state.reads.frameRead:undefined;
  const reads=readsOf(place,{frameRead,ahead,first:!state,whole});
@@ -69,14 +77,31 @@ let fragment='', left=0;
 function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false,whole=false}:{hash?:string,afresh?:boolean,whole?:boolean}={}):Reads {
  const first=!state, reads=readsAt(place,{afresh,whole}), mine=++turn;
  wanted=place; fragment=hash;
- reads.to.then(to=>{
-  if(to===null||mine!==turn) return;
+ reads.to.then(async to=>{
+  if(to===null||mine!==turn||await reads.newer&&stays(mine)||mine!==turn) return;
   // A fragment goes on with the person, as a browser takes one through a redirect.
   const on=to.includes('#')?to:to+hash;
   // Sent on to another moved screen (Work to its board), the app opens it itself; the page's own address again is one to load anew.
-  if(!first&&to!==place.href&&placeOf(new URL(on,location.href))) navigate(on,how==='assign'?'push':'replace',true); else location[how](on);
+  if(!first&&to!==place.href&&placeOf(new URL(on,location.href))) navigate(on,how==='assign'?'push':'replace',true); else load(how,on);
  },()=>undefined);
  return reads;
+}
+
+/** Loads an address. One that differs from the page's in its fragment alone is no load to the browser but a step of the history, which would be
+ * asked for again, and again: it is written first and the page loaded from it. */
+function load(how:'assign'|'replace',to:string) {
+ const url=new URL(to,location.href);
+ if(!url.hash||url.pathname+url.search!==location.pathname+location.search||url.origin!==location.origin) { location[how](to); return; }
+ writing=true; try { history.replaceState(history.state,'',url.href); } finally { writing=false; }
+ location.reload();
+}
+
+/** The page read again where it stands, and answered by a newer release, is loaded from it, but not over anything a load would cut or lose:
+ * it then stays as it is, and the release is taken at a quiet moment (#5796, app/page-open.tsx). */
+function stays(mine:number) {
+ if(!holdsSomething()&&bringOver()) return false;
+ if(mine===turn) { kept.clear(); wanted=state.place; const {pathname,search,hash}=location; startTransition(()=>draw(()=>({...state,pathname,search,hash,write:null,scroll:false,leaving:false,gone:false}))); }
+ return true;
 }
 
 /** The app's first state, from the address the browser opened; null for one that is the server's. */
@@ -85,13 +110,13 @@ export function opened():State|null {
  return place&&(state={place,reads:asked(place,'replace',url),pathname:url.pathname,search:url.search,hash:url.hash,write:'replace',scroll:false,leaving:false});
 }
 
-/** Goes to a page of the server's by `go`, once nothing here is unsaved (device/leaving.ts). With no connection the browser would put its own
- * error page in the place of this one and of what is written on it, so the connection is waited for as a page's own request waits for it,
- * and says so (lib/link.tsx). */
+/** Goes to a page of the server's by `go`, once nothing here is unsaved (device/leaving.ts). With no connection, or no
+ * install at the end of it, the browser would put its own error page in the place of this one and of what is written on it, so it is waited
+ * for as a page's own request waits for it, and says so (lib/link.tsx). */
 function leave(pathname:string,go:()=>void) {
  const mine=left=++turn;
  startTransition(()=>draw(now=>({...now,leaving:true})));
- const connected=navigator.onLine===false&&fetch('/manifest.webmanifest',{method:'HEAD',cache:'no-store',headers:{[pageReadHeader]:pathname}});
+ const connected=(navigator.onLine===false||cutOffSince()!==null)&&fetch('/manifest.webmanifest',{method:'HEAD',cache:'no-store',headers:{[pageReadHeader]:pathname}});
  // What is drawn then is no step of the history: the one this page was opened by is made.
  const saved=allSaved(()=>{ if(mine===turn) draw(now=>({...now,write:null,gone:true})); });
  Promise.all([connected,saved]).then(()=>{ if(mine===turn) go(); },()=>undefined);
@@ -149,7 +174,11 @@ export function follow(drawing:(next:(state:State)=>State)=>void) {
   };
   return ()=>{ history[name]=before; };
  });
- return ()=>undo.forEach(each=>each());
+ // The install answers again: a page drawn from the last reads is read from it.
+ const off=onReach(()=>{ if(fromHere(state.place)) router.refresh(); });
+ // Signed out in another tab: what this one read before is opened again by no move of its own.
+ const end=onForgotten(()=>kept.clear());
+ return ()=>{ off(); end(); undo.forEach(each=>each()); };
 }
 
 /** Follows the browser's own steps of its history. React draws one before the next listener of that step hears of it, so this one is

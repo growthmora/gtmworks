@@ -43,6 +43,8 @@ const rows=(page:Page)=>page.locator('.cv-list .cv-row');
 /** Whether the page drawn is the Device app's: its files start it, and Next's do not. */
 const drawnBy=(page:Page)=>page.evaluate(()=>[...document.scripts].some(script=>script.src.includes('/_next/static/chunks/'))||performance.getEntriesByType('resource').some(entry=>entry.name.includes('/_next/static/chunks/'))?'server':'device');
 
+// Its own answers to the app's requests need them seen by Playwright, which a service worker can hide (playwright.config.ts, `device`).
+test.use({serviceWorkers:'block'});
 test('with the switch on, All conversations opens in the frame and works, with no page asked of the server but the one that starts it',async({page,context})=>{
  await conversations();
  await signIn(page,'omar@example.com',home);
@@ -145,6 +147,16 @@ test('a session that ended goes to sign in and returns; a Company of others is "
  failing=false;
  await page.getByRole('button',{name:'Try again'}).click();
  await expect(rows(page)).toHaveCount(7);
+});
+
+// #5796: to the browser an address that differs by its fragment alone is a step of its history, and no load.
+test('at an address with a fragment too, an answer of a newer release loads the page, once',async({page,context})=>{
+ await conversations(); await chooseDoor(context,'device'); await signIn(page,'omar@example.com',home); await page.goto(`${home}#here`); await expect(rows(page)).toHaveCount(8);
+ const asked=pagesAsked(page); let reads=0;
+ await page.route('**/api/screens/conversations?*',async route=>{ reads++; if(asked.length) return route.continue(); const answer=await route.fetch(); await route.fulfill({response:answer,headers:{...answer.headers(),'x-gtmworks-build':'a-newer-one'}}); });
+ await rows(page).last().hover(); await rows(page).last().getByRole('button',{name:/^Archive/}).click();
+ await expect.poll(()=>asked).toEqual([home]); await expect(rows(page)).toHaveCount(7);
+ await expect(page).toHaveURL(new RegExp(`${home}#here$`)); expect(asked).toEqual([home]); expect(reads).toBeLessThanOrEqual(3);
 });
 
 for(const [name,width,height] of [['computer',1440,900],['phone',390,844]] as const) test(`All conversations looks the same through both doors: ${name}`,async({page,context},info)=>{

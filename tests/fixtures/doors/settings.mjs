@@ -4,6 +4,8 @@ export const settings = [
  'apps-add-outcomes.spec.ts', 'business-lines.spec.ts', 'company-archive.spec.ts', 'company-assistants.spec.ts',
  'company-knowledge.spec.ts', 'company-settings-apply.spec.ts', 'connect-apps-reach.spec.ts', 'engine-capabilities.spec.ts',
  'engine-name.spec.ts', 'engine-ops.spec.ts', 'invite-link.spec.ts', 'learning.spec.ts', 'members-3994.spec.ts',
+ // The Plan board's notifications, beside the Device app's own service worker (#5796).
+ 'plan-board-notifications.spec.ts',
  'moa-preset.spec.ts', 'outside-assistant.spec.ts', 'password.spec.ts', 'provider-accounts.spec.ts', 'provider-failover.spec.ts',
  'provider-fallback.spec.ts', 'provider-models.spec.ts', 'provider-order.spec.ts', 'provider-usage.spec.ts',
  'rule-record-off.spec.ts', 'settings-about.spec.ts', 'settings-apps-kept.spec.ts', 'settings-apps.spec.ts',

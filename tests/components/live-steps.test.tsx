@@ -133,7 +133,7 @@ let opens = 0;
 // `redrawn(open)` is the same page drawn again by the server, with the row's open Runs as they are then.
 function onPage(live: () => Promise<Response>, reads: (() => Promise<Response>)[]) {
  const lives = vi.fn(live); const sessions = vi.fn(async () => (reads.length > 1 ? reads.shift()! : reads[0])());
- vi.stubGlobal('fetch', (url: string) => url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
+ vi.stubGlobal('fetch', (url: string) => url === '/api/health' ? Promise.resolve(new Response(null)) : url.startsWith('/api/conversation-live?') ? lives() : url.includes('&intent=read') ? sessions() : url.includes('&intent=usage') ? Promise.resolve(Response.json({})) : new Promise<Response>(() => {}));
  const frame: ConversationRecord = { ...working, conversation: { ...working.conversation, id: `cv-live-${++opens}` }, messages: [], pending: false };
  const redrawn = (open: boolean) => <><div><div className="gw"><ConversationView slug="pq-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false} open={open}/></ConversationView></div></div></>;
  return { lives, sessions, page: redrawn(true), redrawn };

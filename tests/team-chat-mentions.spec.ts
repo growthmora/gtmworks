@@ -21,7 +21,7 @@ const chat=`/c/pq-learning/team/${agent}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
-test.use({actionTimeout:15000,channel:'chromium'});
+test.use({actionTimeout:15000,channel:'chromium',serviceWorkers:'allow'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  await mkdir('test-results/screenshots',{recursive:true});

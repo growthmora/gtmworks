@@ -35,7 +35,7 @@
   *, *::before, *::after { animation: none !important; transition: none !important; }
 
   /* ---------- the app round the page is left out ---------- */
-  .app-layout > :not(.shell, .made--over), .chat-tabs, .m-top, .panel-edge, .made--board, .details, .composer-area:not(:has(.pv[open])), .toast-host, .failure-notice,
+  .app-layout > :not(.shell, .made--over), .chat-tabs, .m-top, .panel-edge, .made--board, .details, .composer-area:not(:has(.pv[open])), .toast-host, .failure-notice, .reach-line,
   .navigation-progress, [role="tooltip"], [role="menu"], [data-radix-popper-content-wrapper], .more-menu,
   /* What only acts: buttons, a message's tools, the boxes to write in, filters and a page's side menu. */
   .btn, .button, .circle-btn, .ib, .ibtn, .mact, .msg-acts, .composer:not(:has(.pv[open])), .link-btn:not(.chart__more), .set-btn, .ltool, .cv-tools, .wbl-btn,

@@ -1,7 +1,8 @@
 'use client';
 import { useI18n } from '@/lib/i18n-client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
+import { forgetReads } from '@/lib/kept-reads';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
 import { reportClientError } from '@/lib/client-errors';
@@ -23,6 +24,8 @@ export default function Form({next}:{next:string}) {
  const [message,setMessage]=useState<''|'wrongEmailOrPassword'|'tooManySignInAttempts'|'couldNotSignIn'>('');
  const [pending,setPending]=useState(false);
  const hydrated=useHydrated();
+ // Nobody is signed in on this browser: what the Device app read for who was is forgotten, however their session ended (#5796).
+ useEffect(()=>{ void forgetReads(); },[]);
  async function signIn(event:React.FormEvent<HTMLFormElement>) {
   event.preventDefault();
   const data=new FormData(event.currentTarget);

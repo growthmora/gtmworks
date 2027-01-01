@@ -3,6 +3,7 @@ import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
+import { QueueAway } from './conversation/queue-away';
 import { sidebarSections } from '@/lib/sidebar.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -97,7 +98,7 @@ export default function Shell({frame:{company,companies,name:personName,role:mem
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
  // What a person hears of their Tasks stands beside both panels, so every page has it (#4908), and so do the counts of
  // their chats, which the browser's tab and a phone's menu button say (#5463).
- const sidebar=<><TaskNews slug={slug} company={id} person={personId}/><ChatCounts company={id} person={personId} chats={chats}/><PlacePanel inbox={<InboxPanel slug={slug} company={id} plan={addonsOn.includes('plan-board')&&planBoard} drawnCount={approvalCount} drawnDone={doneDrawn}/>}>{chatsPanel}</PlacePanel></>;
+ const sidebar=<><QueueAway person={personId}/><TaskNews slug={slug} company={id} person={personId}/><ChatCounts company={id} person={personId} chats={chats}/><PlacePanel inbox={<InboxPanel slug={slug} company={id} plan={addonsOn.includes('plan-board')&&planBoard} drawnCount={approvalCount} drawnDone={doneDrawn}/>}>{chatsPanel}</PlacePanel></>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;

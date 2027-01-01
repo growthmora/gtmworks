@@ -12,16 +12,17 @@ import { askChatFocus } from './composer-focus';
 import { takenBeside } from '@/app/beside-store';
 import { readAheadHeader } from './read-ahead.mjs';
 import { pageReadHeader } from './page-read.mjs';
+import { doubtReach, noInstall, onReach } from './install-reach';
 
 const requests = new Set<{ path: string }>();
 const started = new EventTarget();
 
-// How long a page that could not be asked for waits before it is asked again, unless the browser finds its network first.
+// How long a page that could not be asked for waits before it is asked again, unless the install answers first (lib/install-reach.ts).
 const againAfter = 2000;
-const networkOrAWhile = () => new Promise<void>(resolve => {
-  const done = () => { clearTimeout(timer); window.removeEventListener('online', done); resolve(); };
-  const timer = setTimeout(done, againAfter);
-  window.addEventListener('online', done);
+const reachedOrAWhile = () => new Promise<void>(resolve => {
+  const done = () => { clearTimeout(timer); off(); resolve(); };
+  const timer = setTimeout(done, againAfter), off = onReach(done);
+  doubtReach();
 });
 
 // A page asked for while the server cannot be reached waits for it and is asked again: the router takes a failed request
@@ -30,10 +31,15 @@ const networkOrAWhile = () => new Promise<void>(resolve => {
 // `unsent` is told once, for a page a person asked for: the browser has no network.
 async function reached(ask: () => Promise<Response>, given: { up: () => boolean, preparing: boolean }, unsent: () => void) {
   for (let first = true; ; first = false) {
-    try { return await ask(); } catch (error) {
+    try {
+      const answer = await ask();
+      // Nor is a gateway's answer, with no server behind it, a page to draw (#5796).
+      if (given.preparing || given.up() || !noInstall(answer)) return answer;
+      await reachedOrAWhile();
+    } catch (error) {
       if (given.preparing || given.up() || error instanceof DOMException) throw error;
       if (first && navigator.onLine === false) unsent();
-      await networkOrAWhile();
+      await reachedOrAWhile();
     }
   }
 }

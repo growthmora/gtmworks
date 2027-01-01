@@ -22,6 +22,7 @@ const doors = ['ask', 'take'];
  * @type {Record<string, string>}
  */
 export const apart = {
+  'lib/install-reach.ts#ask': 'asks only whether the install answers; the parts that wait on it read again through their own orders',
   'app/refresh-reached.ts#refreshOnceReached': 'asks only whether the server can be reached, before the page is drawn again',
   'app/agents-older.tsx#startWatch': 'asks only whether the Agents were updated, then the part that waits reads again through its own order',
   'app/card-window-actions.tsx#readNow': 'what Undo checks before it acts; nothing is drawn from it',

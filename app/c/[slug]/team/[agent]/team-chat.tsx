@@ -53,6 +53,7 @@ import { drawnBehind, filesOf, holdFiles, keepRun, keepSent, letNextIn, mustWait
 import type { NotAnswered } from '@/lib/model-causes';
 import { TeamShelfPanel, type ShelfResumes } from './team-shelf';
 import { useTabName } from '@/app/tab-name';
+import { onReach } from '@/lib/install-reach';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -323,8 +324,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   // none: a prefetch of the sidebar's link draws it too.
   timer=setTimeout(read,!readOnce.current?0:open?600:pollIdle);
   readOnce.current=true;
-  document.addEventListener('visibilitychange',back);
-  return ()=>{ gone=true; clearTimeout(timer); document.removeEventListener('visibilitychange',back); };
+  document.addEventListener('visibilitychange',back); const off=onReach(back);
+  return ()=>{ gone=true; clearTimeout(timer); document.removeEventListener('visibilitychange',back); off(); };
  },[open,company,agent.id]);
 
  // The turn's live Steps. Its end reads the session: 'again' asks for it once more, as a turn's reply may land a moment later.

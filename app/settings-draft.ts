@@ -75,7 +75,7 @@ export function setDraftValue(agent: string, field: string, value: string) {
  if (!state || state.agent !== agent) { state = { agent, saved: {}, draft: {} }; generation += 1; }
  state = { ...state, draft: { ...state.draft, [field]: value } };
  // While it differs, leaving the page asks (app/settings-agent-form.tsx); once saved, nothing is lost.
- wordsKept(document.activeElement);
+ wordsKept(document.activeElement,true);
  emit();
 }
 

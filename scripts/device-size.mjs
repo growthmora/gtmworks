@@ -15,7 +15,7 @@ import { basename, join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { startFile } from '../lib/device-files.mjs';
 
-const budget = { scripts: 375_000, styles: 78_000 };
+const budget = { scripts: 378_000, styles: 78_000 };
 
 const given = process.argv[2];
 const folder = given ?? mkdtempSync(join(tmpdir(), 'device-size-'));

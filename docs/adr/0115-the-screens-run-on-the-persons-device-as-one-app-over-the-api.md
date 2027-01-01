@@ -11,7 +11,10 @@ The screens of a Company are pages the server draws. This records that they beco
 
 **Decided; the move has begun.** The Device app opens All conversations since #5783, the Agents, an Agent's page,
 the Skills, the Library and Settings since #5793, a Conversation, a new chat and the Team chat since #5791, and
-Work's boards, the Inbox, Home, Numbers and the Activity log since #5792, behind a switch on each device. The Desktop program
+Work's boards, the Inbox, Home, Numbers and the Activity log since #5792, behind a switch on each device.
+Since #5796 it opens and goes on while the install does not answer: a service worker keeps its files
+(`device/worker.js`), the last reads are kept for the signed-in person alone (`device/kept.ts`), one place of a page knows whether the
+install answers (`lib/install-reach.ts`), and a new release is brought behind the screen and taken at a quiet moment. The Desktop program
 (`desktop/`, #5782) opens the pages as they are, shows what waits on the person in every install (#5797), and comes with the
 releases, from which it updates itself (#5798).
 

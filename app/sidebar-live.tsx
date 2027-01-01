@@ -16,6 +16,7 @@ import type { SidebarChat } from '@/lib/sidebar-chats';
 import { besideNow, tellGuest } from '@/app/beside-store';
 import { inSideFrame, sideHost } from '@/lib/side-frame';
 import type { TabsNews } from '@/app/chat-tabs-store';
+import { doubtReach } from '@/lib/install-reach';
 
 const pollEvery=5000;
 // How long one read may be out before it is let go (#5014): the timer's reads, one every `pollEvery`, are then four at most
@@ -179,7 +180,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
      if(answer) {
       answered=true; soon=take(answer,watching); tellGuest(answer);
      }
-    } finally { setWaited(out=>out===mine||answered&&out<mine?0:out); }
+    } catch { doubtReach(); } finally { setWaited(out=>out===mine||answered&&out<mine?0:out); }
     // Only the newest one's end moves the next: older ones ending at their limit would put it off again and again.
     if(!stopped&&mine===polls.current) { clearTimeout(timer); timer=setTimeout(()=>void poll(),soon?againSoon:pollEvery); }
    }

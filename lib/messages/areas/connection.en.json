@@ -1,0 +1,6 @@
+{
+  "connectionCutSince": "No connection since {0}.",
+  "connectionReadAt": "Last read at {0}.",
+  "connectionNewVersion": "A new version is ready.",
+  "connectionLoadVersion": "Load it now"
+}

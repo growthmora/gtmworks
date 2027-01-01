@@ -1,0 +1,16 @@
+/* The page's one line on its own state (#5796, app/reach-line.tsx): at the window's foot, and on a phone under the chat's head, where it
+   moves nothing and covers no control; a press goes through it to what stands under it, but on its own button. */
+.gw.reach-line {
+  position: fixed; z-index: 90; bottom: 6px; left: 50%; transform: translateX(-50%); pointer-events: none;
+  display: flex; flex-wrap: wrap; justify-content: center; column-gap: 6px; width: max-content; max-width: calc(100vw - 16px); min-height: 0; height: auto; padding: 4px 12px;
+  background: var(--gw-bg-pop); color: var(--gw-text-2); border-radius: var(--gw-r-bubble); box-shadow: var(--gw-shadow-pill);
+  font-family: var(--gw-font); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1.5; text-align: center;
+}
+.gw.reach-line button, .gw.reach-line button:hover {
+  pointer-events: auto; position: relative; min-height: 0; margin: 0; padding: 0 2px; border: 0; border-radius: var(--gw-r-xs); background: none; cursor: pointer;
+  font: inherit; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-decoration: underline; text-underline-offset: 3px;
+}
+.gw.reach-line button:focus-visible { outline: 2px solid var(--gw-text-1); outline-offset: 2px; }
+@media (max-width: 767px) { .gw.reach-line { top: 100px; bottom: auto; } }
+/* On a phone a finger has more than the words to press. */
+@media (max-width: 767px) { .gw.reach-line button::before { content: ""; position: absolute; inset: -13px -8px; } }

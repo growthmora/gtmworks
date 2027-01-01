@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { doorOf } from './doors';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { planBoardKey } from './lane.mjs';
 import { createECDH, randomBytes } from 'node:crypto';
@@ -11,6 +12,8 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { isolated } from '../addons/plan-board/public/page/note-words.js';
 import { pushKeys } from '../addons/plan-board/push.mjs';
 
+// The Plan board's service worker shows a push, and the Device app's stands beside it, through that door too (playwright.config.ts).
+test.use({serviceWorkers:'allow'});
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1377 (spec #1365 story 89): the Plan board's notifications. What someone does on a board reaches the people it is
@@ -457,6 +460,8 @@ test(`a push reaches a browser's desktop as it was written only while its person
   await cdp.send('ServiceWorker.enable');
   await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+  // Through the Device app's door its own worker stands beside the Plan board's, over the whole address (#5796).
+  if(await doorOf(reader.context)==='device') await expect.poll(()=>reader.page.evaluate(async()=>(await navigator.serviceWorker.getRegistrations()).some(one=>one.active&&new URL(one.scope).pathname==='/'))).toBe(true);
   const card='71000000-0000-4000-8000-000000000001';
   const installKeys=pushKeys(planBoardKey);
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
@@ -529,6 +534,8 @@ test(`a browser's desktop notifications stay their person's when another person 
   // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
   // renews nothing of the Member's. The browser stays the Member's, and Settings shows desktop notifications off.
   await reader.context.clearCookies();
+  // The Member's own page is gone first: the answer to their press above may come this late, and is not the one waited for (#5796).
+  await reader.page.goto('about:blank');
   const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
   await signIn(reader.page,'reviewer@example.com',frame);
   expect(await (await renewed).json()).toEqual({subscribed:false});

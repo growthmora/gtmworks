@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
@@ -6,6 +7,7 @@ import ts from 'typescript';
 import packed from '../package.json' with { type: 'json' };
 import { exportedNames } from '../scripts/exported-names.mjs';
 import { deviceFolder, startFile, type DeviceStart } from '../lib/device-files.mjs';
+import { movedPaths } from '../lib/device-screens.mjs';
 
 // Builds the Device app (#5783, ADR 0115) from the components gtmworks's pages draw, with the compiler Next builds them with.
 // `scripts/build.sh` runs it after Next's own build, and the files go out with the app's static files.
@@ -34,7 +36,8 @@ const startTogether=():Plugin=>({name:'gtmworks:device-together',renderStart() {
  for(const id of this.getModuleIds()) if(this.getModuleInfo(id)?.isEntry) walk(id);
 }});
 
-/** Writes which files start the app, for the page that starts it (app/device/route.ts). */
+/** Writes which files start the app, for the page that starts it (app/device/route.ts), and the service worker that keeps them (#5796): those
+ * and what opens each screen, with the fonts. A part loaded later still is kept once it has been asked for. */
 const startsWith=():Plugin=>({name:'gtmworks:device-start',generateBundle:{order:'post',handler(_,files) {
  const entry=Object.values(files).find(file=>file.type==='chunk'&&file.isEntry);
  if(entry?.type!=='chunk') this.error('The Device app has no entry');
@@ -43,7 +46,14 @@ const startsWith=():Plugin=>({name:'gtmworks:device-start',generateBundle:{order
   for(const next of chunk.imports) if(!modules.has(next)) { modules.add(next); walk(next); }
   for(const style of chunk.viteMetadata?.importedCss??[]) styles.add(style); };
  walk(entry.fileName);
- const start:DeviceStart={script:base+entry.fileName,modules:[...modules].map(name=>base+name),styles:[...styles].map(name=>base+name)};
+ const keeps=new Set([entry.fileName,...modules,...styles,...Object.keys(files).filter(name=>name.endsWith('.woff2'))]);
+ const keep=(name:string)=>{ const chunk=files[name]; if(chunk?.type!=='chunk') return;
+  for(const next of chunk.viteMetadata?.importedCss??[]) keeps.add(next);
+  for(const next of chunk.imports) if(!keeps.has(next)) { keeps.add(next); keep(next); } };
+ for(const first of [entry.fileName,...modules]) { const chunk=files[first]; if(chunk?.type==='chunk') for(const screen of chunk.dynamicImports) { keeps.add(screen); keep(screen); } }
+ const release={build:process.env.NEXT_DEPLOYMENT_ID||entry.fileName,start:base+entry.fileName,files:[...keeps].map(name=>base+name),folder:base,moved:movedPaths};
+ const start:DeviceStart={script:base+entry.fileName,modules:[...modules].map(name=>base+name),styles:[...styles].map(name=>base+name),
+  worker:`const release = ${JSON.stringify(release)};\n${readFileSync(bridge('worker.js'),'utf8')}`};
  this.emitFile({type:'asset',fileName:startFile,source:JSON.stringify(start)});
 }}});
 
