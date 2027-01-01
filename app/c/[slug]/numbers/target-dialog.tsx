@@ -8,7 +8,7 @@ import { directionOf } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
 import { CheckedBy, Doubts, Windows } from './saved-parts';
 import { press, told } from './target';
-import type { Figures } from './saved-words';
+import { say, type Figures } from './saved-words';
 
 // A figure's Target and the Agent that looks after it (#5940, ADR 0112), an Administrator's to set. A Saved figure is shown with what it
 // counts, its last windows and who checked it, since the number is judged by them.
@@ -39,34 +39,34 @@ export default function TargetDialog({company,figure,name,figures,saved,closed}:
    if(act!==acts[0]) saved();
    if(said.state==='refused'&&(said.why==='second'||said.why==='number')) setWrong(said.why);
    else if(said.state==='unread'||said.state==='older') setWrong(said.state);
-   else { told(said,t); saved(); box.current?.close(); }
+   else { told(said); saved(); box.current?.close(); }
    return;
   }
-  setSaving(false); if(acts.length) { told({state:'saved'},t); saved(); } box.current?.close();
+  setSaving(false); if(acts.length) { told({state:'saved'}); saved(); } box.current?.close();
  };
  const choice=(group:string,label:string,on:boolean,choose:()=>void)=><label className="ad-row"><input type="radio" name={`${id}-${group}`} checked={on} {...whileSaving(saving)} onChange={()=>{ if(!saving) choose(); }}/><span className="ad-row__text">{label}</span></label>;
  return <dialog ref={box} className="gw modal modal--sm cf-dlg ad-dlg" aria-labelledby={`${id}-title`} onClose={closed}>
   <form className="modal__inner" noValidate onSubmit={event=>{ event.preventDefault(); if(!saving) void save(); }}>
-   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}><bdi>{t('numbersTargetOf',name)}</bdi></h2><p className="modal__sub">{t('numbersTargetSub')}</p></div>
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}><bdi>{say('numbersTargetOf',name)}</bdi></h2><p className="modal__sub">{say('numbersTargetSub')}</p></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={saving}>
     {own?.in_use&&<div className="figs__known"><p dir="auto">{own.sentence}</p><Doubts of={own} unit={own.unit} figures={figures}/><CheckedBy version={own.in_use} unit={own.unit} figures={figures}/>
      <Windows unit={own.unit} rows={own.series.filter(one=>!one.open).slice(-8)} of={own.in_use} figures={figures}/></div>}
-    {!own&&<fieldset className="rule-part"><legend>{t('numbersTargetWindow')}</legend>{choice('window',t('numbersTargetEachWeek'),window==='week',()=>pick('week'))}{choice('window',t('numbersTargetEachMonth'),window==='month',()=>pick('month'))}</fieldset>}
+    {!own&&<fieldset className="rule-part"><legend>{say('numbersTargetWindow')}</legend>{choice('window',say('numbersTargetEachWeek'),window==='week',()=>pick('week'))}{choice('window',say('numbersTargetEachMonth'),window==='month',()=>pick('month'))}</fieldset>}
     <div className="target-fields">
-     <span><label className="set-label" htmlFor={`${id}-number`}>{t(figure.better==='more'?'numbersTargetNumberLeast':'numbersTargetNumberMost')}{own&&<> (<bdi>{own.unit}</bdi>)</>}</label>
+     <span><label className="set-label" htmlFor={`${id}-number`}>{say(figure.better==='more'?'numbersTargetNumberLeast':'numbersTargetNumberMost')}{own&&<> (<bdi>{own.unit}</bdi>)</>}</label>
       <input ref={field} id={`${id}-number`} className="set-input" dir="ltr" inputMode="decimal" autoComplete="off" maxLength={20} readOnly={saving} value={number} onChange={event=>setNumber(event.target.value)} {...(wrong==='number'?{'aria-invalid':true,'aria-describedby':`${id}-wrong`}:{})}/></span>
-     {needsUnit&&<span><label className="set-label" htmlFor={`${id}-unit`}>{t('numbersTargetCurrency')}</label>
+     {needsUnit&&<span><label className="set-label" htmlFor={`${id}-unit`}>{say('numbersTargetCurrency')}</label>
       <input ref={currency} id={`${id}-unit`} className="set-input" dir="ltr" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={3} readOnly={saving} value={unit} onChange={event=>setUnit(event.target.value.toUpperCase().replace(/[^A-Z]/g,''))} {...(wrong==='unit'?{'aria-invalid':true,'aria-describedby':`${id}-wrong`}:{})}/></span>}</div>
-    {(wrong==='number'||wrong==='unit')&&<span className="set-err" role="alert" id={`${id}-wrong`}>{t(wrong==='number'?'numbersTargetNumberWrong':'numbersTargetCurrencyWrong')}</span>}
-    <fieldset className="rule-part"><legend className="sr-only">{t('numbersTarget')}</legend>{choice('only',t('numbersTargetEvery'),!only,()=>setOnly(false))}{choice('only',t('numbersTargetOnly'),only,()=>setOnly(true))}</fieldset>
-    <label className="set-label" htmlFor={`${id}-agent`}>{t('numbersTargetLooksAfter')}</label>
+    {(wrong==='number'||wrong==='unit')&&<span className="set-err" role="alert" id={`${id}-wrong`}>{say(wrong==='number'?'numbersTargetNumberWrong':'numbersTargetCurrencyWrong')}</span>}
+    <fieldset className="rule-part"><legend className="sr-only">{say('numbersTarget')}</legend>{choice('only',say('numbersTargetEvery'),!only,()=>setOnly(false))}{choice('only',say('numbersTargetOnly'),only,()=>setOnly(true))}</fieldset>
+    <label className="set-label" htmlFor={`${id}-agent`}>{say('numbersTargetLooksAfter')}</label>
     <select id={`${id}-agent`} className="set-input" value={agent} {...whileSaving(saving)} onChange={event=>{ if(!saving) setAgent(event.target.value); }}>{figures.agents.map(one=><option key={one.profile} value={one.profile} dir={directionOf(one.name,'ltr')}>{one.name}</option>)}</select>
-    {wrong==='second'&&<span className="set-err" role="alert">{t('numbersTargetMainSecond')}</span>}
-    {wrong==='unread'&&<span className="set-err" role="alert">{t('numbersSavedUnsaved')}</span>}
+    {wrong==='second'&&<span className="set-err" role="alert">{say('numbersTargetMainSecond')}</span>}
+    {wrong==='unread'&&<span className="set-err" role="alert">{say('numbersSavedUnsaved')}</span>}
     {wrong==='older'&&<AgentsOlder company={company} onUpdated={()=>setWrong(null)}/>}
    </div>
-   <footer className="modal__foot modal__foot--end">{before&&<button type="button" className="btn btn--ghost target-none" {...whileSaving(saving)} onClick={()=>{ if(!saving) void save(true); }}>{t('numbersTargetNone')}</button>}
+   <footer className="modal__foot modal__foot--end">{before&&<button type="button" className="btn btn--ghost target-none" {...whileSaving(saving)} onClick={()=>{ if(!saving) void save(true); }}>{say('numbersTargetNone')}</button>}
     <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
     <button type="submit" className="btn btn--primary" {...whileSaving(saving)}>{t('numbersAdAccountsSave')}</button></footer>
   </form>

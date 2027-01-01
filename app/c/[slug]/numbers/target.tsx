@@ -7,7 +7,7 @@ import type { OwnFigure, Press, Pressed, SavedFigure, Targeted } from '@/lib/eng
 import { browserZone } from '@/lib/time-zone.mjs';
 import { toast } from '@/app/toast';
 import { ask } from './app-read';
-import { daysLeft, pressedBy, soFar, targetLine, verdictLine, type Figures } from './saved-words';
+import { daysLeft, pressedBy, say, soFar, targetLine, verdictLine, type Figures } from './saved-words';
 
 // A figure's Target on Numbers (#5940, ADR 0112): what it asks for, where the figure stands now and the verdicts before, under a tile of
 // the page's own and in a Saved figure's card alike. An Administrator sets it in its dialog.
@@ -22,25 +22,25 @@ export async function press(company:string,act:Press):Promise<Pressed> {
  return await ask<Pressed>('/api/numbers/figures',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...act,tz:browserZone()})})??{state:'unread'};
 }
 /** What a press came to, said at the foot of the page. */
-export const told=(said:Pressed,t:ReturnType<typeof useI18n>['t'])=>{ toast(t(said.state==='saved'?'numbersSavedPressed':said.state==='changed'||said.state==='refused'?'numbersSavedChanged':'numbersSavedUnsaved'),said.state==='saved'?{icon:'check'}:{icon:'x'}); };
+export const told=(said:Pressed)=>{ toast(say(said.state==='saved'?'numbersSavedPressed':said.state==='changed'||said.state==='refused'?'numbersSavedChanged':'numbersSavedUnsaved'),said.state==='saved'?{icon:'check'}:{icon:'x'}); };
 
 /** One window's Target. `stands` is the page's own figure it is on: a Saved figure's card shows its value itself. */
 function OneTarget({target,figures,stands}:{target:Targeted,figures:Figures,stands:string|null}) {
- const {t,locale}=useI18n(); const by=pressedBy(figures,target.target?.press,t);
+ const {t,locale}=useI18n(); const by=pressedBy(figures,target.target?.press);
  return <div className="target" data-window={target.window}>
-  <p className="target__line"><b>{targetLine(target,t,locale)}</b>{target.target&&<span>{daysLeft(target.days_left,t)}</span>}</p>
+  <p className="target__line"><b>{targetLine(target,locale)}</b>{target.target&&<span>{daysLeft(target.days_left)}</span>}</p>
   {stands&&target.target&&<p>{soFar(stands,target.value,target.window,t,locale)}</p>}
-  {target.target&&by&&<p>{t('numbersTargetBy',by)}</p>}
-  {target.verdicts.length>0&&<p className="target__verdict" data-reached={target.verdicts[0].reached}>{verdictLine(target.verdicts[0],t,locale)}</p>}
-  {target.verdicts.length>1&&<details className="target__before"><summary>{t('numbersTargetVerdicts')}</summary><ul>{target.verdicts.slice(1).map(one=><li key={one.since}>{verdictLine(one,t,locale)}</li>)}</ul></details>}
+  {target.target&&by&&<p>{say('numbersTargetBy',by)}</p>}
+  {target.verdicts.length>0&&<p className="target__verdict" data-reached={target.verdicts[0].reached}>{verdictLine(target.verdicts[0],locale)}</p>}
+  {target.verdicts.length>1&&<details className="target__before"><summary>{say('numbersTargetVerdicts')}</summary><ul>{target.verdicts.slice(1).map(one=><li key={one.since}>{verdictLine(one,locale)}</li>)}</ul></details>}
  </div>;
 }
 
 /** A figure's Targets and the way to set them. */
 export function Targets({figure,name,page}:{figure:OwnFigure|SavedFigure,name:string,page:NonNullable<TargetsOfPage>}) {
- const {t}=useI18n(); const [setting,setSetting]=useState(false);
+ const [setting,setSetting]=useState(false);
  return <>{figure.targets.map(one=><OneTarget key={one.window} target={one} figures={page.figures} stands={'in_use' in figure?null:figure.key}/>)}
-  {page.owner&&<span className="kpi__acts"><button type="button" className="link-btn" aria-haspopup="dialog" aria-label={`${t(figure.targets.some(one=>one.target)?'numbersTargetChange':'numbersTargetSet')}: ${name}`} onClick={()=>setSetting(true)}>{t(figure.targets.some(one=>one.target)?'numbersTargetChange':'numbersTargetSet')}</button></span>}
+  {page.owner&&<span className="kpi__acts"><button type="button" className="link-btn" aria-haspopup="dialog" aria-label={`${say(figure.targets.some(one=>one.target)?'numbersTargetChange':'numbersTargetSet')}: ${name}`} onClick={()=>setSetting(true)}>{say(figure.targets.some(one=>one.target)?'numbersTargetChange':'numbersTargetSet')}</button></span>}
   {setting&&<TargetDialog company={page.company} figure={figure} name={name} figures={page.figures} saved={page.again} closed={()=>setSetting(false)}/>}</>;
 }
 /** The Target of one of the page's own figures, in its tile. Spend takes none. */

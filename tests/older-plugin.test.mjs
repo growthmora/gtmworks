@@ -105,6 +105,9 @@ const acts=[
  ['what a Routine starts after set','POST /gtmworks/routine-after/on',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:[{profile,id:'ab0123456789'}]})],
  ['what a Routine starts after taken off','POST /gtmworks/routine-after/off',on=>on(profile).routines.startAfter({id:'0123456789ab',sources:null})],
  ['a look\'s fields read','POST /gtmworks/routine-looks/fields',on=>on(profile).routines.lookFields({source:'odoo',kind:'crm.lead'})],
+ ['the Saved figures read','POST /gtmworks/figures',on=>on().figures.read({profiles:[profile]})],
+ ['a figure asked of by an Agent','POST /gtmworks/figures/agent',on=>on().figures.agent({profiles:[profile],by:profile,ask:{do:'list'}})],
+ ['a figure switched on','POST /gtmworks/figures/press',on=>on().figures.press({profiles:[profile],press:randomUUID(),act:{do:'switch_on',key:'visits',version:1}})],
 ];
 
 // An answer that stands but for a part the plugin cannot say yet names it beside its state.
