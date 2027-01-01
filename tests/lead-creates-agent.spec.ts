@@ -54,22 +54,21 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 
 test('the Agent\'s page and its details say when it was made and at whose request; only the requester sees it new',async({page,browser})=>{
  await signIn(page,'omar@example.com',`/c/pq-learning/agents/${seo}/settings`);
- // The line names the year once it is a past one.
  const made=page.getByRole('main').locator('.born--sov');
  // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
  // Conversation it was asked in (#1033).
- await expect(made).toHaveText(/^Made on Jun 11(, 2026)? at your request$/);
+ await expect(made).toHaveText('Made on Jun 11, 2026 at your request');
  await expect(made.getByRole('link')).toHaveCount(0);
  await page.goto(`/c/pq-learning/chat/${seo}`);
- await expect(page.locator('#details .born--panel')).toHaveText(/^Made on Jun 11(, 2026)? at your request$/);
+ await expect(page.locator('#details .born--panel')).toHaveText('Made on Jun 11, 2026 at your request');
  await expect(page.locator('#details .born--panel a')).toHaveCount(0);
 
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
   await signIn(other,'manager@example.com',`/c/pq-learning/agents/${ads}/settings`);
-  await expect(other.getByRole('main').locator('.born--sov')).toHaveText(/^Made on Jun 10(, 2026)? at the request of Omar$/);
+  await expect(other.getByRole('main').locator('.born--sov')).toHaveText('Made on Jun 10, 2026 at the request of Omar');
   await other.goto(`/c/pq-learning/chat/${ads}`);
-  await expect(other.locator('#details .born--panel')).toHaveText(/^Made on Jun 10(, 2026)? at the request of Omar$/);
+  await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10, 2026 at the request of Omar');
   await openNavigation(other);
   await expect(other.locator('.sidebar .agent-tile').filter({hasText:'SEO'})).toBeVisible();
   await expect(other.locator('.sidebar .agent-tile__new')).toHaveCount(0);
