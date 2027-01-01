@@ -31,6 +31,7 @@
     "ssh-keygen",
     "jq",
     "perl",
-    "openssl"
+    "openssl",
+    "mkfifo"
   ]
 }

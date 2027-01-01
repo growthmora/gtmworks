@@ -3231,6 +3231,14 @@ set_aside_failed() {
 store_helper=gtmworks-install-backup-store
 # The newest backup the store holds, and when it was finished: what gtmworks status, the updater and a failed run name.
 store_record=.gtmworks-store-backup
+# How many good nightly backups went to this store: get.sh counts them, and removes the archives on this server at seven (#5819).
+store_nights=.gtmworks-store-nights
+# The backups of the store a good one never pushes out, whatever the rule keeps (#5819): the one a restore is bringing back
+# (scripts/get.sh names it, and .gtmworks-restoring until it is done), the last update's way back, and the one an update that waits will use.
+store_needed() {
+  { printf '%s\n' "${GTMWORKS_BACKUP_NEEDED:-}"; sed -n 1p .gtmworks-restoring; sed -n 1p .gtmworks-update-backup; sed -n 1p .gtmworks-way-back; sed -n 2p .gtmworks-deferred-backup; } 2> /dev/null \
+    | grep -Ex 'gtmworks-[0-9]{8}T[0-9]{6}Z-[0-9]+' | sort -u || true
+}
 # restic keeps the store's lists and folders at hand while a backup runs, in the staging volume, so they go with it. The
 # megabytes they may take; past them they are read from the store again.
 store_cache=256
@@ -3353,20 +3361,21 @@ store_backup() {
   store_step 'docker run --rm' 'restic check --with-cache --read-data-subset="$STORE_SEVENTH/7"' \
     -v "$backup_staging:/staging" -e "STORE_SEVENTH=$(( $(date +%s) / 86400 % 7 + 1 ))" || return 1
   store_step 'docker run --rm' 'restic tag --tag "held:$STORE_NAME" --add good --add "size:$STORE_SIZE" --add "release:$STORE_RELEASE"' \
-    -v "$backup_staging:/staging" -e "STORE_NAME=$store_name" -e "STORE_SIZE=$(cat "$checked/size")" -e "STORE_RELEASE=$(cat .install-release 2> /dev/null || true)" || return 1
+    -v "$backup_staging:/staging" -e "STORE_NAME=$store_name" -e "STORE_SIZE=$(cat "$checked/size")" -e "STORE_RELEASE=$(cat .install-release 2> /dev/null || printf '%s' "$previous_release_image")" || return 1
   rm -rf "$checked"
   printf '%s %s\n' "$store_name" "$(date +%s)" > "$store_record" || return 1
   echo 'The backup passed its check.'
   # Only now, after a good one: 7 daily, 4 weekly and 3 monthly backups stay (lib/backup-store.mjs). What cannot go is
   # asked about again the next time, and this backup is good without it.
-  if store_snapshots && store_gone=$(store_list let-go "$(store_id)"); then
+  # shellcheck disable=SC2046 # one name per word
+  if store_snapshots && store_gone=$(store_list let-go "$(store_id)" $(store_needed)); then
     [ -z "$store_gone" ] || store_step 'docker run --rm' 'restic forget $STORE_GONE; restic prune' -v "$backup_staging:/staging" -e "STORE_GONE=$store_gone"
   else false; fi || echo 'The older backups the store no longer keeps could not be removed (see above): the next backup tries again.' >&2
   backup_unstage
 }
-# The backup $1 of the store, put on this server as the archive $2, which a restore then checks and puts back as it does
-# any other. Both parts are checked first, so one that cannot be restored is refused before it is downloaded.
-store_fetch() {
+# The backup $1 of the store checked as a restore checks an archive, from both its parts, with the staging volume for what
+# follows: one that cannot be restored is refused before it is downloaded, and before anything changes. It sets sf_size.
+store_checked() {
   store_snapshots || return 1
   sf_size=$(store_list has "$1") || return 1
   case "$sf_size" in
@@ -3376,7 +3385,11 @@ store_fetch() {
   docker rm -f "$store_helper" > /dev/null 2>&1 || true
   docker volume rm -f "$backup_staging" > /dev/null && docker volume create "$backup_staging" > /dev/null || { echo 'Could not make the staging volume for the backup.' >&2; return 1; }
   backup_staged=yes
-  store_read "$1" || return 1
+  store_read "$1"
+}
+# The backup $1 of the store, put on this server as the archive $2, which a restore then puts back as it does any other.
+store_fetch() {
+  store_checked "$1" || return 1
   echo "Downloading the backup $1 from the store: about $((sf_size / 1048576 + 1)) MB of data."
   store_step 'docker run --rm' '
     need=$((STORE_SIZE / 1048576 + STORE_CACHE + 1))
@@ -3405,6 +3418,21 @@ store_fetch() {
   mkdir -p "${2%/*}" && mv .install-lock/backup.tgz "$2.part" && mv "$2.part" "$2" || { rm -f "$2.part"; echo "The backup could not be put in $2 (the reason is above)." >&2; return 1; }
   backup_unstage
 }
+# The data of the backup $1 of the store, checked already, over what is here (#5819): what the backup does not name goes,
+# and restic writes only the files that differ, each compared by its content. What is as it was is not downloaded. The
+# held part is written last, as it is the later one. Cut off anywhere, the same run again goes on from there.
+store_in_place() {
+  echo "Bringing back from the store what differs from the backup $1."
+  compose create db storage > .install-lock/create.log 2>&1 || { cat .install-lock/create.log >&2; return 1; }
+  volumes rw -v "$PWD/lib:/code:ro" -v "$PWD/$checked:/checked:ro" -v "$backup_staging:/staging" "$node_image" node /code/backup-store.mjs clear || return 1
+  store_step 'volumes rw' '
+    restic restore --no-lock --tag "live:$STORE_NAME" latest --target / --exclude-file /staging/left-out
+    restic restore --no-lock --tag "held:$STORE_NAME" latest:/data --target / --exclude /.env.install --exclude /engines.list --exclude /.engines
+  ' -v "$backup_staging:/staging" -e "STORE_NAME=$1" || return 1
+  volumes rw -v "$PWD/lib:/code:ro" -v "$PWD/$checked:/checked:ro" "$node_image" node /code/backup-store.mjs whole || return 1
+  # restic counts a file it wrote at its whole size, and one that was as it is in the backup as skipped.
+  sed -n 's/^Summary: //p' .install-lock/store.log | awk '{ print (NR == 1 ? "The live part: " : "What changed while it was read: ") $0 }'
+}
 # One answer, from a person or, a line each, from what is piped in: $1 is the question, $2 is `hidden` for a secret.
 ask() {
   answer=
@@ -3419,7 +3447,7 @@ ask() {
 store_save() {
   { grep -v '^GTMWORKS_BACKUP_STORE' .env.install; [ -z "${1:-}" ] || cat "$1"; } > .install-lock/env.new && chmod 600 .install-lock/env.new \
     && mv .install-lock/env.new .env.install || { echo 'Could not write .env.install: nothing was changed.' >&2; return 1; }
-  rm -f "$store_record"
+  rm -f "$store_record" "$store_nights"
 }
 # The questions of `gtmworks backup-store`, and the store tried before anything of it is saved.
 store_name_one() {
@@ -3514,9 +3542,9 @@ save_since() {
 }
 # A cutover whose first line is `-- drops tables` drops tables for good: ADR 0036 item 6 drops one only after a full
 # backup that was checked (#1295). So a run that would apply such a cutover the database has not applied yet backs up the
-# whole install before its first migration, as `backup` does and where it puts one (backups/), checks the archive as a
-# restore does, and names it. The release that still serves keeps serving while it copies, and what the copy holds still
-# for a moment runs again as it was, never recreated from this release's files. A backup that is not written, or fails
+# whole install before its first migration, as `backup` does and where it puts one (the store this install names, or
+# backups/), checks it as a restore does, and names it. The release that still serves keeps serving while it copies, and
+# what the copy holds still for a moment runs again as it was, never recreated from this release's files. A backup that is not written, or fails
 # its check, stops the run
 # before any migration, so nothing is dropped and that release keeps serving. A fresh database has nothing to drop, and
 # a run with no such cutover to apply takes no backup.
@@ -3546,6 +3574,11 @@ backup_before_drop() {
   fi
   echo "This update drops tables (${dropping# }): it backs up the whole install first, and checks the backup. gtmworks keeps serving while it copies; the database, the stored files and every Engine and work sandbox are held still for a moment at the end of the copy."
   backup_engines_list || { echo "Could not read this install's Engine records, so nothing was backed up or migrated." >&2; return 1; }
+  if [ -n "$(store_setting '')" ]; then
+    store_backup || { echo 'The backup to the store failed, so nothing was migrated or dropped: the release you run keeps serving.' >&2; return 1; }
+    echo "Backup: $store_name"
+    return 0
+  fi
   backup_archive "$PWD/backups" || { echo 'The backup could not be written, so nothing was migrated: the release you run keeps serving.' >&2; return 1; }
   # An archive that failed its check keeps a name no restore or pruning of backups/ takes for a backup (gtmworks-*.tgz).
   if ! check_new_archive; then
@@ -3617,6 +3650,21 @@ started_again() {
   done < .install-lock/backup-stopped
   # The updater reads this line as proof the backup left something stopped (#3098), so it is said once, word for word.
   [ "$status_again" = 0 ] || { echo 'Not everything the backup stopped started again: run the install command again.' >&2; return 1; }
+}
+# The files of the release this installer is, from its image, pulled already, into the install folder.
+release_files() {
+  # The app image this update replaces (#2110), read before the record goes: the clean-up at the end keeps it for a
+  # go-back, and a restore's own final update runs the release it just put back, so it has no other release to remove.
+  if [ "$operation" = update ]; then previous_release_image=$(cat .install-release 2> /dev/null || true); fi
+  # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An
+  # update whose Engines go back records the previous release again (keep_previous_release, #583).
+  rm -f .install-release
+  # The image carries what a checkout holds for the install: migrations, database and gateway files, lib/install-env.mjs.
+  # The migrations are replaced, not merged, so a rolled-back release leaves none of its own to apply again. The folder is
+  # emptied, never removed, and files are overwritten in place: the running db and gateway bind-mount these by inode, so a
+  # folder made anew would leave psql reading the old, deleted one.
+  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/install" "$release_image" \
+    sh -ec 'mkdir -p /install/supabase/migrations; find /install/supabase/migrations -mindepth 1 -delete; cp -R /app/install/. /install/'
 }
 # Whether this install holds nothing yet, the only kind a plain restore fills; the words are what a refusal says became of it.
 empty_install() {
@@ -3839,8 +3887,9 @@ if [ -n "$release_image" ]; then
   test -n "$sandbox_image" || {
     echo "This release names no work sandbox image: download both files of one release." >&2; exit 1; }
   # Backup and restore restart the stack without migrating, so they run only with the files of the release it runs.
+  # A restore in place brings its release's files itself (release_files), over data another release may have left.
   case "$operation" in backup|restore)
-    test "$(cat .install-release 2>/dev/null)" = "$release_image" || {
+    [ "$operation" = restore ] && [ "${3:-}" = in-place ] || test "$(cat .install-release 2>/dev/null)" = "$release_image" || {
       echo "This install does not run $release_image yet: run sh install.sh update first, or use the files of the release it runs." >&2; exit 1; };;
   esac
 fi
@@ -3849,7 +3898,10 @@ fi
 # copied: the restore runs again (the updater does so by itself, scripts/get.sh restore_again).
 restoring=$(sed -n 1p .install-restoring 2> /dev/null || true)
 case "$restoring" in ''|restored) ;; *) case "$operation" in
-  install|update|backup) echo "A restore of $restoring stopped in the middle, and only a part of its data is back. Run it again: gtmworks restore '$restoring'" >&2; exit 1;;
+  install|update|backup)
+    # One to a release (scripts/get.sh restoring_file) is run again with that release.
+    restoring_to=$(sed -n 2p .gtmworks-restoring 2> /dev/null || true)
+    echo "A restore of $restoring stopped in the middle, and only a part of its data is back. Run it again: gtmworks restore '$restoring'${restoring_to:+ --version $restoring_to --yes --no-backup}" >&2; exit 1;;
   disks) return 0;;
 esac;; esac
 if [ "$operation" = backup ]; then
@@ -3890,8 +3942,16 @@ if [ "$operation" = backup ]; then
   echo "Backup: $archive"
   return
 elif [ "$operation" = restore ]; then
-  test -f .env.install && test -f "${2:-}" || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install)' >&2; exit 1; }
+  # `restore <name> in-place` (#5819, scripts/get.sh op_restore) puts a backup of the store, made on this very release, over
+  # the data that is here. Nothing runs by then, and nothing starts until it is whole: not what it stops, if it fails.
+  in_place=${3:-}
+  test -f .env.install && [ "$in_place" = "${in_place:+in-place}" ] && { [ -n "$in_place" ] || test -f "${2:-}"; } \
+    || { echo 'Usage: sh scripts/install.sh restore <archive> (into an empty install) | restore <name> in-place (from the store, over the data that is here)' >&2; exit 1; }
   refuse_previous_release_engine || exit 1
+  if [ -n "$in_place" ]; then
+    [ -z "$release_image" ] || { pull_unless_held "$release_image"; release_files; }
+    store_checked "$2" || exit 1
+  else
   [ "$restoring" != restored ] || { echo 'The data of a restore is back, and starting it did not finish: run gtmworks install.' >&2; exit 1; }
   # The restore checks and unpacks one copy of its own, so what goes back is what passed the check whatever happens to
   # the archive meanwhile.
@@ -3900,6 +3960,7 @@ elif [ "$operation" = restore ]; then
   # Asked before anything stops, so a restore typed on an install that serves costs its people and their Agents nothing. An
   # archive that cannot be restored is told first, whatever the install holds.
   [ -n "$restoring" ] || empty_install 'Nothing was stopped or changed.' || exit 1
+  fi
   cat "$checked/env.install" > .env.install.tmp
   # Where this server's backups go is its own choice (#5818): a store the backup names may be another server's, which still
   # writes there, and the one named here is where this backup came from.
@@ -3909,17 +3970,19 @@ elif [ "$operation" = restore ]; then
   complete_env "$PWD/.env.install.tmp"
   docker run --rm --env-file "$(env_without_store .env.install.tmp)" -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs validate complete
   settle_half_made
-  resume=yes
+  [ -n "$in_place" ] || resume=yes
   # Cut off before anything is replaced, what stops here runs again at the next run (start_stopped).
-  [ -n "$restoring" ] || { stop_listed > .install-stopped || { rm -f .install-stopped; echo 'Could not list what runs, so nothing was restored.' >&2; exit 1; }; }
+  [ -n "$restoring$in_place" ] || { stop_listed > .install-stopped || { rm -f .install-stopped; echo 'Could not list what runs, so nothing was restored.' >&2; exit 1; }; }
   engine_stop
-  engines_stopped 'Nothing was restored, and what was stopped starts again.' || exit 1
+  engines_stopped "Nothing was restored$([ -n "$in_place" ] || echo ', and what was stopped starts again')." || exit 1
   compose stop web worker gateway auth rest storage
   # A restore run again over the half of itself that a cut left has no install to ask, and no data but its own.
-  if [ -z "$restoring" ]; then
+  if [ -z "$restoring$in_place" ]; then
     empty_install 'What was stopped starts again.' || exit 1
   fi
-  case "$2" in /*) restored_from=$2;; *) restored_from=$PWD/$2;; esac
+  # A backup of the store is written down by its name, an archive by its whole path.
+  restored_from=$2
+  [ -n "$in_place" ] || case "$2" in /*) ;; *) restored_from=$PWD/$2;; esac
   printf '%s\n' "$restored_from" > .install-restoring || { echo 'Could not write down which archive is put back, so nothing was restored.' >&2; exit 1; }
   rm -f .install-stopped
   compose stop db
@@ -3946,7 +4009,10 @@ elif [ "$operation" = restore ]; then
        "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_DISK=//p')" || exit 1
    done
   fi
-  if [ "$engines_layout" = yes ]; then
+  if [ -n "$in_place" ]; then
+    store_in_place "$2" || exit 1
+    backup_unstage || true
+  elif [ "$engines_layout" = yes ]; then
     # One folder per Engine (#386): each Engine's volume is mounted under its folder's name, emptied, and the archive's
     # data for it goes back where its record's address finds it.
     # Each Company's work folder is emptied too, and gets the archive's when it holds one (#399).
@@ -4031,12 +4097,15 @@ elif [ "$operation" = restore ]; then
   drop_moved_work_volumes
   # The cutover (ADR 0023), once this release's app answers on the restored database and its worker runs.
   apply_migrations cutover || { echo 'The restore finished, but its cutover migrations did not apply: run the install command again.' >&2; return 1; }
+  # The files are this release's and it serves whole, which an install that was made for a restore recorded before it.
+  [ -z "$in_place" ] || [ -z "$release_image" ] || printf '%s\n' "$release_image" > .install-release
   rm -f .install-restoring
   return
 elif [ "$operation" = store ]; then
   # The backup store (#5818): `store name` asks for one, `store off` goes back to archives, `store list` says what it holds,
   # and `store fetch <name> <archive> [empty]` puts one of its backups on this server for a restore; with `empty`, only for
-  # an install that holds nothing yet, which is asked before the download.
+  # an install that holds nothing yet, which is asked before the download. `store check <name>` makes the check of a restore
+  # and downloads nothing; its last line is the release the backup was made on (#5819).
   test -f .env.install || { echo 'Install first.' >&2; exit 1; }
   case "${2:-}" in
     name) store_name_one || exit 1;;
@@ -4050,7 +4119,10 @@ elif [ "$operation" = store ]; then
       test -n "${4:-}" || { echo 'Usage: sh scripts/install.sh store fetch <name> <archive> [empty]' >&2; exit 1; }
       [ "${5:-}" != empty ] || [ -n "$restoring" ] || empty_install 'Nothing was downloaded or changed.' || exit 1
       store_fetch "$3" "$4" || { echo 'Nothing was restored or changed.' >&2; exit 1; };;
-    *) echo 'Usage: sh scripts/install.sh store name | off | list | fetch <name> <archive> [empty]' >&2; exit 1;;
+    check)
+      store_checked "${3:?Usage: sh install.sh store check <name>}" || { echo "The backup $3 was not read from the store, so it was not used." >&2; exit 1; }
+      echo "Release: $(store_list release "$3")";;
+    *) echo 'Usage: sh scripts/install.sh store name | off | list | fetch <name> <archive> [empty] | check <name>' >&2; exit 1;;
   esac
   return
 elif [ "$operation" = check-restore ]; then
@@ -4209,7 +4281,7 @@ elif [ "$operation" = engines ]; then
   sandbox_report "$report" || status=1
   return "$status"
 elif [ "$operation" != install ]; then
-  echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | store name | store off | store list | store fetch <name> <archive> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
+  echo 'Usage: sh scripts/install.sh [update [ref] | backup [directory] | restore <archive> | store name | store off | store list | store fetch <name> <archive> | store check <name> | company add --name <Company> [--owner <email>] [--memory <size>] [--cpus <number>] [--disk <size>] | company limits <Company> [--memory <size>] [--cpus <number>] [--disk <size>] | company link <Company> | company password-link <Company> --email <email> | company list | install-owner --email <email> | engines]' >&2; exit 1
 fi
 # The services' and the Engines' health checks ask often only while a container starts (`start_interval`, #4071), which
 # Docker has from Engine 25 (its API 1.44); Compose makes no container with it on an older one. Said here, before anything
@@ -4226,18 +4298,7 @@ esac
 if [ "$operation" = install ] && previous_release_engine; then refuse_several_companies || exit 1; refuse_agents_on_company_profile || exit 1; refuse_moved_main_agent || exit 1; refuse_one_engine_update || exit 1; fi
 if [ -n "$release_image" ]; then
   pull_unless_held "$release_image"
-  # The app image this update replaces (#2110), read before the record goes: the clean-up at the end keeps it for a
-  # go-back, and a restore's own final update runs the release it just put back, so it has no other release to remove.
-  if [ "$operation" = update ]; then previous_release_image=$(cat .install-release 2> /dev/null || true); fi
-  # From here the files on disk belong to this release until the run finishes, so backup and restore wait for that. An
-  # update whose Engines go back records the previous release again (keep_previous_release, #583).
-  rm -f .install-release
-  # The image carries what a checkout holds for the install: migrations, database and gateway files, lib/install-env.mjs.
-  # The migrations are replaced, not merged, so a rolled-back release leaves none of its own to apply again. The folder is
-  # emptied, never removed, and files are overwritten in place: the running db and gateway bind-mount these by inode, so a
-  # folder made anew would leave psql reading the old, deleted one.
-  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/install" "$release_image" \
-    sh -ec 'mkdir -p /install/supabase/migrations; find /install/supabase/migrations -mindepth 1 -delete; cp -R /app/install/. /install/'
+  release_files
 fi
 if [ ! -f .env.install ]; then
   docker run --rm -v "$PWD/lib:/code:ro" "$node_image" node /code/install-env.mjs generate > .env.install.tmp

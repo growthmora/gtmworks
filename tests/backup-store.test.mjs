@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupsIn, kept, letGo } from '../lib/backup-store.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { backupsIn, clearOthers, kept, leftOut, letGo } from '../lib/backup-store.mjs';
 import { accessKey, secretKey } from './s3-store.mjs';
 import { bucketFor, diskFor, machineFor, skip, within } from './backup-store-machine.mjs';
 
@@ -43,6 +47,42 @@ test('two backups of one day leave the later one, and a run cut off while its ba
  // Another server's backups and the part it is sending this moment are not this install's to remove, whenever they were made.
  const theirs=[snapshot(noon+1000,'live:c'),snapshot(noon+1000,'held:c','good'),snapshot(noon+2000,'live:d')].map(one=>({...one,hostname:one.hostname.replace('one','two')}));
  assert.deepEqual(letGo([...two,...theirs,{id:'untagged',time:'2026-01-01T00:00:00Z'}],'one'),['live:a','held:a,good']);
+});
+
+test('a backup an update or a restore still needs stays, whatever came after it that day', ()=>{
+ const morning=Date.UTC(2026,5,3,3,30), parts=(at,name)=>[snapshot(at,`live:${name}`),snapshot(at,`held:${name}`,'good','release:x')];
+ const store=[...parts(morning,'a'),...parts(morning+3600000,'b'),...parts(morning+7200000,'c')];
+ assert.deepEqual(letGo(store,'one',['a','no-such-backup']).map(id=>id.split(',')[0]),['live:b','held:b']);
+ assert.deepEqual(letGo(store,'one').map(id=>id.split(',')[0]),['live:a','held:a','live:b','held:b']);
+});
+
+test('a restore in place leaves out of the live part what was gone, or changed again, by the held moment', ()=>{
+ const node=type=>({type}), live=new Map([['/var',node('dir')],['/var/lib',node('dir')],['/var/lib/kept',node('file')],['/var/same',node('file')],['/var/gone',node('file')],['/var/later',node('file')],['/var/link',node('symlink')],
+  ['/var/file now',node('dir')],['/var/a [1] *?\\ $HOME ',node('file')],['/var/caf\ufffd',node('file')],['/engines.list',node('file')]]);
+ const held=new Map([['/data/var',node('dir')],['/data/var/later',node('file')],['/data/var/file now',node('file')]]);
+ const entries=['.env.install','engines.list','var/lib/kept','var/same','var/later','var/file now'];
+ assert.deepEqual(leftOut(live,held,entries).slice(3),['/var/gone','/var/later','/var/link','/var/file now',String.raw`/var/a \[1] \*\?\\ $$HOME[ ]`]);
+});
+
+test('what the backup does not name is cleared before a restore in place, and what is missing after it is told', t=>{
+ const root=mkdtempSync(join(tmpdir(),'gtmworks-clear-')), at=name=>join(root,name);
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ for(const folder of ['var/lib/postgresql/data/base','etc/postgresql-custom','var/lib/storage/now a folder','engines/first/cache/uv','work/first','outside']) mkdirSync(at(folder),{recursive:true});
+ for(const file of ['var/lib/postgresql/data/base/1','var/lib/postgresql/data/postmaster.pid','var/lib/storage/now a folder/x','engines/first/cache/uv/wheel','engines/first/soul.md','work/first/now-a-file','outside/kept']) writeFileSync(at(file),file);
+ writeFileSync(Buffer.concat([Buffer.from(`${root}/work/first/`),Buffer.from([0x63,0xe9])]),'latin');
+ writeFileSync(at('work/first/two\nlines'),'');
+ symlinkSync(at('outside'),at('work/first/link')); linkSync(at('outside/kept'),at('work/first/other-name'));
+ spawnSync('mkfifo',[at('work/first/pipe')]);
+ const entries=['.env.install','var/lib/postgresql/data/','var/lib/postgresql/data/base/','var/lib/postgresql/data/base/1','etc/postgresql-custom/','var/lib/storage/','var/lib/storage/now a folder','engines/','engines/first/','engines/first/soul.md',
+  'work/','work/first/','work/first/c\xe9','work/first/now-a-file/','work/first/link','work/first/pipe'];
+ assert.deepEqual(clearOthers(root,entries).sort(),['var/lib/storage/now a folder','work/first/link','work/first/now-a-file/','work/first/pipe']);
+ for(const gone of ['var/lib/postgresql/data/postmaster.pid','var/lib/storage/now a folder','engines/first/cache','work/first/now-a-file','work/first/other-name','work/first/two\nlines','work/first/pipe']) assert.equal(existsSync(at(gone)),false,gone);
+ assert.throws(()=>lstatSync(at('work/first/link')));
+ assert.equal(readFileSync(at('outside/kept'),'utf8'),'outside/kept','nothing outside the data is touched');
+ for(const file of ['var/lib/storage/now a folder','work/first/link']) writeFileSync(at(file),'');
+ mkdirSync(at('work/first/now-a-file')); spawnSync('mkfifo',[at('work/first/pipe')]);
+ assert.deepEqual(clearOthers(root,entries,true),[]);
+ assert.ok(existsSync(at('work/first/pipe')));
 });
 
 test('a bucket is tried before anything is saved, and a wrong key, an address that does not answer and a full store each say so', {skip}, async t=>{

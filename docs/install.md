@@ -462,7 +462,8 @@ gtmworks and whichever Agent works. They take the full backup instead, and the l
 - the updater is not installed on the server, as it is what gives the Agents the version later;
 - nothing newer is out and some Company's Agents still wait: they then all take the version at once.
 
-An update that takes the full backup prints the archive's path (`--no-backup` skips it). It
+An update that takes the full backup prints the archive's path, or its name in the
+[store](#a-store-outside-the-server) when the install names one (`--no-backup` skips it). It
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release
@@ -490,10 +491,10 @@ release's migrations the archive predates (every Engine's data, now in the
 archive, goes back with it).
 
 An update whose release drops tables for good also backs itself up, with or
-without `--no-backup`: before its first migration it takes a full backup into
-`backups/`, as
-`gtmworks backup` does, checks it as a restore would, and prints `Backup:` and the
-archive's path. gtmworks keeps serving while it copies, as `gtmworks backup`
+without `--no-backup`: before its first migration it takes a full backup where
+`gtmworks backup` puts one (`backups/`, or the [store](#a-store-outside-the-server) the install
+names), checks it as a restore would, and prints `Backup:` and the
+archive's path or its name in the store. gtmworks keeps serving while it copies, as `gtmworks backup`
 does, still on the release you run. A backup that cannot be
 written or fails its check stops the update before any migration: nothing is
 dropped, the release you run keeps serving, and the message says why. An update
@@ -656,7 +657,19 @@ nobody can bring a backup back.
   backup, with the last good one named; the next night tries again.
 - Give each server a store of its own. One that names another's store never removes that one's backups, so
   after a move to a new server the old server's last backups stay in the store.
-- `gtmworks backup <directory>` still writes an archive there, and an update still keeps its own backup in `backups/`.
+- `gtmworks backup <directory>` still writes an archive there.
+- An update that needs a full backup, and the one before tables are dropped, take it in the store too, so no full copy is written
+  on the server. While the store does not answer, such an update changes nothing and says so; an update of the pages alone
+  goes on, with its copy of the database in `backups/`.
+- The store's last good backup is the one an update, `gtmworks status` and the Updates window go by.
+- Once the store holds seven good nightly backups, the archives gtmworks made in `backups/` are removed, and
+  `.gtmworks-backup.log` names each. A file you put there stays, and so do the copies of the database.
+
+When a new version does not come up, only what differs from the backup is brought back from the store, over the data that is there.
+So it is with `gtmworks restore <name> --version <version>` when the backup was made on that very version. What was written since
+is saved first, as Update describes. When the store does not answer, nothing is changed. When it stops answering in the middle,
+gtmworks does not serve until the rest is back: the updater tries again within the hour, and the line it prints says what to
+run yourself, which goes on from there.
 
 What it costs: the first backup sends the whole install, compressed; later ones send what changed. A night makes a
 few hundred requests, and reads a seventh of what is stored. On the server it needs room for what changes while it
@@ -672,7 +685,7 @@ gtmworks backups
 gtmworks restore gtmworks-<date>-<number>
 ```
 
-The restore first downloads the whole backup and makes an archive of it in `backups/`, so it needs room for the data twice
+There, and for a backup made on another version than the one it goes to, the restore first downloads the whole backup and makes an archive of it in `backups/`, so it needs room for the data twice
 and its archive for a while; the archive goes when the restore is over. From there it is the restore below, with
 the same refusals, and `--version` as there.
 
@@ -702,9 +715,15 @@ before then, by hand or by an update, ends the notice.
 | Restore it with | `gtmworks restore <archive>`, or with `--version` on a running install | `gtmworks restore <copy>` |
 
 So if the Agents' files are damaged, up to a day of their work can be lost: the nightly backup is
-then the newest that holds them. Both kinds are on the server's own disk, unless the install names a
-[store outside the server](#a-store-outside-the-server); without one, copy a full backup to another
-machine to survive the loss of the disk.
+then the newest that holds them.
+
+Where each is, and what is lost when the server is:
+
+| | Without a store | With a [store outside the server](#a-store-outside-the-server) |
+| --- | --- | --- |
+| Full backups | `backups/` on the server: lost with it, unless you copied one to another machine | in the store: everything up to the last good one comes back on a new server |
+| Copies of the database | `backups/`: lost with the server | the same |
+| What was written since a backup that was put back | `backups/`: lost with the server | the same |
 
 ## Restore
 

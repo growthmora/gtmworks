@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 // bucket kept in memory, with every request's signature checked (AWS Signature Version 4). `node s3-store.mjs <folder>`
 // writes its port (S3_PORT, or any free one) to <folder>/s3-port, reads how it behaves from <folder>/s3-mode at each request (`down` cuts every
 // connection, noted in <folder>/s3-cut, `full` takes no more, `slow` takes a quarter of a second for each object) and notes each object it took, with
-// its size, in <folder>/s3-puts.
+// its size, in <folder>/s3-puts, and each it gave, or a part of one, in <folder>/s3-gets.
 
 export const accessKey='test-access-key', secretKey='test/secret+key';
 const hash=text=>createHash('sha256').update(text).digest('hex');
@@ -69,8 +69,10 @@ function serve(folder) {
   if(!body) return error(404,'NoSuchKey','The specified key does not exist.');
   const headers={etag:`"${hash(body).slice(0,32)}"`,'last-modified':'Thu, 01 Jan 2026 00:00:00 GMT','content-length':body.length};
   const [,from,to]=/bytes=(\d+)-(\d*)/.exec(request.headers.range || '') || [];
-  if(!from) { response.writeHead(200,headers); return response.end(request.method==='HEAD'?undefined:body); }
+  const gives=size=>request.method==='GET' && appendFileSync(`${folder}/s3-gets`,`${name} ${size}\n`);
+  if(!from) { gives(body.length); response.writeHead(200,headers); return response.end(request.method==='HEAD'?undefined:body); }
   const piece=body.subarray(Number(from),to?Number(to)+1:body.length);
+  gives(piece.length);
   response.writeHead(206,{...headers,'content-length':piece.length,'content-range':`bytes ${from}-${Number(from)+piece.length-1}/${body.length}`});
   response.end(piece);
  });
