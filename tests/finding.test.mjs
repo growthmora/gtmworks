@@ -1036,6 +1036,44 @@ test('a ticket whose blocked-by edge could not be written is closed and never re
   assert.deepEqual([opened.state, opened.labels.includes('ready-for-agent')], ['closed', false]);
 });
 
+// CodeRabbit's late review of #5905.
+test('a waiting fault met again whose new blocked-by edge could not be written leaves no ready ticket, and filing it again opens a blocked one', () => {
+  const { gh: working, issues } = fakeGithub({ 412: openIssue(), 414: openIssue() });
+  const first = file(working, ordered('Build it after #412.'));
+  issues[412].state = 'closed';
+  const gh = Object.assign((args, input) => {
+    if (args.includes('POST') && args.some(arg => arg.endsWith('/blocked_by'))) throw new Error('HTTP 502: edge write failed');
+    return working(args, input);
+  }, { settle: working.settle });
+  assert.throws(() => file(gh, ordered('Build it after #414.')), new RegExp(`#${first.number} .*was closed: file the finding again.*edge write failed`));
+  assert.equal(issues[first.number].state, 'closed');
+  const retried = file(working, ordered('Build it after #414.'));
+  assert.deepEqual([retried.action, issues[retried.number].blockedBy], ['opened', [414]]);
+});
+
+test('a fault first filed without its order is taken off the ready ticket once it is filed with it, and a ticket left with no line is closed', () => {
+  const { gh, issues } = fakeGithub({ 412: openIssue() });
+  const alone = file(gh);
+  const moved = file(gh, ordered('Build it after #412.'));
+  assert.notEqual(moved.number, alone.number);
+  assert.equal(issues[alone.number].state, 'closed', 'its one line moved');
+  assert.match(issues[alone.number].comments.at(-1), new RegExp(`moved to #${moved.number}`));
+
+  const shared = file(gh, { title: 'Stays ready' });
+  file(gh, { title: 'Comes to wait' });
+  const waiting = file(gh, ordered('Build it after #412.', { title: 'Comes to wait' }));
+  assert.equal(issues[shared.number].state, 'open');
+  assert.deepEqual(lines(issues[shared.number].body), ['- [ ] Stays ready — from review thread https://example.test/pr/5#r1']);
+  assert.match(issues[shared.number].body, /## Hermes charter/, 'the rest of the ticket is kept');
+  assert.deepEqual(issues[waiting.number].blockedBy, [412]);
+
+  const building = file(gh, { title: 'A session has it' });
+  issues[building.number].labels.push('building');
+  const before = JSON.stringify(issues[building.number]);
+  file(gh, ordered('Build it after #412.', { title: 'A session has it' }));
+  assert.equal(JSON.stringify(issues[building.number]), before, 'a ticket a session has is never written');
+});
+
 test('a fault whose fix names only closed issues, merged pull requests or a number GitHub does not have is filed as before, and so is one that names an open issue without an order', () => {
   const { gh, issues } = fakeGithub({ 412: openIssue({ state: 'closed' }), 413: openIssue({ state: 'closed', pull: true }), 414: openIssue() });
   const first = file(gh, { title: 'The first' });
@@ -1064,7 +1102,7 @@ test('an order is read however a fix words it, and words that give none are not 
   }
   assert.deepEqual(after('Build it after #412 (the split), #413 and the work of #414, as #415 asks.'), [412, 413, 414]);
   for (const text of ['Draw it as #412 asks.', 'Keep the focus after a save, as #412 asks.', 'It runs after the merge (#412).', 'It does not depend on #412.', 'It need not wait for #412.', 'It is not blocked by #412.', 'As it was before #412.', 'After docs/a.md#412 is read.', 'Build it after other/repo#412.', 'Colour it `#12ab00` after that.',
-    'Draw it as #412 does for the first row.', 'Reuse the helper #412 added to the first column.', 'It does not have to wait for #412.', 'Do not wait until #412 merges.', 'Do it now, not after #412.', 'Never build it on top of #412.', 'It no longer depends on #412.']) {
+    'Draw it as #412 does for the first row.', 'Reuse the helper #412 added to the first column.', 'It does not have to wait for #412.', 'Do not wait until #412 merges.', 'Do it now, not after #412.', 'Never build it on top of #412.', 'It no longer depends on #412.', 'Do not wait for #412 before building this.', 'Do not wait for #412, #413 and #414 before building this.', 'It does not have to wait for #412 or #413 before starting.']) {
     assert.deepEqual(after(text), [], text);
   }
   const started = performance.now();

@@ -553,13 +553,15 @@ const NOT_DENIED = "(?<!(?:\\b(?:not|never|without|no need to|no longer)|n't)\\s
 const CUE = '\\b(?:after|once|when|following|on top of|wait(?:s|ing)? (?:on|for)|blocked[ -](?:by|on)|depend(?:s|ing|ent)? on|(?:stacked|gated) on|prerequisites?|needs?|requires?|buil(?:ds?|t|ding) on)';
 // "until" orders with a "not" before it ("do not build it until #12 merges"), except "do not wait until".
 const UNTIL = "(?<!(?:\\b(?:not|never|no need to)|n't)\\s+(?:\\w{1,20}\\s+){0,2}wait\\s+)\\buntil(?:\\s+after)?";
+// "do not wait for #12 before building this" gives none either; the references before this one in its list are passed over.
+const WAIT_DENIED = "(?<!(?:\\b(?:not|never|without|no need to)|n't)\\s+(?:(?!and\\b|but\\b|so\\b|yet\\b)\\w{1,20}\\s+){0,5}(?:#\\d{1,9}(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:and|or)\\s+)){0,20})";
 const ORDERS = [
   `${NOT_DENIED}${CUE}${NAMED}`,
   `${NOT_DENIED}${CUE}${BRACKETED}`,
   `${UNTIL}${NAMED}`,
   `${UNTIL}${BRACKETED}`,
   `\\b(?:not|never|cannot)\\b[^.;\\n#]{0,60}\\bbefore${NAMED}`,
-  `(${LISTED})\\s+(?:(?:must|should|has|have|to|is|are|needs?|goes|go|be|lands?|merges?|merged|comes?|built|done|closed?)\\s+){0,5}(?:first|before (?:this|it|starting|building))\\b`,
+  `${WAIT_DENIED}(${LISTED})\\s+(?:(?:must|should|has|have|to|is|are|needs?|goes|go|be|lands?|merges?|merged|comes?|built|done|closed?)\\s+){0,5}(?:first|before (?:this|it|starting|building))\\b`,
   `(${LISTED})\\s+(?:is|are)\\s+(?:an?\\s+)?prerequisites?\\b`,
 ].map(order => new RegExp(order, 'gi'));
 
@@ -710,9 +712,15 @@ const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0,
 
 /** Writes the finding into an issue that fits: the details first, then its line unless it is listed already or the body has
  * no room for it (`full`: the comment alone, which says so), then the labels the finding adds that it lacks. An issue it
- * waits on blocks the ticket first. */
+ * waits on blocks the ticket first; when that edge cannot be written the ticket, this one fault's own, is closed as a new
+ * one is, so no session is launched on it before that work, and filing again opens another. */
 function addTo({ repository, issue, clean, adds, waits, gh }) {
-  blockBy({ repository, number: issue.number, waits, gh });
+  try {
+    blockBy({ repository, number: issue.number, waits, gh });
+  } catch (error) {
+    post(gh, 'PATCH', `repos/${repository}/issues/${issue.number}`, { state: 'closed', state_reason: 'not_planned' });
+    throw new Error(`#${issue.number} could not be blocked by ${numbers(waits)}, so it was closed: file the finding again. ${String(error.stderr || error.message).trim()}`, { cause: error });
+  }
   const again = listed(issue.body, clean.title);
   const body = again ? undefined : withLine(issue.body, lineOf(clean));
   const full = body !== undefined && body.length > LIMIT;
@@ -721,6 +729,23 @@ function addTo({ repository, issue, clean, adds, waits, gh }) {
   const missing = adds.filter(label => !issue.labels.includes(label));
   if (missing.length) post(gh, 'POST', `repos/${repository}/issues/${issue.number}/labels`, { labels: missing });
   return { action: again || full ? 'commented' : 'added', number: issue.number, url: issue.url, ...(full ? { full } : {}) };
+}
+
+/** Takes a fault that now waits off the area's findings ticket it was first filed on without its order, so no ready copy of it
+ * is left: its line goes, and a ticket left with no line is closed. It runs after the fault is on its own ticket, so a
+ * filing cut before it leaves the line, and a retry takes it off. */
+function takeOff({ repository, area, category, title, to, gh }) {
+  const taken = closedByOpenPulls({ repository, gh });
+  const holds = issue => issue.labels.includes(area) && openTicket(issue) && !taken.has(issue.number) && listed(issue.body, title);
+  for (const { number } of listOf({ repository, labels: [READY, category, area], fits: holds, gh })) {
+    const issue = current({ repository, number, fits: holds, gh });
+    if (!issue) continue;
+    const gone = findingLines(issue.body).filter(line => listed(line, title));
+    const body = issue.body.split(/\r?\n/).filter(line => !gone.includes(line)).join('\n');
+    const empty = findingLines(body).length === 0;
+    post(gh, 'POST', `repos/${repository}/issues/${number}/comments`, { body: `**${title}** waits on other work now, so its line moved to #${to}.` });
+    post(gh, 'PATCH', `repos/${repository}/issues/${number}`, empty ? { state: 'closed', state_reason: 'duplicate' } : { body });
+  }
 }
 
 /** What a filing did, in one line; a full list says so. */
@@ -752,10 +777,14 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
     const fitting = listOf({ repository, labels: where.labels, fits: where.fits, gh });
     return fitting.find(waitingTicket) ?? fitting[0];
   };
+  const done = filed => {
+    if (waits.length) takeOff({ repository, area, category: finding.category, title, to: filed.number, gh });
+    return filed;
+  };
   const listedIssue = list();
   // Read again just before writing: it may have been moved on, taken, or its body edited since the list was read.
   const issue = listedIssue && current({ repository, number: listedIssue.number, fits: where.fits, gh });
-  if (issue) return { ...addTo({ repository, issue, clean, adds: where.adds, waits, gh }), kind };
+  if (issue) return done({ ...addTo({ repository, issue, clean, adds: where.adds, waits, gh }), kind });
   const opened = post(gh, 'POST', `repos/${repository}/issues`, where.opened(clean));
   // The brief goes on before the issue is listed as ready (#3136); a ticket whose brief could not be posted is closed, so no
   // session is launched on a line without its brief, and the retry opens the area's ticket again.
@@ -785,18 +814,18 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   where.refresh();
   const lowest = list();
   const earlier = lowest && lowest.number < opened.number && current({ repository, number: lowest.number, fits: where.fits, gh });
-  if (!earlier) return kept;
+  if (!earlier) return done(kept);
   // Read its own issue again before closing it (#3145): another filing may have added its line there, or a session taken
   // it, since it was opened. Then it stays open, the finding with it: two issues of the area are allowed.
   const own = readIssue({ repository, number: opened.number, gh });
   // Its own brief is its one comment: a second is another filing's ("met again"), which a close would lose.
   const onlyOwn = findingLines(own.body).every(line => listed(line, title)) && own.comments <= 1;
-  if (own.open && (!where.fits(own) || !onlyOwn)) return kept;
+  if (own.open && (!where.fits(own) || !onlyOwn)) return done(kept);
   const filed = addTo({ repository, issue: earlier, clean, adds: where.adds, waits, gh });
-  if (!own.open) return { ...filed, kind };
+  if (!own.open) return done({ ...filed, kind });
   post(gh, 'POST', `repos/${repository}/issues/${opened.number}/comments`, { body: `Duplicate of #${earlier.number}, the area's ${where.name}, which GitHub's list did not show yet when this was opened; the finding is filed there.` });
   post(gh, 'PATCH', `repos/${repository}/issues/${opened.number}`, { state: 'closed', state_reason: 'duplicate' });
-  return { ...filed, kind };
+  return done({ ...filed, kind });
 }
 
 /** Files each finding of a run; one that fails is a warning naming it, and the rest are still filed. */
