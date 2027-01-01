@@ -56,6 +56,7 @@ export const steps={
  'a file of the work folder is deleted':{routes:['DELETE /library-files'],does:({on})=>on().files.remove({name:'a.txt',root:'work'}),works:said=>said.state==='sandboxStopped'},
  'an Agent is renamed':{routes:['POST /agent-names'],does:({on})=>on(main).plugin.renameAgent({profile:agent,name:'Sara'}),works:said=>said.state==='renamed'&&said.name==='Sara'},
  'an Agent with no name is given one':{routes:['POST /agent-names/if-empty'],does:({on})=>on(main).plugin.nameUnnamedAgent({profile:unnamed,name:'Quill'}),works:said=>said.state==='renamed'},
+ 'what Agents changed outside is read':{routes:['GET /outward-acts'],does:({on})=>on(main).plugin.outwardActs({agents:[main]}),works:said=>said.state==='found'&&said.total===0},
  'what the team tools did is read':{routes:['GET /agent-acts'],does:({on})=>on(main).plugin.agentActs({}),works:said=>said.state==='found'},
  'an Administrator\'s session is marked, and the mark taken off':{routes:['POST /owner-sessions','GET /owner-sessions','DELETE /owner-sessions'],
   does:async({on})=>{

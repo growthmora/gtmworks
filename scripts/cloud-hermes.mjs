@@ -15,6 +15,18 @@ fake.settings.bundledPlugin=true;
 const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'running',body:'## Steps\n- [x] Read the week’s numbers\n- [ ] Write the report\n- [ ] Send it to the team'}).id;
 fake.settings.kanban.comment(card,'Omar Hale','Cover 29 Oct to 4 Nov, please.');
 fake.settings.kanban.run(card,{});
+// What the seeded Company's Agents changed outside, one line of each kind, for the Activity log's filter (#5939): as the plugin
+// keeps them (lib/engine/gtmworks-plugin/outward.py), on the Task above, in the Team chat and in a chat that is nobody's here.
+const outward=(/** @type {number} */ seq,/** @type {number} */ minutes,/** @type {object} */ said)=>({seq,id:`a${seq}`,at:Date.now()/1000-minutes*60,ended:null,agent:`co-1${'0'.repeat(30)}1`,agent_name:'Lead',place:'team',place_id:'s1',board:'',
+ sessions:[],app:'meta-ads',tool:'update_entities',marked:true,message:false,target:'campaign_id 120200000001',fields:[],amount:null,link:'',state:'done',why:'',yes:'message',yes_id:'',...said});
+fake.settings.outwardActs=[
+ outward(1,2900,{tool:'archive_page',app:'notion',marked:false,target:'page_id 7f21',yes:'standing'}),
+ outward(2,1500,{state:'unknown',target:'campaign_id 120200000002',fields:[{name:'status',after:'ACTIVE'}],why:'MCP call failed: TimeoutError: timed out after 120 seconds',place:'task',place_id:card,board:'default',yes:'nobody'}),
+ outward(3,90,{state:'failed',fields:[{name:'name',after:'Ramadan offers, last week',before:'Ramadan offers'}],why:'Campaign 120200000001 was not found'}),
+ outward(4,60,{state:'refused',tool:'create_campaign',target:'',fields:[{name:'daily_budget',after:'50000'}],amount:{name:'daily_budget',value:'50000',currency:'EGP'},why:'approvals.tools "mcp__meta_ads__create_campaign"',yes:'nobody',place:'routine',place_id:'abcdef123456'}),
+ outward(5,30,{app:'gmail',tool:'send_email',message:true,target:'to mona@example.com',fields:[{name:'subject',chars:21},{name:'body',chars:412},{name:'api_key',hidden:true}],link:'https://mail.example.com/m/18c2',yes:'request',place:'chat'}),
+ outward(6,5,{fields:[{name:'fields.status',after:'PAUSED',before:'ACTIVE'},{name:'fields.daily_budget',after:'5000',before:'4000'}],amount:{name:'fields.daily_budget',value:'5000',currency:'EGP'},link:'https://ads.example.com/campaigns/120200000001'}),
+];
 // Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a
 // spend: the plugin's own answers (lib/engine/gtmworks-plugin/ad_spend.py), kept here by the Company's profile.
 const picked=new Map(),rules=new Map(),property=new Map();
