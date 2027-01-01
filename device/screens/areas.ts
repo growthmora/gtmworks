@@ -11,6 +11,7 @@ export { agents } from './agents';
 export { allConversations } from './all-conversations';
 
 // conversation
+export { conversation } from './conversation';
 
 // home
 
@@ -34,5 +35,6 @@ export { settings } from './settings';
 export { skills } from './skills';
 
 // team-chat
+export { teamChat } from './team-chat';
 
 // whiteboards

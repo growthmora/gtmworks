@@ -104,6 +104,27 @@ export function broughtOver<T>(name:string):[string,T][] {
  const found=[...brought].filter(([key])=>key.startsWith(name)); for(const [key] of found) brought.delete(key);
  return found.map(([key,value])=>[key.slice(name.length),value as T]);
 }
+// What a press hands to the page it opens (the words for a message box, the page that stands beside) is in this page's memory, and lost
+// when that page comes in a document of its own, as between the Device app and a page of the server's (#5791, ADR 0115). So it is left in
+// the tab's storage as this page goes, and only the document this one led to finds it.
+const handedKey='gtmworks:handed-on', hands=new Map<string,()=>unknown>();
+let handed:Over|null=null;
+function handedHere():Over {
+ const key=ownName(window)+handedKey, {from,over}=kept(key) as {from?:string,over?:Over};
+ try { sessionStorage.removeItem(key); } catch { /* none was kept */ }
+ window.addEventListener('pagehide',()=>{
+  const given=Object.fromEntries([...hands].map(([name,give])=>[name,give()] as const).filter(([,value])=>value!==null));
+  try { if(Object.keys(given).length) sessionStorage.setItem(key,JSON.stringify({from:location.href.split('#')[0],over:given})); } catch { /* the page that opens starts with nothing */ }
+ });
+ const opening=(performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming|undefined)?.type;
+ return over&&opening==='navigate'&&from===document.referrer?over:{};
+}
+/** What the page before handed on by this name, once; and what this page hands to the next, asked as it goes: null for nothing. */
+export function handsOn<T>(name:string,give:()=>T|null):T|null {
+ if(typeof window==='undefined') return null;
+ handed??=handedHere(); hands.set(name,give);
+ const found=handed[name] as T|undefined; delete handed[name]; return found??null;
+}
 /** Asked as the page loads itself: `give` puts what is to go over in `over`, by name. Answers how to end it. */
 export function goesOver(give:(over:Over)=>void):()=>void {
  if(typeof window==='undefined') return ()=>{};

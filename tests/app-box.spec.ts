@@ -212,6 +212,8 @@ for(const kind of ['private','team'] as const) test(`in a ${kind} chat one of th
  const asked=['canva','vercel','notion'];
  await signIn(page,'omar@example.com',chats[kind]);
  fake.settings.boxes=()=>kind==='team'?asked:[]; fake.settings.reply=()=>'I used what I have.';
+ // Counted once the chat is drawn, with what was said in it before.
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
  const replies=await reply(page,'I used what I have.').count();
  await send(page,kind==='team'?'Look at all three':`CALL manage_connections ${JSON.stringify({action:'enable',connectors:asked.map(name=>({name,mcp:true}))})}\nREPLY I used what I have.`);
  const boxOf=(app:string)=>box(page,app).last();

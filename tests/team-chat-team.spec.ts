@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { opensNotFound } from './doors';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
 import { framesDrawn } from './page-quiet';
@@ -58,8 +59,7 @@ test('a Member who is not shown the Agent finds no team chat for it, on the page
  await signIn(page,'manager@example.com','/c/pq-learning/chat');
  await expect(entry(page,'Mona')).toBeVisible();
  await expect(entry(page,'Sami')).toHaveCount(0);
- const opened=await page.goto(`/c/pq-learning/team/${hidden}`);
- expect(opened?.status()).toBe(404);
+ await opensNotFound(page,`/c/pq-learning/team/${hidden}`);
  const read=await page.request.get(`/api/team-chat?company=${company}&agent=${hidden}`);
  expect(read.status()).toBe(404);
  const sent=await page.request.post('/api/team-chat',{data:{company,agent:hidden,message:'Hello Sami',sendKey:randomUUID()}});

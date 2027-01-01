@@ -475,6 +475,71 @@ test('a Conversation printed holds every message drawn, running on past the scre
  for(const round of ['.shell-rail','.sidebar','.composer-area']) await expect(page.locator(round).first(),round).toBeHidden();
 });
 
+// #5826: one missed read is a moment on the network. The line is looked for on every change of the page, not only at the end.
+test('one read missed over a drawn page is said nowhere, and a third in a row is said with Try again',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ await page.addInitScript(()=>{
+  const seen=window as unknown as {__said:number}; seen.__said=0;
+  new MutationObserver(()=>{ if(document.querySelector('[data-refresh]')) seen.__said++; }).observe(document,{childList:true,subtree:true});
+ });
+ await open(page,conversation);
+ const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
+ await expect(transcript).toHaveAttribute('data-answered','true',{timeout:20000});
+ await expect(transcript).toHaveAttribute('aria-busy','false');
+ const said=()=>page.evaluate(()=>(window as unknown as {__said:number}).__said);
+ // The page's own newest reads, answered from here on as the test says, one answer after another.
+ let missing=0; let reads=0;
+ await page.route(/\/api\/conversations\?.*intent=read.*offset=0/,async route=>{
+  const miss=missing>0; if(miss) missing-=1;
+  if(miss) await route.fulfill({json:{state:'unreachable'}}); else await route.fallback();
+  reads+=1;
+ });
+ const back=async()=>{ await moveClockOn(page,1100); await page.evaluate(()=>window.dispatchEvent(new Event('focus'))); };
+ try {
+  missing=1; await back();
+  // The missed read, then the good one the page asked for by itself.
+  await expect.poll(()=>reads,{timeout:10000}).toBe(2);
+  await expect(transcript).toHaveAttribute('aria-busy','false');
+  expect(await said()).toBe(0);
+  await expect(page.locator('.msg[data-author=agent]')).toContainText('Here is the plan.');
+  // The Engine stays silent: the third in a row says so, and the next good read takes the line away.
+  missing=3; await back();
+  await expect(page.locator('[data-refresh]')).toContainText('Couldn’t refresh. Showing what was last read.',{timeout:10000});
+  expect(reads).toBe(5);
+  await expect(page.locator('[data-refresh]').getByRole('button',{name:'Try again'})).toBeVisible();
+  await expect(page.locator('.msg[data-author=agent]')).toContainText('Here is the plan.');
+  await expect(page.locator('[data-refresh]')).toHaveCount(0,{timeout:15000});
+ } finally { await page.unrouteAll({behavior:'ignoreErrors'}); }
+});
+
+test('an opening read that failed over a kept page is asked again until one lands, with no focus and no press',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation,session}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ await signIn(page,'omar@example.com','/c/pq-learning/home');
+ // No tab comes back in this test: neither event reaches the page.
+ await page.addInitScript(()=>{ for(const [on,name] of [[window,'focus'],[document,'visibilitychange']] as const) on.addEventListener(name,event=>event.stopImmediatePropagation(),true); });
+ await open(page,conversation);
+ const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
+ await expect(transcript).toHaveAttribute('data-answered','true',{timeout:20000});
+ await expect(transcript).toHaveAttribute('aria-busy','false');
+ let failed=0;
+ fake.settings.messagesFail=offset=>{ if(offset===0) failed+=1; return offset===0; };
+ try {
+  fake.settings.sessions.get(session)!.messages.push(user(3,'Add the newer step'),replied(4,'Added it.'));
+  await open(page,conversation);
+  const list=page.getByRole('list',{name:'Messages'});
+  await expect(list.getByText('Here is the plan.',{exact:true})).toBeVisible({timeout:20000});
+  // The server's own read as it drew the page, then the browser's.
+  await expect.poll(()=>failed,{timeout:20000}).toBeGreaterThan(1);
+  await expect(transcript).not.toHaveAttribute('data-answered');
+  fake.settings.messagesFail=()=>false;
+  await expect(list.getByText('Added it.',{exact:true})).toBeVisible({timeout:20000});
+  await expect(page.locator('[data-refresh]')).toHaveCount(0);
+ } finally { fake.settings.messagesFail=()=>false; }
+});
+
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);

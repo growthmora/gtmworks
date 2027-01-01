@@ -6,7 +6,7 @@ import { companyAsked, provesScreen } from './screen-asked.mjs';
 // #5785: what an Agent's Team chat is drawn from is one read, which its page calls and GET /api/screens/team-chat answers.
 const {GET}=await import('../app/api/screens/team-chat/route.ts');
 const {teamChatScreen}=await import('../app/c/[slug]/team/[agent]/screen-read.ts');
-const {wholeRead}=await import('../lib/screen-read.ts');
+const {landedRead}=await import('../lib/screen-read.ts');
 
 const place=await companyAsked(); const {company,agent,profile,people,rows,functions,down,engine}=place;
 after(()=>engine.close());
@@ -29,7 +29,7 @@ rows.company_log.push({id:1,company_id:company,created_at:new Date().toISOString
 functions.agent_face_states=()=>[{agent,state:'waiting',working:false,waiting:true,failed_at:null,failed_conversation:null,last_work_at:null,created_at:null,woken_at:null}];
 functions.conversation_can_write=(_given,person)=>rows.members.some(row=>row.company_id===company&&row.person_id===person&&row.role!=='viewer');
 functions.company_engine_target=()=>[{profile,profiles:[profile]}];
-const whole=async()=>wholeRead(await teamChatScreen({slug:'saltmarsh',agent}));
+const whole=async()=>landedRead(await teamChatScreen({slug:'saltmarsh',agent}));
 provesScreen(place,{screen:'team-chat',GET,query,back:`/c/saltmarsh/team/${agent}`,reads:[whole]});
 const ask=(/** @type {string|null} */ who,asked=address)=>place.ask(GET,who,asked);
 
@@ -42,7 +42,7 @@ test('each Role is answered the chat and the Agent\'s details, with a composer a
    [['person',null,'Plan the spring launch'],['agent',null,'**Done.** The plan is ready.'],['agent','routine','All is well.'],['engine','plain','Something the Engine says']],role);
   assert.deepEqual([data.chat.writer,data.chat.more],[role!=='viewer',false],role);
   assert.deepEqual(data.resumes,{goal:role!=='viewer',loop:role==='owner'||role==='manager'},role);
-  assert.deepEqual([data.details.state,data.details.run,data.details.unread,data.details.log.count,data.details.log.entries.length],['waiting',null,false,1,1],role);
+  assert.deepEqual([data.details.status,data.details.run,data.details.unread,data.details.log.count,data.details.log.entries.length],['waiting',null,false,1,1],role);
  }
 });
 
@@ -66,7 +66,7 @@ test('a chat that could not be read is the screen\'s own to say, beside the Agen
  down.add('company_app_agents');
  try {
   const {status,body:{kind,data}}=await ask('owner');
-  assert.deepEqual([status,kind,data.chat,data.name,data.agent.name,data.details.state],[200,'screen',null,'Mira','Mira','waiting']);
+  assert.deepEqual([status,kind,data.chat,data.name,data.agent.name,data.details.status],[200,'screen',null,'Mira','Mira','waiting']);
  } finally { down.delete('company_app_agents'); }
  // Its log alone unread is told as that, beside the chat, as the page draws the chat all the same.
  down.add('company_log');
@@ -89,10 +89,10 @@ test('the page has the chat while its Agent\'s details are still on their way',a
   /** @type {any} */(globalThis).__screen={client:()=>{ const db=client(), from=db.from; return {...db,from:(/** @type {string} */ table)=>{ const query=from(table); if(table!=='company_log') return query; const then=query.then; query.then=(/** @type {any} */ done)=>held.then(()=>then(done)); return query; }}; }};
   const read=await teamChatScreen({slug:'saltmarsh',agent});
   assert.ok(read.kind==='screen'&&read.data.chat);
-  let come=false; void read.rest.then(()=>{ come=true; });
+  let come=false; void read.parts.details?.then(()=>{ come=true; });
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.equal(come,false);
-  answer(); assert.equal((await read.rest).details?.log.count,1);
+  answer(); assert.equal((await read.parts.details)?.log.count,1);
  });
 });
 

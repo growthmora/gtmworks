@@ -9,8 +9,9 @@ The screens of a Company are pages the server draws. This records that they beco
 **Device app**, that a **Desktop program** holds one install or several in one window, and how the move is made while people work
 (Omar, 2026-12-31). It amends [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md), item 1: an installed program is built.
 
-**Decided; the move has begun.** The Device app opens All conversations since #5783, and the Agents, an
-Agent's page, the Skills, the Library and Settings since #5793, behind a switch on each device. The Desktop program
+**Decided; the move has begun.** The Device app opens All conversations since #5783, the Agents, an
+Agent's page, the Skills, the Library and Settings since #5793, and a Conversation, a new chat and the Team chat since #5791,
+behind a switch on each device. The Desktop program
 (`desktop/`, #5782) opens the pages as they are, shows what waits on the person in every install (#5797), and comes with the
 releases, from which it updates itself (#5798).
 

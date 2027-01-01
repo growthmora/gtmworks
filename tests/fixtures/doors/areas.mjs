@@ -11,6 +11,7 @@ export { agents } from './agents.mjs';
 export { allConversations } from './all-conversations.mjs';
 
 // conversation
+export { conversation } from './conversation.mjs';
 
 // home
 
@@ -37,5 +38,6 @@ export { sidebar } from './sidebar.mjs';
 export { skills } from './skills.mjs';
 
 // team-chat
+export { teamChat } from './team-chat.mjs';
 
 // whiteboards

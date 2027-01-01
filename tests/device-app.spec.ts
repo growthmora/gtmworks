@@ -94,12 +94,11 @@ test('a press on a page that has not moved opens the server\'s in the same windo
  await expect(rows(page)).toHaveCount(8);
  expect(await drawnBy(page)).toBe('device');
  const asked=pagesAsked(page);
- const chats=`/c/pq-learning/team/${lead}`;
- await page.locator('.shell-rail').getByRole('link',{name:'Chats',exact:true}).click();
- await expect(page).toHaveURL(chats);
- await expect(page.getByLabel('Message',{exact:true})).toBeVisible();
- expect(await drawnBy(page)).toBe('server');
- expect(asked.filter(path=>!path.startsWith('part of '))).toEqual([chats]);
+ const still='/c/pq-learning/numbers';
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
+ await expect(page).toHaveURL(still);
+ await expect.poll(()=>drawnBy(page)).toBe('server');
+ expect(asked.filter(path=>!path.startsWith('part of '))).toEqual([still]);
  expect(context.pages()).toHaveLength(1);
  await page.goBack();
  await expect(page).toHaveURL(new RegExp(`${home}$`));

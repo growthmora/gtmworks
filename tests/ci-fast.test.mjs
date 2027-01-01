@@ -212,8 +212,10 @@ test('the fast layer is the static checks, the node tests and the component test
   // A restored npx folder is used with no registry request; a missing one is filled once.
   assert.match(command('openapi'), /^npm_config_cache="\$\{NPX_CACHE:-\$HOME\/\.npm\}" npx --prefer-offline --yes @redocly\/cli@[\d.]+ /);
   assert.deepEqual(steps.filter(step => step.gate).map(step => step.name), ['discovery']);
-  // The one-thread checks keep their priority; the test runners, which use every core, take what is left.
-  assert.deepEqual(steps.filter(step => step.yields).map(step => step.name), ['node', 'components']);
+  // The one-thread checks keep their priority; the Device app's build and the test runners, which use every core, take what is left.
+  assert.deepEqual(steps.filter(step => step.yields).map(step => step.name), ['device-size', 'node', 'components']);
+  // The build leaves the component tests' browser the cores it starts on (#5791).
+  assert.equal(steps.find(step => step.name === 'device-size').after, 'typecheck');
   assert.match(readFileSync('ci.sh', 'utf8'), /^ {2}node scripts\/ci-fast\.mjs "\$dir"/m);
 });
 

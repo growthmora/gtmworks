@@ -13,9 +13,9 @@ export type { EngineRead, Refreshed } from '@/app/conversation/conversation-stor
 
 // A Conversation whose messages are the Engine's (#875): the page draws its frame, Agent and composer from the database
 // and this reads the last 50 messages from the Agent's session on a request of its own (ADR 0030). Scroll to the top
-// reads the 50 before. The last good read stays in this browser while a new read runs, and a read that fails after one
-// says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
-// could not be read, with Try again, or, while the page follows a Turn, is read again (useReadAgain, #1921).
+// reads the 50 before. The last good read stays in this browser while a new read runs, and reads that go on failing after
+// one say they could not refresh (the store says when). A Conversation with no Engine session yet holds no message; a first read
+// that fails says it could not be read, with Try again, and is asked again until one lands (#1921, #5826).
 // This file asks the Engine and keeps what the browser remembers; which answer wins, and how a page joins the rows drawn,
 // is the Conversation store's (conversation-store.ts, ADR 0063): every read takes its number from the store when it is asked
 // for and hands its answer back with it.
@@ -68,6 +68,9 @@ const read=async(company:string,conversation:string,offset:number):Promise<Engin
 const servedPage=(read:EngineRead|null):Page|null=>read?.state==='found'?{messages:read.messages,nextOffset:read.nextOffset,hasMore:read.hasMore}
  :read?.state==='none'?{messages:[],nextOffset:0,hasMore:false}:null;
 
+/** How a newest read is asked for; `numbered` is told its number (`readNewest`). */
+type Asked={cut?:boolean,pressed?:boolean,numbered?:(order:number)=>void};
+
 // The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
 // read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
 // `shared`: the page's own Conversation store; a part drawn alone (a component test) holds its own.
@@ -109,7 +112,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // names a message the page lacks asks again until a read lands, and the live view waits for that read.
  const askAgain=useRef(false);
  const askAgainTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const askAgainDone=useRef(false);
- const refreshRef=useRef<(cutNow?:boolean)=>Promise<Refreshed>>(async()=>'again');
+ const refreshRef=useRef<(how?:Asked)=>Promise<Refreshed>>(async()=>'again');
  // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
  // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
  const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
@@ -126,14 +129,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // Answers how the Engine's read went: `read`, so a Run's end lets go of its live words only once the session holds them;
  // `again` for a read that may answer later (the Engine slow or not reached, or a cut asked since, #1906); `stop` for one that never will (signed out,
  // no longer allowed, the Conversation or its session gone).
- // `cutNow` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it is its whole history now.
+ // `cut` (#1509; the hook's `cut()`): the session lost rows to /undo, so the read that lands next for it is its whole history now.
+ // `pressed` (#5826): the person asked for it, so a failure is said at once.
  // `stale`: a cut was asked after this read began, so its answer was dropped and a read asked since draws the page.
- const readNewest=async(cutNow:boolean,numbered?:(order:number)=>void):Promise<Refreshed|'stale'>=>{
-  const order=cutNow?store.cut():store.read(); numbered?.(order);
+ const readNewest=async({cut,pressed,numbered}:Asked):Promise<Refreshed|'stale'>=>{
+  const order=cut?store.cut():store.read(); numbered?.(order);
   const held=rememberedPage(storage);
   if(held) store.seed(held);
   readUsage(); besides?.();
-  const landed=store.newest(order,await read(company,conversation,0));
+  const landed=store.newest(order,await read(company,conversation,0),pressed);
   if(landed.reconcile&&!askAgain.current) {
    askAgain.current=true;
    const again=async(wait:number):Promise<void>=>{
@@ -145,10 +149,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   }
   return landed.outcome;
  };
- const refresh=async(cutNow=false,numbered?:(order:number)=>void):Promise<Refreshed>=>{
+ const refresh=async(how:Asked={}):Promise<Refreshed>=>{
   newestReads.current+=1; setBegan(true); setAsking(count=>count+1);
   let outcome:Refreshed|'stale';
-  try { outcome=await readNewest(cutNow,numbered); } finally { newestReads.current-=1; setAsking(count=>count-1); }
+  try { outcome=await readNewest(how); } finally { newestReads.current-=1; setAsking(count=>count-1); }
   if(outcome==='stale') return 'again';
   if(outcome==='read') setAnswered(true);
   // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
@@ -166,33 +170,36 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   let order=0; let done=false;
   const finish=(outcome:Refreshed)=>{ if(done) return; done=true; unsubscribe(); resolve(outcome); };
   const unsubscribe=store.onDrawn(()=>{ if(order&&store.drawnSince(order)) finish('read'); });
-  void refresh(false,asked=>{ order=asked; }).then(finish,()=>finish('again'));
+  void refresh({numbered:asked=>{ order=asked; }}).then(finish,()=>finish('again'));
  });
- // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
- // asks once more).
+ // Asks for the newest page, and again while it may answer later (the Engine slow, or an older page being read as a person came back,
+ // #2208), until a read lands (#5826): a missed read is said nowhere at first, so it is never left at that. One such chain runs at a
+ // time: a later one takes the earlier one's place. Answers how its first read went. A Turn's end asks for itself (`endRead`).
+ const chain=useRef<{at:number,left?:boolean,timer?:ReturnType<typeof setTimeout>}>({at:0});
+ const readUntilLanded=async(how?:Asked)=>{
+  const held=chain.current, mine=++held.at; clearTimeout(held.timer);
+  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at&&!held.left) held.timer=setTimeout(()=>void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))),wait); };
+  const first=await refreshRef.current(how); on(first,1000);
+  return first;
+ };
+ // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back asks once more).
  useEffect(()=>{
   // Another Conversation owes no cut, and a read asked for the one before is not drawn here.
   store.leave();
   lastAsk.current=Date.now();
-  void refreshRef.current();
-  // A tab that comes back asks once, whichever of the two events arrives first (they fire together). A read that may
-  // answer later — the Engine slow, or an older page being read as they came back (#2208) — is asked again until one
-  // lands, since nothing else asks for a person who just came back.
-  let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
-  const readAgain=async(wait:number)=>{
-   if(stopped||await refreshRef.current()!=='again'||stopped) return;
-   timer=setTimeout(()=>void readAgain(Math.min(wait*2,15000)),wait);
-  };
+  const asked=chain.current; asked.left=false;
+  void readUntilLanded();
+  // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
   const shown=()=>{
    if(document.visibilityState!=='visible') return;
    const now=Date.now(); if(now-lastAsk.current<1000) return;
-   lastAsk.current=now; void readAgain(1000);
+   lastAsk.current=now; void readUntilLanded();
   };
   window.addEventListener('focus',shown);
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ stopped=true; if(timer) clearTimeout(timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ asked.at++; asked.left=true; clearTimeout(asked.timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation,store]);
  const more=async()=>{
   if(!store.olderBegin()) return false;
@@ -218,13 +225,11 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { store.olderEnd(); }
  };
- return {page:view.page,busy:!began||asking>0||view.older,answered,mode:view.mode,unreadAgain:view.unreadAgain,needsNewer:view.needsNewer,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>refreshRef.current(),endRead,cut:()=>refreshRef.current(true),hasMore:view.hasMore};
+ return {page:view.page,busy:!began||asking>0||view.older,answered,mode:view.mode,unreadAgain:view.unreadAgain,needsNewer:view.needsNewer,failed:view.failed,older:view.older,moreFailed:view.moreFailed,more,usage,refresh:()=>readUntilLanded(),tryAgain:()=>readUntilLanded({pressed:true}),endRead,cut:()=>readUntilLanded({cut:true}),hasMore:view.hasMore};
 }
 
-// A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
-// server) is read again on its own, a second after, then less often, up to every ten seconds, until a read lands, one
-// answers it never will (`stop`: signed out, no longer allowed, gone), or the Turn is no longer followed; the Turn's end
-// reads it once more as it does any Conversation.
+// A Team chat whose first read failed (#4157) is read again on its own, a second after, then less often, up to every ten seconds,
+// until a read lands or one answers it never will (`stop`: signed out, no longer allowed, gone).
 export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
  const refreshRef=useRef(refresh);
  useEffect(()=>{ refreshRef.current=refresh; });

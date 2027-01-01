@@ -26,17 +26,28 @@ let draw:(next:(state:State)=>State)=>void=()=>{};
 /** Told by the app at each commit. */
 export const committed=(now:State)=>{ state=now; };
 
-function readsAt(place:Place,{afresh=false,ahead=false}:{afresh?:boolean,ahead?:boolean}={}):Reads {
+/** The Company's frame as it was last asked for: one asked afresh is the next page's too, though the page it was asked for is left before
+ * it lands. */
+let frame:{of:string,read:Reads['frameRead']}|undefined;
+function frameOf(place:Place,read:Reads['frameRead']) {
+ const mine=frame={of:place.frame,read};
+ const lost=()=>{ if(frame===mine) frame=state&&{of:state.place.frame,read:state.reads.frameRead}; };
+ read.then(({kind})=>{ if(kind!=='screen') lost(); },lost);
+}
+
+function readsAt(place:Place,{afresh=false,ahead=false,whole=false}:{afresh?:boolean,ahead?:boolean,whole?:boolean}={}):Reads {
  bring(place.screen);
  const held=kept.get(place.ask);
  if(held&&!afresh&&Date.now()-held.at<keptFor) return held.reads;
  // The Company's frame on the page stays from page to page of it; what is a page's own is asked with it.
- const frame=!afresh&&state?.place.frame===place.frame?state.reads.frame:undefined;
- const reads=readsOf(place,{frame,ahead,first:!state});
+ const frameRead=!afresh&&frame?.of===place.frame?frame.read:undefined;
+ const reads=readsOf(place,{frameRead,ahead,first:!state,whole});
+ if(!frameRead) frameOf(place,reads.frameRead);
  kept.set(place.ask,{at:Date.now(),reads});
  // Only a page that can be drawn is kept: one that failed, or that sends the person elsewhere, is asked again.
  const forget=()=>{ if(kept.get(place.ask)?.reads===reads) kept.delete(place.ask); };
  reads.to.then(to=>{ if(to!==null) forget(); },forget);
+ reads.screen.then(read=>Promise.all(Object.values(read?.data??{}))).catch(forget);
  return reads;
 }
 
@@ -46,8 +57,8 @@ let turn=0;
 let wanted:Place;
 // The fragment it was asked for with, and the turn of the last page of the server's gone to.
 let fragment='', left=0;
-function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false}:{hash?:string,afresh?:boolean}={}):Reads {
- const reads=readsAt(place,{afresh}), mine=++turn;
+function asked(place:Place,how:'assign'|'replace',{hash='',afresh=false,whole=false}:{hash?:string,afresh?:boolean,whole?:boolean}={}):Reads {
+ const reads=readsAt(place,{afresh,whole}), mine=++turn;
  wanted=place; fragment=hash;
  // A fragment goes on with the person, as a browser takes one through a redirect.
  reads.to.then(to=>{ if(to!==null&&mine===turn) location[how](to.includes('#')?to:to+hash); },()=>undefined);
@@ -91,7 +102,7 @@ export const router={
   if(left===turn) { kept.clear(); return; }
   const still=wanted===state.place, place=still?placeAt(new URL(location.href))??state.place:wanted;
   kept.clear();
-  const reads=asked(place,'replace',{hash:still?location.hash:fragment,afresh:true});
+  const reads=asked(place,'replace',{hash:still?location.hash:fragment,afresh:true,whole:still});
   startTransition(()=>draw(now=>still?{...now,place,reads,write:'replace',scroll:false}:{...now,place,reads}));
  },
  /** Asks for a screen before it is pressed; a page of the server's is not prepared. */

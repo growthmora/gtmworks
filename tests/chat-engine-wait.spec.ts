@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
+import { doorOf } from './doors';
 import { isEngineRead } from './fake-hermes.mjs';
 import { holdManaged } from './hold-managed';
 import { giveSharedSpace } from './shared-space';
@@ -165,5 +166,7 @@ test('a new chat\'s opening writes its step times to the web log',async({page})=
  await expect(box(page)).toBeVisible();
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"new_chat_opened"'))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {company:string,render:string,ms:Record<string,number>});
+ // The Device app opens no page of the server's, so its opening writes none (docs/production-logs.md).
+ if(await doorOf(page.context())==='device') return expect(await lines()).toEqual([]);
  await expect.poll(async()=>(await lines()).find(entry=>entry.company===company&&entry.render==='open'),{timeout:10000}).toMatchObject({ms:{frame:expect.any(Number),opening:expect.any(Number),reads:expect.any(Number),firstByte:expect.any(Number),done:expect.any(Number)}});
 });

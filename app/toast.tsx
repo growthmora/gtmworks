@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { isolate } from '@/lib/bidi';
 import { isUndo } from '@/lib/composer-undo.mjs';
 import { leave } from '@/lib/motion';
+import { handsOn } from '@/lib/quiet-moment';
 import { topModal } from '@/lib/top-modal';
 
 // `undoes`: it takes back what the person just did, so Ctrl+Z, or ⌘Z, presses it too (#5296).
@@ -105,6 +106,10 @@ export function ToastHost() {
   place();
   const dialogs=new MutationObserver(place);
   dialogs.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-modal']});
+  // One showing as a press opens a page in a document of its own (lib/quiet-moment.ts handsOn) is said there, as it stays over a page
+  // opened in this one. What an action would do is in this document's memory, so a toast with one ends with it.
+  const handed=handsOn('toast',()=>shown&&!shown.leaving&&!shown.toast.action?{text:shown.toast.text,icon:shown.toast.icon,time:shown.toast.time}:null);
+  if(handed) toast(handed.text,handed);
   return ()=>{ dialogs.disconnect(); stop(); queue.length=0; show(null); liveRegion().remove(); };
  },[]);
  // Ctrl+Z, or ⌘Z, takes back the last thing done. While a toast offers to undo it that is the toast's button, once, wherever the

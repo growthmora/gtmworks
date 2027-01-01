@@ -4,6 +4,7 @@ import { signIn, openNavigation } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
 import {openedMember,openedRow} from './opened-row';
+import {opensNotFound} from './doors';
 
 // #15, which Agents each Member sees: the Owner turns a switch in Company settings, and the Contributor (Rita) finds
 // the Agent in their list; an Agent not allowed to them is absent, and its address is a page that does not exist.
@@ -48,11 +49,11 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   await signIn(member,'reviewer@example.com','/c/pq-learning/chat');
   await openNavigation(member);
   await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead','Meta Ads']);
-  expect((await member.goto(`/c/pq-learning/chat/${seo}`))!.status()).toBe(404);
-  await expect(member.getByRole('heading',{name:'Page not found'})).toBeVisible();
+  await opensNotFound(member,`/c/pq-learning/chat/${seo}`);
   const refused=await member.request.post('/api/conversations',{data:{company,conversation:randomUUID(),agent:seo,message:'Hello',sendKey:randomUUID()}});
   expect(refused.status()).toBe(404);
   expect((await member.goto(`/c/pq-learning/chat/${ads}`))!.status()).toBe(200);
+  await expect(member.getByLabel('Message',{exact:true})).toBeVisible();
 
   // Hidden again while the Member's page stays open (#1433): its tile leaves their sidebar within the poll's 5 seconds,
   // with no reload, and its address is not found.
@@ -73,7 +74,7 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   await row.getByRole('switch',{name:'Rita · SEO'}).click();
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'})).toHaveAttribute('aria-checked','false');
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'Rita'}).getByRole('switch',{name:'Rita · SEO'})).toBeEnabled();
-  expect((await member.goto(`/c/pq-learning/chat/${ads}`))!.status()).toBe(404);
+  await opensNotFound(member,`/c/pq-learning/chat/${ads}`);
   await member.goto('/c/pq-learning/chat');
   await openNavigation(member);
   await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead']);

@@ -95,8 +95,8 @@ test('an Administrator\'s empty Conversation with the main Agent is opened by it
  const having=(/** @type {boolean} */ set)=>withDriver({keys:'providers.keys',signIns:'providers.signIns'},{keys:async()=>({state:'found',keys:[{provider:'openrouter',set}]}),signIns:async()=>({state:'found',signIns:{}})},()=>ask('owner',at(id)));
  try {
   // No model: nothing is opened, and the box asks the browser to say so.
-  assert.equal((await having(false)).body.data.asksModel,true); assert.equal(opened(),before);
-  assert.equal((await having(true)).body.data.asksModel,false); assert.equal(opened(),before+1);
+  assert.equal(typeof (await having(false)).body.data.modelReadAt,'number'); assert.equal(opened(),before);
+  assert.equal((await having(true)).body.data.modelReadAt,null); assert.equal(opened(),before+1);
  } finally { rows.conversations.splice(0); rows.conversations.push(...written); rpcAnswers.delete('open_lead_conversation'); }
 });
 

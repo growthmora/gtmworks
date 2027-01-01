@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
+import { doorOf } from './doors';
 import { signIn } from './sign-in';
 import { dialogExit, recordDialogExit, dialogRecords } from './dialog-exit';
 import { roleTemplates } from '../lib/role-templates.mjs';
@@ -65,8 +66,8 @@ const pickOf=(words:string,id:keyof typeof roleTemplates,frame='Make it with the
 test('the Owner finds a ready-made role and adds it: Lead gets the role\'s message and its instructions',async({page})=>{
  test.setTimeout(120000);
  await open(page,'omar@example.com','/c/pq-learning/chat?new=agent');
- // The gallery's page holds no role's instructions: the server adds them to the message a pick sends.
- const html=await (await page.request.get('/c/pq-learning/chat?new=ready')).text();
+ // The gallery's page, or its read, holds no role's instructions: the server adds them to the message a pick sends.
+ const html=await (await page.request.get(await doorOf(page.context())==='server'?'/c/pq-learning/chat?new=ready':'/api/screens/new-chat?slug=pq-learning&new=ready')).text();
  expect(html).toContain('SEO content writer');
  for(const role of Object.values(roleTemplates)) expect(html).not.toContain(role.instructions.split('\n\n')[1].slice(0,60));
  const link=page.locator('.new-hint').getByRole('link',{name:'or pick a ready-made one'});
