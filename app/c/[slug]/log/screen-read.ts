@@ -1,9 +1,11 @@
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { mustRead } from '@/lib/read-failed';
-import { actionsOfKind, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue } from '@/lib/activity-log.mjs';
+import { actionsOfKind, outsideKind, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue } from '@/lib/activity-log.mjs';
 import { entryOf, logPeople, readKnowledgeEdits, readLogPage, type LiveRoutines } from '@/lib/activity-log-read';
 import type { LogEntryData } from '@/lib/log-entry';
+import { outwardBefore, readOutward } from '@/lib/outward-acts';
+import type { OutwardEntry } from '@/lib/outward-entry';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
 import { readTasksSeen } from '@/lib/company-board.mjs';
 import { boardSlugOf } from '@/lib/board-slug.mjs';
@@ -20,6 +22,8 @@ export type LogHead={role:string,
  below:boolean};
 export type LogRest={
  entries:LogEntryData[],
+ /** Under the filter of what Agents changed outside, those lines in place of the rows (#5939), or that the Engine did not answer. */
+ outside?:{state:'read'|'unread',entries:OutwardEntry[]},
  /** How many rows match the filters, and how many the Company's whole log has. */
  count:number,total:number|null,
  /** The place the older rows start at; null when these are the oldest. */
@@ -35,9 +39,25 @@ export async function logScreen({slug,asked}:{slug:string,asked:Record<string,st
  const [db,{reader,ends}]=await Promise.all([supabase(),screenReader(slug,`/c/${slug}/log${filters.size?`?${filters}`:''}`)]);
  if(ends) return ends;
  const {user,company,role}=reader;
- const who=parseWho(asked.who), before=parseBefore(asked.before), kind=parseKind(asked.kind), span=parseLogPeriod(asked);
+ const who=parseWho(asked.who), kind=parseKind(asked.kind), span=parseLogPeriod(asked);
+ const before=kind===outsideKind?null:parseBefore(asked.before), older=kind===outsideKind?outwardBefore(asked.before):null;
  const filter:LogFilterState={who:whoValue(who),kind,period:span.key,...(span.key==='range'?{from:span.fromDay,to:span.toDay}:{}),...(span.key==='all'?{}:{zone:span.zone})};
- return {kind:'screen',person:user.id,data:{role,filter,below:!!before},rest:logRest({db,company:company.id,me:user.id,role,who,before,kind,span})};
+ return {kind:'screen',person:user.id,data:{role,filter,below:!!before||older!==null},
+  rest:kind===outsideKind?outsideRest({db,company:company.id,me:user.id,slug,role,who,before:older,span}):logRest({db,company:company.id,me:user.id,role,who,before,kind,span})};
+}
+
+const filteredBy=(people:Awaited<ReturnType<typeof logPeople>>):Pick<LogRest,'people'|'former'|'agents'>=>{
+ const nameOf=(member:typeof people.members[number]):Named=>({id:member.person_id,name:member.people?.name||null});
+ const live=people.members.filter(member=>!member.removed_at), now=new Set(live.map(member=>member.person_id));
+ // Those who left did what the log says of them, so it is filtered by them too, apart from the Members of now.
+ const former=[...new Map(people.members.filter(member=>!now.has(member.person_id)).map(member=>[member.person_id,nameOf(member)])).values()];
+ return {people:live.map(nameOf),former,agents:people.agents.map(({id,name})=>({id,name}))};
+};
+
+async function outsideRest({db,company,...asked}:{db:Awaited<ReturnType<typeof supabase>>}&Omit<Parameters<typeof readOutward>[1],'people'>):Promise<LogRest> {
+ const people=await logPeople(db,company);
+ const {state,entries,count,total,next}=await readOutward(db,{company,...asked,people});
+ return {entries:[],outside:{state,entries},count,total,next,...filteredBy(people)};
 }
 
 async function logRest({db,company,me,role,who,before,kind,span}:{db:Awaited<ReturnType<typeof supabase>>,company:string,me:string,role:string,who:ReturnType<typeof parseWho>,before:ReturnType<typeof parseBefore>,kind:string,span:ReturnType<typeof parseLogPeriod>}):Promise<LogRest> {
@@ -66,9 +86,5 @@ async function logRest({db,company,me,role,who,before,kind,span}:{db:Awaited<Ret
  const {t}=i18n();
  const entries=rows.map(row=>entryOf(edits&&row.action==='company_knowledge_changed'
   ?{...row,knowledge:(typeof row.source_id==='number'?edits.get(row.source_id):undefined)??'older'}:row,people,t,routines,tasks));
- const nameOf=(member:typeof people.members[number]):Named=>({id:member.person_id,name:member.people?.name||null});
- const live=people.members.filter(member=>!member.removed_at), now=new Set(live.map(member=>member.person_id));
- // Those who left did what the log says of them, so it is filtered by them too, apart from the Members of now.
- const former=[...new Map(people.members.filter(member=>!now.has(member.person_id)).map(member=>[member.person_id,nameOf(member)])).values()];
- return {entries,count,total,next,people:live.map(nameOf),former,agents:people.agents.map(({id,name})=>({id,name}))};
+ return {entries,count,total,next,...filteredBy(people)};
 }

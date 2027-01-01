@@ -91,7 +91,10 @@ ended on one (#5560).
 10. **An act outside is written down.** An Agent's call of an App's tool that is not marked as only reading gets a kind of its own in
     the Activity log: the Agent, the App, what was done in words, where to see it, and the yes or the Standing permission behind it.
     gtmworks's plugin keeps it in the Engine the way it keeps an Agent's own saves
-    ([ADR 0062](0062-every-agent-learns-by-itself.md)), and item 6 reads it from there.
+    ([ADR 0062](0062-every-agent-learns-by-itself.md)), and item 6 reads it from there. Amended 2027-01-01 (#5939): a call that was
+    refused is written down too, with the rule that refused it, and so is one that failed or whose answer never came; the line holds
+    what was changed with the values before and after where the App shows them, and the amount where the call names one. It never
+    holds a secret, nor the text of a message to a person, only its length and where to see it. It is kept for 13 months.
 
 ## Considered options
 

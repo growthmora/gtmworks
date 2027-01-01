@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
-import { daysBack, groupByDay, logKindLabels, logKinds } from '@/lib/activity-log.mjs';
+import { daysBack, groupByDay, logKindLabels, logKinds, outsideKind } from '@/lib/activity-log.mjs';
 import { dayOf } from '@/lib/date-format.mjs';
 import { workDate } from '@/lib/work-date.mjs';
 import { useDrawnNow } from '@/lib/hydrated';
@@ -132,6 +132,7 @@ export function LogFilters({slug,filters,people,former=[],agents,about=[],count}
    <select key={kind} className="set-input" id="lg-kind" defaultValue={kind} onChange={event=>go({kind:event.target.value})}>
     <option value="all">{t('logKindAll')}</option>
     {logKinds.map(each=><option key={each} value={each}>{t(logKindLabels[each])}</option>)}
+    <option value={outsideKind}>{t('logKindOutside')}</option>
    </select></div>
   <div className="lgp-field"><label htmlFor="lg-period">{t('logPeriod')}</label>
    <select key={period} className="set-input" id="lg-period" defaultValue={period} onChange={event=>pickPeriod(event.target.value)}>

@@ -141,7 +141,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, helper_images, image_fallback, kept_commands, listing, made_routines, marks, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
+from . import acts, ad_spend, after_choice, after_store, after_tool, agent_plugins, app_box, app_sign_ins, apps, arabic_pdfs, asked_calls, auto_load, background_input, board, board_manage, builds, code_output, code_shell, connections, file_versions, generated, given_up, granted, handed, helper_images, image_fallback, kept_commands, listing, made_routines, marks, outward, patch_paths, plan, plugin_box, presses, prompts, questions, reactions, reference_audio, removals, reports, results, routine_after, routine_looks, routines, sales, saves, screen_turns, servers, side_job_refusals, skill_box, surface, teamchat, told_files, visits, voice_note, waiting, webhook_tool, webhook_turns, webhooks, whiteboards, work_faults, writers, zips
 from . import recall
 from . import recordings
 from . import live_message
@@ -1554,6 +1554,9 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
             asked_calls.hold(str(tool_name), {**(args or {}), **said["args"]} if action == "modify" else args, str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
         except Exception as error:  # noqa: BLE001 - the card then says that part of the call is not shown
             results.logger.warning("gtmworks: a call was not held for its card: %s", type(error).__name__)
+    # A row around every call of an App that may change something outside, a refused one's too (#5939, outward.py).
+    outward.before(str(tool_name), {**(args or {}), **said["args"]} if action == "modify" else args, str(session_id or ""),
+                   str(kwargs.get("tool_call_id") or ""), str(kwargs.get("turn_id") or ""), _home())
     return said
 
 
@@ -1689,8 +1692,10 @@ def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwarg
     """After the connections tool: its box is over, however it closed (app_box.ended). After Hermes's own skill_manage and
     memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile for the Activity log (#1568, saves.py). After a
     command: the ones left running in the sandbox (kept_commands.left). After a file of the work sandbox was read or
-    written: what the chat has seen of it (file_versions.seen). No person is asked about the call any more (asked_calls.over)."""
+    written: what the chat has seen of it (file_versions.seen). No person is asked about the call any more (asked_calls.over), and
+    how a call of an App ended is written down (outward.after)."""
     asked_calls.over(str(session_id or ""), str(kwargs.get("tool_call_id") or ""))
+    outward.after(str(tool_name), args, result, str(session_id or ""), _home(), **kwargs)
     try:
         kept_commands.left(str(tool_name), Path(_home()))
     except Exception:  # noqa: BLE001 - a command not written down is forgotten by a restart, as Hermes has it
@@ -1873,6 +1878,8 @@ def register(ctx) -> None:
     work_faults.register(ctx)
     # The whole call a Permission request asks about, while it is open (#5144, asked_calls.py).
     asked_calls.register(ctx)
+    # What an Agent changed outside and what was refused (#5939, outward.py): whose yes a call had, and the tool that reads them.
+    outward.register(ctx)
     # Which messages of an Agent's Team chat wait for a person's answer now (#5081): their Member is told (waiting.py).
     waiting.register(ctx)
     # Which side jobs' chosen models their Providers refuse, another doing the work (#5481): Settings says so.

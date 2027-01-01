@@ -966,6 +966,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // records the act the route answers; `settingActs` is that record, `agentSettingFails` makes the write fail with the
   // Engine's words. A refusal (an unmarked session, a held key, an unknown Agent) changes nothing and records nothing.
   settingAsks:/** @type {(input:string)=>{agent:string,setting:string,value:string}|null} */(()=>null),
+  // What Agents changed outside through Apps, as the plugin keeps it in the main profile (#5939), and its read made to fail.
+  outwardActs:/** @type {any[]} */([]),outwardActsFail:false,
   settingActs:/** @type {{id:string,tool:string,session:string,person:string,agent_profile:string,agent_name:string,setting:string,old:string|null,new:string|null,old_chars:number|null,new_chars:number|null,at:number}[]} */([]),
   agentSettingFails:/** @type {string|null} */(null),
   // #1352: the Routine a Run asks the plugin's routine tool to put on another Agent, chosen from the Run's input as
@@ -3236,6 +3238,18 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // #1134: a reader behind the newest page asks with `after` and reads the acts in the order they were kept.
     if(after!==null) return send(response,200,{acts:all.filter(act=>act.seq>Number(after)).sort((one,other)=>one.seq-other.seq).slice(0,limit)});
     return send(response,200,{acts:all.sort((one,other)=>other.at-one.at||other.seq-one.seq).slice(0,limit)});
+   }
+   // #5939: what Agents changed outside, as the plugin's own route answers (plugin_api.py /outward-acts, outward.py `listed`).
+   if(url.pathname==='/api/plugins/gtmworks/outward-acts') {
+    const named=url.searchParams.get('profile')||'default', asked=(/** @type {string} */ name)=>url.searchParams.get(name);
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(settings.outwardActsFail) return send(response,500,{detail:'Internal Server Error'});
+    if(!/^co-[0-9a-f]{32}$/.test(named)) return send(response,422,{detail:"the Company's main profile is named"});
+    const limit=Math.max(1,Math.min(Number(asked('limit'))||50,200)), agents=asked('agents')?.split(',');
+    const whose=settings.outwardActs.filter(act=>!agents||agents.includes(act.agent));
+    const match=whose.filter(act=>(asked('since')===null||act.at>=Number(asked('since')))&&(asked('until')===null||act.at<Number(asked('until'))));
+    const older=match.filter(act=>asked('before')===null||act.seq<Number(asked('before'))).sort((one,other)=>other.seq-one.seq), acts=older.slice(0,limit);
+    return send(response,200,{acts,count:match.length,total:whose.length,next:older.length>limit?acts[acts.length-1].seq:null});
    }
    if(url.pathname==='/api/files'&&request.method==='GET') {
     const path=(url.searchParams.get('path')||'').replace(/\/+$/,'');
