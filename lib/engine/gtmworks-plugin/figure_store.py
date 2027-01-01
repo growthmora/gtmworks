@@ -12,9 +12,10 @@ import json
 
 TABLES = (
     "figures (id TEXT PRIMARY KEY, name TEXT NOT NULL, unit TEXT NOT NULL, window TEXT NOT NULL, better TEXT NOT NULL, off_at REAL, off_press TEXT)",
-    # `placed_on` is the day a version was put in use, none while it waits. `path` and the two `left_` are none when there is none.
+    # `placed_on` is the day a version was put in use, none while it waits, and `off_at` when one that waited was declined or replaced: its
+    # readings and checks stay, and no other version is given its number. `path` and the two `left_` are none when there is none.
     "figure_versions (figure TEXT NOT NULL, version INTEGER NOT NULL, sentence TEXT NOT NULL, app TEXT NOT NULL, tool TEXT NOT NULL, question TEXT NOT NULL, "
-    "path TEXT, left_words TEXT, left_question TEXT, reader TEXT NOT NULL, by TEXT NOT NULL, why TEXT, at REAL NOT NULL, placed_on TEXT, press TEXT, "
+    "path TEXT, left_words TEXT, left_question TEXT, reader TEXT NOT NULL, by TEXT NOT NULL, why TEXT, at REAL NOT NULL, placed_on TEXT, press TEXT, off_at REAL, "
     "PRIMARY KEY (figure, version))",
     "figure_readings (n INTEGER PRIMARY KEY AUTOINCREMENT, figure TEXT NOT NULL, version INTEGER NOT NULL, since TEXT NOT NULL, until TEXT NOT NULL, "
     "value TEXT NOT NULL, left_out TEXT, at REAL NOT NULL, app TEXT NOT NULL, tool TEXT NOT NULL, reader TEXT NOT NULL)",
@@ -37,7 +38,6 @@ TABLES = (
     # Whose figures these are, as gtmworks last named them: the watch has nobody's request to read them from.
     "figure_company (one INTEGER PRIMARY KEY CHECK (one = 1), profiles TEXT NOT NULL, zone TEXT)",
 )
-OF_FIGURE = ("figure_versions", "figure_readings", "figure_unread", "figure_checks", "figure_doubts")
 
 
 @contextlib.contextmanager
@@ -75,9 +75,9 @@ def put(db, table: str, **values) -> None:
 
 
 def live(db) -> list[dict]:
-    """The figures not switched off, each with its versions, the oldest first."""
+    """The figures not switched off, each with its versions but those declined, the oldest first."""
     found = rows(db, "SELECT * FROM figures WHERE off_at IS NULL ORDER BY rowid")
-    return [{**figure, "versions": versions(db, figure["id"])} for figure in found]
+    return [{**figure, "versions": versions(db, figure)} for figure in found]
 
 
 def figure(db, name: str) -> dict | None:
@@ -85,9 +85,9 @@ def figure(db, name: str) -> dict | None:
     return next((found for found in live(db) if name == found["id"] or name.casefold() == found["name"].casefold()), None)
 
 
-def versions(db, figure_id: str) -> list[dict]:
-    return [{**row, **{name: json.loads(row[name]) if row[name] else None for name in ("question", "path", "left_question")}}
-            for row in rows(db, "SELECT * FROM figure_versions WHERE figure = ? ORDER BY version", figure_id)]
+def versions(db, found: dict) -> list[dict]:
+    return [{**row, "unit": found["unit"], **{name: json.loads(row[name]) if row[name] else None for name in ("question", "path", "left_question")}}
+            for row in rows(db, "SELECT * FROM figure_versions WHERE figure = ? AND off_at IS NULL ORDER BY version", found["id"])]
 
 
 def in_use(found: dict) -> dict | None:
@@ -99,17 +99,12 @@ def waiting(found: dict) -> dict | None:
     return next((row for row in found["versions"] if not row["placed_on"]), None)
 
 
-def forget(db, figure_id: str) -> None:
-    """A figure that was never in use, with all that was worked out for it."""
-    for table in OF_FIGURE:
-        db.execute(f"DELETE FROM {table} WHERE figure = ?", (figure_id,))
-    db.execute("DELETE FROM figure_care WHERE key = ?", (figure_id,))
-    db.execute("DELETE FROM figures WHERE id = ?", (figure_id,))
+def next_version(db, figure_id: str) -> int:
+    return one(db, "SELECT MAX(version) AS last FROM figure_versions WHERE figure = ?", figure_id)["last"] + 1
 
 
-def forget_version(db, figure_id: str, version: int) -> None:
-    for table in OF_FIGURE:
-        db.execute(f"DELETE FROM {table} WHERE figure = ? AND version = ?", (figure_id, version))
+def decline(db, figure_id: str, version: int, at: float) -> None:
+    db.execute("UPDATE figure_versions SET off_at = ? WHERE figure = ? AND version = ?", (at, figure_id, version))
 
 
 def reading(db, figure_id: str, version: int, since: str) -> dict | None:

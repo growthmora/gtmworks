@@ -152,7 +152,7 @@
 .gw .numbers-page .chart__bars > [data-break] { border-inline-start: 1px dashed var(--gw-text-2); }
 .gw .numbers-page .chart__bars > [data-open] i { opacity: .5; }
 .gw .numbers-page .fig .chart-table__box:first-child { margin-top: 0; }
-.gw .numbers-page .fig .chart-table tbody th { white-space: normal; }
+.gw .numbers-page .fig .chart-table :is(tbody th, td[data-unread]) { white-space: normal; }
 .gw .numbers-page .fig__how { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); min-width: 0; }
 .gw .numbers-page :is(.fig__how, .target__before) summary { position: relative; inline-size: fit-content; cursor: pointer; }
 .gw .numbers-page .fig__how dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--s3); margin: var(--s2) 0; }

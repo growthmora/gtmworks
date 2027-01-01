@@ -107,7 +107,7 @@ out['whole'] = [one['in_use']['question'], len(one['readings']), sorted(one['rea
  assert.deepEqual(said.twice,{state:'changed'});
  assert.deepEqual(said.whole[0],{from:'{first}',to:'{last}',kind:'visit'});
  assert.ok(said.whole[1]>=10);
- assert.deepEqual(said.whole[2],['at','left_out','since','source','until','value','version']);
+ assert.deepEqual(said.whole[2],['at','left_out','n','since','source','until','value','version']);
 });
 
 test('a figure that cannot be read says since when and why, and gives no value', () => {
@@ -172,6 +172,69 @@ out['to_main_then'] = [give(MAIN), shown('Other')['looks_after'] == MAIN]
  assert.deepEqual([said.to_b,said.to_main_then],[[{state:'saved'},true],[{state:'saved'},true]]);
 });
 
+test('a person decides by eight windows that were asked for, checks of those and the very version they saw', () => {
+ const said=run(String.raw`
+day('2027-01-05', 4)
+made = propose()['figure']
+press_it = lambda version=1, do='switch_on', n=1: call('press', press=press(n), do=do, key=made['key'], version=version)
+# An empty week of years ago says nothing of the question, and neither does a later check of it end a doubt.
+out['old'] = check(MAIN, 0, day='2019-03-05')
+check(MAIN, 7)
+out['differs'] = press_it()
+out['old_again'] = check(MAIN, 0, day='2020-03-03')['why']
+check(MAIN, 0, day='2026-12-29')
+out['still_doubted'] = press_it()
+check(MAIN, 4)
+# A window nobody has asked the App for yet is waited for; one that was asked and failed is told with why.
+with company()._db() as db: db.execute("DELETE FROM figure_readings WHERE since = '2026-12-07'")
+out['working'] = press_it()
+shop.instead = json.dumps({'error': 'x', 'needs_reauth': True})
+company().watch()
+shop.instead = None
+waits = shown()['waiting']
+out['told'] = [waits['wants'], [[one['since'], one['value'], one.get('unread')] for one in waits['windows']][3]]
+out['on'] = press_it()
+fix = lambda **more: call('agent', by=A, do='correct', figure='Shop visits', path=['total'], why='Counted once.', **more)
+fix(question={**QUESTION, 'each': 2})
+out['declined'] = press_it(2, 'take_off', 2)
+out['next'] = fix(question={**QUESTION, 'each': 3})['figure']['waiting']['version']
+check(MAIN, 12)
+out['stale'] = press_it(2, 'put_in_place', 3)
+with company()._db() as db: out['kept'] = len(store.rows(db, 'SELECT n FROM figure_readings WHERE version = 2')) >= 8
+# An Agent that proposes names nobody to look after it.
+out['after'] = propose(name='Other', looks_after=MAIN)['figure']['looks_after'] == A
+out['empty_left'] = propose(name='Third', leaves_out={}).get('why')
+`);
+ assert.deepEqual(said.old,{state:'refused',why:'old'});
+ assert.deepEqual([said.differs,said.old_again,said.still_doubted],[{state:'refused',why:'doubted'},'old',{state:'refused',why:'doubted'}]);
+ assert.deepEqual(said.working,{state:'refused',why:'working'});
+ assert.deepEqual(said.told,[null,['2026-12-07',null,{why:'signed_out',said:null}]]);
+ assert.deepEqual([said.on,said.declined],[{state:'saved'},{state:'saved'}]);
+ assert.deepEqual([said.next,said.stale,said.kept],[3,{state:'changed'},true]);
+ assert.deepEqual([said.after,said.empty_left],[true,'leaves_out']);
+});
+
+test('time that ran out before the App was asked is no failure of the App', () => {
+ const said=run(String.raw`${pressed}
+out['read'] = shown()['value']['state']
+later(hours=1)
+late = company(seconds=0)
+out['late'] = [late.page()['figures'][0]['value']['state'], len(shop.asked)]
+with company()._db() as db: out['failed'] = store.rows(db, 'SELECT why FROM figure_unread')
+out['then'] = shown()['value']['state']
+`);
+ assert.deepEqual([said.read,said.late[0],said.failed,said.then],['read','read',[],'read']);
+});
+
+test('a Company whose main Agent has no time zone has one pair of midnights for the page, the Agents and the watch', () => {
+ const said=run(String.raw`
+clock['at'] = datetime.datetime(2027, 1, 18, 2, tzinfo=CAIRO).timestamp()
+at = lambda kind, **body: routes.answer({'company': MAIN, 'profiles': list(ALL), **body}, kind, lambda main, profiles, zone: company(zone=routes.zone_kept(scope, main, zone) or ZoneInfo('UTC')))
+out['days'] = [at('page', zone='America/New_York')['today'], at('agent', by=A, do='read')['today'], at('page', zone='Africa/Cairo')['today']]
+`);
+ assert.deepEqual(said.days,['2027-01-17','2027-01-17','2027-01-17']);
+});
+
 test('a doubt of the main Agent or a checker holds the verdict, and one of the Agent that looks after it does not', () => {
  const said=run(String.raw`${pressed}
 target = lambda number, n, **more: call('press', press=press(n), do='target', key=made['key'], window='week', number=number, **more)
@@ -189,8 +252,10 @@ out['tool'] = [one['holds'] for one in next(one for one in call('agent', by=B, d
 later(days=7)
 company().watch()
 out['held'] = len(shown()['targets'][0]['verdicts'])
-# The main Agent's own later check that agrees ends its doubt.
+# The main Agent's own later check that agrees ends its doubt, when it is of the window it doubted.
 check(MAIN, 0)
+out['another_window'] = [one['holds'] for one in shown()['doubts']]
+check(MAIN, 6, day='2027-01-13')
 later(hours=2)
 company().watch()
 out['given'] = [[one['since'], one['value'], one['reached'], one['missed']] for one in shown()['targets'][0]['verdicts']]
@@ -205,6 +270,7 @@ out['check_kept'] = {name: shown()['in_use']['checks'][0][name] for name in ('ou
  assert.deepEqual(said.verdict,[{since:'2027-01-11',until:'2027-01-17',number:'5',unit:'visits',way:'least',value:'6',missed:'0',version:1,reached:true,read_at:'2027-01-18T09:00:00+02:00'}]);
  assert.deepEqual([said.both,said.tool],[[false,true],[false,true]]);
  assert.equal(said.held,1);
+ assert.deepEqual(said.another_window,[false,true]);
  assert.deepEqual(said.given,[['2027-01-18','0',false,'5'],['2027-01-11','6',true,'0']]);
  assert.deepEqual(said.checker,[[false,false,'9'],[true,true,'1']]);
  assert.deepEqual(said.check_kept,{ours:'0',theirs:'1',words:'Counted the rows in the door log.'});
@@ -268,6 +334,9 @@ company().watch()
 out['week'] = verdicts(made['key'])
 leads = next(one for one in page()['own'] if one['key'] == 'leads')['targets']
 out['leads_week'] = [[one['window'], one['target'] and one['target']['number'], len(one['verdicts'])] for one in leads]
+clock['at'] = datetime.datetime(2027, 1, 31, 23, 55, tzinfo=CAIRO).timestamp()
+company().watch()
+out['month_before'] = [verdicts('leads', 1), verdicts('costPerLead')]
 clock['at'] = datetime.datetime(2027, 2, 1, 0, 5, tzinfo=CAIRO).timestamp()
 company().watch()
 out['month'] = [verdicts('leads', 1), verdicts('costPerLead')]
@@ -281,6 +350,7 @@ out['ended'] = [leads['target'], len(leads['verdicts'])]
  assert.deepEqual(said.week,[['2027-01-11','2027-01-17','2',false,'3','least']]);
  // For that week alone: the next one has none.
  assert.deepEqual(said.leads_week,[['week',null,1],['month','100',0]]);
+ assert.deepEqual(said.month_before,[[],[]]);
  assert.deepEqual(said.month,[[['2027-01-01','2027-01-31','90',false,'10','least']],[['2027-01-01','2027-01-31','4.25',true,'0','most']]]);
  assert.deepEqual(said.still,['2027-01-11','2027-01-17','2',false,'3','least']);
  assert.deepEqual([said.gone,said.ended],[{state:'saved'},[null,1]]);

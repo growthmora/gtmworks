@@ -260,5 +260,7 @@
   "numbersTargetMainSecond": "The main Agent can look after this once another Agent has checked it as well.",
   "numbersTargetBy": "Set by {0}",
   "numbersSavedEarlier": "by an earlier question",
-  "numbersTargetCurrencyWrong": "Write a currency’s code, such as USD."
+  "numbersTargetCurrencyWrong": "Write a currency’s code, such as USD.",
+  "numbersSavedWantsWorking": "The last eight windows are still being read.",
+  "numbersSavedLeavesOutUnread": "Leaves out: {0} How many is unavailable."
 }

@@ -6,7 +6,7 @@ import { AgentsOlder } from '@/app/agents-older';
 import { whileSaving } from '@/app/while-saving';
 import { directionOf } from '@/lib/bidi';
 import { ShellIcon } from '@/components/shell-icon';
-import { CheckedBy, Windows } from './saved-parts';
+import { CheckedBy, Doubts, Windows } from './saved-parts';
 import { press, told } from './target';
 import type { Figures } from './saved-words';
 
@@ -50,8 +50,8 @@ export default function TargetDialog({company,figure,name,figures,saved,closed}:
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}><bdi>{t('numbersTargetOf',name)}</bdi></h2><p className="modal__sub">{t('numbersTargetSub')}</p></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={saving}>
-    {own?.in_use&&<div className="figs__known"><p dir="auto">{own.sentence}</p><CheckedBy version={own.in_use} unit={own.unit} figures={figures}/>
-     <Windows unit={own.unit} rows={own.series.filter(one=>!one.open).slice(-8)} version={own.in_use.version}/></div>}
+    {own?.in_use&&<div className="figs__known"><p dir="auto">{own.sentence}</p><Doubts of={own} unit={own.unit} figures={figures}/><CheckedBy version={own.in_use} unit={own.unit} figures={figures}/>
+     <Windows unit={own.unit} rows={own.series.filter(one=>!one.open).slice(-8)} of={own.in_use} figures={figures}/></div>}
     {!own&&<fieldset className="rule-part"><legend>{t('numbersTargetWindow')}</legend>{choice('window',t('numbersTargetEachWeek'),window==='week',()=>pick('week'))}{choice('window',t('numbersTargetEachMonth'),window==='month',()=>pick('month'))}</fieldset>}
     <div className="target-fields">
      <span><label className="set-label" htmlFor={`${id}-number`}>{t(figure.better==='more'?'numbersTargetNumberLeast':'numbersTargetNumberMost')}{own&&<> (<bdi>{own.unit}</bdi>)</>}</label>

@@ -7,6 +7,8 @@ currency; with no lead or no sale there is no cost, and why is said.
 """
 from __future__ import annotations
 
+import threading
+from collections import defaultdict
 from decimal import Decimal
 
 from . import ad_spend, app_read, sales, visits
@@ -53,14 +55,16 @@ class Five:
     """One Company's own figures of the page. `open_one(kind)` gives its Company class for one App."""
 
     def __init__(self, open_one):
-        self.open_one, self.kept = open_one, {}
+        self.open_one, self.kept, self.asking = open_one, {}, defaultdict(threading.Lock)
 
     def _over(self, kind, span: dict) -> dict:
         """One App's reading of these days, asked once for all the figures made of it."""
         key = (kind.APP, span["since"], span["until"])
-        if key not in self.kept:
-            self.kept[key] = self.open_one(kind).over(span)
-        return self.kept[key]
+        # Several are read side by side: the first to need an App's reading asks it, and the others wait for that one.
+        with self.asking[key]:
+            if key not in self.kept:
+                self.kept[key] = self.open_one(kind).over(span)
+            return self.kept[key]
 
     def read(self, key: str, span: dict) -> dict:
         """A figure over these days: ``{state, why}``, or its values, one a currency, with when it was read and what it counts."""

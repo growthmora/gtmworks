@@ -1,4 +1,4 @@
-import type { Doubt, FigureValue, Targeted, Verdict } from '@/lib/engine/figures.mjs';
+import type { Doubt, FigureValue, FigureVersion, Targeted, Verdict } from '@/lib/engine/figures.mjs';
 import type { CompanyFigures } from '@/lib/numbers-figures.mjs';
 import type { I18n } from '@/lib/i18n.mjs';
 import { dateRange } from './tile';
@@ -19,13 +19,19 @@ export const pressedBy=({presses}:Figures,press:string|null|undefined,t:T)=>pres
 export const dayOf=(day:string,locale:string)=>new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(`${day}T00:00:00Z`));
 export const daysLeft=(days:number,t:T)=>days===0?t('numbersSavedLastDay'):days===1?t('numbersSavedDayLeft'):t('numbersSavedDaysLeft',days);
 /** Why a figure has no value, in the reader's words. */
-export function whyUnread(value:Extract<FigureValue,{state:'unread'}>,app:string,reader:string,t:T) {
+export function whyUnread(value:{why:string,said?:string|null},{app,reader}:Pick<FigureVersion,'app'|'reader'>,figures:Figures,t:T) {
  const plain={signed_out:'numbersSavedWhySignedOut',no_tool:'numbersSavedWhyNoTool',not_reading:'numbersSavedWhyNotReading',cut:'numbersSavedWhyCut',several:'numbersSavedWhySeveral',none:'numbersSavedWhyNone',text:'numbersSavedWhyText',currency:'numbersSavedWhyCurrency',time:'numbersSavedWhyTime'} as const;
- if(value.why==='no_app') return t('numbersSavedWhyNoApp',reader,app);
+ if(value.why==='no_app') return t('numbersSavedWhyNoApp',agentName(figures,reader,t),app);
  if(value.why==='app'&&value.said) return t('numbersSavedWhyApp',value.said);
  return t(Object.hasOwn(plain,value.why)?plain[value.why as keyof typeof plain]:'numbersSavedWhyOther');
 }
 export const doubtLine=(doubt:Doubt,figures:Figures,unit:string,t:T,locale:string)=>t(doubt.holds?'numbersSavedDoubt':'numbersSavedDoubtOwn',agentName(figures,doubt.by,t),amount(doubt.value,unit,locale),dateRange(doubt,locale));
+/** Where a Target's figure stands so far; a value it has none of is unavailable, and why is said as the figure's own tile says it. */
+export function soFar(key:string,value:FigureValue|null,window:Targeted['window'],t:T,locale:string) {
+ if(value?.state==='read'&&value.values.length===1) return t('numbersTargetSoFar',amount(value.values[0].value,value.values[0].unit,locale),t(window==='week'?'numbersTargetWeek':'numbersTargetMonth'));
+ const lead=key==='costPerLead', why=value?.state==='read'?'numbersTwoCurrencies':value?.why==='no_count'?lead?'numbersCostNoLeads':'numbersCostNoSales':value?.why==='currencies'?lead?'numbersCostLeadCurrencies':'numbersCostSaleCurrencies':'numbersUnread';
+ return `${t('unavailable')} · ${t(why)}`;
+}
 export const verdictLine=({since,until,reached,value,missed,unit}:Verdict,t:T,locale:string)=>reached?t('numbersTargetReached',dateRange({since,until},locale),amount(value,unit,locale))
  :t('numbersTargetMissed',dateRange({since,until},locale),amount(missed,unit,locale),amount(value,unit,locale));
 export const targetLine=({target,way,until,window}:Targeted,t:T,locale:string)=>target?t(way==='least'?'numbersTargetLeast':'numbersTargetMost',amount(target.number,target.unit,locale),dayOf(until,locale))

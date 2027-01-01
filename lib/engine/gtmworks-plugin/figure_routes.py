@@ -3,7 +3,7 @@ that reads them with nobody asking:
 
 - ``POST /gtmworks/figures`` ``{company, profiles, zone, fresh}``: what the Numbers page shows; ``fresh`` is a figure asked again now;
 - ``POST /gtmworks/figures/agent`` ``{company, profiles, zone, by, do, ...}``: an act of the Agents' tool, `by` its profile. There is no
-  act here that switches a figure on, puts a correction in place, sets a Target or names who looks after one in use;
+  act here that switches a figure on, puts a correction in place, sets a Target or names who looks after one;
 - ``POST /gtmworks/figures/press`` ``{company, profiles, zone, press, do, ...}``: an Administrator's press, `press` its id in gtmworks.
 
 gtmworks alone knows whose the profiles are and who may press (app/api/numbers/figures, app/api/agent-figures).
@@ -31,21 +31,29 @@ PRESS = re.compile(r"^[0-9a-f-]{36}$")
 logger = logging.getLogger(__name__)
 
 
-def engine(ctx, main: str, profiles: list[str], until: float, zone: ZoneInfo | None) -> Company:
+def zone_kept(scope, main: str, asked: ZoneInfo | None) -> ZoneInfo | None:
+    """The time zone of a Company whose main Agent has none set: that of the first person who opened its figures. A window has one pair of
+    midnights for the page, the Agents and the watch, whoever asks."""
+    with scope(main), store.opened() as db:
+        return zone_of(store.one(db, "SELECT zone FROM figure_company")) or asked
+
+
+def engine(ctx, main: str, profiles: list[str], until: float, asked: ZoneInfo | None) -> Company:
     """A Company's figures in the gateway."""
     from gateway.run import _profile_runtime_scope
     from . import apps
     homes = app_read.homes_of(main, profiles)
+    zone = zone_kept(lambda name: _profile_runtime_scope(homes[name]), main, asked)
     there = [name for name, home in homes.items() if home.is_dir()]
     return Company(main, there, lambda name: _profile_runtime_scope(homes[name]), engine_ask, figure_five.engine(ctx, main, profiles, until, zone),
                    lambda profile: apps.held(homes[profile]), now=lambda: app_read.now(zone), seconds=until - time.monotonic())
 
 
 def remember(company: Company, zone: ZoneInfo | None) -> None:
-    """Whose figures these are, for the watch. A request that names no time zone leaves the one named before."""
+    """Whose figures these are, for the watch, and the first time zone a person's request named."""
     with company._db() as db:
         before = store.one(db, "SELECT profiles, zone FROM figure_company")
-        now = {"profiles": json.dumps(company.profiles), "zone": zone.key if zone else before and before["zone"]}
+        now = {"profiles": json.dumps(company.profiles), "zone": before and before["zone"] or (zone.key if zone else None)}
         if before != now:
             store.put(db, "figure_company", one=1, **now)
 
@@ -59,7 +67,8 @@ def act(company: Company, body: dict, kind: str) -> dict:
         if by not in company.profiles:
             raise ValueError("by")
         if do == "read":
-            return company.told(name if isinstance(name, str) else None, 30 if body.get("days") == 30 else 7)
+            before = body.get("before")
+            return company.told(name if isinstance(name, str) else None, 30 if body.get("days") == 30 else 7, before if isinstance(before, int) else None)
         done = {"propose": lambda: company.propose(by, body), "check": lambda: company.check(by, name, body), "doubt": lambda: company.doubt(by, name, body),
                 "correct": lambda: company.correct(by, name, body)}.get(do)
         if not done:

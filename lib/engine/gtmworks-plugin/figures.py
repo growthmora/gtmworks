@@ -7,7 +7,8 @@ all, and figure_routes.py answers gtmworks and holds the watch.
   those it is another figure.
 - A **check** is an Agent's own value of a closed window beside the one asked again here. Two that differ are a **doubt** at once.
 - A doubt of the main Agent or of an Agent that checked the version holds the verdict. That of the Agent that looks after the figure is
-  shown and holds nothing, whoever it is: who is held to a number has no say over its measure. An Agent's own check that agrees ends its doubt.
+  shown and holds nothing, whoever it is: who is held to a number has no say over its measure. An Agent's own check of the same
+  window that agrees ends its doubt.
 - A **verdict** is given once, when its window is over where the Company is, on the value read then, and is never worked out again.
 
 Who may press what is gtmworks's (app/api/numbers/figures): a press comes with its id there, and an Agent's act carries no press.
@@ -29,6 +30,8 @@ from .figure_ask import decimal_of, written
 from .figure_five import FIVE, LESS, MONEY, TARGETED
 
 WINDOWS = ("week", "month")
+# The way a Target on a figure goes, by which of it is better.
+WAY = {"more": "least", "less": "most"}
 # What the page calls its own figures: a Saved figure by one of these names would be taken for it.
 OWN_NAMES = {"ad spend", "spend", "visits", "leads", "sales", "revenue", "cost per lead", "cost per sale"}
 # What is worked out of a question before a person is asked to put it in use, and how far back a figure is shown.
@@ -42,6 +45,10 @@ REST = 60
 WATCH_EVERY = 3600
 
 logger = logging.getLogger(__name__)
+
+
+class NotAsked(Unread):
+    """The time of a request ran out before the App's turn came."""
 
 
 class Refused(Exception):
@@ -140,7 +147,7 @@ class Company:
         def number(question: dict, unit: str) -> Decimal:
             left = self.until - time.monotonic()
             if left <= 1:
-                raise Unread("time")
+                raise NotAsked("time")
             with self.scope(reader):
                 raw = self.ask(version["app"], version["tool"], figure_ask.asked(question, span["since"], until, self.zone), min(CALL_SECONDS, left))
             try:
@@ -169,16 +176,20 @@ class Company:
         number, asked = version["version"], self.clock()
         with self._db() as db:
             kept, failed = store.reading(db, figure, number, span["since"]), store.unread(db, figure, number, span["since"])
+        over = self._over(span)
         if not fresh:
-            if kept and kept["at"] >= self._over(span):
+            if kept and kept["at"] >= over:
                 return kept
             # A reading takes away what failed before it, so what failed is the later of the two, and an older value is not shown over it.
             if failed and asked - failed["at"] < REST:
                 return failed
-            if kept and not failed and asked - kept["at"] < KEPT_FOR:
+            if kept and not failed and asked < over and asked - kept["at"] < KEPT_FOR:
                 return kept
         try:
             return self._keep(figure, version, span, self._asked(version, span))
+        except NotAsked as unread:
+            # Nothing was asked, so nothing failed: a window still open stands as it was last read, and says when.
+            return failed or (kept if kept and asked < over else {"why": str(unread), "said": None, "began": asked})
         except Unread as unread:
             with self._db() as db:
                 began = failed["began"] if failed else store.one(
@@ -212,9 +223,10 @@ class Company:
         return [{**row, "holds": row["by"] != looks_after and (row["by"] == self.main or row["by"] in checked)}
                 for row in store.rows(db, "SELECT * FROM figure_doubts WHERE figure = ? AND version = ? ORDER BY at", figure, version) if row["by"] in self.profiles]
 
-    def _wants(self, db, figure: str, version: int, looks_after: str) -> str | None:
+    def _wants(self, db, found: dict, version: int, looks_after: str) -> str | None:
         """What a version still wants before a person may put it in use: the main Agent's check that agreed, no doubt that holds,
-        and, when the main Agent is the one held to the figure, another Agent's check as well."""
+        when the main Agent is the one held to the figure another Agent's check as well, and each of the eight windows asked for."""
+        figure, window = found["id"], found["window"]
         last: dict[str, bool] = {}
         for row in self._checks(db, figure, version):
             last.setdefault(row["by"], row["ours"] == row["theirs"])
@@ -224,6 +236,8 @@ class Company:
             return "unchecked"
         if looks_after == self.main and not any(agreed and by != self.main and by in self.profiles for by, agreed in last.items()):
             return "second"
+        if any(not store.reading(db, figure, version, span["since"]) and not store.unread(db, figure, version, span["since"]) for span in closed(window, self.today, WORKED)):
+            return "working"
         return None
 
     def _shown_version(self, db, found: dict, version: dict, was: dict | None = None) -> dict:
@@ -237,11 +251,11 @@ class Company:
         if version["placed_on"]:
             return said
 
-        def worked(one: dict | None, span: dict) -> str | None:
-            kept = one and store.reading(db, figure, one["version"], span["since"])
-            return kept["value"] if kept else None
-        return {**said, "wants": self._wants(db, figure, number, self._looks_after(db, figure)),
-                "windows": [{**span, "value": worked(version, span), **({"was": worked(was, span)} if was else {})} for span in closed(found["window"], self.today, WORKED)]}
+        def worked(span: dict) -> dict:
+            kept, old = store.reading(db, figure, number, span["since"]), was and store.reading(db, figure, was["version"], span["since"])
+            return {**self._row(span, kept, store.unread(db, figure, number, span["since"])), **({"was": old["value"] if old else None} if was else {})}
+        return {**said, "wants": self._wants(db, found, number, self._looks_after(db, figure)),
+                "windows": [worked(span) for span in closed(found["window"], self.today, WORKED)]}
 
     def _said_doubts(self, db, figure: str, version: int) -> list[dict]:
         return [{"by": row["by"], "since": row["since"], "until": row["until"], "value": row["value"], "words": row["words"], "at": self._stamp(row["at"]), "holds": row["holds"]}
@@ -252,6 +266,11 @@ class Company:
             return {"state": "unread", "why": read["why"], "said": read["said"], "began": self._stamp(read["began"])}
         return {"state": "read", "values": [{"value": read["value"], "unit": unit}], "at": self._stamp(read["at"]), "left_out": read["left_out"]}
 
+    @staticmethod
+    def _row(span: dict, kept: dict | None, failed: dict | None) -> dict:
+        """A window in a chart or a table: its value, or why there is none when it was asked for."""
+        return {**span, "value": kept["value"] if kept else None, **({"unread": {"why": failed["why"], "said": failed["said"]}} if failed and not kept else {})}
+
     def _series(self, db, found: dict) -> list[dict]:
         """The windows of a figure in use, each by the version that was in use at its end and as it was first read after it. The
         one that is not over is as it was last read, and says so."""
@@ -259,15 +278,17 @@ class Company:
         windows, series = [*closed(found["window"], self.today, SHOWN), {**self._open(found["window"]), "open": True}], []
         for span in windows:
             version = next((row for row in reversed(placed) if row["placed_on"] <= span["until"]), placed[0])["version"]
-            row = None if span.get("open") else store.one(
-                db, "SELECT * FROM figure_readings WHERE figure = ? AND version = ? AND since = ? AND at >= ? ORDER BY n LIMIT 1", found["id"], version, span["since"], self._over(span))
-            row = row or (store.reading(db, found["id"], version, span["since"]) if span.get("open") else None)
-            series.append({**span, "version": version, "value": row["value"] if row else None})
+            failed = store.unread(db, found["id"], version, span["since"])
+            if span.get("open"):
+                row = None if failed else store.reading(db, found["id"], version, span["since"])
+            else:
+                row = store.one(db, "SELECT * FROM figure_readings WHERE figure = ? AND version = ? AND since = ? AND at >= ? ORDER BY n LIMIT 1", found["id"], version, span["since"], self._over(span))
+            series.append({**self._row(span, row, failed), "version": version})
         # What was before the first reading is no gap in the figure.
         first = next((at for at, one in enumerate(series) if one["value"] is not None), len(series))
         return series[first:]
 
-    def _targets(self, key: str, kinds, better: str, value_of) -> list[dict]:
+    def _targets(self, key: str, kinds, way: str, value_of) -> list[dict]:
         """The Target of the window that is not over, with the value so far, and the verdicts before, for each kind of window."""
         said = []
         for kind in kinds:
@@ -276,7 +297,7 @@ class Company:
                 target = store.target(db, key, kind, span["since"])
                 verdicts = store.rows(db, "SELECT * FROM figure_verdicts WHERE key = ? AND window = ? ORDER BY since DESC LIMIT ?", key, kind, SHOWN)
             if target or verdicts:
-                said.append({"window": kind, **span, "days_left": self._days_left(span), "way": better,
+                said.append({"window": kind, **span, "days_left": self._days_left(span), "way": way,
                              "target": target and {"number": target["number"], "unit": target["unit"], "only": bool(target["only"]), "press": target["press"]},
                              "value": value_of(span) if target else None,
                              "verdicts": [{**{name: row[name] for name in ("since", "until", "number", "unit", "way", "value", "missed", "version")},
@@ -290,9 +311,8 @@ class Company:
         """A Saved figure as the page and the Agents' tool give it."""
         used, waits, unit = store.in_use(found), store.waiting(found), found["unit"]
         span, source = self._open(found["window"]), used or waits
-        value = self._said_value(self._read(found["id"], self._with_unit(found, used), span, fresh), unit) if used else None
-        way = "least" if found["better"] == "more" else "most"
-        targets = self._targets(found["id"], (found["window"],), way, lambda _span: value) if used else []
+        value = self._said_value(self._read(found["id"], used, span, fresh), unit) if used else None
+        targets = self._targets(found["id"], (found["window"],), WAY[found["better"]], lambda _span: value) if used else []
         with self._db() as db:
             return {"key": found["id"], "name": found["name"], "saved": True, "unit": unit, "better": found["better"], "sentence": source["sentence"], "source": f"{source['app']} · {source['tool']}",
                     "window": {"kind": found["window"], **span, "days_left": self._days_left(span)}, "value": value, "looks_after": self._looks_after(db, found["id"]), "targets": targets,
@@ -300,15 +320,11 @@ class Company:
                     "in_use": used and self._shown_version(db, found, used), "waiting": waits and self._shown_version(db, found, waits, used),
                     "series": self._series(db, found) if used else []}
 
-    @staticmethod
-    def _with_unit(found: dict, version: dict) -> dict:
-        return {**version, "unit": found["unit"]}
-
     def _shown_five(self, key: str, span: dict | None) -> dict:
         """A figure of the page in the same shape, over the page's days (`span`), or with its Targets alone."""
         value = lambda days: self._five_value(key, days)  # noqa: E731
-        said = {"key": key, "name": key, "saved": False, "better": "less" if key in LESS else "more",
-                "targets": self._targets(key, WINDOWS, "most" if key in LESS else "least", value) if key in TARGETED else []}
+        better = "less" if key in LESS else "more"
+        said = {"key": key, "name": key, "saved": False, "better": better, "targets": self._targets(key, WINDOWS, WAY[better], value) if key in TARGETED else []}
         with self._db() as db:
             said["looks_after"] = self._looks_after(db, key)
         if span is None:
@@ -331,8 +347,9 @@ class Company:
             saved = list(pool.map(lambda one: self._shown(one, fresh == one["id"]), found))
             return {"state": "read", "today": self.today.isoformat(), "figures": saved, "own": list(own)}
 
-    def told(self, name: str | None, days: int) -> dict:
-        """What the Agents' tool gives: every figure in one shape, or one Saved figure with every reading kept of it."""
+    def told(self, name: str | None, days: int, before: int | None = None) -> dict:
+        """What the Agents' tool gives: every figure in one shape, or one Saved figure with the readings kept of it, the newest
+        first and, with `before`, those older than that one."""
         if name is None:
             with self._db() as db:
                 found = store.live(db)
@@ -342,10 +359,10 @@ class Company:
         found = self._figure(name)
         said = self._shown(found)
         with self._db() as db:
-            kept = store.rows(db, "SELECT * FROM figure_readings WHERE figure = ? ORDER BY n DESC LIMIT ?", found["id"], MOST_READINGS)
+            kept = store.rows(db, "SELECT * FROM figure_readings WHERE figure = ? AND (? IS NULL OR n < ?) ORDER BY n DESC LIMIT ?", found["id"], before, before, MOST_READINGS + 1)
             versions = [self._shown_version(db, found, one) for one in found["versions"] if one["placed_on"]]
-        return {"state": "read", "today": self.today.isoformat(), "figure": {**said, "versions": versions, "readings": [
-            {**{name: row[name] for name in ("version", "since", "until", "value", "left_out")}, "at": self._stamp(row["at"]), "source": f"{row['app']} · {row['tool']}"} for row in kept]}}
+        return {"state": "read", "today": self.today.isoformat(), "figure": {**said, "versions": versions, "older_readings": len(kept) > MOST_READINGS, "readings": [
+            {**{name: row[name] for name in ("n", "version", "since", "until", "value", "left_out")}, "at": self._stamp(row["at"]), "source": f"{row['app']} · {row['tool']}"} for row in kept[:MOST_READINGS]]}}
 
     def _figure(self, name) -> dict:
         with self._db() as db:
@@ -361,7 +378,7 @@ class Company:
         any Agent that holds the App."""
         # An Agent knows an App by its tools' names, in which the Engine writes a dash as an underscore.
         asked, left = _line(given.get("app"), MOST["app"], "app_name").replace("-", "_"), given.get("leaves_out")
-        if left is not None and not isinstance(left, dict):
+        if left is not None and not (left and isinstance(left, dict)):
             raise Refused("leaves_out")
         holders = [(one, app) for one in (given.get("reader"), by, *(self.profiles if by == self.main else ())) if one in self.profiles for app in self.held(one) if app.replace("-", "_") == asked]
         if not holders:
@@ -374,28 +391,28 @@ class Company:
     def _save(self, found: dict, version: dict, before=None) -> dict:
         """A version kept once the App has answered it for the last window that is over, with the seven before it worked out next."""
         last = closed(found["window"], self.today, 1)[0]
+        version = {**version, "unit": found["unit"]}
         try:
-            number = self._asked(self._with_unit(found, version), last)
+            number = self._asked(version, last)
         except Unread as unread:
             raise Refused(str(unread), unread.said) from unread
         with self._db() as db:
             if before:
                 before(db)
             store.put(db, "figure_versions", figure=found["id"], **{name: json.dumps(value) if name in ("question", "path", "left_question") and value is not None else value
-                                                                   for name, value in version.items()})
+                                                                   for name, value in version.items() if name != "unit"})
         self._keep(found["id"], version, last, number)
-        self._work_out(found, self._with_unit(found, version))
+        self._work_out(found, version)
         return self._figure(found["id"])
 
     def propose(self, by: str, given: dict) -> dict:
-        """A new figure, which waits for the main Agent's check and an Administrator's press."""
-        window, better, looks_after = given.get("window"), given.get("better"), given.get("looks_after") or by
+        """A new figure, which waits for the main Agent's check and an Administrator's press. The Agent that proposed it looks after it until an
+        Administrator names another."""
+        window, better = given.get("window"), given.get("better")
         if window not in WINDOWS:
             raise Refused("window")
         if better not in ("more", "less"):
             raise Refused("better")
-        if looks_after not in self.profiles:
-            raise Refused("agent")
         found = {"id": uuid.uuid4().hex, "name": _line(given.get("name"), MOST["name"], "name"), "unit": _line(given.get("unit"), MOST["unit"], "unit"), "window": window, "better": better}
         if found["name"].casefold() in OWN_NAMES:
             raise Refused("own_figure")
@@ -405,7 +422,7 @@ class Company:
             if store.figure(db, found["name"]):
                 raise Refused("name_taken")
             store.put(db, "figures", **found)
-            store.put(db, "figure_care", key=found["id"], profile=looks_after, at=self.clock())
+            store.put(db, "figure_care", key=found["id"], profile=by, at=self.clock())
         with self._db() as db:
             if store.figure(db, found["name"]):
                 raise Refused("name_taken")
@@ -421,20 +438,22 @@ class Company:
         base = waits or used
         kept = {"sentence": base["sentence"], "app": base["app"], "tool": base["tool"], "question": base["question"], "path": base["path"], "reader": base["reader"],
                 "leaves_out": base["left_words"] and {"words": base["left_words"], "question": base["left_question"]}}
+        with self._db() as db:
+            number = store.next_version(db, found["id"])
         # A new question or tool has its own way to the number: the old one's is not carried over to it.
         if "path" not in given and ("question" in given or "tool" in given):
             kept["path"] = None
-        version = self._version(by, {**kept, **given, "why": _line(given.get("why"), MOST["why"], "why")}, max(row["version"] for row in found["versions"]) + 1)
+        version = self._version(by, {**kept, **given, "why": _line(given.get("why"), MOST["why"], "why")}, number)
 
         def before(db) -> None:
             there = store.figure(db, found["id"])
             if not there or there["versions"] != found["versions"]:
                 raise Refused("changed")
             if waits:
-                store.forget_version(db, found["id"], waits["version"])
+                store.decline(db, found["id"], waits["version"], self.clock())
         made = self._save(found, version, before)
         if used:
-            self._work_out(found, self._with_unit(found, used), fresh=True)
+            self._work_out(found, used, fresh=True)
         return self._shown(made)
 
     def _which(self, found: dict, given: dict, first: dict | None, then: dict | None) -> dict:
@@ -445,7 +464,7 @@ class Company:
             raise Refused("version")
         return version
 
-    def _window(self, found: dict, day, is_closed: bool) -> dict:
+    def _window(self, found: dict, day) -> dict:
         """The window a day is in, the last one that is over when none is given."""
         if day is None:
             return closed(found["window"], self.today, 1)[0]
@@ -453,21 +472,28 @@ class Company:
             first, last = window_of(found["window"], date.fromisoformat(day))
         except (TypeError, ValueError, OverflowError) as error:
             raise Refused("day") from error
-        if first > self.today or is_closed and last >= self.today:
+        if first > self.today:
             raise Refused("open")
         return {"since": first.isoformat(), "until": last.isoformat()}
 
     def check(self, by: str, name, given: dict) -> dict:
-        """An Agent's own value of a window that is over beside the question asked again now. Two that differ leave its doubt."""
+        """An Agent's own value of one of the last eight windows, those a person decides by, beside the question asked again now. Two that
+        differ leave its doubt, and two that agree take away the one it has of that very window."""
         found, theirs, words = self._figure(name), _value(given.get("value")), _line(given.get("words"), MOST["words"], "words")
-        version, span = self._which(found, given, store.waiting(found), store.in_use(found)), self._window(found, given.get("day"), True)
-        read = self._read(found["id"], self._with_unit(found, version), span, fresh=True)
+        version, span = self._which(found, given, store.waiting(found), store.in_use(found)), self._window(found, given.get("day"))
+        with self._db() as db:
+            own = store.one(db, "SELECT since FROM figure_doubts WHERE figure = ? AND version = ? AND by = ?", found["id"], version["version"], by)
+        if date.fromisoformat(span["until"]) >= self.today:
+            raise Refused("open")
+        if span not in closed(found["window"], self.today, WORKED) and span["since"] != (own and own["since"]):
+            raise Refused("old")
+        read = self._read(found["id"], version, span, fresh=True)
         if "why" in read:
             raise Refused(read["why"], read["said"])
         value, at = written(theirs), self.clock()
         with self._db() as db:
             store.put(db, "figure_checks", figure=found["id"], version=version["version"], by=by, **span, ours=read["value"], theirs=value, words=words, at=at)
-            db.execute("DELETE FROM figure_doubts WHERE figure = ? AND version = ? AND by = ?", (found["id"], version["version"], by))
+            db.execute("DELETE FROM figure_doubts WHERE figure = ? AND version = ? AND by = ? AND since = ?", (found["id"], version["version"], by, span["since"]))
             if read["value"] != value:
                 store.put(db, "figure_doubts", figure=found["id"], version=version["version"], by=by, **span, value=value, words=words, at=at)
         return {**self._shown(found), "checked": {"version": version["version"], **span, "ours": read["value"], "theirs": value, "agrees": read["value"] == value}}
@@ -475,7 +501,7 @@ class Company:
     def doubt(self, by: str, name, given: dict) -> dict:
         """An Agent's word that a figure is wrong, with its own value and how it came to it."""
         found, value, words = self._figure(name), _value(given.get("value")), _line(given.get("words"), MOST["words"], "words")
-        version, span = self._which(found, given, store.in_use(found), store.waiting(found)), self._window(found, given.get("day"), False)
+        version, span = self._which(found, given, store.in_use(found), store.waiting(found)), self._window(found, given.get("day"))
         with self._db() as db:
             if by not in (self.main, self._looks_after(db, found["id"])) and all(row["by"] != by for row in self._checks(db, found["id"], version["version"])):
                 raise Refused("not_checker")
@@ -491,7 +517,7 @@ class Company:
             waits = found and store.waiting(found)
             if not waits or waits["version"] != version or bool(store.in_use(found)) != correction:
                 return {"state": "changed"}
-            wants = self._wants(db, found["id"], version, self._looks_after(db, found["id"]))
+            wants = self._wants(db, found, version, self._looks_after(db, found["id"]))
             if wants:
                 raise Refused(wants)
             db.execute("UPDATE figure_versions SET placed_on = ?, press = ? WHERE figure = ? AND version = ?", (self.today.isoformat(), press, found["id"], version))
@@ -503,11 +529,11 @@ class Company:
             found = store.figure(db, figure)
             used, waits = (store.in_use(found), store.waiting(found)) if found else (None, None)
             if waits and waits["version"] == version:
-                store.forget_version(db, found["id"], version) if used else store.forget(db, found["id"])
-            elif used and used["version"] == version:
-                db.execute("UPDATE figures SET off_at = ?, off_press = ? WHERE id = ?", (self.clock(), press, found["id"]))
-            else:
+                store.decline(db, found["id"], version, self.clock())
+            elif not used or used["version"] != version:
                 return {"state": "changed"}
+            if not used or used["version"] == version:
+                db.execute("UPDATE figures SET off_at = ?, off_press = ? WHERE id = ?", (self.clock(), press, found["id"]))
         return {"state": "saved"}
 
     def set_target(self, press: str, key: str, window: str, number, unit: str | None, only: bool) -> dict:
@@ -535,7 +561,7 @@ class Company:
             if key not in TARGETED and not found:
                 return {"state": "changed"}
             used = found and store.in_use(found)
-            if used and profile == self.main and self._wants(db, found["id"], used["version"], self.main) == "second":
+            if used and profile == self.main and self._wants(db, found, used["version"], self.main) == "second":
                 raise Refused("second")
             store.put(db, "figure_care", key=found["id"] if found else key, profile=profile, press=press, at=self.clock())
         return {"state": "saved"}
@@ -551,10 +577,10 @@ class Company:
             used, waits = store.in_use(one), store.waiting(one)
             if used:
                 for span in (*closed(one["window"], self.today, 1), self._open(one["window"])):
-                    self._once(one, self._with_unit(one, used), span)
+                    self._once(one, used, span)
             if waits:
                 for span in closed(one["window"], self.today, WORKED):
-                    self._once(one, self._with_unit(one, waits), span)
+                    self._once(one, waits, span)
         self._verdicts({one["id"]: one for one in found})
 
     def _once(self, found: dict, version: dict, span: dict) -> None:
@@ -584,23 +610,21 @@ class Company:
                         continue
                 read = self._at_close(key, figure, used, span, target["unit"])
                 if read:
-                    self._give(key, kind, span, target, *read, used["version"] if used else None)
+                    self._give(key, kind, span, target, WAY[figure["better"] if figure else "less" if key in LESS else "more"], *read, used["version"] if used else None)
 
     def _at_close(self, key: str, figure: dict | None, used: dict | None, span: dict, unit: str | None) -> tuple[Decimal, float] | None:
         """What a window came to, read after it was over, and when; none when it could not be read whole in the Target's unit."""
         if figure:
-            read = self._read(key, self._with_unit(figure, used), span)
+            read = self._read(key, used, span)
             return None if "why" in read else (Decimal(read["value"]), read["at"])
         read = self.five.read(key, span)
         if read["state"] != "read" or read["at"] < self._over(span) or len(read["values"]) != 1 or unit and read["values"][0]["unit"] not in (unit, None):
             return None
         return Decimal(read["values"][0]["value"]), read["at"]
 
-    def _give(self, key: str, kind: str, span: dict, target: dict, value: Decimal, read_at: float, version: int | None) -> None:
+    def _give(self, key: str, kind: str, span: dict, target: dict, way: str, value: Decimal, read_at: float, version: int | None) -> None:
         number = Decimal(target["number"])
         with self._db() as db:
-            better = store.one(db, "SELECT better FROM figures WHERE id = ?", key)
-            way = "most" if (better["better"] == "less" if better else key in LESS) else "least"
             reached = value >= number if way == "least" else value <= number
             db.execute("INSERT OR IGNORE INTO figure_verdicts (key, window, since, until, number, unit, way, value, reached, missed, version, read_at, press) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (key, kind, span["since"], span["until"], target["number"], target["unit"], way, written(value), int(reached), "0" if reached else written(abs(value - number)), version, read_at, target["press"]))

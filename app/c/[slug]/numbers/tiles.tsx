@@ -91,8 +91,8 @@ export function NumbersTiles({company,person,period,owner,drawn,noApp,children}:
  const {t}=useI18n(); const [editing,setEditing]=useState(false);
  const {layout,change}=useLayout(company,person,drawn);
  const tiles=layout.order.filter(tile=>!layout.hidden.includes(tile));
- const saved=useAppRead<CompanyFigures>('/api/numbers/figures',company,period), {read,again}=saved;
- const page=useMemo<TargetsOfPage>(()=>read?.state==='read'?{company,owner,figures:read,again:()=>again(false)}:null,[company,owner,read,again]);
+ const saved=useAppRead<CompanyFigures>('/api/numbers/figures',company,period), {read,reading,again}=saved;
+ const page=useMemo<TargetsOfPage>(()=>read?.state==='read'?{company,owner,figures:read,reading,again:figure=>again(figure??false)}:null,[company,owner,read,reading,again]);
  return <><NumbersHead><button type="button" className="btn btn--secondary btn--sm" aria-haspopup="dialog" onClick={()=>setEditing(true)}>{t('numbersTilesEdit')}</button></NumbersHead>
   <PageTargets value={page}><div className="dash__inner">{tiles.length>0&&<AppNumbers company={company} period={period} owner={owner} noApp={noApp} tiles={tiles}/>}<SavedFigures company={company} page={page} read={saved}/>{children}</div></PageTargets>
   {editing&&<TilesDialog layout={layout} change={change} closed={()=>setEditing(false)}/>}</>;

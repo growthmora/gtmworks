@@ -55,7 +55,7 @@ function load(role) {
 const get=async(role,more='')=>{ const said=await load(role).GET(new server.NextRequest(`http://app.test/api/numbers/figures?company=${company}&tz=Africa%2FCairo${more}`)); return [said.status,await said.json()]; };
 const post=async(role,body,headers={'Content-Type':'application/json'})=>{ const said=await load(role).POST(new server.NextRequest('http://app.test/api/numbers/figures',{method:'POST',headers,body:JSON.stringify({company,...body})})); return [said.status,await said.json()]; };
 const shown=async(name,more)=>(await get('owner',more))[1].figures.find(one=>one.name===name);
-const proposal={do:'propose',name:'Paid invoices',sentence:'The total of the invoices paid, tax included.',unit:'EGP',window:'week',better:'more',app:'shop_books',tool:'count',question:{from:'{first}',to:'{last}',kind:'invoice',add:true},path:['groups','sum'],looks_after:'ledger'};
+const proposal={do:'propose',name:'Paid invoices',sentence:'The total of the invoices paid, tax included.',unit:'EGP',window:'week',better:'more',app:'shop_books',tool:'count',question:{from:'{first}',to:'{last}',kind:'invoice',add:true},path:['groups','sum']};
 
 test('a figure an Agent proposes is checked by the main Agent, switched on by an Administrator, and read alike by page and tool: 2525.50',async()=>{
  await plugin.run(main,profiles,"day(week(0), 1, 'invoice', 2525.50); day(week(1), 1, 'invoice', 1200)");
@@ -144,7 +144,6 @@ test('the Agents\' route is the Company\'s own plugin\'s alone, and says why it 
  assert.deepEqual(await ask({...own,authorization:'Bearer another'}),[403,'notAnAgent']);
  assert.deepEqual(await ask({...own,'x-gtmworks-profile':`ag-${'9'.repeat(32)}`}),[403,'notAnAgent']);
  assert.deepEqual(await ask(own,'['),[400,'question']);
- assert.deepEqual(await ask(own,JSON.stringify({...proposal,looks_after:'Nobody'})),[400,'agent']);
  assert.equal((await tool(ledger,{...proposal,name:'Other',tool:'wipe'})).reason,'not_reading');
  const broken=await tool(ledger,{...proposal,name:'Other',question:{...proposal.question,kind:'broken'}});
  assert.deepEqual([broken.success,broken.reason,broken.error],[false,'app','The App refused the question: no such kind']);

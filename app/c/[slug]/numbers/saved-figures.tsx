@@ -6,11 +6,10 @@ import type { CompanyFigures } from '@/lib/numbers-figures.mjs';
 import { AgentsOlder } from '@/app/agents-older';
 import { whileSaving } from '@/app/while-saving';
 import { ShellIcon } from '@/components/shell-icon';
-import { browserZone } from '@/lib/time-zone.mjs';
 import { FeedWhen } from '../log/log-client';
-import { ask, type AppRead } from './app-read';
-import { CheckedBy, FigureChart, Windows } from './saved-parts';
-import { agentName, amount, dayOf, daysLeft, doubtLine, pressedBy, whyUnread } from './saved-words';
+import type { AppRead } from './app-read';
+import { CheckedBy, Doubts, FigureChart, Windows } from './saved-parts';
+import { agentName, amount, dayOf, daysLeft, pressedBy, whyUnread } from './saved-words';
 import { press, Targets, told, type TargetsOfPage } from './target';
 import { dateRange } from './tile';
 
@@ -30,22 +29,22 @@ export function SavedFigures({company,page,read}:{company:string,page:TargetsOfP
 }
 
 function Card({figure,page}:{figure:SavedFigure,page:Page}) {
- const {t,locale}=useI18n(); const id=useId(); const [reading,setReading]=useState(false); const [ending,setEnding]=useState(false);
+ const {t,locale}=useI18n(); const id=useId(); const [ending,setEnding]=useState(false);
  const {value,in_use:used,waiting,window,unit}=figure, now=value?.state==='read'?value.values[0]:null, {figures}=page;
- const readAgain=async()=>{ setReading(true); await ask(`/api/numbers/figures?company=${page.company}&fresh=${figure.key}&tz=${encodeURIComponent(browserZone()??'')}`); setReading(false); page.again(); };
- return <article className="fig" aria-labelledby={id} data-figure={figure.key} aria-busy={reading}>
+ return <article className="fig" aria-labelledby={id} data-figure={figure.key}>
   <header className="fig__h"><h3 id={id}><bdi>{figure.name}</bdi></h3>{figure.doubts.length>0&&<span className="fig__mark"><ShellIcon name="alert"/>{t('numbersSavedDoubtful')}</span>}</header>
   {used&&value&&<><p className={`kpi__val num${now?'':' kpi__val--none'}`} aria-label={now?undefined:t('unavailable')}>{now?<bdi>{amount(now.value,now.unit,locale)}</bdi>:'—'}</p>
-   {value.state==='unread'&&<p className="fig__why" role="alert">{t('numbersSavedNotReadSince',value.began?when(value.began,locale):t('unavailable'),whyUnread(value,used.app,agentName(figures,used.reader,t),t))}</p>}
+   {value.state==='unread'&&<p className="fig__why" role="alert">{t('numbersSavedNotReadSince',value.began?when(value.began,locale):t('unavailable'),whyUnread(value,used,figures,t))}</p>}
    <p className="fig__line">{t(window.kind==='week'?'numbersSavedWeek':'numbersSavedMonth')} · {dateRange(window,locale)} · {daysLeft(window.days_left,t)}</p>
    <p className="fig__line"><bdi>{figure.source}</bdi>{value.state==='read'&&<> · {t('numbersReadAt')} <FeedWhen value={value.at} className="kpi__when"/></>}</p>
    <p className="fig__sentence" dir="auto">{figure.sentence}</p>
-   {used.leaves_out&&<p className="fig__line"><bdi>{value.state==='read'&&value.left_out?t('numbersSavedLeavesOutCount',amount(value.left_out,null,locale),used.leaves_out.words):t('numbersSavedLeavesOut',used.leaves_out.words)}</bdi></p>}
-   {figure.doubts.map(one=><div key={one.by} className="fig__doubt"><p>{doubtLine(one,figures,unit,t,locale)} <q dir="auto">{one.words}</q></p>{one.holds&&figure.targets.some(target=>target.target)&&<p>{t('numbersSavedDoubtHolds')}</p>}</div>)}
-   <Targets figure={figure} name={figure.name} page={page} value={false}/>
-   <FigureChart figure={figure}/>
+   {used.leaves_out&&<p className="fig__line"><bdi>{value.state!=='read'?t('numbersSavedLeavesOut',used.leaves_out.words):value.left_out?t('numbersSavedLeavesOutCount',amount(value.left_out,null,locale),used.leaves_out.words):t('numbersSavedLeavesOutUnread',used.leaves_out.words)}</bdi></p>}
+   <Doubts of={figure} unit={unit} figures={figures}/>
+   {figure.doubts.some(one=>one.holds)&&figure.targets.some(one=>one.target)&&<p className="fig__why">{t('numbersSavedDoubtHolds')}</p>}
+   <Targets figure={figure} name={figure.name} page={page}/>
+   <FigureChart figure={figure} figures={figures}/>
    <How figure={figure} page={page}/>
-   <span className="kpi__acts"><button type="button" className="link-btn" disabled={reading} onClick={()=>void readAgain()}>{t('numbersReadAgain')}</button>
+   <span className="kpi__acts"><button type="button" className="link-btn" disabled={page.reading} onClick={()=>page.again(figure.key)}>{t('numbersReadAgain')}</button>
     {page.owner&&<button type="button" className="link-btn" aria-haspopup="dialog" onClick={()=>setEnding(true)}>{t('numbersSavedSwitchOff')}</button>}</span>
    {ending&&<Confirm page={page} title={t('numbersSavedSwitchOffTitle',figure.name)} text={t('numbersSavedSwitchOffText')} yes={t('numbersSavedSwitchOff')} act={{do:'take_off',key:figure.key,version:used.version}} closed={()=>setEnding(false)}/>}</>}
   {waiting&&<Waiting figure={figure} waiting={waiting} page={page}/>}
@@ -71,17 +70,17 @@ function How({figure,page:{figures}}:{figure:SavedFigure,page:Page}) {
 
 /** A figure or a correction that waits: what it counts, its last eight windows, who checked it, and an Administrator's press. */
 function Waiting({figure,waiting,page}:{figure:SavedFigure,waiting:WaitingVersion,page:Page}) {
- const {t,locale}=useI18n(); const [saving,setSaving]=useState(false); const [ending,setEnding]=useState(false);
- const fix=!!figure.in_use, wants=waiting.wants&&t(({unchecked:'numbersSavedWantsUnchecked',doubted:'numbersSavedWantsDoubted',second:'numbersSavedWantsSecond'} as const)[waiting.wants]);
+ const {t}=useI18n(); const [saving,setSaving]=useState(false); const [ending,setEnding]=useState(false);
+ const fix=!!figure.in_use, wants=waiting.wants&&t(({unchecked:'numbersSavedWantsUnchecked',doubted:'numbersSavedWantsDoubted',second:'numbersSavedWantsSecond',working:'numbersSavedWantsWorking'} as const)[waiting.wants]);
  const use=async()=>{ setSaving(true); const said=await press(page.company,{do:fix?'put_in_place':'switch_on',key:figure.key,version:waiting.version}); setSaving(false); told(said,t); if(said.state!=='unread') page.again(); };
  return <section className="fig__waits" aria-label={t(fix?'numbersSavedWaitsFix':'numbersSavedWaits')}><p className="fig__waits-h"><ShellIcon name="clock"/>{t(fix?'numbersSavedWaitsFix':'numbersSavedWaits')}</p>
   <p className="fig__sentence" dir="auto">{waiting.sentence}</p>
   {waiting.why&&<p className="fig__line">{t('numbersSavedWaitsWhy',agentName(page.figures,waiting.by,t))}<q dir="auto">{waiting.why}</q></p>}
-  <p className="fig__line"><bdi>{waiting.app} · {waiting.tool}</bdi> · {t('numbersSavedProposed')} <bdi>{agentName(page.figures,waiting.by,t)}</bdi></p>
+  <p className="fig__line"><bdi>{waiting.app} · {waiting.tool}</bdi> · {t('numbersSavedProposed')} <bdi>{agentName(page.figures,waiting.by,t)}</bdi> · {t('numbersSavedLooksAfter')} <bdi>{agentName(page.figures,figure.looks_after,t)}</bdi></p>
   {waiting.leaves_out&&<p className="fig__line"><bdi>{t('numbersSavedLeavesOut',waiting.leaves_out.words)}</bdi></p>}
-  <div className="chart-table"><Windows rows={waiting.windows} unit={figure.unit}/></div>
+  <div className="chart-table"><Windows rows={waiting.windows} unit={figure.unit} of={waiting} figures={page.figures}/></div>
   <CheckedBy version={waiting} unit={figure.unit} figures={page.figures}/>
-  {waiting.doubts.map(one=><p key={one.by} className="fig__doubt">{doubtLine(one,page.figures,figure.unit,t,locale)} <q dir="auto">{one.words}</q></p>)}
+  <Doubts of={waiting} unit={figure.unit} figures={page.figures}/>
   <details className="fig__how"><summary>{t('numbersSavedHow')}</summary><code dir="ltr">{JSON.stringify(waiting.question)}</code></details>
   {wants?<p className="fig__why">{wants}</p>:!page.owner&&<p className="fig__line">{t('numbersSavedAdmin')}</p>}
   {page.owner&&<div className="fig__press">{!waiting.wants&&<button type="button" className="btn btn--primary btn--sm" {...whileSaving(saving)} onClick={()=>{ if(!saving) void use(); }}>{t(fix?'numbersSavedPutInPlace':'numbersSavedSwitchOn')}</button>}

@@ -26,6 +26,7 @@ figures = importlib.import_module('gtmworks_plugin.figures')
 routes = importlib.import_module('gtmworks_plugin.figure_routes')
 five = importlib.import_module('gtmworks_plugin.figure_five')
 ask = importlib.import_module('gtmworks_plugin.figure_ask')
+store = importlib.import_module('gtmworks_plugin.figure_store')
 
 @contextlib.contextmanager
 def scope(profile):
@@ -181,7 +182,7 @@ def answered(asked):
             elif asked['do'] == 'own':
                 said_back, said[asked['main']] = {}, asked['says']
             else:
-                said_back = routes.answer(asked['body'], asked['do'], lambda main, profiles, zone: company(zone=zone or CAIRO))
+                said_back = routes.answer(asked['body'], asked['do'], lambda main, profiles, zone: company(zone=routes.zone_kept(scope, main, zone) or CAIRO))
         line = {'n': asked['n'], 'answer': said_back}
     except Exception:  # noqa: BLE001 - told to the test that asked
         line = {'n': asked['n'], 'error': traceback.format_exc()}
