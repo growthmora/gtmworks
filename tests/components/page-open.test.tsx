@@ -6,7 +6,8 @@ import { keepDraft, keepDraftFiles } from '@/lib/unsent-draft';
 import { seedDraft, setDraftValue } from '@/app/settings-draft';
 import { stagePart } from '@/app/conversation/staged-parts';
 import { useKeptText } from '@/app/kept-text';
-import { goesOver, useKeepsPage } from '@/lib/quiet-moment';
+import { goesOver, keptWordsHold, useKeepsPage } from '@/lib/quiet-moment';
+import { bringsReleases } from '@/lib/new-release';
 
 // #5814: a page told that a newer build serves loads itself at its first quiet moment, once for that build. The server's half (when a
 // page is told) is tests/page-open.test.mjs; what is there after the load is tests/page-loads-itself.spec.ts.
@@ -150,6 +151,28 @@ test('words on the page itself hold it, unless the browser keeps them or leaving
  field('Loose').focus(); keepDraft('p', 'other', 'nowhere else', []);
  await seconds(70); expect(load).not.toHaveBeenCalled();
  type(field('Loose'), ''); await seconds(3); expect(load).toHaveBeenCalledOnce();
+});
+
+// #5796: what the Device app adds to it (device/main.tsx, device/release.ts).
+test('in the Device app kept words and a card being answered hold the page for an hour after the last of them, and words sent do not', async () => {
+ hidden = true; keptWordsHold(3_600_000); const minutesOn = (count: number) => { vi.setSystemTime(Date.now() + count * 60_000); return seconds(5); };
+ try {
+  await draw(<><Kept name="Message"/><textarea aria-label="Instructions"/></>); typeKept('Message', 'Good'); told(); await minutesOn(30); typeKept('Message', 'Good morning'); await minutesOn(58); expect(load).not.toHaveBeenCalled();
+  await minutesOn(2); expect(load).toHaveBeenCalledOnce();
+  load.mockReset(); Socket.all.at(-1)!.says('gC'); typeKept('Message', 'Again'); await seconds(90); expect(load).not.toHaveBeenCalled(); typeKept('Message', ''); await seconds(3); expect(load).toHaveBeenCalledOnce();
+  // A setting asks before it is lost while it is not saved, and holds nothing once it is.
+  load.mockReset(); Socket.all.at(-1)!.says('gS'); seedDraft('agent', { soul: '' }); type(field('Instructions'), 'Be brief'); setDraftValue('agent', 'soul', 'Be brief'); await seconds(70); expect(load).toHaveBeenCalledOnce();
+  load.mockReset(); Socket.all.at(-1)!.says('gD'); stagePart('q-held', 0, now => ({ ...now, picks: [1] })); await minutesOn(58); expect(load).not.toHaveBeenCalled(); await minutesOn(2); expect(load).toHaveBeenCalledOnce();
+ } finally { keptWordsHold(0); }
+});
+
+test('a page that brings the release to the device first looks for its quiet moment only once it is there, or did not come', async () => {
+ hidden = true; let come = () => {}; const asked: string[] = [];
+ const undo = bringsReleases(build => { asked.push(build); return new Promise((resolve, reject) => { come = asked.length === 1 ? () => resolve(null) : () => reject(new Error('gone')); }); });
+ try {
+  await draw(); told(); await seconds(300); expect(asked).toEqual(['gB']); expect(load).not.toHaveBeenCalled(); come(); await seconds(3); expect(load).toHaveBeenCalledOnce();
+  Socket.all.at(-1)!.says('gC'); await seconds(90); expect(load).toHaveBeenCalledOnce(); come(); await seconds(3); expect(load).toHaveBeenCalledTimes(2);
+ } finally { undo(); }
 });
 
 test('a message the browser refused to keep holds the page, its words and its files alike', async () => {

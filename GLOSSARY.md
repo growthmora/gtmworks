@@ -173,7 +173,7 @@ The place outside its server an install names for its full backups: an S3-compat
 _Avoid_: repository, remote backup, backup target
 
 **Device app** (ADR 0115; so far All conversations and the frame around it, #5783, the Agents, the Skills, the Library and Settings, #5793, and a Conversation, a new chat and the Team chat, #5791):
-gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release.
+gtmworks's own screens running from files kept on the person's device, asking the install only for data. It looks and works as the pages the server draws, because both draw the same components, and it opens in a browser or in the Desktop program. Each install serves its own, so the screens and the server are always of one release. While the install does not answer, its screens open as they were last read, and say so.
 _Avoid_: client, frontend, SPA, native app
 
 **Desktop program** (ADR 0115):

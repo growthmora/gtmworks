@@ -1,0 +1,5 @@
+{
+ "issue": 5796,
+ "date": "2027-01-01",
+ "en": { "title": "The Device app goes on when the connection drops", "body": "Its screens open as they were last read, a line says since when there is no connection, a message you send goes once it is back, and a new version waits until you are done writing." }
+}

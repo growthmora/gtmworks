@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { movedCode } from '@/lib/holding.mjs';
+import { reopens } from '@/lib/install-reach';
 
 // The live stream of an Agent's Screen in its large view (#713, ADR 0060): one WebSocket to gtmworks's own
 // /api/display/ws (lib/screen-stream.mjs), open while the view is open on an awake Screen. Its binary frames are the
 // Screen's RFB stream, drawn by noVNC into `target`; its text frames say who controls the Screen. Taking control and
 // giving it back are asked on the same socket, and closing it (the view closed, the page left) gives control back.
 // The picture is shown live only while a stream is open: when another person holds control there is none, since it may
-// show what they type. A socket that drops is opened again after a moment while the view stays open; one refused for a
+// show what they type. A socket that drops is opened again by the page's one rule (lib/install-reach.ts) while the view stays open; one refused for a
 // session that needs refreshing first reads the Screen's state, which refreshes it. Control held when a socket drops is
 // the person's still when the server has not yet found the old socket dead, which hands it to the new one (#752): the
 // page says control went back only once the new socket says someone else has it, or as the stream ends (`lost`). `lost`
@@ -40,7 +41,6 @@ class StreamChannel {
 }
 
 // `movedCode`: another process of gtmworks's server carries the Screen from here on (#4494), and its socket is opened at once.
-const retryMs = 2000;
 // The Engine ends the stream of a page that sends it more (bots/desktop/rfb_filter.py: 256 KiB, the message's own bytes in it).
 const pasteLimit = 250_000;
 export function useScreenLive({ company, agent, on, label, target, onStale }: { company: string, agent: string, on: boolean, label: string, target: React.RefObject<HTMLDivElement | null>, onStale: () => void }, events: Events) {
@@ -71,7 +71,7 @@ export function useScreenLive({ company, agent, on, label, target, onStale }: { 
   useEffect(() => {
     if (!on) return;
     closed.current = false;
-    let ended = false; let retry: ReturnType<typeof setTimeout> | undefined; let channel: StreamChannel | null = null;
+    let ended = false; let channel: StreamChannel | null = null;
     // noVNC is told first, while it is still connected; it then closes its channel itself.
     const stopStream = () => { const client = rfb.current; rfb.current = null; try { client?.disconnect(); } catch { /* already disconnected */ } channel?.close(); channel = null; setLive(false); };
     const startStream = async (open: WebSocket) => {
@@ -108,6 +108,7 @@ export function useScreenLive({ company, agent, on, label, target, onStale }: { 
         if (message.stream === 'open') void startStream(open);
         else if (message.stream === 'closed') stopStream();
         if (message.control) {
+          again.opened();
           const was = mine.current, regained = regaining.current; mine.current = message.control === 'mine'; regaining.current = false; setReconnecting(false);
           if (regained && !mine.current) handlers.current.lost('other');
           setControl(message.control); setBy(message.by ?? '');
@@ -126,19 +127,20 @@ export function useScreenLive({ company, agent, on, label, target, onStale }: { 
         const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
         // A socket that dropped on its own while in control: the view still reads as theirs until the next socket says
         // whether it is (#752).
-        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; if (event.code !== movedCode) setReconnecting(true); retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs); return; }
+        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; if (event.code !== movedCode) setReconnecting(true); again.closed(event.code === movedCode); return; }
         setControl('agent'); setBy(''); setReconnecting(false);
         if (held) handlers.current.lost('other');
         if (event.code === 4001 || event.code === 4404) { onStale(); return; }
         if (event.code === 4401) onStale();
-        retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs);
+        again.closed(event.code === movedCode);
       });
     };
+    const again = reopens(connect);
     connect();
     // The stream ends with the view, when the Screen sleeps or goes, or as the page leaves: control this page held, or was
     // regaining after a drop, goes back with it and is said here, the one place that knows (#1184).
     return () => {
-      ended = true; clearTimeout(retry); stopStream();
+      ended = true; again.end(); stopStream();
       const open = socket.current; socket.current = null;
       const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
       open?.close(1000);

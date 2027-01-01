@@ -23,7 +23,7 @@ const notWords=new Set(['checkbox','radio','range','color','button','submit','re
 const touches=['pointerdown','pointermove','keydown','wheel','touchstart'] as const;
 
 // On the document, where the page around a frame finds what the frame's own code or itself noted there.
-type Noted={typed:Set<Element>,touched:number};
+type Noted={typed:Set<Element>,kept:Map<Element,number>,touched:number};
 type Noting=Document&{gtmworksNoted?:Noted};
 /** The document in a frame, once it is a page of gtmworks's own; null for any other. */
 function pageIn(frame:unknown):Noting|null {
@@ -32,7 +32,7 @@ function pageIn(frame:unknown):Noting|null {
 const framesOf=(page:Document)=>[...page.querySelectorAll('iframe')].flatMap(frame=>pageIn(frame)??[]);
 function note(page:Noting):Noted {
  if(page.gtmworksNoted) return page.gtmworksNoted;
- const noted:Noted=page.gtmworksNoted={typed:new Set(),touched:Date.now()}; const on={capture:true,passive:true};
+ const noted:Noted=page.gtmworksNoted={typed:new Set(),kept:new Map(),touched:Date.now()}; const on={capture:true,passive:true};
  page.addEventListener('input',event=>{ noted.typed.add(event.composedPath()[0] as Element); },on);
  for(const each of touches) page.addEventListener(each,()=>{ noted.touched=Date.now(); },on);
  page.addEventListener('load',event=>{ const inside=pageIn(event.target); if(inside) note(inside); },true);
@@ -43,9 +43,18 @@ function note(page:Noting):Noted {
 export const notePage=()=>void note(document);
 
 const wordsOf=(field:Element)=>('value' in field?String(field.value):field.textContent??'').trim();
+// Words kept in the browser would be back after the load, so they hold no page the server draws. The Device app does not load over them
+// while they are fresh (#5796): a person who stopped to think finds the page as they left it. Not for good: a draft left behind would hold the release for days.
+let keptHold=0;
+/** From here on, what a person wrote or chose and has not sent holds the page for so long after, in ms, even where the browser keeps it. */
+export const keptWordsHold=(ms:number)=>{ keptHold=ms; };
+/** Whether what was written or chosen at that time holds the page still. */
+export const stillHolds=(at:number)=>keptHold>0&&Date.now()-at<keptHold;
 /** Whether words typed here would be lost: a search typed over a list outside a window is no one's writing. */
 function holdsWords(page:Noting) {
- const {typed}=note(page);
+ const {typed,kept}=note(page);
+ for(const [field,at] of kept) if(!field.isConnected||!stillHolds(at)) kept.delete(field);
+ if([...kept.keys()].some(wordsOf)) return true;
  for(const field of typed) if(!field.isConnected||notWords.has((field as HTMLInputElement).type)||field.tagName==='SELECT') typed.delete(field);
  // A file input is often emptied once its file is taken in.
  return [...typed].some(field=>{ const {type}=field as HTMLInputElement, inWindow=!!field.closest(windows); return type==='file'?inWindow:wordsOf(field)&&(inWindow||type!=='search'); });
@@ -62,7 +71,7 @@ function refuses(page:Document) {
 /** Whether this moment is quiet. */
 export function quiet(page:Document=document):boolean {
  const all=(at:Document):Document[]=>[at,...framesOf(at).flatMap(all)]; const pages=all(page), now=Date.now();
- return (page.hidden||pages.every(one=>now-note(one).touched>=untouched&&!inOther(one)))&&!pages.some(one=>holdsWords(one)||plays(one)||refuses(one));
+ return (page.hidden||pages.every(one=>now-note(one).touched>=untouched&&!inOther(one)))&&!pages.some(one=>refuses(one)||holdsWords(one)||plays(one));
 }
 
 /** While `busy` answers yes, the page does not load itself. Answers how to end it. */
@@ -72,8 +81,13 @@ export function keepsPage(busy:()=>boolean):()=>void {
  window.addEventListener(mayLoad,asked); return ()=>window.removeEventListener(mayLoad,asked);
 }
 export function useKeepsPage(busy:boolean) { useEffect(()=>busy?keepsPage(()=>true):undefined,[busy]); }
-/** What `field` holds is kept, or asks before it is lost: it holds the page no more, until something else is typed in it. */
-export function wordsKept(field:Element|null) { if(field&&!field.closest(windows)) (document as Noting).gtmworksNoted?.typed.delete(field); }
+/** What `field` holds is kept, or asks before it is lost: it holds the page no more, until something else is
+ * typed in it, but for the Device app's time (`keptWordsHold`). `asks`: the part asks before they are lost for as long as they are not
+ * saved, so they hold no longer than that. */
+export function wordsKept(field:Element|null,asks=false) {
+ const noted=(document as Noting).gtmworksNoted;
+ if(field&&!field.closest(windows)&&noted?.typed.delete(field)&&keptHold&&!asks) noted.kept.set(field,Date.now());
+}
 
 // What goes over a load, in the tab's own storage. Read as the page starts, and only that of a load just made: the person's own
 // reload, or a link opened later, begins as it always did. Each name begins with the window's own: the page and the one in Lead's dock may show the same chat.

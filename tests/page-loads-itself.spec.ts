@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { doorOf } from './doors';
 import { hide, holdsPage } from './held-page';
 import { laneHermes } from './lane-hermes';
 import { secondWeb } from './second-web';
@@ -39,6 +40,8 @@ const stays = async (page: Page) => { await expect.poll(() => page.evaluate(() =
 /** Tells the open pages of a version newer still, as each run of the updater does. */
 let version = 0; const told = async () => { await second.serves(`gnewer${++version}`); };
 const loaded = async (page: Page) => { await expect.poll(() => same(page).catch(() => true), { timeout: 20000 }).toBe(false); };
+/** The Device app holds the page over fresh words and choices for an hour (#5796): it stays, and an hour later loads. */
+const hourOn = async (page: Page) => { if (await doorOf(page.context()) === 'server') return; await stays(page); await page.evaluate(() => { const now = Date.now.bind(Date); Date.now = () => now() + 3_600_000; }); };
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
 const ready = (page: Page) => expect(box(page)).toHaveAttribute('data-early-enter-taken', '');
 
@@ -47,7 +50,7 @@ test('words and a file not sent yet are back in the box, the chat\'s tab too, an
  await page.addInitScript(() => { Math.random = () => 0; }); await signIn(page, 'omar@example.com', `${at}/conversations/${chat(2)}`); await ready(page);
  await page.locator('.composer input[type=file]').setInputFiles({ name: 'dvořák.csv', mimeType: 'text/csv', buffer: Buffer.from('week,spend\n1,100\n') });
  await box(page).fill('Read the report'); await expect(page.locator('.att-row')).toContainText('dvořák.csv');
- const tabs = await page.locator('.chat-tabs a').count(); await mark(page); await hide(page); await told(); await loaded(page);
+ const tabs = await page.locator('.chat-tabs a').count(); await mark(page); await hide(page); await told(); await hourOn(page); await loaded(page);
  await ready(page); await expect(box(page)).toHaveValue('Read the report'); await expect(page.locator('.att-row')).toContainText('dvořák.csv');
  await expect(page).toHaveURL(new RegExp(`/conversations/${chat(2)}$`)); await expect(page.locator('.chat-tabs a')).toHaveCount(tabs);
  // Still of the old build, told again of the same version as its socket opened: it finds its two quiet moments, and stays.
@@ -71,7 +74,7 @@ test('answers chosen and written on a question\'s card, not confirmed yet, are o
  const card = page.locator('.reply-card--parts'); await expect(card.getByRole('status')).toHaveText('0 of 2 answered', { timeout: 20000 });
  await card.getByRole('button', { name: 'Team' }).click(); await card.getByLabel('Your answer to: Anything else?').fill('Before Friday');
  // The Turn waits on the person, for as long as they like: it does not hold the page.
- await mark(page); await hide(page); await told(); await loaded(page);
+ await mark(page); await hide(page); await told(); await hourOn(page); await loaded(page);
  await expect(card.getByRole('status')).toHaveText('2 of 2 answered', { timeout: 20000 });
  await expect(card.getByRole('button', { name: 'Team' })).toHaveAttribute('aria-pressed', 'true'); await expect(card.getByLabel('Your answer to: Anything else?')).toHaveValue('Before Friday');
  await card.getByRole('button', { name: 'Confirm and continue' }).click(); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Noted.', { timeout: 20000 });

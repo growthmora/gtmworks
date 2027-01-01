@@ -16,6 +16,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import '@/app/shell.css';
 import './plan-frame.css';
 import { printsFrame, showsCard } from './plan-print';
+import { onReach } from '@/lib/install-reach';
 
 // The Plan board Add-on's page inside gtmworks's frame (#1366). The address follows the Add-on's own pages: each page it
 // loads is written into the address bar as the frame's address (/c/<slug>/plan/<page>), replacing the entry the browser
@@ -74,7 +75,7 @@ async function saveRest(event:Event) {
  if(!saving++) window.addEventListener('beforeunload',stay);
  try {
   await after?.catch(()=>{});
-  for(const {url,init} of writes) { if(navigator.onLine===false) await new Promise(back=>addEventListener('online',back,{once:true}));
+  for(const {url,init} of writes) { if(navigator.onLine===false) await new Promise<void>(back=>{ const off=onReach(()=>{ off(); back(); }); });
    const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
  } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
 }

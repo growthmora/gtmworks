@@ -5,6 +5,7 @@ import { sideHost, type NewChat } from '@/lib/side-frame';
 import { becomeTab, joinTabs, loseTabs, noTabs, openTab, readTabs, sameTabs, type ChatTab, type ChatTabs } from '@/lib/chat-tabs.mjs';
 import { newId } from '@/lib/new-id';
 import type { InstallTabs } from '@/lib/open-tabs';
+import { cutOffSince } from '@/lib/install-reach';
 
 // A person's tabs, of chats and of boards (#5171), in one Company (#5035, lib/chat-tabs.mjs), kept in this browser under that person's and that Company's
 // own key, so another person signed in here finds none of them; what is kept is addresses, never a chat's title or words, nor a board's name. The
@@ -86,7 +87,7 @@ function made(person:string,company:string,name:string):Store {
  const send=async()=>{
   if(sending||!listeners.size) return;
   clearTimeout(timer); read(); if(!unsent()) return;
-  if(!navigator.onLine) { later(); return; }
+  if(!navigator.onLine||cutOffSince()!==null) { later(); return; }
   sending=true; const was=agreed.revision, tabs=keys(); let failed=false;
   // The same list sent again has the revision it had, so a write whose answer was lost is known for this browser's own.
   let write=agreed.sent.find(one=>sameTabs(one.tabs,tabs));

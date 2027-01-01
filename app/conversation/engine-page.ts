@@ -2,6 +2,7 @@
 import { readOrder } from '@/lib/read-order';
 import { createContext, use, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { read as readRoute } from '@/lib/together.mjs';
+import { onReach } from '@/lib/install-reach';
 import { useHydrated } from '@/lib/hydrated';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere } from '@/lib/sending';
@@ -177,8 +178,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // time: a later one takes the earlier one's place. Answers how its first read went. A Turn's end asks for itself (`endRead`).
  const chain=useRef<{at:number,left?:boolean,timer?:ReturnType<typeof setTimeout>}>({at:0});
  const readUntilLanded=async(how?:Asked)=>{
-  const held=chain.current, mine=++held.at; clearTimeout(held.timer);
-  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at&&!held.left) held.timer=setTimeout(()=>void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))),wait); };
+  const held=chain.current, mine=++held.at; clearTimeout(held.timer); held.timer=undefined;
+  const on=(outcome:Refreshed,wait:number)=>{ if(outcome==='again'&&mine===held.at&&!held.left) held.timer=setTimeout(()=>{ held.timer=undefined; void refreshRef.current().then(next=>on(next,Math.min(wait*2,15000))); },wait); };
   const first=await refreshRef.current(how); on(first,1000);
   return first;
  };
@@ -196,10 +197,12 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    lastAsk.current=now; void readUntilLanded();
   };
   window.addEventListener('focus',shown);
+  // A read that waits to be asked again is asked as soon as the install answers (lib/install-reach.ts).
+  const off=onReach(()=>{ if(asked.timer===undefined) return; lastAsk.current=Date.now(); void readUntilLanded(); });
   document.addEventListener('visibilitychange',shown);
   // A read this mount left out is dropped when it goes (#1914): a later mount's cut may have forgotten the kept page,
   // and a read asked before it must not write it back.
-  return ()=>{ asked.at++; asked.left=true; clearTimeout(asked.timer); store.leave(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+  return ()=>{ asked.at++; asked.left=true; clearTimeout(asked.timer); store.leave(); off(); window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
  },[company,conversation,store]);
  const more=async()=>{
   if(!store.olderBegin()) return false;

@@ -13,6 +13,7 @@ import { caughtUp, viewFolder, withThought } from '@/lib/live-steps.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveSumming, LiveThought, LiveView, LiveWait } from '@/lib/live-steps.mjs';
 import type { LiveBeat } from '@/lib/live-beat.mjs';
 import type { TeamShelf } from '@/lib/engine/turns.mjs';
+import { doubtReach, onReach } from '@/lib/install-reach';
 
 // An Agent's Team chat Turn as it happens (#2081, ADR 0041): the page reads gtmworks's own live route
 // (app/api/team-chat-live), never the Engine, and draws what it reads with the Conversation's own parts, which take the
@@ -62,7 +63,8 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
   // What is drawn of the open Turn's thinking and words, which a read of it from its start in another process has yet to reach.
   let drawn={thought:'',said:''};
   const clear=()=>{ drawn={thought:'',said:''}; setView(null); setDetails(new Map()); setReply(''); setThoughts([]); setWriting(false); setWait(''); setSumming(false); setWorking(false); setAsking([]); };
-  const rest=(ms:number)=>new Promise<void>(resolve=>{ const timer=setTimeout(resolve,ms); stopped.signal.addEventListener('abort',()=>{ clearTimeout(timer); resolve(); },{once:true}); });
+  // Over sooner once it is worth trying at once (lib/install-reach.ts), and as the chat is left.
+  const rest=(ms:number)=>new Promise<void>(resolve=>{ const over=()=>{ clearTimeout(timer); off(); stopped.signal.removeEventListener('abort',over); resolve(); }, timer=setTimeout(over,ms), off=onReach(over); stopped.signal.addEventListener('abort',over); });
   const read=async()=>{
    // `moved` (#4494): another process of gtmworks's server holds the chat from here on. It is read there at once, and what is
    // drawn of the open Turn stays until that read has it.
@@ -120,7 +122,7 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
        else if('steps' in line) { const next=line as LiveView; setWait(''); setSumming(false); if(next.steps.length||next.now) setWriting(false); setView(before=>onThisClock(next,before)); setWorking(true); }
       }
      }
-    } catch { if(stopped.signal.aborted) return; }
+    } catch { if(stopped.signal.aborted) return; doubtReach(); }
     if(stopped.signal.aborted) return;
     if(moved) { failures=0; continue; }
     // A read that ended with the page still open begins again: at once after one that carried something, slower after

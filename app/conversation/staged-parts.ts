@@ -5,7 +5,7 @@
 // leaves it as it was, and words sent from the message box answer the parts it leaves open (app/conversation/transcript.tsx).
 import { useSyncExternalStore } from 'react';
 import type { LivePart } from '@/lib/conversation-live.mjs';
-import { broughtOver, goesOver, wordsKept } from '@/lib/quiet-moment';
+import { broughtOver, goesOver, keepsPage, stillHolds, wordsKept } from '@/lib/quiet-moment';
 
 // A part's answer on its way: picks (their indexes), words, or skipped.
 export type PartGiven={choice:number|number[]}|{text:string}|{skip:true};
@@ -16,10 +16,12 @@ const mark='staged:', kept=new Map(broughtOver<readonly Stage[]>(mark)); const l
 const listen=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const tell=()=>{ for(const listener of listeners) listener(); };
 
+// A card being answered holds the Device app's page as fresh words do.
+let staged=-Infinity; keepsPage(()=>kept.size>0&&stillHolds(staged));
 goesOver(over=>{ for(const [question,stages] of kept) over[mark+question]=stages; });
 
 export function stagePart(question:string,at:number,change:(now:Stage)=>Stage) {
- const now=[...kept.get(question)??none]; now[at]=change(now[at]??emptyStage); kept.set(question,now); wordsKept(document.activeElement); tell();
+ const now=[...kept.get(question)??none]; now[at]=change(now[at]??emptyStage); kept.set(question,now); staged=Date.now(); wordsKept(document.activeElement); tell();
 }
 // Once it is settled, whoever answered it.
 export function clearStages(question:string) { if(kept.delete(question)) tell(); }

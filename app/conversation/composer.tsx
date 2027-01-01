@@ -27,6 +27,7 @@ import { ShelfPanel } from '@/app/conversation/shelf';
 import { citesOf } from '@/lib/cites.mjs';
 import type { Attached } from './answer-send';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
+import { cutOffSince, onReach } from '@/lib/install-reach';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
 // square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
@@ -162,10 +163,10 @@ export function ConversationComposer({company,conversation,record,writer,chooses
  // A look again after the server refused a hand-off because a Turn runs, or did not answer it, and how many came in a row.
  const lookAgain=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const lookTries=useRef(0);
  useEffect(()=>()=>clearTimeout(lookAgain.current),[]);
- // The browser back on its network looks at once: nothing else wakes a queue whose Turn ended while it was off (#4175).
+ // The install back in reach, it looks at once: nothing else wakes a queue whose Turn ended while it was off (#4175).
  useEffect(()=>{
   const back=()=>{ clearTimeout(lookAgain.current); lookTries.current=0; setHanded(count=>count+1); };
-  window.addEventListener('online',back); return ()=>window.removeEventListener('online',back);
+  return onReach(back);
  },[]);
  // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
  // while it is still the next one (none that a Stop paused is), unless it is the one Send next sends now (`alone`). The
@@ -217,8 +218,8 @@ export function ConversationComposer({company,conversation,record,writer,chooses
  const head=nextUp(queue);
  useEffect(()=>{
   if(!queueing||queueing.busy||!head||editing?.id===head.id) return;
-  // With no network the message would only be marked as maybe sent: it waits, whole, for the browser to be back on it.
-  if(navigator.onLine===false) return;
+  // Cut off, the message would only be marked as maybe sent: it waits, whole, for the install to answer again.
+  if(navigator.onLine===false||cutOffSince()!==null) return;
   void hand(head.id);
  },[queueing?.busy,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
  // While a live voice conversation takes the box's place, no queued message is edited in it: what the person says would be
@@ -294,7 +295,8 @@ export function ConversationComposer({company,conversation,record,writer,chooses
     change(queue=>queueActs.add(queue,typed,id,sendKey,undefined,carries));
     return {queued:new Promise<Accepted|null>(resolve=>handedOver.current.set(id,resolve))};
    };
-   if(canWait&&(queueing.busy||queue.entries.length>0)) return wait();
+   // So does one sent while the page is cut off (#5796): it goes, once, when the install answers again.
+   if(canWait&&(queueing.busy||queue.entries.length>0||cutOffSince()!==null)) return wait();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!attached&&isCommand(typed)) {
     const session=queueing?sessionCommand(typed):null;

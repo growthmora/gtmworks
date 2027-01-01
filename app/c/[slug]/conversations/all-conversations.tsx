@@ -23,6 +23,7 @@ import type { ConversationAsked, ConversationCursor, ConversationPage, Conversat
 import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { yearSaid } from '@/lib/work-date.mjs';
 import { useChatNames } from '@/app/chat-name';
+import { cutOffSince, doubtReach, onReach } from '@/lib/install-reach';
 // A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
 // page so this module imports no server code.
 export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
@@ -59,6 +60,8 @@ const sameWords=(title:string,line:string)=>title.trim().startsWith(line.trim().
 // The list from its first page on, as far as `reach` rows, each row once; null when a read fails (#1612). The server is asked
 // for all of them at once, and for a page more while it answers fewer.
 async function readThrough(read:ListPageReader,company:string,asking:Asked,reach:number):Promise<ShownPage|null> {
+ // Cut off, nothing is asked: the list stays as it is, and is read once the install answers again.
+ if(cutOffSince()!==null) return null;
  let found=await read(company,asking.show,{...choicesOf(asking),...(reach?{reach}:{})},null).catch(()=>null);
  if(!found) return null;
  let joined:ShownPage=reach?{...found,extended:true}:found;
@@ -189,8 +192,8 @@ export default function AllConversations({slug,company,person,tab,first,people,c
  useEffect(()=>{ if(!page||shownFor!==asked) return; id.current??=newId();
   keep({id:id.current,person,company,asked,page}); noteTop(id.current,box.current);
   keepPageNarrowed('conversations',asked.q.trim()||filtersOn(asked.filters)?{q:asked.q,filters:asked.filters}:null); },[page,asked,shownFor,person,company]);
- // Back on its network, the browser reads what it could not.
- useEffect(()=>{ if(!failed) return; const back=()=>drawn.current.again(); window.addEventListener('online',back); return ()=>window.removeEventListener('online',back); },[failed]);
+ // Once the install answers again, the browser reads what it could not.
+ useEffect(()=>{ if(!failed) return; doubtReach(); return onReach(()=>drawn.current.again()); },[failed]);
  // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
  // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
  // page extended or replaced meanwhile. A list extended by Show more is read again page by page, as far as it reached, so

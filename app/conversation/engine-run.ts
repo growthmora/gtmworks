@@ -18,6 +18,7 @@ import type { Refreshed } from '@/app/conversation/engine-page';
 import type { Filing } from '@/lib/turn-filing';
 import type { LiveShelf } from '@/lib/engine/turns.mjs';
 import { shelfChanged, shelfSeenOf } from '@/app/conversation/shelf';
+import { doubtReach, onReach } from '@/lib/install-reach';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): read from gtmworks's own live
 // route (app/api/conversation-live), never from the Engine. Its view is the Run's steps so far and the call it makes
@@ -134,7 +135,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [begun,setBegun]=useState<ReadonlySet<string>>(()=>new Set());
  // Whether a live read is on, the one looking for the next Run included: none on, the row holds no Run that works.
  const [following,setFollowing]=useState(open);
- // Whether the page cannot reach gtmworks's server (#1588): the browser says it is offline, or the live read did not
+ // Whether the page cannot reach gtmworks's server (#1588): the page is cut off (lib/install-reach.ts), or the live read did not
  // come back. It stays until a live read comes back, which is the first word that the page can reach the server again.
  const [noConnection,setNoConnection]=useState(false);
  const reading=useRef<AbortController|null>(null);
@@ -337,7 +338,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       }
      }
     }
-   } catch { if(stopped.signal.aborted) return; end='unreachable'; }
+   } catch { if(stopped.signal.aborted) return; end='unreachable'; doubtReach(); }
    if(stopped.signal.aborted) return;
    if(end==='ended'||end==='gone'||end==='none') {
     // No Turn open at all: no retry waits either.
@@ -404,7 +405,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
   };
   void read(0);
  },[company,conversation,settle,setRetry,setSteers,filing,applyLimit]);
- // The browser's own connection (#1588): a lost one says so in place of "Thinking", and a returning one asks the read
+ // The page's own word on the install (#1588, lib/install-reach.ts): a lost one says so in place of "Thinking", and one that is back asks the read
  // again at once, whether it was between tries or still waiting on the old connection, rather than wait it out.
  useEffect(()=>{
   const down=()=>setNoConnection(true);
@@ -417,8 +418,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    reading.current=null; stopped.abort(); again.current=null;
    follow(...followingNow.current);
   };
-  window.addEventListener('offline',down); window.addEventListener('online',up);
-  return ()=>{ window.removeEventListener('offline',down); window.removeEventListener('online',up); };
+  return onReach(up,down);
  },[follow]);
  // A read in progress stops only when the page goes or follows another Conversation (#1077). The page can be drawn again
  // with no open Run while the read after a Run's end still waits for the reply: an Agent was made, and the live route

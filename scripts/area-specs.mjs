@@ -524,6 +524,12 @@ const SPEC_NAMES = {
   'lib/takeover.mjs': 'conversation',
   // When an open page may load itself for a new version (#5814).
   'lib/quiet-moment.ts': 'page-loads-itself',
+  'lib/new-release.ts': 'page-loads-itself',
+  // Whether the install answers, and what the Device app keeps for when it does not (#5796).
+  'lib/install-reach.ts': 'device-app-offline',
+  'lib/kept-reads.ts': 'device-app-offline',
+  'lib/messages/areas/connection': 'device-app-offline',
+  'app/reach-line': 'device-app-offline',
 };
 
 const wordsOf = name => name.replace(/\.(?:d\.mts|tsx?|mjs|css|json|py|spec\.ts)$/, '').split(/[/.-]/).filter(Boolean);

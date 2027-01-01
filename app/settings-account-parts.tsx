@@ -3,6 +3,7 @@ import { readOrder } from '@/lib/read-order';
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { deviceCookie, movedScreens } from '@/lib/device-screens.mjs';
+import { forgetDeviceApp, forgetReads } from '@/lib/kept-reads';
 import { whileSaving } from './while-saving';
 import { useSettingsRedraw } from './settings-redraw';
 import { applyReduceMotion } from './reduce-motion-mark';
@@ -51,7 +52,7 @@ export function DeviceAppSwitch({slug}:{slug:string}) {
  const change=()=>{
   document.cookie=`${deviceCookie}=${on?'':'on'}; path=/; max-age=${on?0:31536000}; samesite=lax`;
   deviceAppChanged.forEach(changed=>changed());
-  if(!on) location.assign(`/c/${slug}/${movedScreens.conversations.path}`);
+  if(on) void forgetDeviceApp(); else location.assign(`/c/${slug}/${movedScreens.conversations.path}`);
  };
  return <section className="dp-sec" aria-labelledby={`${id}-head`}><h4 className="dp-label" id={`${id}-head`}>{t('accountDevice')}</h4>
   <div className="panel-card"><div className="panel-row">
@@ -224,7 +225,7 @@ export function LeaveAccount() {
   try {
    const answer=await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all})});
    if(!answer.ok) { setError(t('accountSignOutFailed')); return; }
-   window.location.assign('/sign-in');
+   await forgetReads(); window.location.assign('/sign-in');
   } catch { setError(t('accountSignOutFailed')); }
  });
  const signOutHere=()=>{ if(!pending) void signOut(false); };
@@ -234,7 +235,7 @@ export function LeaveAccount() {
   try {
    const answer=await fetch('/api/account',{method:'DELETE'});
    const body=await answer.json().catch(()=>({})) as {error?:string,companies?:string[]};
-   if(answer.ok) { window.location.assign('/sign-in'); return; }
+   if(answer.ok) { await forgetReads(); window.location.assign('/sign-in'); return; }
    setError(body.error==='lastOwner'?t('accountDeleteLastOwner',new Intl.ListFormat('en',{type:'conjunction'}).format(body.companies??[])):body.error==='installOwner'?t('accountDeleteInstallOwner'):t('accountDeleteFailed'));
   } catch { setError(t('accountDeleteFailed')); }
  }); };

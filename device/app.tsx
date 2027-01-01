@@ -3,6 +3,9 @@ import { CompanyFrame } from '@/app/company-frame';
 import ErrorPage from '@/app/error';
 import NotFound from '@/app/not-found';
 import { WindowParts } from '@/app/window-parts';
+import { ReachLine } from '@/app/reach-line';
+import { useKeptAt } from './kept';
+import { useRelease } from './release';
 import { AddressContext, NotFoundError, type Address } from './next-navigation';
 import { never } from './reads';
 import { committed, follow, followSteps, written, type State } from './router';
@@ -43,5 +46,6 @@ export function DeviceApp({first,at}:{first:State,at:number}) {
  },[state]);
  const {pathname,search,place}=state;
  const address=useMemo<Address>(()=>({pathname,search:new URLSearchParams(search),params:{slug:place.slug},segments:place.pathname.split('/').slice(3)}),[pathname,search,place]);
- return <AddressContext value={address}><WindowParts at={at}><Boundary at={place.pathname}><Drawn {...state}/></Boundary></WindowParts></AddressContext>;
+ const readAt=useKeptAt(place.ask), take=useRelease();
+ return <AddressContext value={address}><WindowParts at={at} line={<ReachLine readAt={readAt} take={take}/>}><Boundary at={place.pathname}><Drawn {...state}/></Boundary></WindowParts></AddressContext>;
 }

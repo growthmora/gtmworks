@@ -10,6 +10,7 @@ import { markStyle } from './projects';
 import { focusBack, useFocusNext, whileSaving } from './while-saving';
 import { useBack } from './use-back';
 import './conversation-labels.css';
+import { onReach } from '@/lib/install-reach';
 
 // A person's own coloured labels on their Conversations (#3908): kept for them alone, per Company, on the server
 // (public.conversation_labels and public.conversation_label_marks, app/api/conversation-labels), so their laptop and
@@ -69,7 +70,7 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
   let stopped = false; let timer: ReturnType<typeof setTimeout> | undefined; let failures = 0;
   // Another Company's or person's labels are never shown while this one's are read.
   reads.fence(); store.set(empty);
-  // A read that failed is asked again, slower each time, and at once when the network is back or the person asks.
+  // A read that failed is asked again, slower each time, and at once when the install answers again or the person asks.
   const ask = async () => {
    clearTimeout(timer);
    const taken = await read();
@@ -79,9 +80,9 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
    timer = setTimeout(() => void ask(), Math.min(2000 * 2 ** failures++, 60000));
   };
   const now = () => { if (store.get().state === 'read') return; failures = 0; void ask(); };
-  again.current = now; window.addEventListener('online', now);
+  again.current = now; const off = onReach(now);
   void ask();
-  return () => { stopped = true; reads.fence(); clearTimeout(timer); again.current = nothing; window.removeEventListener('online', now); };
+  return () => { stopped = true; reads.fence(); clearTimeout(timer); again.current = nothing; off(); };
  }, [store, read, settle, reads]);
  // A person back at this window sees what they did to their labels on another device: a label made there, or one deleted
  // that would otherwise stay here to be pressed. An act of this window's since the read was asked is the newer word.
