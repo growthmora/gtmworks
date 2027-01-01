@@ -390,7 +390,7 @@ function apply({ entry, spreadOut }) {
     // A card's content submitted, taken back, answered or allowed again (#5555) is its own section's (contentChanged, above).
     // One submitted is on the card's front by its platforms (#5837); on a card of a piece it may name other channels, which the Calendar says (#5556): the board is read again for them.
     case 'card.content_submitted': { const card = cardOf(entry.card)?.card; if (card?.piece) return 'read'; if (card) card.platforms = after.platforms ?? []; break; }
-    case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': case 'card.content_held': case 'card.content_released': break;
+    case 'card.content_withdrawn': case 'card.content_answered': case 'card.content_allowed': case 'card.content_held': case 'card.content_released': case 'card.content_written': break;
     // The board's schedule list, and a card made a channel of another's piece or no more (#5556); its channels' names come with the board.
     case 'board.schedule_list': if (held.board.content) held.board.content.schedule = after.list ?? null; break;
     case 'card.piece_joined': for (const id of [entry.card, after.of]) { const card = anyCard(id); if (!card) return false; card.piece = after.piece; } return 'read';
