@@ -534,6 +534,8 @@ test(`a browser's desktop notifications stay their person's when another person 
   // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
   // renews nothing of the Member's. The browser stays the Member's, and Settings shows desktop notifications off.
   await reader.context.clearCookies();
+  // The Member's own page is gone first: the answer to their press above may come this late, and is not the one waited for (#5796).
+  await reader.page.goto('about:blank');
   const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
   await signIn(reader.page,'reviewer@example.com',frame);
   expect(await (await renewed).json()).toEqual({subscribed:false});

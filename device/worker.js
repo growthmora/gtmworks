@@ -20,7 +20,15 @@ async function got(address) {
 /** Whether an answer is the page that starts this release, and no newer one's. */
 const startsThis = async answer => answer.ok && (await answer.text()).includes(start);
 
+/** What a page sends as it goes (that a chat is no longer on a screen, a whiteboard's last change) never comes round by this worker: the
+ * browser lets go of such a request with its page while it asks a worker that leaves it alone, and it is lost. So every write goes straight to
+ * the install. A browser without these routes asks the worker, as before. */
+async function writesPass(event) {
+  try { await event.addRoutes(['POST', 'PUT', 'PATCH', 'DELETE'].map(requestMethod => ({ condition: { requestMethod }, source: 'network' }))); } catch { /* Not in this browser. */ }
+}
+
 self.addEventListener('install', event => event.waitUntil((async () => {
+  await writesPass(event);
   const cache = await caches.open(kept), waiting = [...files];
   const bring = async () => { for (let file; (file = waiting.pop());) if (!await cache.match(file)) await cache.put(file, await caches.match(file, { ignoreVary: true }) ?? await got(file)); };
   await Promise.all(Array.from({ length: atOnce }, bring));
