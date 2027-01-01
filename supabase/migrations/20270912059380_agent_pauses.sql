@@ -29,6 +29,9 @@ declare
 begin
  if c is null or read_at is null or jsonb_typeof(standing) is distinct from 'array' or jsonb_typeof(said) is distinct from 'array'
   then raise exception 'pauseInvalid' using errcode='22023'; end if;
+ -- Every Member reads the reason, and the Administrators' alert says it: one that looks like a secret is kept nowhere.
+ standing:=(select coalesce(jsonb_agg(case when public.secret_like(s->>'reason') then s||'{"reason":""}'::jsonb else s end order by n),'[]'::jsonb)
+  from jsonb_array_elements(standing) with ordinality x(s,n));
  -- A press's own read and the worker's can come at once: one after the other.
  perform pg_advisory_xact_lock(hashtextextended('agent_pauses:'||c,0));
  select * into kept from public.agent_pauses p where p.company_id=c;
@@ -136,7 +139,7 @@ comment on column public.plan_board_mentions.by_rule is 'A rule of the board ask
 comment on column public.plan_board_mentions.cut_at is 'When a Pause last ended its Run, which starts again once the Pause is lifted (#5938).';
 drop function public.plan_board_mention_work(uuid);
 create function public.plan_board_mention_work(after uuid default null)
- returns table(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamptz, asked_at timestamptz, profile text, allowed boolean, held boolean, cut_at timestamptz)
+ returns table(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamptz, asked_at timestamptz, profile text, allowed boolean, by_rule boolean, held boolean, cut_at timestamptz)
  language sql stable security definer set search_path to '' as $$
  select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
   n.withdrawn_at is null
@@ -145,6 +148,7 @@ create function public.plan_board_mention_work(after uuid default null)
      and public.agent_visible_to(n.company_id, n.person_id, n.agent_id))
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at)),
+  n.by_rule,
   -- The main Agent's own Pause of the team leaves it working (gtmworks-plugin/pause.py).
   n.by_rule and exists(select 1 from public.agent_pauses k cross join lateral jsonb_array_elements(k.standing) s
    where k.company_id=n.company_id and (s->>'scope'=a.profile or s->>'scope'='team' and (s->>'person' is not null or a.profile not like 'co-%'))),

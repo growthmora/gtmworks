@@ -479,6 +479,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   if(view.agent.includes('#danger-delete')) {
    await overlay.locator('#danger-delete').click();
    await expect(overlay.getByRole('group',{name:'Delete Ads'})).toBeVisible();
+   await expect(overlay.locator('.danger-confirm')).toHaveCount(1);
    await overlay.locator('#danger-delete').click();
    await expect(overlay.locator('.danger-confirm')).toHaveCount(0);
   }

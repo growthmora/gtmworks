@@ -25,16 +25,17 @@ const served=work=>async()=>{
   await work({fake,held:async profile=>heldNow(await companyEngine(company),company,profile)});
  } finally { await fake.close(); }
 };
+const pressed=async(db,asked)=>{ const {state,changed}=await pressPause(db,{company,person,...asked}); return {state,changed}; };
 const shown=given=>given.at(-1).standing.map(({scope,person:by,reason})=>({scope,by,reason}));
 
 test('a person pauses the team and one Agent, and each press is given to the database with who and why', served(async({held})=>{
  const db=database();
- assert.deepEqual(await pressPause(db,{company,person,act:'pause',profile:agent,reason:'Wrong prices'}),{state:'done',changed:true});
+ assert.deepEqual(await pressed(db,{act:'pause',profile:agent,reason:'Wrong prices'}),{state:'done',changed:true});
  assert.deepEqual(shown(db.given),[{scope:agent,by:person,reason:'Wrong prices'}]);
  assert.deepEqual([await held(agent),await held(main)],[true,false],'another Agent goes on');
- assert.deepEqual(await pressPause(db,{company,person,act:'pause'}),{state:'done',changed:true});
+ assert.deepEqual(await pressed(db,{act:'pause'}),{state:'done',changed:true});
  assert.deepEqual([await held(agent),await held(main)],[true,true]);
- assert.deepEqual(await pressPause(db,{company,person,act:'pause'}),{state:'done',changed:false},'pressed twice is one Pause');
+ assert.deepEqual(await pressed(db,{act:'pause'}),{state:'done',changed:false},'pressed twice is one Pause');
  await pressPause(db,{company,person,act:'lift'});
  assert.deepEqual(shown(db.given),[{scope:agent,by:person,reason:'Wrong prices'}],'the Agent\'s own Pause stands after the team\'s is lifted');
  assert.deepEqual(db.given.at(-1).said.map(one=>[one.act,one.scope]),[['pause',agent],['pause','team'],['lift','team']]);
@@ -65,6 +66,9 @@ test('/pause pauses the team with the words after it as the reason, and "off" li
  assert.match(await typed(''),/already paused/); assert.equal(await held(agent),true);
  assert.match(await typed('off'),/lifted/); assert.equal(await held(agent),false);
  assert.match(await typed('resume'),/not paused/);
+ // An Agent paused by itself is not the team's to lift, and the answer says it still is.
+ await pressPause(db,{company,person,act:'pause',profile:agent});
+ assert.match(await typed('off'),/team is not paused\. An Agent that was paused by itself stays so/); assert.equal(await held(agent),true);
 }));
 
 test('the line names an Agent\'s own Pause before the team\'s, and the main Agent\'s own leaves itself working',()=>{

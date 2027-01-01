@@ -80,7 +80,7 @@ async function hermes() {
  const missed=mark(), held=mark(), sent=mark(), hand=mark();
  const chat=await privateChat(NORA), team=await teamChat(NORA), goal=mark(), teamGoal=mark(), loop=mark();
  await chat.goal(`${goal}\nDELAY 2\nREPLY more`); await team.goal(`${teamGoal}\nDELAY 2\nREPLY more`);
- const looped=await privateChat(NORA); const set=await looped.command('/loop',`10s ${loop} REPLY looked`); console.log('   /loop:',JSON.stringify(set).slice(0,200)); if(set.message) await looped.say(set.message);
+ const looped=await privateChat(NORA); const set=await looped.command('/loop',`10s ${loop} REPLY looked`); if(set.message) await looped.say(set.message);
  await until('both goals go on',60,async()=>(await asked(goal)).length>2&&(await asked(teamGoal)).length>2);
  const job=await routine(NORA,`${missed}\nREPLY done`,next(3)), by=Date.now()+200000;
  const byHand=await routine(NORA,`${hand}\nREPLY done`,'0 5 1 1 *');

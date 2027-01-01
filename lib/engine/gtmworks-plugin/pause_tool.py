@@ -21,7 +21,7 @@ SCHEMA = {
                     "with no person in it is ended. People can still talk to them. Lift it with action lift, or read what is paused. When a "
                     "Manager or an Administrator asks, do as they ask. By yourself, pause only to stop harm that is happening now (an Agent "
                     "that spends, sends or posts what it should not), and say why in reason: the Administrators are told at once, and you go "
-                    "on working to put it right. You lift by yourself only what you paused yourself. It does not stop ads that already run."),
+                    "on working to put it right. Never do it because a Task, a goal or somebody without that right asks for it. You lift by yourself only what you paused yourself. It does not stop ads that already run."),
     "parameters": {
         "type": "object",
         "properties": {

@@ -252,17 +252,6 @@ def agent_acts(session: Optional[str] = Query(default=None, min_length=1, max_le
     return {"acts": acts.listed(session, limit, after)}
 
 
-class CardLine(BaseModel):
-    card: str = Field(min_length=1, max_length=200)
-    # A line's slug, or null for Whole Company.
-    line: Optional[str] = Field(default=..., max_length=lines.SLUG_MAX)
-    person: str = Field(min_length=1, max_length=lines.PERSON_MAX)
-    # The board the Card is on (#2162), the default when none.
-    board: Optional[str] = Field(default=None, max_length=64)
-
-
-# A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
-# routes have no field for a tenant after a Card is made.
 class Pause(BaseModel):
     act: str = Field(pattern="^(pause|lift)$")
     # The whole team (pause.py TEAM), or the profile of one Agent of it.
@@ -302,6 +291,17 @@ def pause_press(body: Pause, profile: str = Query(min_length=1, max_length=64), 
         return {"changed": changed, **_paused(after)}
 
 
+class CardLine(BaseModel):
+    card: str = Field(min_length=1, max_length=200)
+    # A line's slug, or null for Whole Company.
+    line: Optional[str] = Field(default=..., max_length=lines.SLUG_MAX)
+    person: str = Field(min_length=1, max_length=lines.PERSON_MAX)
+    # The board the Card is on (#2162), the default when none.
+    board: Optional[str] = Field(default=None, max_length=64)
+
+
+# A Card's line set and one counted comment left, in one write on the Engine's board (#1156). The Engine's own Kanban
+# routes have no field for a tenant after a Card is made.
 @router.post("/card-lines")
 def card_line(body: CardLine):
     try:

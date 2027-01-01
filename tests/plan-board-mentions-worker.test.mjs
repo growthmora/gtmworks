@@ -37,10 +37,10 @@ function dbOf(rows,{granted=true,page=200}={}) {
  return {db,updates,asked};
 }
 /** A Company's Engine with one profile: what it was asked, and the Run state it answers. */
-function engineOf(state='running') {
+function engineOf(state='running',standing=[]) {
  const calls=[];
  const on={
-  plugin:{grantPlanRun:async asked=>{ calls.push(['grant',asked]); return {state:'granted'}; },endPlanRun:async asked=>{ calls.push(['end',asked]); return {state:'ended'}; }},
+  plugin:{pauses:async()=>({state:'found',standing}),grantPlanRun:async asked=>{ calls.push(['grant',asked]); return {state:'granted'}; },endPlanRun:async asked=>{ calls.push(['end',asked]); return {state:'ended'}; }},
   sessions:{send:async asked=>{ calls.push(['send',asked]); return 'run-1'; }},
   runs:{read:async run=>{ calls.push(['read',run]); return {state}; },stop:async run=>{ calls.push(['stop',run]); return {state:'stopped'}; }},
  };
@@ -153,6 +153,10 @@ test('a mention a rule wrote waits while its Agent is paused, its Run is ended b
  const waits=dbOf([row({held:true})]), idle=engineOf();
  assert.deepEqual(await keepPlanBoardMentions(waits.db,{health:health(),engineOf:idle.engineOf}),{started:0,ended:0,refused:0});
  assert.deepEqual([waits.updates,idle.calls],[[],[]],'nothing starts');
+ // Paused since the database last heard: the Engine says so.
+ const late=dbOf([row({by_rule:true,held:false})]), says=engineOf('running',[{scope:'team',person:'p1'}]);
+ assert.deepEqual(await keepPlanBoardMentions(late.db,{health:health(),engineOf:says.engineOf}),{started:0,ended:0,refused:0});
+ assert.deepEqual(late.updates,[]); assert.ok(!says.calls.some(([kind])=>kind==='send'));
  const runs=dbOf([row({held:true,session:'s1',run:'run-1',started_at:'2026-12-06T00:00:10Z'})]), cut=engineOf();
  assert.deepEqual(await keepPlanBoardMentions(runs.db,{health:health(),engineOf:cut.engineOf}),{started:0,ended:0,refused:0});
  assert.ok(cut.calls.some(([kind,run])=>kind==='stop'&&run==='run-1'));

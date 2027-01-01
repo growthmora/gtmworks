@@ -23,9 +23,10 @@
   "pausedMore": "{0} more",
   "pauseLineLabel": "Paused",
   "pauseAgentNamed": "Pause {0}",
-  "pauseCommandPaused": "Every Agent of the Company is paused. Their Routines, Tasks and outside events wait, and what ran by itself was ended. People can still write to them. To lift it: /pause off",
+  "pauseCommandPaused": "Every Agent of the Company is paused. Their Routines, Tasks and outside events wait, and what ran by itself was ended. People can still write to them. Ads that already run go on spending. To lift it: /pause off",
   "pauseCommandAlready": "The Agents are already paused. To lift it: /pause off",
-  "pauseCommandLifted": "The Pause is lifted. The Agents go on with their work.",
-  "pauseCommandNone": "The Agents are not paused.",
-  "pausedTask": "Waits: {0} is paused. It starts once the Pause is lifted."
+  "pauseCommandLifted": "The Pause of the whole team is lifted.",
+  "pauseCommandNone": "The whole team is not paused.",
+  "pausedTask": "Waits: {0} is paused. It starts once the Pause is lifted.",
+  "pauseCommandOthers": "An Agent that was paused by itself stays so: lift that on its own page."
 }

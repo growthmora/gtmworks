@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(22);
 -- #5938: what the plugin says of a Company's Pauses is kept once, whoever reads it first; every Member reads what stands of the
 -- Agents they see; and a Pause the main Agent pressed by itself is an alert for as long as it stands.
 insert into public.members(company_id,person_id,role) values
@@ -52,5 +52,10 @@ select is(pg_temp.keep(4,'[]','[{"seq":4,"id":"l4","act":"pause","scope":"ag-new
 select is((select seq from public.agent_pauses where company_id='10000000-0000-0000-0000-000000000002'),3::bigint,'the line of an Agent not known yet waits');
 select is((select count(*) from public.company_alerts where kind='paused' and ended_at is null),0::bigint,'the alert ends with the Pause');
 select is(pg_temp.keep(5,'[]','[{"seq":4,"id":"l4","act":"pause","scope":"ag-new","person":null,"reason":"x","at":1000}]'),false,'and one of an Agent long gone is passed over');
+
+-- A reason that looks like a secret is kept nowhere.
+select is(pg_temp.keep(6,'[{"id":"p5","scope":"team","person":null,"reason":"Desk password: hunter2hunter2","at":1000}]',
+ '[{"seq":5,"id":"l5","act":"pause","scope":"team","person":null,"reason":"Desk password: hunter2hunter2","at":AT}]'),true,'a Pause whose reason looks like a secret stands');
+select is((select count(*) from (select to_jsonb(p)::text t from public.agent_pauses p union all select to_jsonb(a)::text from public.company_alerts a union all select to_jsonb(l)::text from public.company_log l) kept where t like '%hunter2%'),0::bigint,'and the reason is in no line, alert or log');
 select * from finish();
 rollback;

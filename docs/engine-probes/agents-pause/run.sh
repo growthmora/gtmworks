@@ -1,7 +1,7 @@
 #!/bin/sh
 # The probe of #5938: prints docs/engine-probes/agents-pause.md's answers again on a throwaway Engine of the pinned image with
 # this release's managed configuration and gtmworks's plugin, then removes it, and exits non-zero when one is not as recorded.
-# About TIME minutes: it waits for the Engine's own scheduler and dispatcher, which each tick once a minute.
+# About twenty minutes: it waits for the Engine's own scheduler and dispatcher, which each tick once a minute.
 #
 #   sh docs/engine-probes/agents-pause/run.sh
 #   KEEP=1 sh docs/engine-probes/agents-pause/run.sh   leave the stack up afterwards (stack.sh down agents-pause)

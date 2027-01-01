@@ -5,7 +5,8 @@ Engine and not of a Task's Agent, and no chat's goal reads it (docs/engine-probe
 Each is ended or held with Hermes's own act for it, and only what no person started:
 
 - a Routine's run is cancelled (``cron/jobs.py`` ``cancel_job_run``): ledger and schedule stay right, and it raises no alert. A run
-  a person asks for while the Pause stands goes on, as Hermes's own Run now does;
+  asked for by hand while the Pause stands goes on, as Hermes's own Run now does. One that was going already is ended whoever
+  asked for it: Hermes does not keep who;
 - a Task goes back to waiting (``kanban_db.reclaim_task``), with no failure counted, and its own record says why (`CUT`);
 - a goal, a loop and a heartbeat are paused as their own Pause does, and the Turn one of them runs is interrupted. What was paused here is set going again
   after the lift, and what a person paused stays so. A person's own Turn is never touched;
@@ -35,6 +36,7 @@ OWN = ("[Continuing toward your standing goal", "[/loop wakeup #")
 KINDS = ("goal", "loop", "heartbeat")
 # How long a chat is looked at again after its goal was paused, for a Turn that was just beginning.
 AGAIN_SECONDS = 30.0
+LATE_EVENT_SECONDS = 60.0
 
 
 def root() -> Path:
@@ -109,7 +111,7 @@ def _moment(stamp) -> float:
 
 
 def end_routines(home: Path, since: float) -> int:
-    """Cancel each run of the profile's Routines but one a person asked for after the Pause."""
+    """Cancel each run of the profile's Routines but one asked for by hand after the Pause."""
     from cron.executions import live_executions
     from hermes_cli.webhook import _load_subscriptions
     ended = 0
@@ -118,8 +120,8 @@ def end_routines(home: Path, since: float) -> int:
         running = live_executions(list(every))
         fed = {str(route.get("cron_job")) for route in _load_subscriptions().values() if isinstance(route, dict)} if running else set()
         for job, run in running.items():
-            asked = not run.get("scheduled_instant") and not {job, str(every[job].get("name"))} & fed
-            if asked and _moment(run.get("claimed_at") or run.get("started_at")) > since:
+            # An event let in just before the press may reach its Routine just after it; no later one comes (lib/agent-events.mjs).
+            if not run.get("scheduled_instant") and _moment(run.get("claimed_at") or run.get("started_at")) > since + (LATE_EVENT_SECONDS if {job, str(every[job].get("name"))} & fed else 0):
                 continue
             jobs.cancel_job_run(job, CUT)
             ended += 1
@@ -235,19 +237,22 @@ class Chats:
     def __init__(self, connect):
         self.connect = connect
         # The profiles whose chats this process may have held: each of them once, as it starts.
-        self.held: set[str] | None = None
+        self.before: set[str] | None = None
 
     def look(self) -> None:
         profiles = root()
         stands = held(profiles)
         each(stands, lambda name, _by: self.hold(profiles / name))
-        before = {one.parents[2].name for one in profiles.glob("*/plugin-data/gtmworks/data.db")} if self.held is None else self.held
-        self.held = set(stands)
+        before = {one.parents[2].name for one in profiles.glob("*/plugin-data/gtmworks/data.db")} if self.before is None else self.before
+        self.before = set(stands)
         for name in before - set(stands):
-            if (profiles / name).is_dir():
+            if (profiles / name).is_dir() and pause.of(profiles / name) is not None:
+                # Its Company could not be read just now, and its file says it is held still.
+                self.before.add(name)
+            elif (profiles / name).is_dir():
                 # Looked at again until nothing of it waits: a fault is tried again, and so is a goal whose chat nobody has open.
-                self.held.add(name)
-                each({name: {}}, lambda one, _by: self.go_on(profiles / one) or self.held.discard(one))
+                self.before.add(name)
+                each({name: {}}, lambda one, _by: self.go_on(profiles / one) or self.before.discard(one))
 
     def hold(self, home: Path) -> None:
         with within(home):
@@ -265,7 +270,7 @@ class Chats:
                 self._interrupt(home, session)
 
     def go_on(self, home: Path) -> bool:
-        """What this module paused is set going again; one a person changed since is theirs. True while a goal waits for its private
+        """What this module paused is set going again; a goal or a loop a person paused or ended since is theirs. True while a goal waits for its private
         Conversation to be opened: its next Turn needs a chat to run in."""
         waits = False
         with within(home):

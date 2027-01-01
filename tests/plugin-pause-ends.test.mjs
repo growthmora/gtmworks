@@ -112,9 +112,10 @@ runs.update({NORA: {'due': {'scheduled_instant': stamp(-60), 'started_at': stamp
              LEAD: {'of Lead': {'scheduled_instant': stamp(-5), 'started_at': stamp(-5)}}, SARA: {'of Sara': {'scheduled_instant': stamp(-60), 'started_at': stamp(-60)}}})
 task('of Omar', OMAR, 'running'); task('of Sara', SARA, 'running')
 press('team'); looks[0](); out['cancelled'] = sorted(cancelled); out['interrupted'] = sorted(interrupted); out['tasks'] = tasks()
-# After the press: what a person asks for goes on, and what a webhook hands a Routine does not.
-cancelled.clear(); feeds['form'] = 'fed'
-runs[NORA] = {'asked': {'scheduled_instant': None, 'started_at': stamp(5)}, 'fed': {'scheduled_instant': None, 'started_at': stamp(5)}}
+# After the press: what a person asks for goes on, also of a Routine a webhook feeds, and an event that was on its way does not.
+cancelled.clear(); feeds.update(form='fed', other='fed by hand')
+runs[NORA] = {'asked': {'scheduled_instant': None, 'started_at': stamp(5)}, 'fed': {'scheduled_instant': None, 'started_at': stamp(5)},
+              'fed by hand': {'scheduled_instant': None, 'started_at': stamp(90)}}
 looks[0](); out['later'] = list(cancelled)
 `);
  assert.deepEqual(out.cancelled,['asked before','due','of Lead']);
@@ -200,4 +201,15 @@ press(NORA); watch.look(); press(NORA, pause.lift); watch.look(); out['after'] =
 chat(NORA, 'closed'); watch.look(); out['opened'] = states(NORA)
 `);
  assert.deepEqual(out.after,{'goal closed':'paused'}); assert.deepEqual(out.opened,{'goal closed':'active'});
+});
+
+test('a Company whose Pauses cannot be read for a moment is not taken for lifted: its goals stay held',()=>{
+ const out=python(String.raw`${chats}
+kept[NORA] = {('goal', 'a'): State('active')}; chat(NORA, 'a')
+press('team'); watch.look()
+settle, pause.settle = pause.settle, lambda *_: 1 / 0
+watch.look(); out['unread'] = states(NORA); pause.settle = settle
+press('team', pause.lift); watch.look(); out['lifted'] = states(NORA)
+`);
+ assert.deepEqual(out.unread,{'goal a':'paused'}); assert.deepEqual(out.lifted,{'goal a':'active'});
 });
