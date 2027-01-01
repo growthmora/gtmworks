@@ -610,6 +610,7 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   await expect(choice.locator('option')).toHaveCount(3);
   await expect(choice).not.toContainText(nour.name);
   await choice.selectOption(people.reviewer);
+  await inner.getByRole('button',{name:en.save,exact:true}).click();
   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.content.reviewer?.id).toBe(people.reviewer);
   await shot('reviewer-named');
   await expect(inner.locator('#review-content')).toHaveCount(0);
@@ -679,4 +680,63 @@ test('a board Admin names the reviewer in the board menu, a card is submitted fr
   expect((await call(reviewer.request,'PATCH',`cards/${card}`,{description:'Edited by a teammate'})).status).toBe(200);
   await expect(section).toContainText(en.contentStateChanged);
  } finally { await admin.context.close(); await reviewer.context.close(); }
+});
+
+test('in the board menu, an Admin passes people with the arrow keys and names only the one they save (#5887)',async({browser},testInfo)=>{
+ const admin=await signedIn(browser,'manager@example.com'), {page,inner}=admin;
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'By the arrows',visibility:'private'})).body.id as string;
+  for(const person of [people.reviewer,people.multi]) expect((await call(admin.request,'POST',`boards/${board}/members`,{person,role:'member'})).status).toBe(201);
+  const named=async()=>((await call(admin.request,'GET',`boards/${board}`)).body.content.reviewer?.id??null) as string|null;
+  const history=async()=>((await call(admin.request,'GET',`boards/${board}/activity`)).body as {kind:string}[]).filter(entry=>entry.kind==='board.content_reviewer').length;
+  const writes:string[]=[];
+  page.on('request',sent=>{ if(sent.method()==='PUT'&&sent.url().endsWith('/content-reviewer')) writes.push(sent.postData()??''); });
+  await page.goto(`${frame}/b/${board}`);
+  await inner.locator('#board-menu-button').click();
+  await inner.locator('#menu-content').click();
+  const choice=inner.getByRole('combobox',{name:en.contentReviewer,exact:true}), save=inner.getByRole('button',{name:en.save,exact:true});
+  await expect(choice.locator('option')).toHaveCount(4);
+  await expect(save).toBeDisabled();
+  const order=await choice.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value));
+
+  // Over two people to the third: each is only picked, and nothing is asked of the board until Save.
+  await choice.focus();
+  for(const at of [1,2,3]) { await page.keyboard.press('ArrowDown'); await expect(choice).toHaveValue(order[at]); await expect(choice).toBeFocused(); await expect(save).toBeEnabled(); }
+  expect([writes,await named(),await history()]).toEqual([[],null,0]);
+  await testInfo.attach('picked',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(inner.getByRole('status').filter({hasText:en.contentReviewerSaved})).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(choice).toBeFocused();
+  expect([writes,await named(),await history()]).toEqual([[JSON.stringify({person:order[3]})],order[3],1]);
+
+  // Up over everyone to "No one yet" and back: the one named is still named, and there is nothing to save.
+  for(const at of [2,1,0]) { await page.keyboard.press('ArrowUp'); await expect(choice).toHaveValue(order[at]); }
+  await expect(save).toBeEnabled();
+  for(const at of [1,2,3]) { await page.keyboard.press('ArrowDown'); await expect(choice).toHaveValue(order[at]); }
+  await expect(save).toBeDisabled();
+  // Named elsewhere meanwhile, the panel follows; a pick not yet saved stays, and is off once it is the one named.
+  const elsewhere=async(person:string)=>expect((await call(admin.request,'PUT',`boards/${board}/content-reviewer`,{person})).status).toBe(200);
+  await elsewhere(order[1]);
+  await expect(choice).toHaveValue(order[1]);
+  await expect(save).toBeDisabled();
+  await choice.selectOption(order[2]);
+  await elsewhere(order[3]);
+  await expect(choice).toHaveValue(order[2]);
+  await expect(save).toBeEnabled();
+  await elsewhere(order[2]);
+  await expect(save).toBeDisabled();
+  await elsewhere(order[3]);
+  await expect(choice).toHaveValue(order[3]);
+  // A pick left without Save is gone when the panel is opened again.
+  await page.keyboard.press('ArrowUp');
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-content').click();
+  await expect(choice).toHaveValue(order[3]);
+  await page.setViewportSize(phone);
+  await testInfo.attach('phone',{body:await page.screenshot({animations:'disabled'}),contentType:'image/png'});
+  expect([writes.length,await named(),await history()]).toEqual([1,order[3],5]);
+ } finally { await admin.context.close(); }
 });

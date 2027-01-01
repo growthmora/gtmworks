@@ -17,7 +17,7 @@
     "artifactName": "gtmworks-setup-${version}.${ext}",
     "directories": { "output": "dist" },
     "files": ["src/**"],
-    "extraResources": [{ "from": "../app/tokens.css", "to": "tokens.css" }, { "from": "../LICENSE", "to": "LICENSE.gtmworks.txt" }],
+    "extraResources": [{ "from": "../app/tokens.css", "to": "tokens.css" }, { "from": "../lib/repository.json", "to": "repository.json" }, { "from": "../LICENSE", "to": "LICENSE.gtmworks.txt" }],
     "win": { "icon": "../public/icons/icon-512.png" },
     "nsis": { "oneClick": true, "perMachine": false }
   },
