@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 123 |
+| Tables | 124 |
 |---|---|
-| people | 60 |
+| people | 61 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (60)
+## Tables: people (61)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
