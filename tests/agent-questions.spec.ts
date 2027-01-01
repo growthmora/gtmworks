@@ -70,6 +70,25 @@ test('while a Turn runs in that chat the answer waits in its queue, and two pres
  fake.settings.chat.release(live(session)!.live); await expect.poll(answers, { timeout: 20000, message: 'then it begins a Turn of its own' }).toEqual([false]); await expect.poll(() => live(session)?.running ?? false, { timeout: 20000 }).toBe(false); expect(answers()).toEqual([false]);
 });
 
+test('a chat opened again from the Inbox while its answer is still on the way follows the Turn it started, with no Try again, and a press of it from a page that still shows one starts nothing', async ({ page }) => {
+ test.setTimeout(120000); const { conversation, session, path } = await chat(); await signIn(page, 'omar@example.com', path); const question = 'Book the hall now?'; await leave(page, words(question));
+ // The chat is opened from the sidebar inside the app, so the browser keeps its page as it was before the answer, until the answer is told to the Inbox.
+ const chatLink = page.locator(`aside a[href="${path}"], nav a[href="${path}"]`).first(); const toInbox = () => inChat(page, question).getByRole('link', { name: 'also in your Inbox' }).click();
+ await toInbox(); await expect(card(page, question)).toBeVisible(); await chatLink.click(); await expect(page).toHaveURL(new RegExp(`${path}$`)); await toInbox(); const one = card(page, question); await expect(one).toBeVisible();
+ // From before the answer, no poll of the sidebar's tells the page of the Turn: it asks for itself.
+ await page.route('**/api/sidebar*', route => route.abort());
+ // A slow Engine: the Turn has begun, and the Inbox is not answered yet when the person opens the chat.
+ let answered = () => {}; const told = new Promise<void>(done => { answered = done; }); await page.route('**/api/agent-questions', async route => { if (route.request().method() !== 'POST') return route.continue(); const response = await route.fetch(); await told; await route.fulfill({ response }); });
+ await one.getByRole('button', { name: 'Answer in words' }).click(); await page.getByRole('textbox', { name: 'Your answer' }).fill('Yes\nHOLD\nREPLY Booked.'); await one.getByRole('button', { name: 'Send', exact: true }).click(); await expect.poll(() => live(session)?.running).toBe(true);
+ await page.evaluate(() => { const seen = window as unknown as { offered: number }; seen.offered = 0; new MutationObserver(() => { if (document.querySelector('[data-outcome=no-reply]')) seen.offered++; }).observe(document.body, { childList: true, subtree: true }); });
+ await chatLink.click(); await expect(page).toHaveURL(new RegExp(`${path}$`)); await expect(page.locator('.msg[data-author=person]').last()).toContainText('HOLD', { timeout: 20000 }); await expect(page.locator('.steps__toggle.is-live, .steps.is-live, .steps .is-live').first()).toBeVisible({ timeout: 20000 });
+ expect(await page.evaluate(() => (window as unknown as { offered: number }).offered), 'Try again was never offered').toBe(0);
+ answered(); const before = sentIn(session); const read = await page.request.get(`/api/conversations?company=${company}&conversation=${conversation}&intent=read&offset=0&limit=50`); const last = (await read.json()).messages.findLast((each: { author: string }) => each.author === 'person');
+ const pressed = await page.request.post('/api/conversations', { headers: { origin: new URL(page.url()).origin }, data: { company, conversation, message: last.body, messageId: last.id, sendKey: randomUUID(), rerun: true } });
+ expect(await pressed.json()).toMatchObject({ running: true, run: expect.any(String) }); expect(sentIn(session)).toEqual(before);
+ fake.settings.chat.release(live(session)!.live); await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Booked.', { timeout: 20000 }); expect(sentIn(session)).toEqual(before);
+});
+
 test('a press on words that have since changed sends nothing, says so and shows the new ones', async ({ page, browser }) => {
  test.setTimeout(120000); const { session, path } = await chat(); await signIn(page, 'omar@example.com', path); const question = 'Which split for next month?'; const id = await leave(page, words(question));
  // This browser's reads are held back, so its card shows the words from before.
