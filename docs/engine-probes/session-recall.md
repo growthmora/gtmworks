@@ -12,7 +12,7 @@ It exits non-zero when a line is not as recorded. `co-aaa…` is the Agent, `ag-
 Omar an Administrator.
 
 ```
-image nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+image nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
 1 the plugin's wrap is in place: True
 2 browse in Nour's Conversation: ['nour-next', 'nour-old', 'routine', 'team']
 3 browse in the Administrator's Conversation holds everyone's: True
@@ -36,6 +36,11 @@ image nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2
 21 without the wrap the store is whole: True
 22 a call another check refused stays refused: {'error': 'blocked'}
 23 a script's call reaches no such tool: {'error': 'session_search must be handled by the agent loop'}
+26 read a Team chat made since v1, and the server's own app chat: [True, False]
+27 search inside another's, and inside their own: [False, ['nour-old']]
+28 scroll by the id of another's message, from their own: nour-old
+29 search, read and scroll the Team chat from a Routine, and from a Task: [[['team', 'team-new'], True, True], [['team', 'team-new'], True, True]]
+30 read there a Team chat never used, the server's own command line once used, and a person's Conversation titled as a Team chat: [True, False, False]
 24 gtmworks does not answer: [False, False]
 25 another tool goes on as it was: True
 failed: none

@@ -1,0 +1,5 @@
+{
+ "issue": 5954,
+ "date": "2027-01-02",
+ "en": { "title": "An agent's Routines and Tasks remember its Team chat", "body": "A Routine or a Task can find and read again what was said in its agent's Team chat, which it stopped finding once the chat had been used." }
+}
