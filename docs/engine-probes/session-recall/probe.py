@@ -25,7 +25,8 @@ def session(name, source, title, words, parent=None, db=store):
 session("nour-old", "tui", "Nour one", "nour-codeword")
 session("nour-now", "tui", "Nour two", "what now")
 session("omar-one", "tui", "Omar one", "omar-codeword")
-session("team", "cli", "Bot Chat", "team-codeword")
+# A Team chat once used: the Engine writes `local` over the label it was made with (session_rules/surfaces.py).
+session("team", "local", "Bot Chat", "team-codeword")
 session("shell", "cli", "Server", "shell-codeword")
 session("routine", "cron", None, "routine-codeword")
 session("mention", "api_server", None, "mention-codeword")
@@ -108,6 +109,15 @@ session("app", "desktop", "Server app", "app-codeword")
 line("26", "read a Team chat made since v1, and the server's own app chat", [call("nour-now", session_id=one).get("success") for one in ("team-new", "app")], [True, False])
 line("27", "search inside another's, and inside their own", [call("nour-now", session_id="omar-one", query="heron").get("success"), names(call("nour-now", session_id="nour-old", query="heron"))[:1]], [False, ["nour-old"]])
 line("28", "scroll by the id of another's message, from their own", call("nour-now", session_id="nour-old", around_message_id=5).get("session_id"), "nour-old")
+# The same label is on every used session of the server's own machine, and a Team chat never used keeps the one it was made with.
+session("shell-used", "local", "Server, used", "used-codeword")
+session("team-unused", "cli", "Bot Chat #3", "unused-codeword")
+session("omar-two", "local", "Bot Chat #4", "omar-two-codeword")
+OMAR.add("omar-two")
+session("task", "kanban", None, "task-codeword")
+spoken = store.get_messages("team")[0]["id"]
+line("29", "search, read and scroll the Team chat from a Routine, and from a Task", [[names(call(chat, query="team-codeword")), call(chat, session_id="team").get("success"), call(chat, session_id="team", around_message_id=spoken).get("success")] for chat in ("routine", "task")], [[["team", "team-new"], True, True]] * 2)
+line("30", "read there a Team chat never used, the server's own command line once used, and a person's Conversation titled as a Team chat", [call("routine", session_id=one).get("success") for one in ("team-unused", "shell-used", "omar-two")], [True, False, False])
 down["now"] = True
 line("24", "gtmworks does not answer", [call("nour-now").get("success"), call("nour-now", session_id="nour-old").get("success")], [False, False])
 line("25", "another tool goes on as it was", "error" not in json.loads(model_tools.handle_function_call("skills_list", {}, session_id="nour-now", task_id="t")), True)

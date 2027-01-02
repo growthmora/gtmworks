@@ -21,6 +21,7 @@ ROWS = {
   'mine': ('tui', 'Mine', None), 'now': ('tui', 'Now', None), 'theirs': ('tui', 'Theirs', None), 'team': ('cli', 'Bot Chat', None),
   'team-new': ('desktop', 'Bot Chat #2', None), 'app': ('desktop', 'App', None), 'shell': ('cli', 'Shell', None), 'routine': ('cron', None, None), 'run': ('api_server', None, None), 'child': ('subagent', None, 'now'),
   'branch': ('tui', 'Theirs, from mine', 'mine'), 'unknown': ('tui', 'Unknown', None), 'part': ('tui', None, None), 'tip': ('tui', 'Long', 'part'),
+  'task': ('kanban', None, None), 'team-used': ('local', 'Bot Chat', None), 'shell-used': ('local', 'Shell', None), 'theirs-titled': ('local', 'Bot Chat', None),
 }
 class Row:
     def __init__(self, **values): self.__dict__.update(values)
@@ -93,14 +94,14 @@ async function recall(calls,says) {
   return {...JSON.parse(out),asked};
  } finally { server.close(); }
 }
-const person=()=>/** @type {[number,any]} */([200,{recall:{own:['mine','now','tip'],others:['theirs','branch']}}]);
-const nobody=()=>/** @type {[number,any]} */([200,{recall:{own:[],others:['mine','now','tip','theirs','branch']}}]);
+const person=()=>/** @type {[number,any]} */([200,{recall:{own:['mine','now','tip'],others:['theirs','branch','theirs-titled']}}]);
+const nobody=()=>/** @type {[number,any]} */([200,{recall:{own:[],others:['mine','now','tip','theirs','branch','theirs-titled']}}]);
 const tool='session_search';
 
 test('a chat recalls what its person may read, what the Agent\'s people read together, and its own parts', async () => {
  const {answers,ran,asked}=await recall([[tool,'now',{}],[tool,'now',{query:'word',limit:3}],[tool,'now',{query:'Theirs'}],[tool,'now',{query:'Mine'}],
   ...['mine','now','team','team-new','routine','child','part','theirs','branch','shell','app','run','unknown'].map(one=>/** @type {[string,string,any]} */([tool,'now',{session_id:one}]))],person);
- const may=['mine','now','team','team-new','routine','child','part','tip'];
+ const may=['mine','now','team','team-new','team-used','routine','task','child','part','tip'];
  assert.deepEqual([...answers[0].listed].sort(),[...may].sort());
  assert.deepEqual([...answers[1].found].sort(),[...may].sort(),'hits past thousands of another\'s are found');
  assert.deepEqual([answers[2].titled,answers[3].titled],[null,'mine']);
@@ -113,8 +114,17 @@ test('a chat recalls what its person may read, what the Agent\'s people read tog
 
 test('a chat several people read recalls no private Conversation, whoever writes in it', async () => {
  const {answers}=await recall([[tool,'team',{}],[tool,'team',{session_id:'mine'}],[tool,'team',{session_id:'routine'}]],nobody);
- assert.deepEqual([...answers[0].listed].sort(),['routine','team','team-new']);
+ assert.deepEqual([...answers[0].listed].sort(),['routine','task','team','team-new','team-used']);
  assert.deepEqual([answers[1].success,answers[2].success],[false,true]);
+});
+
+test('a Routine and a Task find, read and scroll the Team chat as the Engine stores it once used, and no other session of that source', async () => {
+ for(const chat of ['routine','task']) {
+  const {answers}=await recall([[tool,chat,{query:'word'}],...['team-used','shell-used','theirs-titled'].map(one=>/** @type {[string,string,any]} */([tool,chat,{session_id:one,around_message_id:1}]))],nobody);
+  assert.deepEqual([...answers[0].found].sort(),['routine','task','team','team-new','team-used']);
+  assert.deepEqual([answers[1].success,answers[1].messages,answers[1].around],[true,[{content:'team-used'}],[{window:['team-used']},{window:['team-used']},true]]);
+  for(const one of answers.slice(2)) assert.deepEqual([one.success,one.messages,one.around],[false,'unread',['unread','unread',false]]);
+ }
 });
 
 test('another Agent\'s sessions are read by its link or its name when gtmworks says so, and named as its own', async () => {

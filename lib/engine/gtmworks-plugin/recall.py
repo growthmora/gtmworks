@@ -30,10 +30,11 @@ from . import plan
 logger = logging.getLogger(__name__)
 
 TOOL = "session_search"
-# What an Agent's people read together, by the Engine's own name for where a session came from; its Team chat, one made before
-# Hermes v1 (`cli`, a source a chat on the server's own command line shares) or since (`desktop`), by its title too.
+# What an Agent's people read together, by the Engine's own name for where a session came from; its Team chat by its title too, as
+# each of its sources is shared: one made before Hermes v1 (`cli`, a chat on the server's own command line as well) or since
+# (`desktop`), and either once it is used (`local`, which the Engine writes over the label a session of its own machine was made with).
 TOGETHER = ("cron", "webhook", "kanban", "bot_room")
-TEAM_CHATS, TEAM_CHAT_TITLE = ("cli", "desktop"), "Bot Chat"
+TEAM_CHATS, TEAM_CHAT_TITLE = ("cli", "desktop", "local"), "Bot Chat"
 PROFILE = re.compile(r"^[A-Za-z0-9][\w-]{0,99}$")
 # A session's earlier parts, walked to the first: more than this is no chain of one chat.
 LONGEST_CHAIN = 200
